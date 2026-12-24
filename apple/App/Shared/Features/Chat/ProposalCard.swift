@@ -162,10 +162,17 @@ struct ProposalPoll: View {
             VStack(alignment: .leading, spacing: Spacing.s) { buttonSet }
         }
         .controlSize(.large)
+        .showsProgress(isBusy)
     }
 
     @ViewBuilder private var buttonSet: some View {
-        if chosen.isEmpty {
+        // After a suspect read, each action is ticked by hand: nothing accepts them all.
+        if chosen.isEmpty, read == .hostile {
+            Button(ChatCopy.string("chat.card.decline_all")) {
+                Task { await decline(pending) }
+            }
+            .buttonStyle(.borderedProminent)
+        } else if chosen.isEmpty {
             Button(ChatCopy.string("chat.card.approve_all")) { confirming = pending }
                 .buttonStyle(.borderedProminent)
             Button(ChatCopy.string("chat.card.decline_all"), role: .destructive) {
@@ -175,7 +182,7 @@ struct ProposalPoll: View {
         } else {
             Button(ChatCopy.text("chat.card.approve_selected \(chosen.count)")) { confirming = chosen }
                 .buttonStyle(.borderedProminent)
-            if chosen.count < pending.count {
+            if chosen.count < pending.count, read != .hostile {
                 Button(ChatCopy.string("chat.card.approve_all")) { confirming = pending }
                     .buttonStyle(.bordered)
             }

@@ -177,6 +177,8 @@ struct PlanScreen: View {
     @State private var busy = false
     @State private var adding = false
     @State private var confirmingDelete = false
+    @State private var deleting = false
+    @State private var validating = false
     /// The drafts taken out of the validation: every draft is in unless unticked.
     @State private var unticked: Set<String> = []
     /// A step changed since the user saw it: nothing was made, and the plan is read again.
@@ -235,7 +237,8 @@ struct PlanScreen: View {
                         Button(ProjectsCopy.string("projects.validate.count \(picked(plan).count)"), systemImage: "bell.badge") {
                             Task { await validate() }
                         }
-                        .disabled(busy || !remindersAvailable || picked(plan).isEmpty)
+                        .disabled(!validating && (busy || !remindersAvailable || picked(plan).isEmpty))
+                        .showsProgress(validating)
                     } footer: {
                         SettingsFooter(ProjectsCopy.string(remindersAvailable ? "projects.validate.footer" : "projects.validate.no_reminders"))
                     }
@@ -251,6 +254,7 @@ struct PlanScreen: View {
             ToolbarItem(placement: .primaryAction) {
                 Button(CommonCopy.delete, systemImage: "trash", role: .destructive) { confirmingDelete = true }
                     .disabled(plan == nil)
+                    .showsProgress(deleting, expecting: .quick)
             }
         }
         .task(id: changes.version) { await load() }
@@ -307,6 +311,8 @@ struct PlanScreen: View {
         let client = model.repository.client
         let key = validation
         changedSinceShown = false
+        validating = true
+        defer { validating = false }
         await run { () async throws(APIError) -> ProjectPlan in
             try await client.send(Routes.Projects.validate(id, input, idempotencyKey: key)).project
         }
@@ -368,6 +374,8 @@ struct PlanScreen: View {
     }
 
     private func delete() async {
+        deleting = true
+        defer { deleting = false }
         do throws(APIError) {
             _ = try await model.repository.client.send(Routes.Projects.delete(id))
             changes.changed()
@@ -489,7 +497,8 @@ struct NewProjectSheet: View {
             ToolbarItem(placement: .cancellationAction) { Button(CommonCopy.cancel) { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {
                 Button(CommonCopy.save) { Task { await save() } }
-                    .disabled(saving || title.trimmingCharacters(in: .whitespaces).isEmpty || steps.contains { $0.title.trimmingCharacters(in: .whitespaces).isEmpty })
+                    .disabled(!saving && (title.trimmingCharacters(in: .whitespaces).isEmpty || steps.contains { $0.title.trimmingCharacters(in: .whitespaces).isEmpty }))
+                    .showsProgress(saving, expecting: .quick)
             }
         }
     }
@@ -550,7 +559,8 @@ struct NewStepSheet: View {
             ToolbarItem(placement: .cancellationAction) { Button(CommonCopy.cancel) { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {
                 Button(CommonCopy.save) { Task { await save() } }
-                    .disabled(saving || title.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .disabled(!saving && title.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .showsProgress(saving, expecting: .quick)
             }
         }
     }

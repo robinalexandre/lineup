@@ -3661,13 +3661,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "For you"
+            "value" : "Needs you"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Para ti"
+            "value" : "Te necesitan"
           }
         },
         "fr" : {
@@ -3679,7 +3679,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "给你的"
+            "value" : "需要你处理"
           }
         }
       }

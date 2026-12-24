@@ -135,7 +135,7 @@ struct PlanUsageRow: View {
         } else if store.planUsageError != nil {
             HStack(spacing: Spacing.s) {
                 Text(UsageCopy.string("sessions.usage.failed"))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                 Button(CommonCopy.retry) { Task { await store.refreshPlanUsage() } }
                     .buttonStyle(.borderless)
             }
@@ -160,7 +160,7 @@ private struct PlanUsageSection: View {
             HStack(spacing: Spacing.s) {
                 titleText
                 Text(UsageCopy.string("sessions.usage.unavailable"))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
             }
             .font(.hub.footnote)
             .help(UsageCopy.string("sessions.usage.unavailable.detail"))
@@ -201,7 +201,7 @@ private struct PlanUsageSection: View {
                 Spacer(minLength: 0)
                 Image(systemName: showsComputers ? "chevron.up" : "chevron.down")
                     .font(.hub.meta)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                     .accessibilityHidden(true)
             }
             ForEach(windows) { window in
@@ -233,7 +233,7 @@ private struct WindowGauge: View {
                 .truncationMode(.tail)
         }
         .font(.hub.meta)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(Color.hub.rowSecondary)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(UsageCopy.gauge(window, now: now))
     }
@@ -257,7 +257,7 @@ private struct MachineUsageLine: View {
                 if let seen = machine.observedAt {
                     Text(seenText(seen))
                         .font(.hub.meta)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                         .lineLimit(1)
                 }
             }
@@ -265,7 +265,7 @@ private struct MachineUsageLine: View {
             if windows.isEmpty {
                 Text(UsageCopy.string("sessions.usage.unavailable"))
                     .font(.hub.meta)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
             } else {
                 ForEach(windows) { window in
                     WindowGauge(window: window, now: now)

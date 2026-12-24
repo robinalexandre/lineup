@@ -120,7 +120,7 @@ struct CheckDetailView: View {
                 Image(systemName: error.isConnectivity ? "wifi.slash" : "exclamationmark.triangle")
             }
             .font(.subheadline)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.hub.rowSecondary)
             Button(CommonCopy.retry, systemImage: "arrow.clockwise") {
                 Task { await store.loadCheckJob(pr: pr.id, check: item.name) }
             }
@@ -138,7 +138,7 @@ struct CheckDetailView: View {
             if job.steps.isEmpty {
                 Text(job.job.state.isRunning ? DevCopy.string("dev.check.steps_coming") : DevCopy.string("dev.check.no_steps"))
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(Spacing.cardPadding)
             } else {
@@ -173,7 +173,7 @@ struct CheckDetailView: View {
             DetailSection(DevCopy.string("dev.check.log")) {
                 Text(DevCopy.string("dev.check.log_unavailable"))
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(Spacing.cardPadding)
             }
@@ -200,7 +200,7 @@ struct CheckDetailView: View {
             systemImage: pr.host.isWork ? "building.2" : "info.circle"
         )
         .font(.footnote)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(Color.hub.rowSecondary)
         .fixedSize(horizontal: false, vertical: true)
         .padding(.horizontal, Spacing.xs)
     }
@@ -301,7 +301,7 @@ struct JobStepRow: View {
                 if let duration = step.duration {
                     Text(Formatters.duration(Int(duration)))
                         .font(.footnote.monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                         .fixedSize()
                 }
             }
@@ -341,7 +341,7 @@ struct LogExcerpt: View {
         VStack(alignment: .leading, spacing: Spacing.s) {
             Text(stepName.map { DevCopy.string("dev.check.log_step \($0)") } ?? DevCopy.string("dev.check.log_tail"))
                 .font(.footnote.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             ScrollView(.horizontal) {
                 Text(verbatim: log.text)
@@ -359,7 +359,7 @@ struct LogExcerpt: View {
             if log.truncated {
                 Text(DevCopy.string("dev.check.log_truncated"))
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }

@@ -395,6 +395,8 @@ enum SettingsRoute: Hashable, Sendable {
         case appearance
         /// The server's updates: its version, the release waiting, the mode, the install (hub-api.md §24).
         case updates
+        /// What each place is for, how to connect a computer, the shortcuts, the full guide.
+        case help
         case about
     }
 

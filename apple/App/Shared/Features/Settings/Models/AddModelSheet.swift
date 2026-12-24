@@ -19,6 +19,7 @@ struct AddModelSheet: View {
     @State private var apiKey = ""
     @State private var token = ""
     @State private var working = false
+    @State private var testing = false
     @State private var problem: String?
     @State private var tested: ModelTest?
     /// One key per attempt that reached the hub, so a retry never adds the model twice.
@@ -86,7 +87,7 @@ struct AddModelSheet: View {
                     Section {
                         Text(ModelsCopy.string("models.sheet.chatgpt.footer"))
                             .font(.hub.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.hub.rowSecondary)
                     }
                 }
                 if let problem {
@@ -102,7 +103,8 @@ struct AddModelSheet: View {
                 }
                 Section {
                     Button(ModelsCopy.string("models.test"), systemImage: "stethoscope") { Task { await test() } }
-                        .disabled(working)
+                        .disabled(working && !testing)
+                        .showsProgress(testing)
                 }
             }
             .formStyle(.grouped)
@@ -112,10 +114,11 @@ struct AddModelSheet: View {
                     Button(CommonCopy.cancel) { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    if working {
+                    if working && !testing {
                         ProgressView()
                     } else {
                         Button(ModelsCopy.string("models.sheet.save")) { Task { await save() } }
+                            .disabled(testing)
                     }
                 }
             }
@@ -180,7 +183,11 @@ struct AddModelSheet: View {
     private func test() async {
         guard let form = form() else { return }
         working = true
-        defer { working = false }
+        testing = true
+        defer {
+            working = false
+            testing = false
+        }
         do throws(APIError) {
             tested = try await models.client.send(Routes.Models.test(form)).test
         } catch {

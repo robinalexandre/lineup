@@ -258,27 +258,27 @@ struct ModelRow: View {
                     .font(.hub.rowTitle)
                 Text(ModelsCopy.line(model))
                     .font(.hub.rowContext)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                 if let url = model.baseURL {
                     Text(url)
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                         .lineLimit(1)
                         .truncationMode(.middle)
                 }
                 if model.isServers {
                     Text(ModelsCopy.string("models.server_settings"))
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                 } else if model.hasAPIKey {
                     Text(ModelsCopy.string("models.key_kept"))
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                 }
                 if model.off {
                     Text(ModelsCopy.string("models.off"))
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                 }
                 if model.needsSignIn {
                     Label(ModelsCopy.string("models.not_signed_in"), systemImage: "exclamationmark.triangle.fill")

@@ -14,6 +14,7 @@ struct SessionsScreen: View {
     @State private var query = ""
     @State private var scope: SessionSearchQuery.Scope = .all
     @AppStorage(SessionFolds.storageKey) private var folds = SessionFolds()
+    @AppStorage(SessionOrder.groupedKey) private var grouped = false
     @FocusState private var searchFocused: Bool
 
     @Environment(SessionsStore.self) private var store
@@ -85,7 +86,7 @@ struct SessionsScreen: View {
     private func stepSession(_ direction: Int) {
         guard let page = store.state.value else { return }
         let ids = SessionOrder.visibleIDs(
-            page, archivedOnly: store.filter.archivedOnly, folds: folds, status: remote.workStatus(of:))
+            page, archivedOnly: store.filter.archivedOnly, folds: folds, grouped: grouped, status: remote.workStatus(of:))
         guard let id = SessionStepper.step(ids, from: detailTarget?.sessionID, by: direction) else { return }
         selection.wrappedValue = .session(id)
     }
@@ -323,6 +324,7 @@ struct SessionsList: View {
     @Environment(SessionsRemoteStore.self) private var remote
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(SessionFolds.storageKey) private var folds = SessionFolds()
+    @AppStorage(SessionOrder.groupedKey) private var grouped = false
 
     var body: some View {
         let sections = store.state.value.map {
@@ -338,17 +340,23 @@ struct SessionsList: View {
                     }
                 } header: {
                     Text(StatusGroup.needsYou.title)
+                        .hubSectionHeaderStyle()
                         .accessibilityIdentifier("SessionsWaiting")
                 }
             }
             Section {
-                filterRow
-                SessionsOverviewRow()
+                if !store.filter.isDefault { filterRow }
+                if !overviewFollowsWorking(sections) { SessionsOverviewRow() }
                 RacesEntry()
                 if let banner { banner.sessionsBannerRow() }
             }
             content(sections)
         }
+    }
+
+    /// The usage and the computers come after what waits and what runs.
+    private func overviewFollowsWorking(_ sections: SessionSections?) -> Bool {
+        !grouped && sections?.working.isEmpty == false
     }
 
     private var filterRow: some View {
@@ -416,8 +424,8 @@ struct SessionsList: View {
         .sessionsPlainRow()
     }
 
-    /// Computer, then repository, then worktree or branch, what needs a hand first at every
-    /// level (DESIGN §6.7). The next page is read when the list's end comes in view: in a tree
+    /// What works, then the recent ones; or, when the user groups them, computer, then
+    /// repository, then worktree or branch (DESIGN §6.7). The next page is read when the list's end comes in view: in a tree
     /// the oldest session is not the last row.
     @ViewBuilder
     private func rows(_ page: SessionsPage, _ sections: SessionSections) -> some View {
@@ -428,9 +436,34 @@ struct SessionsList: View {
                         .listRowInsets(.vertical, 0)
                 }
             } header: {
-                Text(SessionsCopy.string("sessions.manage.pinned.header"))
+                Text(SessionsCopy.string("sessions.manage.pinned.header")).hubSectionHeaderStyle()
             }
         }
+        if grouped {
+            tree(sections)
+        } else {
+            plain(sections.working, title: StatusGroup.working.title)
+            if overviewFollowsWorking(sections) { Section { SessionsOverviewRow() } }
+            plain(sections.recent, title: SessionsCopy.string("sessions.section.recent"))
+        }
+        nextPage(page)
+    }
+
+    @ViewBuilder
+    private func plain(_ sessions: [SessionSummary], title: String) -> some View {
+        if !sessions.isEmpty {
+            Section {
+                ForEach(sessions) { session in
+                    SessionLinkRow(session: session)
+                        .listRowInsets(.vertical, 0)
+                }
+            } header: {
+                Text(title).hubSectionHeaderStyle()
+            }
+        }
+    }
+
+    private func tree(_ sections: SessionSections) -> some View {
         ForEach(sections.tree.computers) { computer in
             Section {
                 if !folds.contains(.computer(computer.id)) {
@@ -458,6 +491,10 @@ struct SessionsList: View {
                 }
             }
         }
+    }
+
+    @ViewBuilder
+    private func nextPage(_ page: SessionsPage) -> some View {
         if page.nextCursor != nil {
             if store.loadMoreFailed {
                 SessionsRetryRow { Task { await store.loadMore() } }
@@ -513,7 +550,7 @@ struct SessionsList: View {
                 }
             }
             .font(.hub.footnote)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.hub.rowSecondary)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.vertical, Spacing.l)
         }
@@ -682,7 +719,7 @@ struct SessionsRetryRow: View {
         HStack(spacing: Spacing.m) {
             Text(SessionsCopy.string("sessions.list.more_failed"))
                 .font(.hub.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
             Spacer(minLength: Spacing.s)
             Button(action: retry) {
                 Label(CommonCopy.retry, systemImage: "arrow.clockwise")

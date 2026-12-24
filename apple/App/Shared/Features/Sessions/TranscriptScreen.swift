@@ -55,6 +55,8 @@ private struct TranscriptContent: View {
     @State private var nearEnd = true
     /// The reader rests at the end: what the run adds there keeps it in view.
     @State private var followsEnd = false
+    /// Opened for the first time and not scrolled yet: a prompt that waits brings the end in view.
+    @State private var isUntouched = false
     /// A jump to the end is under way: what arrives meanwhile does not leave it short.
     @State private var isJumpingToEnd = false
     @State private var sends = 0
@@ -269,6 +271,7 @@ private struct TranscriptContent: View {
             .scrollDismissesKeyboard(.interactively)
             .onScrollPhaseChange { _, phase in
                 if phase == .interacting {
+                    isUntouched = false
                     pin.release()
                     isJumpingToEnd = false
                 }
@@ -286,10 +289,12 @@ private struct TranscriptContent: View {
                 ScrollEnd(geometry).isReached
             } action: { _, end in
                 nearEnd = end
-                if end { followsEnd = true }
+                // A prompt that slides in under the transcript shortens it: the end follows.
+                if end { followsEnd = true } else { keepEnd(proxy) }
             }
             .onChange(of: live) { _, _ in keepEnd(proxy) }
             .onChange(of: sends) { _, _ in jumpToEnd(proxy) }
+            .onChange(of: remote.pending(for: target.sessionID).count) { _, _ in showEndForPrompt() }
             .onChange(of: atEnd, initial: true) { _, end in
                 if end { seenTail = tail }
             }
@@ -687,6 +692,7 @@ private struct TranscriptContent: View {
         }
         #endif
         ToolbarItemGroup(placement: .primaryAction) {
+            #if os(iOS)
             if !outline.isEmpty {
                 Button {
                     showsOutline.toggle()
@@ -695,6 +701,7 @@ private struct TranscriptContent: View {
                 }
                 .keyboardShortcut("0", modifiers: [.command, .option])
             }
+            #endif
             Button {
                 showsFind ? closeFind() : openFind()
             } label: {
@@ -880,6 +887,7 @@ private struct TranscriptContent: View {
     /// so a return from a pushed sub-agent stays where the reading was.
     private func load() async {
         async let detail: Void = store.loadDetail(target.sessionID)
+        let isFirstVisit = scrolledID == nil && model.highlighted == nil
         await model.load(using: store)
         if showsFind { await model.loadWholeStream(using: store) }
         if let anchor = model.takeAnchor(findOpen: showsFind) {
@@ -891,8 +899,18 @@ private struct TranscriptContent: View {
                 try? await Task.sleep(for: .seconds(2))
                 model.highlighted = nil
             }
+        } else if isFirstVisit, !showsFind, !target.isAgent {
+            isUntouched = true
+            showEndForPrompt()
         }
         await detail
+    }
+
+    /// What a session asks makes sense after what it last said.
+    private func showEndForPrompt() {
+        guard isUntouched, !remote.pending(for: target.sessionID).isEmpty else { return }
+        isUntouched = false
+        sends += 1
     }
 
     private func refreshTranscript() async {
@@ -912,6 +930,7 @@ private struct TranscriptContent: View {
     }
 
     private func jump(to index: Int) {
+        isUntouched = false
         pin.release()
         followsEnd = false
         withAnimation(HubMotion.adapted(.easeInOut(duration: 0.35), reduceMotion: reduceMotion)) {
@@ -1059,7 +1078,7 @@ struct TranscriptHeader: View {
             }
         }
         .font(.hub.kicker)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(Color.hub.rowSecondary)
     }
 
     private func agentChips(_ session: SessionSummary, now: Date) -> some View {
@@ -1192,7 +1211,7 @@ private struct TranscriptInfo: View {
             row("sessions.transcript.info.worktree", session.worktree)
             if let cwd = session.cwd, !cwd.isEmpty {
                 GridRow(alignment: .firstTextBaseline) {
-                    Text(SessionsCopy.string("sessions.transcript.info.folder")).foregroundStyle(.secondary)
+                    Text(SessionsCopy.string("sessions.transcript.info.folder")).foregroundStyle(Color.hub.rowSecondary)
                     Text(cwd)
                         .font(.hub.ref(.caption))
                         .textSelection(.enabled)
@@ -1200,7 +1219,7 @@ private struct TranscriptInfo: View {
                 }
             }
             GridRow(alignment: .firstTextBaseline) {
-                Text(SessionsCopy.named("sessions.transcript.info.counts")).foregroundStyle(.secondary)
+                Text(SessionsCopy.named("sessions.transcript.info.counts")).foregroundStyle(Color.hub.rowSecondary)
                 VStack(alignment: .leading, spacing: Spacing.xxs) {
                     Text(SessionsCopy.string("sessions.transcript.info.prompts \(session.prompts)"))
                     Text(SessionsCopy.string("sessions.transcript.info.messages \(session.messages)"))
@@ -1211,7 +1230,7 @@ private struct TranscriptInfo: View {
             }
             if let usage = session.usage {
                 GridRow(alignment: .firstTextBaseline) {
-                    Text(UsageCopy.string("sessions.usage.info.title")).foregroundStyle(.secondary)
+                    Text(UsageCopy.string("sessions.usage.info.title")).foregroundStyle(Color.hub.rowSecondary)
                     VStack(alignment: .leading, spacing: Spacing.xxs) {
                         Text(UsageCopy.tokens(usage))
                         Text(UsageCopy.cache(usage))
@@ -1219,14 +1238,14 @@ private struct TranscriptInfo: View {
                 }
                 if !usage.quotaAll.isEmpty {
                     GridRow(alignment: .firstTextBaseline) {
-                        Text(UsageCopy.string("sessions.usage.info.quota")).foregroundStyle(.secondary)
+                        Text(UsageCopy.string("sessions.usage.info.quota")).foregroundStyle(Color.hub.rowSecondary)
                         VStack(alignment: .leading, spacing: Spacing.xxs) {
                             ForEach(usage.quotaAll, id: \.kind) { item in
                                 Text(UsageCopy.quota(item.kind, item.share))
                             }
-                            Text(UsageCopy.string("sessions.usage.quota.estimated")).foregroundStyle(.secondary)
+                            Text(UsageCopy.string("sessions.usage.quota.estimated")).foregroundStyle(Color.hub.rowSecondary)
                             if usage.quotaPartial {
-                                Text(UsageCopy.string("sessions.usage.info.quota_partial")).foregroundStyle(.secondary)
+                                Text(UsageCopy.string("sessions.usage.info.quota_partial")).foregroundStyle(Color.hub.rowSecondary)
                             }
                         }
                         .fixedSize(horizontal: false, vertical: true)
@@ -1234,12 +1253,12 @@ private struct TranscriptInfo: View {
                 }
                 if let cost = usage.costUSD {
                     GridRow(alignment: .firstTextBaseline) {
-                        Text(UsageCopy.string("sessions.usage.info.cost")).foregroundStyle(.secondary)
+                        Text(UsageCopy.string("sessions.usage.info.cost")).foregroundStyle(Color.hub.rowSecondary)
                         VStack(alignment: .leading, spacing: Spacing.xxs) {
                             Text(UsageCopy.cost(cost))
-                            Text(UsageCopy.string("sessions.usage.cost.estimated")).foregroundStyle(.secondary)
-                            if usage.partial { Text(UsageCopy.string("sessions.usage.info.partial")).foregroundStyle(.secondary) }
-                            if usage.unpriced { Text(UsageCopy.string("sessions.usage.info.unpriced")).foregroundStyle(.secondary) }
+                            Text(UsageCopy.string("sessions.usage.cost.estimated")).foregroundStyle(Color.hub.rowSecondary)
+                            if usage.partial { Text(UsageCopy.string("sessions.usage.info.partial")).foregroundStyle(Color.hub.rowSecondary) }
+                            if usage.unpriced { Text(UsageCopy.string("sessions.usage.info.unpriced")).foregroundStyle(Color.hub.rowSecondary) }
                         }
                         .fixedSize(horizontal: false, vertical: true)
                     }
@@ -1248,7 +1267,7 @@ private struct TranscriptInfo: View {
             }
             GridRow {
                 Text(SessionsCopy.string("sessions.transcript.info.id"))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                 Text(session.id)
                     .font(.hub.ref(.caption))
                     .textSelection(.enabled)
@@ -1264,7 +1283,7 @@ private struct TranscriptInfo: View {
     private func row(_ key: String, _ value: String?) -> some View {
         if let value {
             GridRow(alignment: .firstTextBaseline) {
-                Text(SessionsCopy.named(key)).foregroundStyle(.secondary)
+                Text(SessionsCopy.named(key)).foregroundStyle(Color.hub.rowSecondary)
                 Text(value).fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -1302,7 +1321,7 @@ struct TranscriptFindBar: View {
             if model.coverage == .failed {
                 Label(SessionsCopy.string("sessions.transcript.find.partial"), systemImage: "exclamationmark.circle")
                     .font(.hub.meta)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
             }
         }
         .buttonStyle(.borderless)
@@ -1339,7 +1358,7 @@ struct TranscriptFindBar: View {
 
     private var field: some View {
         HStack(spacing: Spacing.xs) {
-            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            Image(systemName: "magnifyingglass").foregroundStyle(Color.hub.rowSecondary)
             TextField(SessionsCopy.string("sessions.transcript.find.prompt"), text: $model.findText)
                 .textFieldStyle(.plain)
                 .focused(focused)
@@ -1356,7 +1375,7 @@ struct TranscriptFindBar: View {
             } else if !model.findText.isEmpty {
                 Text(count)
                     .font(.hub.meta)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                     .contentTransition(.numericText())
                     .fixedSize()
             }
@@ -1428,7 +1447,7 @@ struct TranscriptOutlineList: View {
                                 .lineLimit(3)
                                 .multilineTextAlignment(.leading)
                             if let ts = entry.ts {
-                                Text(ages.clock(ts)).font(.hub.meta).foregroundStyle(.secondary)
+                                Text(ages.clock(ts)).font(.hub.meta).foregroundStyle(Color.hub.rowSecondary)
                             }
                         }
                     }

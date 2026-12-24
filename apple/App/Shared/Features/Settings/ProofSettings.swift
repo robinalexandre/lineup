@@ -34,7 +34,7 @@ struct ProofSettingsSection: View {
                 if proof.phase == .checking {
                     HStack(spacing: Spacing.s) {
                         ProgressView().controlSize(.small)
-                        Text(ProofCopy.string("proof.checking")).font(.hub.rowContext).foregroundStyle(.secondary)
+                        Text(ProofCopy.string("proof.checking")).font(.hub.rowContext).foregroundStyle(Color.hub.rowSecondary)
                     }
                 }
                 if let question = proof.question { code(question) }
@@ -42,7 +42,7 @@ struct ProofSettingsSection: View {
             } else {
                 Text(ProofCopy.string("proof.settings.codes_only"))
                     .font(.hub.rowContext)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                     .accessibilityIdentifier("ProofCodesOnly")
             }
         } header: {

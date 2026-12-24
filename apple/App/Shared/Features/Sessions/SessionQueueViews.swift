@@ -22,7 +22,7 @@ struct SessionPausedQueue: View {
         VStack(alignment: .leading, spacing: Spacing.xs) {
             Text(SessionQueueCopy.string("queue.paused"))
                 .font(.hub.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
             HStack(spacing: Spacing.m) {
                 Button(SessionQueueCopy.string("queue.retry")) {
                     remote.run(Routes.SessionQueueRoutes.retry(command.id), session: sessionID, toasts: toasts)
@@ -197,7 +197,7 @@ struct SessionWaitingLine: View {
     private var reason: some View {
         Text(state)
             .font(.hub.footnote)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.hub.rowSecondary)
             .lineLimit(1)
     }
 }
@@ -267,7 +267,7 @@ struct SessionContinueButton: View {
             HStack(spacing: Spacing.m) {
                 Text(SessionQueueCopy.string("queue.cut_off"))
                     .font(.hub.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                 Button(SessionQueueCopy.string("queue.continue")) { send(after: latest) }
                     .buttonStyle(.borderless)
                     .font(.hub.rowContext)

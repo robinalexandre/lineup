@@ -60,6 +60,7 @@ public struct ItemRow<Unfold: View>: View {
     /// spoken label says it.
     var mark: String?
     private var wrapsContext = false
+    @State private var isPointed = false
 
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -134,6 +135,9 @@ public struct ItemRow<Unfold: View>: View {
         .padding(.vertical, verticalPadding)
         .frame(maxWidth: .infinity, minHeight: minHeight, alignment: .leading)
         .contentShape(.rect)
+        #if os(macOS)
+        .onHover { isPointed = $0 }
+        #endif
         // One element: the header's label, then the unfolded lines, with the unfolded buttons
         // as custom actions, so VoiceOver, Voice Control and Switch Control reach them.
         .accessibilityElement(children: .combine)
@@ -217,7 +221,10 @@ public struct ItemRow<Unfold: View>: View {
             detailView
             HStack(spacing: Spacing.s) {
                 trailingView(now: now)
-                if let space { SpaceMarker(space) }
+                if let space {
+                    Text(verbatim: "·").foregroundStyle(.secondary)
+                    SpaceMarker(space)
+                }
             }
             capsuleView
         }
@@ -353,6 +360,9 @@ public struct ItemRow<Unfold: View>: View {
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(.secondary)
+                #if os(macOS)
+                .opacity(isPointed || unfolded.wrappedValue ? 1 : 0)
+                #endif
                 .accessibilityLabel(Text(common: "common.more"))
                 // The hit area is 44 pt; the row's height and the age's place are not.
                 .padding(.vertical, chevronOverhang)

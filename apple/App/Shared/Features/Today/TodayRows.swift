@@ -145,7 +145,7 @@ struct TodayRunningRow: View {
                 let shifted = start.addingTimeInterval(Date.now.timeIntervalSince(HubClock.now))
                 Text(timerInterval: min(shifted, .now)...Date.distantFuture, countsDown: false)
                     .font(.hub.meta)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                     .contentTransition(.numericText())
             }
         }
@@ -157,7 +157,7 @@ struct TodayRunningRow: View {
         guard let ref = item.ref, !ref.isEmpty else { return title }
         let refText = Text(ref)
             .font(TodayMapping.isRef(item) ? .hub.ref(.subheadline) : .hub.rowContext)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.hub.rowSecondary)
         return Text("\(title)  \(refText)")
     }
 
@@ -181,17 +181,17 @@ struct TodayFailureRow: View {
         HStack(alignment: .center, spacing: Spacing.m) {
             Image(systemName: "exclamationmark.triangle")
                 .font(TodayMetrics.glyphFont)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
                 .frame(width: slot)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: Spacing.xxs) {
                 Text(failure.message)
                     .font(.hub.rowTitle)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                 if !failure.canRetry {
                     Text(CommonCopy.string("freshness.work_note"))
                         .font(.hub.rowContext)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -282,7 +282,7 @@ struct TodayMealsRow: View {
         VStack(alignment: .leading, spacing: Spacing.xs) {
             Text(label)
                 .font(.hub.meta)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
             BandGauge(gauge, style: .mini)
                 .frame(maxWidth: TodayMetrics.miniGaugeWidth)
         }
@@ -386,7 +386,7 @@ struct TodayLiveRow: View {
                 if let subtitle {
                     Text(subtitle)
                         .font(.hub.rowContext)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -422,5 +422,17 @@ struct TodaySeeAllLabel: View {
             .foregroundStyle(Color.hub.tint)
             .frame(maxWidth: .infinity, minHeight: TodayMetrics.compactRowHeight, alignment: .leading)
             .contentShape(.rect)
+    }
+}
+
+extension View {
+    /// On a wide Mac window the times stay near their titles, on one right edge.
+    @ViewBuilder
+    func todayColumn() -> some View {
+        #if os(macOS)
+        frame(maxWidth: 860).frame(maxWidth: .infinity, alignment: .leading)
+        #else
+        self
+        #endif
     }
 }

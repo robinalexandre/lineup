@@ -1650,25 +1650,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Changed on a computer."
+            "value" : "The folder and the computer are set from a coding session, not in the app."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Se cambia en un ordenador."
+            "value" : "La carpeta y el ordenador se definen desde una sesión de código, no en la app."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Se change sur un ordinateur."
+            "value" : "Le dossier et l’ordinateur se règlent depuis une session de code, pas dans l’app."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "需在电脑上更改。"
+            "value" : "文件夹和电脑需在编程会话中设置，不能在 App 中更改。"
           }
         }
       }

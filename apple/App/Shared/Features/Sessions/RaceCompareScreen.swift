@@ -74,7 +74,7 @@ struct RaceCompareScreen: View {
             if let title = race.title { Text(title).font(.hub.rowTitle) }
             Text(verbatim: [race.repo, race.machine].compactMap { $0 }.joined(separator: " · "))
                 .font(.hub.rowContext)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
             if let keepProblem {
                 Text(SessionsRemoteCopy.markdown(keepProblem)).foregroundStyle(Color.hub.statusAttentionText).font(.hub.footnote)
             }
@@ -169,11 +169,11 @@ private struct RunCard: View {
             if let branch = run.branch {
                 Label { Text(verbatim: branch).lineLimit(1).truncationMode(.middle) } icon: { Image(systemName: "arrow.triangle.branch") }
                     .font(.hub.rowContext)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
             }
-            Text(stateText).font(.hub.footnote).foregroundStyle(.secondary)
+            Text(stateText).font(.hub.footnote).foregroundStyle(Color.hub.rowSecondary)
             if let line = UsageCopy.line(run.session?.usage, tightest: sessions.tightestWindow, withCost: true) {
-                Text(line).font(.hub.meta).monospacedDigit().foregroundStyle(.secondary)
+                Text(line).font(.hub.meta).monospacedDigit().foregroundStyle(Color.hub.rowSecondary)
                     .help(UsageCopy.string("sessions.usage.cost.estimated"))
             }
             testsLine
@@ -244,14 +244,14 @@ private struct RunCard: View {
                     .font(.hub.footnote.weight(.semibold))
                     .monospacedDigit()
                 if diff.truncated {
-                    Text(SessionsRemoteCopy.string("sessions.race.diff.truncated")).font(.hub.footnote).foregroundStyle(.secondary)
+                    Text(SessionsRemoteCopy.string("sessions.race.diff.truncated")).font(.hub.footnote).foregroundStyle(Color.hub.rowSecondary)
                 }
                 ForEach(diff.files ?? []) { file in
                     FileDiff(file: file)
                 }
             }
         } else {
-            Text(SessionsRemoteCopy.string("sessions.race.diff.none")).font(.hub.footnote).foregroundStyle(.secondary)
+            Text(SessionsRemoteCopy.string("sessions.race.diff.none")).font(.hub.footnote).foregroundStyle(Color.hub.rowSecondary)
         }
     }
 }
@@ -264,7 +264,7 @@ private struct FileDiff: View {
     var body: some View {
         DisclosureGroup(isExpanded: $isOpen) {
             if file.hunks.isEmpty {
-                Text(SessionsRemoteCopy.string("sessions.race.diff.binary")).font(.hub.footnote).foregroundStyle(.secondary)
+                Text(SessionsRemoteCopy.string("sessions.race.diff.binary")).font(.hub.footnote).foregroundStyle(Color.hub.rowSecondary)
             }
             ForEach(file.hunks) { hunk in
                 let lines = hunk.numberedLines
@@ -275,7 +275,7 @@ private struct FileDiff: View {
             HStack(spacing: Spacing.s) {
                 Text(verbatim: file.path).font(.hub.ref(.caption)).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: Spacing.xs)
-                Text(verbatim: "+\(file.additions) −\(file.deletions)").font(.hub.meta).monospacedDigit().foregroundStyle(.secondary)
+                Text(verbatim: "+\(file.additions) −\(file.deletions)").font(.hub.meta).monospacedDigit().foregroundStyle(Color.hub.rowSecondary)
             }
         }
     }
@@ -316,7 +316,7 @@ struct RaceRow: View {
                     StatusGlyph(run.workStatus).accessibilityHidden(true)
                     Text(verbatim: run.label).lineLimit(1)
                     if let diff = run.diff {
-                        Text(verbatim: "+\(diff.additions) −\(diff.deletions)").monospacedDigit().foregroundStyle(.secondary)
+                        Text(verbatim: "+\(diff.additions) −\(diff.deletions)").monospacedDigit().foregroundStyle(Color.hub.rowSecondary)
                     }
                     if run.outcome == .kept {
                         Image(systemName: "checkmark").foregroundStyle(Color.hub.statusOkText)
@@ -345,7 +345,7 @@ struct RacesEntry: View {
                         HStack {
                             Text(SessionsRemoteCopy.string("sessions.race.list.title"))
                             Spacer(minLength: Spacing.s)
-                            Text(verbatim: "\(remote.races.count)").monospacedDigit().foregroundStyle(.secondary)
+                            Text(verbatim: "\(remote.races.count)").monospacedDigit().foregroundStyle(Color.hub.rowSecondary)
                             Image(systemName: "chevron.right").font(.hub.meta).foregroundStyle(.tertiary)
                         }
                     } icon: {

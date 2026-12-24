@@ -41,7 +41,7 @@ enum SessionsCopy {
             parts.append(.status(string("sessions.row.waits"), .attention))
         }
         if !placed {
-            if let place = session.place { parts.append(.ref(place)) }
+            if let place = session.place, place != title(of: session) { parts.append(.ref(place)) }
             if let branch = session.branch, !branch.isEmpty { parts.append(.ref(branch)) }
             parts.append(.text(session.machine))
         }
@@ -66,7 +66,16 @@ enum SessionsCopy {
         guard let tool = live.tool?.trimmingCharacters(in: .whitespaces), !tool.isEmpty, live.reason == .permission else {
             return (phrase, status)
         }
-        return ("\(phrase) · \(tool)", status)
+        return ("\(phrase) · \(shortTool(tool))", status)
+    }
+
+    /// "mcp__calendar__list_events" reads "calendar · list_events", as on the web. Never on a
+    /// card that asks for an approval: there the whole name shows.
+    static func shortTool(_ name: String?) -> String {
+        guard let name, !name.isEmpty else { return "?" }
+        guard name.hasPrefix("mcp__") else { return name }
+        let parts = name.components(separatedBy: "__").filter { !$0.isEmpty }
+        return parts.count > 2 ? "\(parts[1]) · \(parts.dropFirst(2).joined(separator: "__"))" : name
     }
 
     /// "En revue", "En cours"…: the words of a phase a session set (§8.20).

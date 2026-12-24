@@ -50,7 +50,7 @@ struct SessionRightsScreen: View {
                 runSections(rights, report: report)
             } else {
                 Section {
-                    Text(SessionsRemoteCopy.string("sessions.remote.rights.empty")).foregroundStyle(.secondary)
+                    Text(SessionsRemoteCopy.string("sessions.remote.rights.empty")).foregroundStyle(Color.hub.rowSecondary)
                 }
             }
             if let shell = report.shell {
@@ -73,13 +73,13 @@ struct SessionRightsScreen: View {
                     SessionsRemoteCopy.string(shell.isOn ? "sessions.remote.rights.shell.state.on" : "sessions.remote.rights.shell.state.off"),
                     systemImage: shell.isOn ? "checkmark.circle" : "xmark.circle"
                 )
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
             }
             .accessibilityElement(children: .combine)
             if !shell.isOn {
                 Text(SessionsRemoteCopy.markdown(SessionsRemoteCopy.string("sessions.remote.rights.shell.off.how")))
                     .font(.hub.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             shellLine(SessionsRemoteCopy.string("sessions.remote.rights.shell.folder"), symbol: "folder")
@@ -102,7 +102,7 @@ struct SessionRightsScreen: View {
         Label {
             Text(text).fixedSize(horizontal: false, vertical: true)
         } icon: {
-            Image(systemName: symbol).foregroundStyle(.secondary)
+            Image(systemName: symbol).foregroundStyle(Color.hub.rowSecondary)
         }
     }
 
@@ -130,7 +130,7 @@ struct SessionRightsScreen: View {
             if kind != .unknown || !rules.isEmpty {
                 Section {
                     if rules.isEmpty {
-                        Text(SessionsRemoteCopy.string("sessions.remote.rights.none")).foregroundStyle(.secondary)
+                        Text(SessionsRemoteCopy.string("sessions.remote.rights.none")).foregroundStyle(Color.hub.rowSecondary)
                     }
                     ForEach(Self.keyed(rules, "rule-\(kind.rawValue)"), id: \.key) { _, rule in
                         ruleRow(rule)
@@ -143,7 +143,7 @@ struct SessionRightsScreen: View {
 
         Section {
             if rights.hooks.isEmpty {
-                Text(SessionsRemoteCopy.string("sessions.remote.rights.hooks.none")).foregroundStyle(.secondary)
+                Text(SessionsRemoteCopy.string("sessions.remote.rights.hooks.none")).foregroundStyle(Color.hub.rowSecondary)
             }
             ForEach(Self.keyed(rights.hooks, "hook"), id: \.key) { _, hook in
                 hookRow(hook)
@@ -176,7 +176,7 @@ struct SessionRightsScreen: View {
                         if !file.found {
                             Text(SessionsRemoteCopy.string("sessions.remote.rights.file.missing"))
                                 .font(.hub.footnote)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Color.hub.rowSecondary)
                         }
                     }
                 }
@@ -196,7 +196,7 @@ struct SessionRightsScreen: View {
     private func setupSection(_ setup: RightsSetup) -> some View {
         Section {
             if setup.untrusted {
-                Text(SessionsRemoteCopy.string("sessions.remote.rights.setup.untrusted")).foregroundStyle(.secondary)
+                Text(SessionsRemoteCopy.string("sessions.remote.rights.setup.untrusted")).foregroundStyle(Color.hub.rowSecondary)
             }
             let needsApproval = setup.status != .approved && setup.status != .absent
             Label {
@@ -209,7 +209,7 @@ struct SessionRightsScreen: View {
                 Label(SessionsRemoteCopy.string("sessions.remote.rights.setup.preset \(preset)"), systemImage: "folder.badge.gearshape")
             }
             if setup.env.isEmpty {
-                Text(SessionsRemoteCopy.string("sessions.remote.rights.setup.env.none")).foregroundStyle(.secondary)
+                Text(SessionsRemoteCopy.string("sessions.remote.rights.setup.env.none")).foregroundStyle(Color.hub.rowSecondary)
             }
             ForEach(Self.keyed(setup.env, "env"), id: \.key) { _, name in
                 Text(name).font(.hub.footnote.monospaced()).textSelection(.enabled)
@@ -226,7 +226,7 @@ struct SessionRightsScreen: View {
     private func mcpSection(_ mcp: RightsMcp) -> some View {
         Section {
             if mcp.servers.isEmpty {
-                Text(AgentMcpCopy.string("agentmcp.rights.none_servers")).foregroundStyle(.secondary)
+                Text(AgentMcpCopy.string("agentmcp.rights.none_servers")).foregroundStyle(Color.hub.rowSecondary)
             }
             ForEach(Self.keyed(mcp.servers, "mcp-server"), id: \.key) { _, server in
                 VStack(alignment: .leading, spacing: Spacing.xxs) {
@@ -238,19 +238,19 @@ struct SessionRightsScreen: View {
                     }
                     Text(mcpDetail(scope: server.scope, origin: server.origin))
                         .font(.hub.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                 }
                 .accessibilityElement(children: .combine)
             }
             if mcp.skills.isEmpty {
-                Text(AgentMcpCopy.string("agentmcp.rights.none_skills")).foregroundStyle(.secondary)
+                Text(AgentMcpCopy.string("agentmcp.rights.none_skills")).foregroundStyle(Color.hub.rowSecondary)
             }
             ForEach(Self.keyed(mcp.skills, "mcp-skill"), id: \.key) { _, skill in
                 VStack(alignment: .leading, spacing: Spacing.xxs) {
                     Label(skill.name, systemImage: "wand.and.stars").font(.hub.rowTitle)
                     Text(mcpDetail(scope: skill.scope, origin: skill.origin))
                         .font(.hub.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                 }
                 .accessibilityElement(children: .combine)
             }
@@ -299,7 +299,7 @@ struct SessionRightsScreen: View {
         HStack(spacing: Spacing.s) {
             Text(title)
             Spacer(minLength: Spacing.s)
-            Text(value).foregroundStyle(.secondary)
+            Text(value).foregroundStyle(Color.hub.rowSecondary)
             if let source = SessionsRemoteCopy.source(source) { sourceCapsule(source) }
         }
     }
@@ -320,7 +320,7 @@ struct SessionRightsScreen: View {
                 Text(hook.event).font(.hub.rowTitle.weight(.semibold))
                 Text(hook.matcher.flatMap { $0.isEmpty ? nil : $0 } ?? SessionsRemoteCopy.string("sessions.remote.rights.matcher.all"))
                     .font(.hub.footnote.monospaced())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                 Spacer(minLength: Spacing.s)
                 if let source = SessionsRemoteCopy.source(hook.source) { sourceCapsule(source) }
             }
@@ -336,7 +336,7 @@ struct SessionRightsScreen: View {
     private func sourceCapsule(_ source: String) -> some View {
         Text(source)
             .font(.hub.chip)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.hub.rowSecondary)
             .padding(.horizontal, Spacing.s)
             .padding(.vertical, Spacing.xxs)
             .background(Color.secondary.opacity(0.14), in: .capsule)

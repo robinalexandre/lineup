@@ -680,19 +680,19 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pendiente"
+            "value" : "Te necesitan"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "À traiter"
+            "value" : "À toi"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "待处理"
+            "value" : "需要你处理"
           }
         }
       }

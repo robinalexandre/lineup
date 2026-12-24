@@ -72,7 +72,7 @@ struct ConnectedToolsScreen: View {
                 }
             } else if let page = store.page {
                 Section {
-                    Text(ConnectedToolsCopy.string("connectedTools.subtitle")).font(.hub.footnote).foregroundStyle(.secondary)
+                    Text(ConnectedToolsCopy.string("connectedTools.subtitle")).font(.hub.footnote).foregroundStyle(Color.hub.rowSecondary)
                 }
                 waiting
                 tools(page)
@@ -132,7 +132,7 @@ struct ConnectedToolsScreen: View {
     @ViewBuilder private func tools(_ page: ConnectedToolsPage) -> some View {
         Section {
             if page.tokens.isEmpty {
-                Text(ConnectedToolsCopy.string("connectedTools.tools.empty")).foregroundStyle(.secondary)
+                Text(ConnectedToolsCopy.string("connectedTools.tools.empty")).foregroundStyle(Color.hub.rowSecondary)
             }
             ForEach(page.tokens) { ConnectedToolRow(tool: $0) }
             Button(ConnectedToolsCopy.string("connectedTools.add.title"), systemImage: "plus") { isAdding = true }
@@ -161,7 +161,7 @@ private struct ConnectedToolRow: View {
             Text(tool.scopes.map(ConnectedToolsCopy.scope).joined(separator: " · "))
                 .font(.hub.footnote)
                 .fixedSize(horizontal: false, vertical: true)
-            Text(standing).font(.hub.footnote).foregroundStyle(.secondary)
+            Text(standing).font(.hub.footnote).foregroundStyle(Color.hub.rowSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .combine)
@@ -173,7 +173,7 @@ private struct ConnectedToolRow: View {
         }
         .task(id: isOpen) { if isOpen { await loadCalls() } }
         Button(ConnectedToolsCopy.string("connectedTools.disconnect"), role: .destructive) { confirming = true }
-            .disabled(isWorking)
+            .showsProgress(isWorking)
             .accessibilityIdentifier("ConnectedTool.disconnect.\(tool.id)")
             .confirmationDialog(
                 ConnectedToolsCopy.string("connectedTools.disconnect.confirm \(tool.name)"), isPresented: $confirming, titleVisibility: .visible
@@ -201,12 +201,12 @@ private struct ConnectedToolRow: View {
     @ViewBuilder private var history: some View {
         if let calls {
             if calls.isEmpty {
-                Text(ConnectedToolsCopy.string("connectedTools.history.empty")).font(.hub.footnote).foregroundStyle(.secondary)
+                Text(ConnectedToolsCopy.string("connectedTools.history.empty")).font(.hub.footnote).foregroundStyle(Color.hub.rowSecondary)
             }
             ForEach(Array(calls.enumerated()), id: \.offset) { _, call in
                 VStack(alignment: .leading, spacing: Spacing.xxs) {
                     Text(verbatim: call.tool).font(.hub.ref(.footnote))
-                    Text(verbatim: detail(call)).font(.hub.footnote).foregroundStyle(.secondary)
+                    Text(verbatim: detail(call)).font(.hub.footnote).foregroundStyle(Color.hub.rowSecondary)
                 }
                 .accessibilityElement(children: .combine)
             }

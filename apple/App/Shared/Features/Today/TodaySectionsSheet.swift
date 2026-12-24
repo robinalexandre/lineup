@@ -52,7 +52,7 @@ struct TodaySectionsSheet: View {
             Section {
                 #if os(macOS)
                 // A Mac list footer keeps one line; the hint wraps as a row.
-                hint.foregroundStyle(.secondary)
+                hint.foregroundStyle(Color.hub.rowSecondary)
                 #endif
                 Button(TodayCopy.string("today.sections.reset")) {
                     withAnimation(HubMotion.adapted(HubMotion.spring, reduceMotion: reduceMotion)) {
@@ -103,7 +103,7 @@ struct TodaySectionsSheet: View {
         } else {
             LabeledContent {
                 Text(TodayCopy.string("today.sections.always"))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
             } label: {
                 rowLabel(name)
             }

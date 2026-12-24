@@ -71,7 +71,8 @@ struct AskAssistantSheet: View {
             }
             ToolbarItem(placement: .confirmationAction) {
                 Button(action: send) { Label(RecipesCopy.string("recipes.ask.send"), systemImage: "paperplane.fill") }
-                    .disabled(trimmed.isEmpty || isSending)
+                    .disabled(trimmed.isEmpty && !isSending)
+                    .showsProgress(isSending)
                     .keyboardShortcut(.return, modifiers: .command)
             }
         }
@@ -226,7 +227,7 @@ struct AskAssistantSheet: View {
 
     private func send() {
         let words = trimmed
-        guard !words.isEmpty else { return }
+        guard !words.isEmpty, !isSending else { return }
         isSending = true
         let store = store
         let toasts = toasts

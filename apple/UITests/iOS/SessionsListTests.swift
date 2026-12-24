@@ -38,14 +38,16 @@ final class SessionsListTests: XCTestCase {
         let app = launch(["-HubFeature", "sessions"])
         let waiting = app.descendants(matching: .any)["SessionsWaiting"].firstMatch
         XCTAssertTrue(waiting.waitForExistence(timeout: 15), app.debugDescription)
-        let filter = app.buttons["Automatisations"].firstMatch
-        XCTAssertTrue(filter.waitForExistence(timeout: 5))
-        XCTAssertLessThan(waiting.frame.maxY, filter.frame.minY, "above the filters")
+        let working = app.staticTexts["En cours"].firstMatch
+        XCTAssertTrue(working.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertLessThan(waiting.frame.maxY, working.frame.minY, "above what works")
+        XCTAssertFalse(app.buttons["Automatisations"].exists, "an unfiltered list shows no filter")
+        XCTAssertFalse(app.buttons["SessionsFold.computer.windows"].exists, "the tree is a choice")
         snapshot("sessions-waiting-first")
     }
 
     func testTheTreeFoldsAtEveryLevel() {
-        let app = launch(["-HubFeature", "sessions"])
+        let app = launch(["-HubFeature", "sessions", "-sessions.grouped", "1"])
         let computer = app.buttons["SessionsFold.computer.windows"]
         let repo = app.buttons["SessionsFold.repo.shop-api"].firstMatch
         let branch = app.buttons["SessionsFold.branch.feat/payments/refunds"].firstMatch
@@ -91,6 +93,10 @@ final class SessionsListTests: XCTestCase {
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
     }
 
+    private func waitUntilHittable(_ element: XCUIElement) {
+        wait(for: [expectation(for: NSPredicate(format: "hittable == true"), evaluatedWith: element)], timeout: 20)
+    }
+
     func testARunShowsAtTheTranscriptsEnd() {
         let app = launch(["-HubRoute", "hub://session/3f2a9c1e-7b4d-4c2a-9e51-0a8b6c1d2e3f"])
         let field = app.descendants(matching: .any)["SessionComposer"].firstMatch
@@ -108,10 +114,13 @@ final class SessionsListTests: XCTestCase {
         let tool = app.staticTexts["Running Bash: npm test"]
         XCTAssertTrue(tool.waitForExistence(timeout: 20), app.debugDescription)
         snapshot("session-live-running")
-        XCTAssertTrue(tool.isHittable, "sending goes to the end, where the run shows")
+        // The list may still be moving there.
+        waitUntilHittable(tool)
         XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label == 'En direct'")).count, 1)
 
-        app.buttons["RemotePromptAllow"].firstMatch.tap()
+        let next = app.buttons["RemotePromptAllow"].firstMatch
+        waitUntilHittable(next)
+        next.tap()
         XCTAssertTrue(tool.waitForNonExistence(timeout: 20), "the live lines leave once recorded")
         snapshot("session-live-done")
         let replies = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'C’est fait'"))

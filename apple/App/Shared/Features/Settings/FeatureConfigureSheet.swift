@@ -24,6 +24,7 @@ struct FeatureConfigureSheet: View {
     @State private var showProblems = false
     @State private var replacing: Set<String> = []
     @State private var working = false
+    @State private var saving = false
     @State private var testing = false
     @State private var tested: FeatureTestResult?
     @State private var signingIn = false
@@ -104,7 +105,8 @@ struct FeatureConfigureSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(SettingsCopy.string("settings.configure.save")) { Task { await save() } }
-                        .disabled(!(draft?.hasChanges ?? false) || working)
+                        .disabled(!saving && (!(draft?.hasChanges ?? false) || working))
+                        .showsProgress(saving)
                         .accessibilityIdentifier("configure.save")
                 }
             }
@@ -190,7 +192,11 @@ struct FeatureConfigureSheet: View {
             return
         }
         working = true
-        defer { working = false }
+        saving = true
+        defer {
+            working = false
+            saving = false
+        }
         do {
             let saved = try await model.repository.client.send(Routes.Features.saveSettings(feature.name, current.change))
             draft?.saved(as: saved.settings)
@@ -250,7 +256,7 @@ struct FeatureSheetForm: View {
         Section {
             Text(draft.sheet.what)
                 .font(.hub.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
                 .listRowBackground(Color.clear)
                 .accessibilityIdentifier("configure.what")
         }
@@ -342,7 +348,7 @@ private struct SheetFieldView: View {
             }
         case .unknown:
             LabeledContent(field.label) {
-                Text(SettingsCopy.string("settings.configure.unsupported")).foregroundStyle(.secondary)
+                Text(SettingsCopy.string("settings.configure.unsupported")).foregroundStyle(Color.hub.rowSecondary)
             }
         }
     }
@@ -385,7 +391,7 @@ private struct SecretFieldView: View {
         if typing {
             VStack(alignment: .leading, spacing: Spacing.xxs) {
                 #if os(iOS)
-                    Text(field.label).font(.hub.footnote).foregroundStyle(.secondary)
+                    Text(field.label).font(.hub.footnote).foregroundStyle(Color.hub.rowSecondary)
                 #endif
                 HStack {
                     SecureField(field.label, text: Binding(
@@ -407,7 +413,7 @@ private struct SecretFieldView: View {
             LabeledContent(field.label) {
                 HStack(spacing: Spacing.m) {
                     Text(draft.isSet(field) ? SettingsCopy.string("settings.configure.secret.set") : SettingsCopy.string("settings.configure.secret.removed"))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                         .fixedSize()
                         .accessibilityIdentifier("configure.secret_state.\(field.key)")
                     Button(SettingsCopy.string("settings.configure.secret.replace")) { replacing.insert(field.key) }
@@ -444,7 +450,7 @@ private struct ListFieldView: View {
                     kept.remove(at: index)
                     draft.set(field.key, .array(kept))
                 } label: {
-                    Image(systemName: "minus.circle.fill").foregroundStyle(.secondary)
+                    Image(systemName: "minus.circle.fill").foregroundStyle(Color.hub.rowSecondary)
                 }
                 .buttonStyle(.borderless)
                 .accessibilityLabel(SettingsCopy.string("settings.configure.remove_item \(item.text)"))
@@ -501,7 +507,7 @@ private struct ObjectsFieldView: View {
     var body: some View {
         Text(field.label).font(.hub.rowTitle)
         if items.isEmpty {
-            Text(SettingsCopy.string("settings.configure.objects.empty")).font(.hub.footnote).foregroundStyle(.secondary)
+            Text(SettingsCopy.string("settings.configure.objects.empty")).font(.hub.footnote).foregroundStyle(Color.hub.rowSecondary)
         }
         ForEach(Array(items.enumerated()), id: \.offset) { index, item in
             if let signedIn = ConnectorSignedIn(item: item) {
@@ -518,7 +524,7 @@ private struct ObjectsFieldView: View {
                 Button(SettingsCopy.string("settings.connectors.sign_in"), systemImage: "person.badge.key", action: signIn)
                     .accessibilityIdentifier("connector.sign_in")
             } else {
-                Text(SettingsCopy.string("settings.connectors.web_only")).font(.hub.footnote).foregroundStyle(.secondary)
+                Text(SettingsCopy.string("settings.connectors.web_only")).font(.hub.footnote).foregroundStyle(Color.hub.rowSecondary)
             }
         }
         addGroup
@@ -528,7 +534,7 @@ private struct ObjectsFieldView: View {
         HStack {
             VStack(alignment: .leading, spacing: Spacing.xxs) {
                 Text(title(item))
-                if let url = value(item, "url") { Text(url).font(.hub.footnote).foregroundStyle(.secondary) }
+                if let url = value(item, "url") { Text(url).font(.hub.footnote).foregroundStyle(Color.hub.rowSecondary) }
             }
             Spacer()
             Button {
@@ -536,7 +542,7 @@ private struct ObjectsFieldView: View {
                 kept.remove(at: index)
                 draft.set(field.key, .array(kept))
             } label: {
-                Image(systemName: "minus.circle.fill").foregroundStyle(.secondary)
+                Image(systemName: "minus.circle.fill").foregroundStyle(Color.hub.rowSecondary)
             }
             .buttonStyle(.borderless)
             .accessibilityLabel(SettingsCopy.string("settings.configure.remove_item \(title(item))"))

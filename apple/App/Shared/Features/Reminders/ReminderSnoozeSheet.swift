@@ -88,7 +88,7 @@ struct ReminderSnoozeSheet: View {
         Button { onChoose(target) } label: {
             LabeledContent {
                 Text(verbatim: target.time.map { "\(text.longDay(target.day)) \(text.time($0))" } ?? text.longDay(target.day))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
             } label: {
                 // A fixed symbol width, so both titles share one leading edge.
                 Label {

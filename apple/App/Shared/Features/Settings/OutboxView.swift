@@ -41,7 +41,7 @@ struct OutboxSections: View {
                             .foregroundStyle(Color.hub.statusOkText)
                         Text(SettingsCopy.string("settings.outbox.empty.detail"))
                             .font(.hub.rowContext)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.hub.rowSecondary)
                     }
                     .padding(.vertical, Spacing.xs)
                 } header: {
@@ -130,7 +130,7 @@ struct SettingsOutboxRow: View {
                         .font(.hub.rowTitle)
                     Text(context)
                         .font(.hub.rowContext)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                     if let failure = entry.failure {
                         Text(failure.settingsMessage)
                             .font(.hub.rowContext)

@@ -302,6 +302,7 @@ struct TodayInbox: View {
             Section {
                 if let choice = heroChoice {
                     PersoHeroCard(choice: choice, open: openDetail)
+                        .todayColumn()
                         .listRowSeparator(.hidden)
                         .todayRowInsets(cardInsets)
                         .selectionDisabled()
@@ -394,6 +395,7 @@ struct TodayInbox: View {
             Spacer(minLength: 0)
             TodayReadAllButton(items: items, actions: actions)
         }
+        .todayColumn()
     }
 
     private func shown(_ items: [AttentionItem], section: TodaySection) -> [AttentionItem] {
@@ -597,7 +599,7 @@ struct TodayInbox: View {
         if isUnpaired {
             Text(TodayCopy.string("today.unpaired"))
                 .font(.hub.rowContext)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .listRowSeparator(.hidden)
                 .todayRowInsets(headerInsets)
@@ -636,7 +638,7 @@ struct TodayInbox: View {
         }
         #else
         // The plain id: a row tagged `Optional(id)` is not selectable in a `String?` selection.
-        label().tag(id)
+        label().todayColumn().tag(id)
         #endif
     }
 

@@ -91,7 +91,7 @@ struct ReminderRow: View {
     private var contextLine: some View {
         Text(contextString)
             .font(.hub.rowContext)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.hub.rowSecondary)
             .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
             .truncationMode(.tail)
     }

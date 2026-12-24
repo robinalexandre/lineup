@@ -86,7 +86,7 @@ struct TerminalSheet: View {
         if session.phase == .opening {
             Text(SessionsCopy.string("sessions.terminal.opening"))
                 .font(.hub.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
                 .padding(.horizontal, Spacing.l)
                 .padding(.vertical, Spacing.xs)
         }

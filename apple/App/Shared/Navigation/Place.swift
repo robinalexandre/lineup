@@ -77,7 +77,7 @@ enum Place: String, Hashable, Sendable, CaseIterable {
     static func hub(_ space: Space) -> [Place] { space == .pro ? proHub : persoHub }
 
     var title: String {
-        self == .assistant ? HubCapabilities.savedAssistantName : ShellCopy.string("shell.place.\(rawValue)")
+        self == .assistant || self == .chat ? HubCapabilities.savedAssistantName : ShellCopy.string("shell.place.\(rawValue)")
     }
 
     /// The place whose list `route` is, for the line under its title. Aujourd'hui, the chat and

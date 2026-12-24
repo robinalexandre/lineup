@@ -94,9 +94,9 @@ struct WorktreesSection: View {
             notices(list)
             if let reported = list.reportedAt {
                 Text(WorktreesCopy.string("worktrees.reported \(RelativeAge().ago(reported, now: HubClock.now))"))
-                    .font(.hub.footnote).foregroundStyle(.secondary)
+                    .font(.hub.footnote).foregroundStyle(Color.hub.rowSecondary)
             } else {
-                Text(WorktreesCopy.string("worktrees.never")).font(.hub.footnote).foregroundStyle(.secondary)
+                Text(WorktreesCopy.string("worktrees.never")).font(.hub.footnote).foregroundStyle(Color.hub.rowSecondary)
             }
             if list.freedBytes > 0 {
                 Text(WorktreesCopy.string("worktrees.freed \(WorktreesCopy.bytes(list.freedBytes))")).font(.hub.footnote)
@@ -112,21 +112,21 @@ struct WorktreesSection: View {
             .disabled(!list.canAsk || list.requests.contains { $0.kind == "list" && $0.state.isWaiting })
             .frame(minHeight: 44, alignment: .leading)
             if list.worktrees.isEmpty, list.reportedAt != nil {
-                Text(WorktreesCopy.string("worktrees.empty")).font(.hub.rowContext).foregroundStyle(.secondary)
+                Text(WorktreesCopy.string("worktrees.empty")).font(.hub.rowContext).foregroundStyle(Color.hub.rowSecondary)
             }
             ForEach(list.worktrees) { worktree in
                 row(worktree, list: list)
             }
             if !list.branches.isEmpty {
-                Text(WorktreesCopy.string("worktrees.kept.title")).font(.hub.footnote).foregroundStyle(.secondary)
+                Text(WorktreesCopy.string("worktrees.kept.title")).font(.hub.footnote).foregroundStyle(Color.hub.rowSecondary)
                     .textCase(nil).accessibilityAddTraits(.isHeader)
-                Text(WorktreesCopy.string("worktrees.kept.hint")).font(.hub.footnote).foregroundStyle(.secondary)
+                Text(WorktreesCopy.string("worktrees.kept.hint")).font(.hub.footnote).foregroundStyle(Color.hub.rowSecondary)
                 ForEach(list.branches) { branch in
                     branchRow(branch, list: list)
                 }
             }
         } else if let error = store.failure(for: machine.machine) {
-            Text(SessionsRemoteCopy.message(for: error)).font(.hub.rowContext).foregroundStyle(.secondary)
+            Text(SessionsRemoteCopy.message(for: error)).font(.hub.rowContext).foregroundStyle(Color.hub.rowSecondary)
         } else {
             ProgressView()
         }
@@ -161,13 +161,13 @@ struct WorktreesSection: View {
         facts.append(worktree.local == .clean ? WorktreesCopy.string("worktrees.clean") : WorktreesCopy.named("worktrees.state.\(worktree.local.rawValue)"))
         return VStack(alignment: .leading, spacing: Spacing.xxs) {
             Text(worktree.repo).font(.hub.rowTitle)
-            Text(worktree.branch).font(.hub.footnote).foregroundStyle(.secondary)
-            ForEach(facts, id: \.self) { Text($0).font(.hub.footnote).foregroundStyle(.secondary) }
+            Text(worktree.branch).font(.hub.footnote).foregroundStyle(Color.hub.rowSecondary)
+            ForEach(facts, id: \.self) { Text($0).font(.hub.footnote).foregroundStyle(Color.hub.rowSecondary) }
             if let request, request.state.isFailure, request.code != "needs_force", Date.now.timeIntervalSince(request.createdAt ?? .now) < 600 {
                 Text(WorktreesCopy.failure(request)).font(.hub.footnote).foregroundStyle(Color.hub.statusAttentionText)
             }
             if working {
-                Text(WorktreesCopy.string("worktrees.removing")).font(.hub.footnote).foregroundStyle(.secondary)
+                Text(WorktreesCopy.string("worktrees.removing")).font(.hub.footnote).foregroundStyle(Color.hub.rowSecondary)
             } else {
                 Button(WorktreesCopy.string("worktrees.remove"), role: .destructive) { asking = worktree }
                     .disabled(!list.canAsk || list.manage == .off || worktree.local.blocksRemoval)
@@ -182,13 +182,13 @@ struct WorktreesSection: View {
         let working = store.isActing(branch.id) || request?.state.isWaiting == true
         return VStack(alignment: .leading, spacing: Spacing.xxs) {
             Text(branch.repo).font(.hub.rowTitle)
-            Text(branch.branch).font(.hub.footnote).foregroundStyle(.secondary)
-            Text(WorktreesCopy.string("worktrees.commits \(branch.commits)")).font(.hub.footnote).foregroundStyle(.secondary)
+            Text(branch.branch).font(.hub.footnote).foregroundStyle(Color.hub.rowSecondary)
+            Text(WorktreesCopy.string("worktrees.commits \(branch.commits)")).font(.hub.footnote).foregroundStyle(Color.hub.rowSecondary)
             if let request, request.state.isFailure {
                 Text(WorktreesCopy.failure(request)).font(.hub.footnote).foregroundStyle(Color.hub.statusAttentionText)
             }
             if working {
-                Text(WorktreesCopy.string("worktrees.deleting")).font(.hub.footnote).foregroundStyle(.secondary)
+                Text(WorktreesCopy.string("worktrees.deleting")).font(.hub.footnote).foregroundStyle(Color.hub.rowSecondary)
             } else {
                 Button(WorktreesCopy.string("worktrees.delete"), role: .destructive) { deleting = branch }
                     .disabled(!list.canAsk || list.manage == .off)

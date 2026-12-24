@@ -58,7 +58,7 @@ struct SessionDevServersStrip: View {
                     .lineLimit(1)
                 Text(detail(server))
                     .font(.hub.meta)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                     .lineLimit(1)
             }
             Spacer(minLength: Spacing.s)

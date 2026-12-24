@@ -34,7 +34,7 @@ struct PairDeviceView: View {
                         .font(.hub.stateSentence)
                     Text(SettingsCopy.string("settings.pair.detail"))
                         .font(.hub.rowContext)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                 }
                 .multilineTextAlignment(.center)
 
@@ -52,12 +52,12 @@ struct PairDeviceView: View {
                         .overlay {
                             Image(systemName: ErrorCopy.symbol(for: error.settingsErrorCase()))
                                 .font(.largeTitle)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Color.hub.rowSecondary)
                         }
                     VStack(spacing: Spacing.m) {
                         Text(ErrorCopy.message(for: error.settingsErrorCase()))
                             .font(.hub.rowContext)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.hub.rowSecondary)
                             .multilineTextAlignment(.center)
                         Button(CommonCopy.retry, systemImage: "arrow.clockwise") { Task { await load() } }
                             .buttonStyle(.bordered)
@@ -97,7 +97,7 @@ struct PairDeviceView: View {
                     .font(.hub.cardTitle)
                 Text(SettingsCopy.string("settings.pair.paired.detail"))
                     .font(.hub.rowContext)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
             }
             .multilineTextAlignment(.center)
             Button {

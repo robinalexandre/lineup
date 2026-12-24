@@ -56,7 +56,7 @@ struct SessionStatsRow: View {
                         Text(SessionStatsCopy.string("sessionstats.title")).font(.hub.footnote.weight(.semibold))
                         Spacer(minLength: 0)
                         Image(systemName: open ? "chevron.up" : "chevron.down")
-                            .font(.hub.meta).foregroundStyle(.secondary).accessibilityHidden(true)
+                            .font(.hub.meta).foregroundStyle(Color.hub.rowSecondary).accessibilityHidden(true)
                     }
                     .contentShape(.rect)
                 }
@@ -79,7 +79,7 @@ struct SessionStatsRow: View {
             periodPicker
             totals(stats)
             if stats.isEmpty {
-                Text(SessionStatsCopy.string("sessionstats.empty")).font(.hub.footnote).foregroundStyle(.secondary)
+                Text(SessionStatsCopy.string("sessionstats.empty")).font(.hub.footnote).foregroundStyle(Color.hub.rowSecondary)
             } else {
                 group(SessionStatsCopy.string("sessionstats.per_week"), rows: stats.weeks.reversed().map {
                     Row(id: $0.start, title: SessionStatsCopy.week($0), figures: $0.figures)
@@ -97,18 +97,18 @@ struct SessionStatsRow: View {
                             figures: $0.figures)
                     }, longest: stats.repos.map(\.figures.agentSeconds).max() ?? 0)
                     if stats.reposLeft > 0 {
-                        Text(SessionStatsCopy.string("sessionstats.more \(stats.reposLeft)")).font(.hub.footnote).foregroundStyle(.secondary)
+                        Text(SessionStatsCopy.string("sessionstats.more \(stats.reposLeft)")).font(.hub.footnote).foregroundStyle(Color.hub.rowSecondary)
                     }
                 }
             }
             Text(SessionStatsCopy.string("sessionstats.what_is_counted \(max(stats.idleGapSeconds / 60, 1))"))
-                .font(.hub.meta).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                .font(.hub.meta).foregroundStyle(Color.hub.rowSecondary).fixedSize(horizontal: false, vertical: true)
             if model.scope == .perso {
-                Text(SessionStatsCopy.string("sessionstats.scope_note")).font(.hub.meta).foregroundStyle(.secondary)
+                Text(SessionStatsCopy.string("sessionstats.scope_note")).font(.hub.meta).foregroundStyle(Color.hub.rowSecondary)
             }
         } else if store.error != nil {
             HStack(spacing: Spacing.s) {
-                Text(SessionStatsCopy.string("sessionstats.failed")).foregroundStyle(.secondary)
+                Text(SessionStatsCopy.string("sessionstats.failed")).foregroundStyle(Color.hub.rowSecondary)
                 Button(CommonCopy.retry) { Task { await store.load(scope: model.scope) } }.buttonStyle(.borderless)
             }
             .font(.hub.footnote)
@@ -140,7 +140,7 @@ struct SessionStatsRow: View {
     private func total(_ label: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: Spacing.xxs) {
             Text(value).font(.hub.rowTitle).monospacedDigit()
-            Text(label).font(.hub.meta).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text(label).font(.hub.meta).foregroundStyle(Color.hub.rowSecondary).fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .combine)
     }
@@ -159,7 +159,7 @@ struct SessionStatsRow: View {
                 HStack(spacing: Spacing.s) {
                     VStack(alignment: .leading, spacing: 0) {
                         Text(row.title).lineLimit(1).truncationMode(.middle)
-                        if let subtitle = row.subtitle { Text(subtitle).font(.hub.meta).foregroundStyle(.secondary) }
+                        if let subtitle = row.subtitle { Text(subtitle).font(.hub.meta).foregroundStyle(Color.hub.rowSecondary) }
                     }
                     .frame(minWidth: 90, alignment: .leading)
                     ProgressView(value: longest > 0 ? row.figures.agentSeconds : 0, total: max(longest, 1))

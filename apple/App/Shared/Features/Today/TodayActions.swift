@@ -133,9 +133,10 @@ struct TodayActions {
         quick(.other, .markHandled, on: item)
     }
 
-    /// The Mac's visible button on a row of À traiter; nil where the row cannot be handled.
+    /// The Mac's visible button on a row of À traiter; nil where the row cannot be handled, or
+    /// still waits for an answer: there it stays in the menu.
     func handle(_ item: AttentionItem) -> (@MainActor () -> Void)? {
-        guard overview.canMarkHandled(item) else { return nil }
+        guard overview.canMarkHandled(item), !item.needsAnswer, !item.answeredElsewhere else { return nil }
         return { run(.markHandled, on: item) }
     }
 
@@ -173,7 +174,7 @@ struct TodayActions {
         case .pr:
             if item.tone == .attention {
                 return (
-                    [sheet(.acknowledge, "today.action.acknowledge", "bell.slash", key: "a", .dev(.ackPullRequest(id: item.itemID)), primary: true)],
+                    [sheet(.acknowledge, "today.action.acknowledge", "eye.slash", key: "a", .dev(.ackPullRequest(id: item.itemID)), primary: true)],
                     [
                         // The ack sheet carries the "until" date; DevRoute has no way yet to open it
                         // on that field (reported to A7 and A9).
@@ -493,7 +494,7 @@ struct TodayActions {
         case .reminderSnooze: "clock.arrow.circlepath"
         case .reminderDelete: "trash"
         case .markRead: "envelope.open"
-        case .acknowledgeRun: "bell.slash"
+        case .acknowledgeRun: "eye.slash"
         case .skipTask: "forward.end"
         case .cancelTask, .handoffCancel: "xmark.circle"
         case .unfollow: "eye.slash"

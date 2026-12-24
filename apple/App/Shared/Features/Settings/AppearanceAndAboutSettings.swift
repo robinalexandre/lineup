@@ -146,7 +146,7 @@ struct AboutSettings: View {
                         .font(.hub.sectionTitle)
                     Text(SettingsCopy.string("settings.about.tagline"))
                         .font(.hub.rowContext)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                         .multilineTextAlignment(.center)
                 }
                 .frame(maxWidth: .infinity)

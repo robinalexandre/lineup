@@ -38,7 +38,7 @@ struct LinkPullRequestSheet: View {
                 if candidates.isEmpty {
                     Text(SessionsCopy.string(allCandidates.isEmpty ? "sessions.prlinks.none" : "sessions.prlinks.no_match"))
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                 }
                 ForEach(candidates, id: \.self) { pr in
                     Button {
@@ -135,7 +135,7 @@ struct LinkPullRequestSheet: View {
                 .multilineTextAlignment(.leading)
             Text(pr.title == nil ? (pr.status.map(Self.statusWord) ?? "") : "\(pr.label)\(pr.status.map { " · " + Self.statusWord($0) } ?? "")")
                 .font(.footnote.monospaced())
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(.rect)

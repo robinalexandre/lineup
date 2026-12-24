@@ -76,7 +76,8 @@ struct SessionChangesSendSheet: View {
                     Button(DevCopy.string("dev.session.send"), systemImage: "paperplane.fill") { send(draft) }
                         .devProminent()
                         .devSheetButton()
-                        .disabled(!draft.canSend || isSending)
+                        .disabled(!draft.canSend && !isSending)
+                        .showsProgress(isSending)
                 }
             }
         }
@@ -102,7 +103,7 @@ struct SessionChangesSendSheet: View {
                     ProgressView().controlSize(.small)
                     Text(SessionsCopy.string("sessions.changes.send.sending"))
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                 }
             }
         } header: {
@@ -128,7 +129,7 @@ struct SessionChangesSendSheet: View {
                     Text(SessionsCopy.string("sessions.changes.send.sent")).font(.body.weight(.semibold))
                     Text(SessionsCopy.string("sessions.changes.send.sent.detail"))
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             } icon: {

@@ -136,7 +136,8 @@ struct NightLineEditor: View {
                         if problem == nil { dismiss() }
                     }
                 }
-                .disabled(busy || trimmed.isEmpty)
+                .disabled(!busy && trimmed.isEmpty)
+                .showsProgress(busy, expecting: .quick)
             }
         }
     }

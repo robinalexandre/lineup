@@ -199,7 +199,7 @@ struct DiffNoteCard: View {
                 .accessibilityHidden(true)
             Text(verbatim: place)
                 .font(.hub.ref(.caption))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
                 .lineLimit(1)
                 .truncationMode(.middle)
             Spacer(minLength: Spacing.s)
@@ -237,7 +237,7 @@ struct DiffNoteCard: View {
             if note.outdated {
                 Label(DevCopy.string("dev.notes.outdated"), systemImage: "clock.arrow.circlepath")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
             }
             ScrollView(.horizontal) {
                 VStack(alignment: .leading, spacing: 0) {
@@ -255,7 +255,7 @@ struct DiffNoteCard: View {
             if !note.head.isEmpty {
                 Text(DevCopy.string("dev.notes.written_at \(note.shortHead)"))
                     .font(.hub.ref(.caption2))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
             }
         }
     }
@@ -338,7 +338,7 @@ struct DiffNotesSummary: View {
             }
             Text(DevCopy.string("dev.notes.sent_footnote"))
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(Spacing.cardPadding)
@@ -436,7 +436,7 @@ struct DiffNoteComposerSheet: View {
                 Section {
                     Label(composer.subject, systemImage: "note.text")
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                 }
                 Section {
                     TextField(DevCopy.string("dev.notes.placeholder"), text: binding, axis: .vertical)

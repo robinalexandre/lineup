@@ -21,7 +21,7 @@ struct PullRequestSessionsSection: View {
             if listed.isEmpty {
                 Text(DevCopy.string("dev.sessions.empty"))
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                     .padding(Spacing.cardPadding)
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else {
@@ -60,7 +60,7 @@ struct PullRequestSessionsSection: View {
                         .multilineTextAlignment(.leading)
                     Text([session.machine, session.branch].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                         .lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -112,7 +112,7 @@ struct LinkSessionSheet: View {
                     } else {
                         Text(DevCopy.string(offered.isEmpty ? "dev.sessions.none" : "dev.sessions.no_match"))
                             .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.hub.rowSecondary)
                     }
                 }
                 ForEach(shown) { session in
@@ -127,7 +127,7 @@ struct LinkSessionSheet: View {
                                 .multilineTextAlignment(.leading)
                             Text([session.place, session.branch, session.machine].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
                                 .font(.footnote.monospaced())
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Color.hub.rowSecondary)
                                 .lineLimit(1)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)

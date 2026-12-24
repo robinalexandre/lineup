@@ -32,14 +32,14 @@ struct TranscriptLiveTail: View {
             if let failure = tail.failure {
                 Label(SessionsCopy.redactedPlain(failure), systemImage: "exclamationmark.circle")
                     .font(.hub.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
             }
             if tail.isRunning {
                 HStack(spacing: Spacing.s) {
                     StatusGlyph(.running)
                     Text(SessionsRemoteCopy.string("sessions.remote.live"))
                         .font(.hub.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                 }
                 .accessibilityElement(children: .combine)
             }
@@ -61,7 +61,7 @@ struct TranscriptLiveTail: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .font(.hub.footnote)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(Color.hub.rowSecondary)
     }
 }
 

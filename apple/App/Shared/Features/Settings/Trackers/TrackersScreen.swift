@@ -110,7 +110,7 @@ struct TrackersScreen: View {
 
     private var intro: some View {
         Section {
-            Text(TrackersCopy.string("trackers.subtitle")).font(.hub.footnote).foregroundStyle(.secondary)
+            Text(TrackersCopy.string("trackers.subtitle")).font(.hub.footnote).foregroundStyle(Color.hub.rowSecondary)
             if let problem {
                 Text(problem).font(.hub.footnote).foregroundStyle(Color.hub.statusAttentionText)
             }
@@ -123,7 +123,7 @@ struct TrackersScreen: View {
     private var accounts: some View {
         if store.accounts.isEmpty {
             Section {
-                Text(TrackersCopy.string("trackers.accounts.empty")).foregroundStyle(.secondary)
+                Text(TrackersCopy.string("trackers.accounts.empty")).foregroundStyle(Color.hub.rowSecondary)
             } header: {
                 Text(TrackersCopy.string("trackers.accounts.title"))
             }
@@ -142,7 +142,7 @@ struct TrackersScreen: View {
 
     @ViewBuilder
     private func accountRows(_ account: TrackerAccount) -> some View {
-        Text(summary(account)).font(.hub.footnote).foregroundStyle(.secondary)
+        Text(summary(account)).font(.hub.footnote).foregroundStyle(Color.hub.rowSecondary)
         if account.tokenRefused {
             SettingsNotice(symbol: "exclamationmark.triangle.fill", tone: Color.hub.statusAttention, text: TrackersCopy.string("trackers.token_refused"))
         }
@@ -207,7 +207,7 @@ struct TrackersScreen: View {
                     text: TrackersCopy.string("trackers.issues.account_failed \(label(of: failed.account))"))
             }
             if store.issues.isEmpty, store.issuesError == nil {
-                Text(TrackersCopy.string("trackers.issues.empty")).foregroundStyle(.secondary)
+                Text(TrackersCopy.string("trackers.issues.empty")).foregroundStyle(Color.hub.rowSecondary)
             }
             ForEach(store.issues) { issue in
                 TrackerIssueRow(
@@ -253,7 +253,7 @@ private struct TrackerIssueRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.xxs) {
-            Text(issue.key).font(.hub.footnote.monospaced()).foregroundStyle(.secondary)
+            Text(issue.key).font(.hub.footnote.monospaced()).foregroundStyle(Color.hub.rowSecondary)
             if let page = issue.page {
                 Link(destination: page) {
                     Text(issue.title).font(.hub.rowTitle).multilineTextAlignment(.leading)
@@ -263,7 +263,7 @@ private struct TrackerIssueRow: View {
             } else {
                 Text(issue.title).font(.hub.rowTitle)
             }
-            Text(TrackersCopy.line(issue)).font(.hub.footnote).foregroundStyle(.secondary)
+            Text(TrackersCopy.line(issue)).font(.hub.footnote).foregroundStyle(Color.hub.rowSecondary)
             if issue.write {
                 Button(TrackersCopy.string("trackers.issues.status"), action: move)
                     .accessibilityLabel(TrackersCopy.string("trackers.issues.change \(issue.key)"))
@@ -271,7 +271,7 @@ private struct TrackerIssueRow: View {
             }
             if let start {
                 Button(TrackersCopy.string("trackers.issues.start"), action: start)
-                    .disabled(starting)
+                    .showsProgress(starting)
                     .accessibilityLabel(TrackersCopy.string("trackers.issues.start.for \(issue.key)"))
                     .accessibilityIdentifier("Tracker.start.\(issue.id)")
                     .frame(minHeight: 44, alignment: .leading)

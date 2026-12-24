@@ -984,6 +984,64 @@
         }
       }
     },
+    "sessions.filter.grouped" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Group by computer and repository"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agrupar por ordenador y repositorio"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grouper par ordinateur et dépôt"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "按电脑和仓库分组"
+          }
+        }
+      }
+    },
+    "sessions.section.recent" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recent"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recientes"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Récentes"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最近"
+          }
+        }
+      }
+    },
     "sessions.filter.menu" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7820,7 +7878,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Waits for your answer"
+            "value" : "Waiting for your answer"
           }
         },
         "es" : {
@@ -8326,25 +8384,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Titles and messages"
+            "value" : "Search titles and messages"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Títulos y mensajes"
+            "value" : "Buscar en títulos y mensajes"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Titres et messages"
+            "value" : "Rechercher dans les titres et messages"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "标题和消息"
+            "value" : "搜索标题和消息"
           }
         }
       }

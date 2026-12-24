@@ -181,7 +181,7 @@ struct SettingsDeviceRow: View {
                 }
                 Text(context)
                     .font(.hub.rowContext)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                     .lineLimit(2)
             }
             Spacer(minLength: Spacing.s)
@@ -311,7 +311,7 @@ struct LocationSharingSection: View {
                         Label(SettingsCopy.string("settings.devices.location.regular"), systemImage: "point.topleft.down.to.point.bottomright.curvepath")
                         Text(SettingsCopy.string("settings.devices.location.regular.detail"))
                             .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.hub.rowSecondary)
                     }
                 }
                 LabeledContent(SettingsCopy.string("settings.devices.location.zones"), value: "\(model.location.zoneCount)")

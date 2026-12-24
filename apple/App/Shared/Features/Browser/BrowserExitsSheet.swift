@@ -46,7 +46,7 @@ struct BrowserExitsSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(BrowserCopy.string("exits.save")) { Task { await save() } }
-                        .disabled(saving)
+                        .showsProgress(saving, expecting: .quick)
                         .accessibilityIdentifier("exits.save")
                 }
             }

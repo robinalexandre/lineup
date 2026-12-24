@@ -209,12 +209,12 @@ final class SearchLogicTests: XCTestCase {
 
     func testTheAcknowledgeSheetSaysWhatItAsksFor() {
         let pr = engine().actions(for: items[0]).first { $0.id == "pr:1#ack" }
-        XCTAssertEqual(pr?.title, "Acquitter avec une date, une note ou un rappel…")
+        XCTAssertEqual(pr?.title, "Masquer avec une date, une note ou un rappel…")
         let run = SearchItem(
             id: "build:1", group: .pipelines, title: "deploy", space: .pro, route: .dev(.run(id: "1")),
             ackRoute: .dev(.ackRun(id: "1"))
         ).indexed()
-        XCTAssertEqual(engine().actions(for: run).first { $0.id == "build:1#ack" }?.title, "Acquitter avec une note…")
+        XCTAssertEqual(engine().actions(for: run).first { $0.id == "build:1#ack" }?.title, "Masquer avec une note…")
     }
 
     func testItemActionsFollowTheDesignOrder() {

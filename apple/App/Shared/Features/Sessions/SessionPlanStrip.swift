@@ -48,18 +48,18 @@ struct SessionPlanStrip: View {
                 .font(.hub.rowTitle)
             Text(Self.line(plan))
                 .font(.hub.meta)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if plan.live {
                 Text(SessionsCopy.string("sessions.plan.live"))
                     .font(.hub.meta)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
             }
             Image(systemName: "chevron.down")
                 .font(.footnote.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
                 .rotationEffect(.degrees(expanded ? 180 : 0))
                 .accessibilityHidden(true)
         }

@@ -68,7 +68,8 @@ struct IssueTemplateSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button(CommonCopy.save, action: save)
                         .keyboardShortcut(.return, modifiers: .command)
-                        .disabled(!canSave)
+                        .disabled(!canSave && !saving)
+                        .showsProgress(saving, expecting: .quick)
                         .accessibilityIdentifier("IssueTemplateSave")
                 }
             }

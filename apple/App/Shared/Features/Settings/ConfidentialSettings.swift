@@ -72,7 +72,7 @@ private struct ConfidentialNames: View {
             if names.isEmpty {
                 Text(SettingsCopy.string("settings.confidential.empty"))
                     .font(.hub.rowContext)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
             }
             ForEach(names, id: \.self) { name in
                 HStack(spacing: Spacing.m) {
@@ -82,7 +82,7 @@ private struct ConfidentialNames: View {
                     Button(CommonCopy.delete, systemImage: "minus.circle.fill", role: .destructive) { remove(name) }
                         .labelStyle(.iconOnly)
                         .buttonStyle(.borderless)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                     #endif
                 }
                 .accessibilityElement(children: .combine)

@@ -148,26 +148,26 @@ struct SessionGitScreen: View {
                 }
                 Label(Self.headLine(state, readAt: answer.readAt), systemImage: "number")
                     .font(.hub.ref(.footnote))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                 if let repo = state.repo {
                     Label {
                         Text(verbatim: repo).font(.hub.ref(.footnote)).lineLimit(1).truncationMode(.middle)
                     } icon: {
                         Image(systemName: "shippingbox")
                     }
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                 }
             }
             if store.isRefreshing(sessionID) {
                 HStack(spacing: Spacing.s) {
                     ProgressView().controlSize(.small)
-                    Text(SessionsCopy.string("sessions.git.reading")).font(.footnote).foregroundStyle(.secondary)
+                    Text(SessionsCopy.string("sessions.git.reading")).font(.footnote).foregroundStyle(Color.hub.rowSecondary)
                 }
             }
             if loaded.error?.isConnectivity == true {
                 Label(SessionsCopy.string("sessions.git.offline_cached"), systemImage: "wifi.slash")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
             }
             ForEach(Self.notices(answer, failure: store.refreshFailure(sessionID)), id: \.self) { notice in
                 Label(notice.text, systemImage: notice.symbol)
@@ -236,7 +236,7 @@ struct SessionGitScreen: View {
             if state.files.isEmpty {
                 Text(SessionsCopy.string("sessions.git.files.clean"))
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                     .padding(Spacing.cardPadding)
             } else {
                 CardRows(items: state.files) { file in
@@ -246,7 +246,7 @@ struct SessionGitScreen: View {
                             .lineLimit(1)
                             .truncationMode(.middle)
                         Spacer(minLength: Spacing.s)
-                        Text(verbatim: file.status).font(.hub.meta).foregroundStyle(.secondary)
+                        Text(verbatim: file.status).font(.hub.meta).foregroundStyle(Color.hub.rowSecondary)
                     }
                 }
             }
@@ -254,7 +254,7 @@ struct SessionGitScreen: View {
         if state.truncated {
             Label(SessionsCopy.string("sessions.git.files.truncated"), systemImage: "ellipsis.circle")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
                 .padding(.horizontal, Spacing.xs)
         }
         if !state.commits.isEmpty {
@@ -305,7 +305,7 @@ struct SessionGitScreen: View {
             .background(Color.hubSecondaryGroupedBackground, in: .rect(cornerRadius: Radius.card, style: .continuous))
             Text(SessionsCopy.string("sessions.git.actions.footnote"))
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, Spacing.xs)
         }
@@ -336,7 +336,7 @@ struct SessionGitScreen: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: Spacing.xxs) {
                     Text(title).font(.body.weight(.medium)).foregroundStyle(destructive ? Color.hub.statusAttentionText : .primary)
-                    Text(detail).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Text(detail).font(.footnote).foregroundStyle(Color.hub.rowSecondary).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary).accessibilityHidden(true)

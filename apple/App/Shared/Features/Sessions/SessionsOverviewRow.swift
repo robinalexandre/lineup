@@ -38,7 +38,7 @@ struct SessionsOverviewRow: View {
                 Spacer(minLength: 0)
                 Image(systemName: isOpen ? "chevron.up" : "chevron.down")
                     .font(.hub.meta)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                     .accessibilityHidden(true)
             }
             if !isOpen {

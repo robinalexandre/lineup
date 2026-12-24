@@ -3192,25 +3192,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Acknowledged"
+            "value" : "Hidden for now"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Confirmado"
+            "value" : "Oculto por ahora"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Acquitté"
+            "value" : "Masqué"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已确认"
+            "value" : "已暂时隐藏"
           }
         }
       }

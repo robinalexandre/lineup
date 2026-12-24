@@ -50,7 +50,7 @@ final class FeaturesTests: XCTestCase {
         let app = launch()
         XCTAssertTrue(app.staticTexts["3 choses à connecter"].waitForExistence(timeout: 15), app.debugDescription)
         XCTAssertTrue(app.staticTexts["Mails, nouveaux mails et relances"].exists)
-        XCTAssertTrue(heading("talk", in: app).exists, app.debugDescription)
+        reveal(heading("talk", in: app), in: app)
         XCTAssertEqual(heading("talk", in: app).value as? String, "Replié")
         XCTAssertFalse(row("push", in: app).exists)
         snapshot("features-iphone-light")

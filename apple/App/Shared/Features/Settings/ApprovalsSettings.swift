@@ -15,6 +15,8 @@ struct ApprovalsSettings: View {
     @State private var error: APIError?
     @State private var revoking: StandingGrant?
     @State private var granting: DeclinedPattern?
+    @State private var revokingNow: StandingGrant.ID?
+    @State private var grantingNow: DeclinedPattern.ID?
 
     var body: some View {
         Form {
@@ -88,7 +90,7 @@ struct ApprovalsSettings: View {
             if grants.isEmpty {
                 Text(SettingsCopy.string("settings.approvals.grants.empty"))
                     .font(.hub.rowContext)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
             }
             ForEach(grants) { grant in
                 HStack(alignment: .firstTextBaseline, spacing: Spacing.s) {
@@ -97,15 +99,16 @@ struct ApprovalsSettings: View {
                             .font(.hub.rowTitle)
                         Text(grant.label)
                             .font(.hub.rowContext)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.hub.rowSecondary)
                         Text(Self.uses(grant))
                             .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.hub.rowSecondary)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     Button(SettingsCopy.string("settings.approvals.revoke"), role: .destructive) { revoking = grant }
                         .buttonStyle(.borderless)
                         .font(.hub.rowContext.weight(.semibold))
+                        .showsProgress(revokingNow == grant.id, expecting: .quick)
                 }
             }
         } header: {
@@ -125,7 +128,7 @@ struct ApprovalsSettings: View {
                             : SettingsCopy.string("settings.approvals.count \(min(item.count, threshold)) \(threshold)")
                     )
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                 }
             }
         } header: {
@@ -145,6 +148,7 @@ struct ApprovalsSettings: View {
                     Button(SettingsCopy.string("settings.approvals.grant")) { granting = item }
                         .buttonStyle(.borderless)
                         .font(.hub.rowContext.weight(.semibold))
+                        .showsProgress(grantingNow == item.id, expecting: .quick)
                 }
             }
         } header: {
@@ -194,6 +198,8 @@ struct ApprovalsSettings: View {
     }
 
     private func revoke(_ grant: StandingGrant) async {
+        revokingNow = grant.id
+        defer { revokingNow = nil }
         do throws(APIError) {
             _ = try await client.send(Routes.Autonomy.revoke(grant.id))
         } catch {
@@ -204,6 +210,8 @@ struct ApprovalsSettings: View {
     }
 
     private func grant(_ pattern: DeclinedPattern) async {
+        grantingNow = pattern.id
+        defer { grantingNow = nil }
         do throws(APIError) {
             _ = try await client.send(Routes.Autonomy.grant(GrantForm(tool: pattern.tool, pattern: pattern.pattern)))
         } catch {

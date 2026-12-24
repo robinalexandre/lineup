@@ -7,25 +7,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Acknowledge"
+            "value" : "Hide for now"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Marcar como visto"
+            "value" : "Ocultar por ahora"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Acquitter"
+            "value" : "Masquer pour l’instant"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "确认"
+            "value" : "暂时隐藏"
           }
         }
       }
@@ -587,25 +587,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Acknowledge"
+            "value" : "Hide for now"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Marcar como visto"
+            "value" : "Ocultar por ahora"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Acquitter"
+            "value" : "Masquer pour l’instant"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "确认"
+            "value" : "暂时隐藏"
           }
         }
       }

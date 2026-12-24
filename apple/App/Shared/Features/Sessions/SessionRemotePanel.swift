@@ -171,7 +171,7 @@ struct SessionRemotePanel: View {
                                     : SessionsRemoteCopy.string("sessions.remote.composer.offline \(remote.overview?.queueHours.default ?? 48)")
                             )
                             .font(.hub.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.hub.rowSecondary)
                         }
                         if shellMode {
                             shellComposer
@@ -181,7 +181,7 @@ struct SessionRemotePanel: View {
                         if showsShellOff, !shellMode, let machine, !machine.runsShell {
                             Text(SessionsRemoteCopy.markdown(SessionsRemoteCopy.shellOff(machine)))
                                 .font(.hub.footnote)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Color.hub.rowSecondary)
                                 .fixedSize(horizontal: false, vertical: true)
                                 .accessibilityIdentifier("SessionShellOff")
                         }
@@ -334,11 +334,15 @@ struct SessionRemotePanel: View {
 
     // MARK: Parts
 
-    /// What waits and runs stops there and scrolls, so the transcript keeps the larger part.
+    /// What waits and runs stops there and scrolls, so the transcript keeps the larger part. A
+    /// prompt gets the room of its answer buttons, except while the keyboard takes that room.
     #if os(macOS)
-        private var upperMaxHeight: CGFloat { 160 }
+        private var upperMaxHeight: CGFloat { prompts.isEmpty ? 160 : 300 }
     #else
-        private var upperMaxHeight: CGFloat { verticalSizeClass == .compact ? 120 : 220 }
+        private var upperMaxHeight: CGFloat {
+            if verticalSizeClass == .compact { return 120 }
+            return prompts.isEmpty || composerFocused ? 220 : 320
+        }
     #endif
 
     private var hasUpper: Bool {
@@ -355,7 +359,7 @@ struct SessionRemotePanel: View {
                 if prompts.count > 1 {
                     Text(SessionsRemoteCopy.string("sessions.remote.prompt.more \(prompts.count - 1)"))
                         .font(.hub.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                 }
             }
             ForEach(queuedMessages) { queuedRow($0) }
@@ -658,7 +662,7 @@ struct SessionRemotePanel: View {
             ForEach(agentNotes, id: \.self) { note in
                 Text(note)
                     .font(.hub.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if !images.isEmpty {
@@ -913,7 +917,7 @@ struct SessionRemotePanel: View {
             } label: {
                 Label(SessionQueueCopy.string("composer.hide_keyboard"), systemImage: "keyboard.chevron.compact.down")
                     .labelStyle(.iconOnly)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                     .frame(width: HubSize.touchTarget, height: HubSize.touchTarget)
                     .contentShape(.rect)
             }
@@ -1245,7 +1249,7 @@ struct SessionRemotePanel: View {
                 if saved.isEmpty {
                     Text(SessionsRemoteCopy.string("sessions.remote.shell.quick.empty \(repo)"))
                         .font(.hub.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
                 } else {
@@ -1426,7 +1430,7 @@ struct SessionRemotePanel: View {
                             .layoutPriority(1)
                         Text(SessionsCopy.redacted(text))
                             .font(.hub.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.hub.rowSecondary)
                             .lineLimit(1)
                             .truncationMode(.tail)
                     }
@@ -1447,18 +1451,18 @@ struct SessionRemotePanel: View {
                         }
                     }
                     .font(.hub.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                 }
                 if !command.isShell, let ran = Self.ranWith(command) {
                     Label(ran, systemImage: "cpu")
                         .font(.hub.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                         .accessibilityIdentifier("SessionCommandModel")
                 }
                 if let detail = shownDetail(of: command) {
                     Text(SessionsCopy.redacted(detail))
                         .font(.hub.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                         .lineLimit(2)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -1502,7 +1506,7 @@ struct SessionRemotePanel: View {
                 if let detail { Text(SessionsCopy.redacted(detail)).lineLimit(2) }
             }
             .font(.hub.footnote)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.hub.rowSecondary)
         }
     }
 
@@ -1511,7 +1515,7 @@ struct SessionRemotePanel: View {
             StatusGlyph(SessionsRemoteCopy.statusTone(of: machine))
             Text(SessionsRemoteCopy.markdown("\(machine.machine) · \(SessionsRemoteCopy.status(of: machine, now: HubClock.now))"))
                 .font(.hub.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: Spacing.s)
             Button(SessionsRemoteCopy.string("sessions.remote.composer.settings")) {

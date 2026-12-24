@@ -62,7 +62,7 @@ struct PullRequestFilesView: View {
             if loaded.value != nil, loaded.error?.isConnectivity == true {
                 Label(DevCopy.string("dev.files.offline_cached"), systemImage: "wifi.slash")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                     .padding(.horizontal, Spacing.xs)
             }
             switch loaded {
@@ -270,7 +270,7 @@ struct PullRequestFilesView: View {
                 HStack(spacing: Spacing.m) {
                     Label(DevCopy.string("dev.notes.unavailable"), systemImage: "exclamationmark.triangle")
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                     Button(CommonCopy.retry, systemImage: "arrow.clockwise") { Task { await store.loadNotes(pr: pr.id) } }
                         .font(.footnote.weight(.semibold))
                         .buttonStyle(.bordered)
@@ -333,7 +333,7 @@ struct PullRequestFilesView: View {
         if files.files.isEmpty {
             Text(DevCopy.string("dev.files.empty"))
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
                 .padding(.horizontal, Spacing.xs)
         } else {
             VStack(alignment: .leading, spacing: Spacing.m) {
@@ -362,13 +362,13 @@ struct PullRequestFilesView: View {
             if notes != nil {
                 Label(Self.notesFootnote, systemImage: "note.text")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, Spacing.xs)
             } else if comments != nil {
                 Label(Self.lineFootnote, systemImage: "text.bubble")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, Spacing.xs)
             }
@@ -376,7 +376,7 @@ struct PullRequestFilesView: View {
         if files.truncated {
             Label(DevCopy.string("dev.files.list_truncated \(files.files.count) \(files.changedFiles)"), systemImage: "scissors")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, Spacing.xs)
         }
@@ -436,7 +436,7 @@ struct PullRequestFilesView: View {
         if case .server(_, "not_github"?, _) = error {
             Label(DevCopy.string("dev.files.not_github"), systemImage: "info.circle")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, Spacing.xs)
         } else {
@@ -453,7 +453,7 @@ struct PullRequestFilesView: View {
                         Image(systemName: error.isConnectivity ? "wifi.slash" : "exclamationmark.triangle")
                     }
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                     Button(CommonCopy.retry, systemImage: "arrow.clockwise") {
                         Task { await store.loadFiles(pr: pr.id) }
                     }
@@ -592,13 +592,13 @@ struct FileCard: View {
                     if let previous = file.previousPath, previous != file.path {
                         Text(DevCopy.string("dev.files.renamed_from \(previous)"))
                             .font(.hub.ref(.footnote))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.hub.rowSecondary)
                             .lineLimit(1)
                             .truncationMode(.middle)
                     }
                     Text(Self.status(file.status))
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                 }
                 Spacer(minLength: Spacing.s)
                 if file.image == nil {
@@ -606,7 +606,7 @@ struct FileCard: View {
                 }
                 Image(systemName: "chevron.forward")
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                     .rotationEffect(.degrees(isUnfolded ? 90 : 0))
             }
             .padding(.horizontal, Spacing.cardPadding)
@@ -647,7 +647,7 @@ struct FileCard: View {
     private func note(_ text: String, symbol: String) -> some View {
         Label(text, systemImage: symbol)
             .font(.footnote)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.hub.rowSecondary)
             .fixedSize(horizontal: false, vertical: true)
             .padding(Spacing.cardPadding)
     }
@@ -721,7 +721,7 @@ private struct HunkView: View {
         VStack(alignment: .leading, spacing: Spacing.s) {
             Text(verbatim: header)
                 .font(.hub.ref(.caption))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .accessibilityLabel(accessibilityHeader)
@@ -912,7 +912,7 @@ private struct DiffLineRow: View {
             .buttonStyle(.plain)
             .help(DevCopy.string("dev.conversation.comment_line.label \(path) \(line.new ?? line.old ?? 0)"))
         } else {
-            text.foregroundStyle(.secondary)
+            text.foregroundStyle(Color.hub.rowSecondary)
         }
     }
 
@@ -975,7 +975,7 @@ private struct HunkQuestionSheet: View {
                 Section {
                     Label(subject, systemImage: "text.magnifyingglass")
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                 }
                 Section {
                     TextField(DevCopy.string("dev.files.question.placeholder"), text: binding, axis: .vertical)

@@ -1094,7 +1094,7 @@ AttentionItem = {
   when there is none. `needs_answer` is true for a row that waits for the user's answer:
   a run note that asked something (`needs_you`), and with §5.1 a session's prompt and a
   deployment waiting. Such a row leaves only once answered: the apps offer no way to
-  dismiss it (no "Terminer", no "Acquitter"), opening it reads it, never removes it.
+  dismiss it (no "Terminer", no "Masquer pour l’instant"), opening it reads it, never removes it.
 - Which handoffs wait uses the requesting device's `machine`; a device with none (an
   iPhone) counts as `iphone`, the `from` of the notes it writes.
 - `today.reminders_later` holds the reminders not due yet that come later today (a

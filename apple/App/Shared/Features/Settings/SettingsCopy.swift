@@ -31,6 +31,7 @@ enum SettingsCopy {
         case .data: string("settings.section.data")
         case .appearance: string("settings.section.appearance")
         case .updates: string("settings.section.updates")
+        case .help: string("settings.section.help")
         case .about: string("settings.section.about")
         }
     }

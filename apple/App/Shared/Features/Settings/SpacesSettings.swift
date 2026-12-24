@@ -34,7 +34,7 @@ struct SpacesSettings: View {
                     if groups.isEmpty {
                         Text(SettingsCopy.string("settings.spaces.groups.empty"))
                             .font(.hub.rowContext)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.hub.rowSecondary)
                     }
                     ForEach(groups, id: \.self) { group in
                         groupRow(group, in: groups)
@@ -96,7 +96,7 @@ struct SpacesSettings: View {
             }
             .labelStyle(.iconOnly)
             .buttonStyle(.borderless)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.hub.rowSecondary)
             #endif
         }
         .accessibilityElement(children: .combine)

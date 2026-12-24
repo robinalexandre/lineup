@@ -360,7 +360,7 @@ Le serveur le fait tout seul (`whatsapp_watchdog.py`) :
   vous seul pouvez lier le téléphone à nouveau.
 
 Quand les redémarrages sont épuisés, ou que la session attend son QR code ou a échoué,
-l'app Lineup le dit : une ligne « WhatsApp » dans « À traiter » sur Aujourd'hui, la même sous
+l'app Lineup le dit : une ligne « WhatsApp » dans « À toi » sur Aujourd'hui, la même sous
 WhatsApp dans Réglages › Discussion principale, et une seule notification pour l'incident,
 pas une par lecture ratée. Elles s'en vont d'elles-mêmes à la première lecture qui marche.
 Ensuite :

@@ -12,7 +12,7 @@ extension WorkStatus {
         case .needsYou: "questionmark.circle.fill"
         case .done: "checkmark.circle.fill"
         case .failed: "xmark.circle.fill"
-        case .idle: "circle"
+        case .idle: "circle.fill"
         }
     }
 
@@ -69,7 +69,7 @@ public enum ItemStatus: String, CaseIterable, Hashable, Sendable {
     case running
     /// Done: mergeable, CI green, succeeded.
     case ready
-    /// Acknowledged until it changes: idle, with `bell.slash.fill`.
+    /// Acknowledged until it changes: idle, with `eye.slash.fill`.
     case acknowledged
     /// Waiting for others, upcoming, final.
     case quiet
@@ -99,7 +99,7 @@ public enum ItemStatus: String, CaseIterable, Hashable, Sendable {
 
     public var symbol: String {
         switch self {
-        case .acknowledged: "bell.slash.fill"
+        case .acknowledged: "eye.slash.fill"
         case .parked: "moon.fill"
         default: work.symbol
         }
@@ -107,7 +107,7 @@ public enum ItemStatus: String, CaseIterable, Hashable, Sendable {
 
     public var outlineSymbol: String {
         switch self {
-        case .acknowledged: "bell.slash"
+        case .acknowledged: "eye.slash"
         case .parked: "moon"
         default: work.outlineSymbol
         }
@@ -158,9 +158,10 @@ public struct StatusGlyph: View {
             .symbolEffect(
                 .variableColor.iterative.dimInactiveLayers.nonReversing, options: .repeating,
                 isActive: spins)
-            .font(.system(size: size * 0.86, weight: .semibold))
+            // Idle is a small dot: an empty circle reads as a box to tick.
+            .font(.system(size: size * (status.symbol == WorkStatus.idle.symbol ? 0.4 : 0.86), weight: .semibold))
             .foregroundStyle(marksInDark ? Color.black.opacity(0.8) : glyphColor, glyphColor)
-            .opacity(asLastSeen ? 0.6 : 1)
+            .opacity(asLastSeen ? 0.8 : 1)
             .frame(width: size, height: size)
             .accessibilityElement()
             .accessibilityLabel(label)

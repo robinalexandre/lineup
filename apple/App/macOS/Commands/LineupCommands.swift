@@ -29,6 +29,11 @@ struct LineupCommands: Commands {
         viewMenu
         goMenu
         itemMenu
+        CommandGroup(replacing: .help) {
+            Button(SettingsCopy.string("settings.section.help")) {
+                SearchNavigation.go(to: .settings(.section(.help)), model: model)
+            }
+        }
     }
 
     // MARK: Fichier

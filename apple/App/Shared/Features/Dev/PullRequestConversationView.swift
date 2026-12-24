@@ -92,7 +92,7 @@ struct PullRequestConversationSection: View {
         if threads.isEmpty {
             Text(DevCopy.string("dev.conversation.none"))
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
                 .padding(Spacing.cardPadding)
         }
         let states = acts && talk.actsOnOpenPR && HubCapabilities.resolvingThreadsAfterPush
@@ -170,7 +170,7 @@ struct PullRequestConversationSection: View {
     private func note(_ text: String, symbol: String) -> some View {
         Label(text, systemImage: symbol)
             .font(.footnote)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.hub.rowSecondary)
             .fixedSize(horizontal: false, vertical: true)
             .padding(Spacing.cardPadding)
     }
@@ -193,7 +193,7 @@ struct PullRequestConversationSection: View {
                 Image(systemName: error.isConnectivity ? "wifi.slash" : "exclamationmark.triangle")
             }
             .font(.subheadline)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.hub.rowSecondary)
             Button(CommonCopy.retry, systemImage: "arrow.clockwise") {
                 Task { await store.loadConversation(pr: pr.id) }
             }
@@ -227,7 +227,7 @@ private struct ThreadView: View {
             if let place {
                 Label(place, systemImage: "doc.text")
                     .font(.hub.ref(.caption))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                     .lineLimit(2)
                     .truncationMode(.middle)
             }
@@ -286,12 +286,12 @@ private struct CommentView: View {
                 if comment.bot {
                     Text(DevCopy.string("dev.conversation.bot"))
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                 }
                 if let at = comment.at {
                     Text(verbatim: "· " + RelativeAge().ago(at))
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                         .lineLimit(1)
                 }
             }
@@ -407,7 +407,7 @@ struct PullRequestCommentSheet: View {
                 Section {
                     Label(draft.subject, systemImage: symbol)
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                         .lineLimit(3)
                         .truncationMode(.middle)
                 }

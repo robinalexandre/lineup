@@ -36,7 +36,7 @@ struct ToolRequestSheet: View {
                         Text(ConnectedToolsCopy.string("connectedTools.request.note"))
                     }
                     .font(.hub.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                     Text(verbatim: request.text)
                         .font(.hub.body)
                         .textSelection(.enabled)
@@ -76,7 +76,7 @@ struct ToolRequestSheet: View {
             if let problem {
                 SettingsNotice(symbol: "exclamationmark.circle.fill", tone: .hub.statusPending, text: problem)
             } else if request.canBeAllowed, !wasReadWhole {
-                Text(ConnectedToolsCopy.string("connectedTools.request.read_first")).font(.hub.footnote).foregroundStyle(.secondary)
+                Text(ConnectedToolsCopy.string("connectedTools.request.read_first")).font(.hub.footnote).foregroundStyle(Color.hub.rowSecondary)
             }
             if !isOver {
                 HStack(spacing: Spacing.m) {
@@ -86,7 +86,8 @@ struct ToolRequestSheet: View {
                         Text(ConnectedToolsCopy.string("connectedTools.request.deny")).frame(maxWidth: .infinity, minHeight: 32)
                     }
                     .buttonStyle(.bordered)
-                    .disabled(sending != nil)
+                    .disabled(sending == .allow)
+                    .showsProgress(sending == .deny)
                     .accessibilityIdentifier("ToolRequest.deny")
                     if request.canBeAllowed {
                         Button {
@@ -261,7 +262,7 @@ struct AddConnectedToolSheet: View {
             .accessibilityIdentifier("ConnectedTools.scope.\(scope.name)")
         } else {
             RowText(ConnectedToolsCopy.scope(scope.name), detail: ConnectedToolsCopy.string("connectedTools.add.unavailable"))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
         }
     }
 

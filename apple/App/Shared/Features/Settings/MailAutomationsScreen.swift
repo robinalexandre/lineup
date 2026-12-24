@@ -16,6 +16,8 @@ struct MailAutomationsScreen: View {
     @State private var error: APIError?
     @State private var deleting: MailRule?
     @State private var working: Set<String> = []
+    /// The choice being sent for each offer.
+    @State private var answering: [String: Bool] = [:]
     /// One key per offer answered, kept across a retry so the hub makes the rule once.
     @State private var keys: [String: String] = [:]
 
@@ -75,8 +77,10 @@ struct MailAutomationsScreen: View {
                         Button(SettingsCopy.string("settings.mails.offer.always")) { Task { await answer(offer, accept: true) } }
                             .buttonStyle(.borderedProminent)
                             .tint(Color.hub.tint)
+                            .showsProgress(answering[offer.id] == true)
                         Button(SettingsCopy.string("settings.mails.offer.no")) { Task { await answer(offer, accept: false) } }
                             .buttonStyle(.bordered)
+                            .showsProgress(answering[offer.id] == false, expecting: .quick)
                     }
                     .font(.hub.rowContext.weight(.semibold))
                     .disabled(working.contains(offer.id))
@@ -95,7 +99,7 @@ struct MailAutomationsScreen: View {
             if rules.isEmpty {
                 Text(SettingsCopy.string("settings.mails.rules.empty"))
                     .font(.hub.rowContext)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
             }
             ForEach(rules) { rule in
                 MailRuleRow(rule: rule, toggle: { on in Task { await setEnabled(rule, on) } })
@@ -120,7 +124,7 @@ struct MailAutomationsScreen: View {
             if activity.activity.isEmpty {
                 Text(SettingsCopy.string("settings.mails.activity.empty"))
                     .font(.hub.rowContext)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
             }
             ForEach(activity.activity) { action in
                 MailActionRow(action: action, isWorking: working.contains(action.id)) { Task { await undo(action) } }
@@ -182,7 +186,11 @@ struct MailAutomationsScreen: View {
         let key = keys[offer.id] ?? UUID().uuidString.lowercased()
         keys[offer.id] = key
         working.insert(offer.id)
-        defer { working.remove(offer.id) }
+        answering[offer.id] = accept
+        defer {
+            working.remove(offer.id)
+            answering[offer.id] = nil
+        }
         do throws(APIError) {
             let result = try await client.send(Routes.MailAutomations.answer(offer: offer.id, accept: accept, idempotencyKey: key))
             keys[offer.id] = nil
@@ -234,15 +242,15 @@ private struct MailRuleRow: View {
                         .foregroundStyle(Color.hub.tint)
                     Text(SettingsCopy.string("settings.mails.rule.proposes.why"))
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Text(Self.created(rule))
                     .font(.hub.rowContext)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                 Text(Self.uses(rule))
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                     .lineLimit(2)
             }
         }
@@ -287,23 +295,23 @@ private struct MailActionRow: View {
                 if !action.from.isEmpty {
                     Text(action.from)
                         .font(.hub.rowContext)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                         .lineLimit(1)
                 }
                 Text(line)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if action.isUndone {
                 Text(SettingsCopy.string("settings.mails.undone"))
                     .font(.hub.rowContext)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
             } else if action.undoable {
                 Button(SettingsCopy.string("settings.mails.undo")) { undo() }
                     .buttonStyle(.borderless)
                     .font(.hub.rowContext.weight(.semibold))
-                    .disabled(isWorking)
+                    .showsProgress(isWorking)
             }
         }
         .accessibilityElement(children: .combine)

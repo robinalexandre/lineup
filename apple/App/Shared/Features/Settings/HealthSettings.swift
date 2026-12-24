@@ -11,6 +11,7 @@ struct HealthSettings: View {
     @State private var offered: [HealthDataType]?
     @State private var confirmsOff = false
     @State private var refused: HealthDataType?
+    @State private var allowingAll = false
 
     private var health: HealthSync { model.health }
 
@@ -20,19 +21,22 @@ struct HealthSettings: View {
                 Section {
                     Label(HealthCopy.string("health.intro"), systemImage: "heart.text.square.fill")
                         .font(.hub.rowContext)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                 }
             }
             Section {
                 Button {
                     Task {
+                        allowingAll = true
+                        defer { allowingAll = false }
                         let now = await health.allowAll(offered ?? HealthDataType.allCases)
                         if !now { refused = .steps }
                     }
                 } label: {
                     Label(HealthCopy.string("health.allow_all"), systemImage: "checkmark.circle.fill")
                 }
-                .disabled(health.isWorking)
+                .disabled(health.isWorking && !allowingAll)
+                .showsProgress(allowingAll)
             } footer: {
                 SettingsFooter(HealthCopy.string("health.allow_all.footer"))
             }
@@ -52,7 +56,7 @@ struct HealthSettings: View {
             if !health.enabled.isEmpty {
                 Section {
                     LabeledContent {
-                        Text(lastUpload).foregroundStyle(.secondary)
+                        Text(lastUpload).foregroundStyle(Color.hub.rowSecondary)
                     } label: {
                         Label(HealthCopy.string("health.sync.last"), systemImage: "arrow.up.circle")
                     }

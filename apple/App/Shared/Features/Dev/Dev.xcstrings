@@ -819,25 +819,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "acknowledged until it changes"
+            "value" : "hidden until it changes"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "reconocida hasta que cambie"
+            "value" : "oculta hasta que cambie"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "acquittée jusqu’à ce qu’elle change"
+            "value" : "masquée jusqu’à ce qu’elle change"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已确认，直到有变化"
+            "value" : "已隐藏，直到有变化"
           }
         }
       }
@@ -964,25 +964,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Acknowledge"
+            "value" : "Hide for now"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reconocer"
+            "value" : "Ocultar por ahora"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Acquitter"
+            "value" : "Masquer pour l’instant"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "确认"
+            "value" : "暂时隐藏"
           }
         }
       }
@@ -993,25 +993,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "acknowledged until %@"
+            "value" : "hidden until %@"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "reconocida hasta el %@"
+            "value" : "oculta hasta el %@"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "acquittée jusqu’au %@"
+            "value" : "masquée jusqu’au %@"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已确认至%@"
+            "value" : "已隐藏至%@"
           }
         }
       }
@@ -1080,25 +1080,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Acknowledge"
+            "value" : "Hide for now"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reconocer"
+            "value" : "Ocultar por ahora"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Acquitter"
+            "value" : "Masquer pour l’instant"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "确认"
+            "value" : "暂时隐藏"
           }
         }
       }
@@ -1109,25 +1109,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Acknowledge with a date, a note or a reminder…"
+            "value" : "Hide with a date, a note or a reminder…"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reconocer con una fecha, una nota o un recordatorio…"
+            "value" : "Ocultar con una fecha, una nota o un recordatorio…"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Acquitter avec une date, une note ou un rappel…"
+            "value" : "Masquer avec une date, une note ou un rappel…"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "确认并设置日期、备注或提醒…"
+            "value" : "暂时隐藏，并附上日期、备注或提醒…"
           }
         }
       }
@@ -1138,25 +1138,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Acknowledge all for this repository"
+            "value" : "Hide all of this repository for now"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reconocer todo en este repositorio"
+            "value" : "Ocultar por ahora todo este repositorio"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tout acquitter pour ce dépôt"
+            "value" : "Masquer tout ce dépôt pour l’instant"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "确认此仓库的全部"
+            "value" : "暂时隐藏此仓库的全部"
           }
         }
       }
@@ -1167,25 +1167,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Acknowledge with a note…"
+            "value" : "Hide with a note…"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reconocer con una nota…"
+            "value" : "Ocultar con una nota…"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Acquitter avec une note…"
+            "value" : "Masquer avec une note…"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "确认并添加备注…"
+            "value" : "暂时隐藏，并附上备注…"
           }
         }
       }
@@ -1602,25 +1602,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reactivate"
+            "value" : "Show again"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reactivar"
+            "value" : "Volver a mostrar"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Réactiver"
+            "value" : "Réafficher"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "重新激活"
+            "value" : "重新显示"
           }
         }
       }
@@ -5904,25 +5904,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No PRs to handle."
+            "value" : "No PR needs you."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No hay PR que atender."
+            "value" : "Ninguna PR te necesita."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aucune PR à traiter."
+            "value" : "Aucune PR n’est à toi."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "没有要处理的 PR。"
+            "value" : "没有需要你处理的 PR。"
           }
         }
       }
@@ -7989,25 +7989,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The PR leaves “To handle” until you resume it."
+            "value" : "The PR leaves “Needs you” until you resume it."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La PR sale de «Por atender» hasta que la retomes."
+            "value" : "La PR sale de «Te necesitan» hasta que la retomes."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La PR quitte « À traiter » jusqu’à ce que tu la reprennes."
+            "value" : "La PR quitte « À toi » jusqu’à ce que tu la reprennes."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在你恢复之前，这个 PR 不会出现在“待处理”中。"
+            "value" : "在你恢复之前，该 PR 会离开“需要你处理”。"
           }
         }
       }
@@ -8501,25 +8501,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "acknowledged"
+            "value" : "hidden for now"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "reconocida"
+            "value" : "oculto por ahora"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "acquitté"
+            "value" : "masqué pour l’instant"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已确认"
+            "value" : "已暂时隐藏"
           }
         }
       }
@@ -8907,25 +8907,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "To handle"
+            "value" : "Needs you"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Por atender"
+            "value" : "Te necesitan"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "À traiter"
+            "value" : "À toi"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "待处理"
+            "value" : "需要你处理"
           }
         }
       }
@@ -9629,25 +9629,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Acknowledged until it changes"
+            "value" : "Hidden until it changes"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reconocida hasta que cambie"
+            "value" : "Oculta hasta que cambie"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Acquittée jusqu’à ce qu’elle change"
+            "value" : "Masquée jusqu’à ce qu’elle change"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已确认，直到有变化"
+            "value" : "已隐藏，直到有变化"
           }
         }
       }
@@ -9658,25 +9658,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Acknowledged until %@"
+            "value" : "Hidden until %@"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reconocida hasta el %@"
+            "value" : "Oculta hasta el %@"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Acquittée jusqu’au %@"
+            "value" : "Masquée jusqu’au %@"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已确认至%@"
+            "value" : "已隐藏至%@"
           }
         }
       }
@@ -9803,25 +9803,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Acknowledged until it changes"
+            "value" : "Hidden until it changes"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reconocida hasta que cambie"
+            "value" : "Oculto hasta que cambie"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Acquitté jusqu’à ce qu’il change"
+            "value" : "Masqué jusqu’à ce qu’il change"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已确认，直到有变化"
+            "value" : "已隐藏，直到有变化"
           }
         }
       }
@@ -9832,25 +9832,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Acknowledged until %@"
+            "value" : "Hidden until %@"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reconocida hasta el %@"
+            "value" : "Oculto hasta el %@"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Acquitté jusqu’au %@"
+            "value" : "Masqué jusqu’au %@"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已确认至%@"
+            "value" : "已隐藏至%@"
           }
         }
       }
@@ -10325,25 +10325,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ acknowledged"
+            "value" : "%@ hidden until it changes"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ reconocida"
+            "value" : "%@ oculta hasta que cambie"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ acquittée"
+            "value" : "%@ masquée jusqu’à ce qu’elle change"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ 已确认"
+            "value" : "%@ 已隐藏，直到有变化"
           }
         }
       }
@@ -10354,25 +10354,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ PRs acknowledged"
+            "value" : "%@ PRs hidden until they change"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "PR de %@ reconocidas"
+            "value" : "PR de %@ ocultas hasta que cambien"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "PR de %@ acquittées"
+            "value" : "PR de %@ masquées jusqu’à ce qu’elles changent"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ 的 PR 已确认"
+            "value" : "%@ 的 PR 已隐藏，直到有变化"
           }
         }
       }
@@ -10644,25 +10644,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ reactivated"
+            "value" : "%@ shown again"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ reactivada"
+            "value" : "%@ visible de nuevo"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ réactivée"
+            "value" : "%@ réaffichée"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ 已重新激活"
+            "value" : "%@ 已重新显示"
           }
         }
       }
@@ -10789,25 +10789,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ acknowledged"
+            "value" : "%@ hidden until it changes"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ reconocida"
+            "value" : "%@ oculto hasta que cambie"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ acquitté"
+            "value" : "%@ masqué jusqu’à ce qu’il change"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ 已确认"
+            "value" : "%@ 已隐藏，直到有变化"
           }
         }
       }
@@ -10818,25 +10818,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ reactivated"
+            "value" : "%@ shown again"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ reactivada"
+            "value" : "%@ visible de nuevo"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ réactivé"
+            "value" : "%@ réaffiché"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ 已重新激活"
+            "value" : "%@ 已重新显示"
           }
         }
       }

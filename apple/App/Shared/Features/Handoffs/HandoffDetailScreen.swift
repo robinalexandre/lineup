@@ -139,7 +139,7 @@ struct HandoffDetail: View {
     /// The note as one lazy column whose parts carry ids, so the scroll position is an item,
     /// not an offset: folding or unfolding lands on the same paragraph (DESIGN §19.5).
     private var reader: some View {
-        let segments = handoff.bodySegments
+        let segments = readingOrder(handoff.bodySegments)
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: Spacing.l) {
                 VStack(alignment: .leading, spacing: Spacing.m) {
@@ -175,7 +175,7 @@ struct HandoffDetail: View {
                         Image(systemName: "info.circle")
                     }
                     .font(.hub.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                     .id("runs-alone")
                 }
                 HandoffBody(handoff: handoff, segments: segments)
@@ -187,6 +187,14 @@ struct HandoffDetail: View {
         }
         .scrollPosition(id: readingPosition, anchor: .top)
         .scrollDismissesKeyboard(.interactively)
+    }
+
+    /// While the run waits for an answer, its last report, which asks, comes before the note.
+    private func readingOrder(_ segments: [HandoffBodySegment]) -> [HandoffBodySegment] {
+        guard handoff.actionCase == .awaitingAnswer, let asks = segments.lastIndex(where: \.isReport) else { return segments }
+        var ordered = segments
+        ordered.insert(ordered.remove(at: asks), at: 0)
+        return ordered
     }
 
     private var readingPosition: Binding<String?> {
@@ -214,7 +222,8 @@ struct HandoffDetail: View {
                 Button(action: save) {
                     Label(CommonCopy.save, systemImage: "checkmark")
                 }
-                .disabled(isSaving || store.isReadOnly || (editDraft?.wrappedValue.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true))
+                .disabled(!isSaving && (store.isReadOnly || (editDraft?.wrappedValue.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)))
+                .showsProgress(isSaving, expecting: .quick)
                 .keyboardShortcut("s", modifiers: .command)
             }
         } else if isLocal {
@@ -355,7 +364,7 @@ struct HandoffDetail: View {
     }
 
     private func save() {
-        guard let draft = store.editDrafts[handoff.id] else { return }
+        guard !isSaving, let draft = store.editDrafts[handoff.id] else { return }
         let title = draft.title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty else { return }
         isSaving = true
@@ -469,18 +478,18 @@ struct HandoffStateCard: View {
                     if let detail {
                         Text(verbatim: detail)
                             .font(.hub.rowContext)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.hub.rowSecondary)
                     }
                     if isPending {
                         Label(CommonCopy.pendingSend, systemImage: "arrow.triangle.2.circlepath")
                             .font(.hub.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.hub.rowSecondary)
                             .padding(.top, Spacing.xxs)
                     }
                     if let job = handoff.assistantJob {
                         Label(HandoffsCopy.string("handoffs.state.sent_to_assistant \(job)"), systemImage: "paperplane.fill")
                             .font(.hub.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.hub.rowSecondary)
                             .padding(.top, Spacing.xxs)
                     } else if isSendingToAssistant {
                         Label {
@@ -489,7 +498,7 @@ struct HandoffStateCard: View {
                             ProgressView().controlSize(.mini)
                         }
                         .font(.hub.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                         .padding(.top, Spacing.xxs)
                     }
                 }
@@ -685,7 +694,7 @@ struct HandoffBody: View {
                         fill: AnyShapeStyle(Color.hubSecondaryGroupedBackground)
                     ) {
                         if text.isEmpty {
-                            Text(HandoffsCopy.string("handoffs.body.report_empty")).foregroundStyle(.secondary)
+                            Text(HandoffsCopy.string("handoffs.body.report_empty")).foregroundStyle(Color.hub.rowSecondary)
                         } else {
                             MarkdownText(text, links: .disabled)
                         }
@@ -739,7 +748,7 @@ struct SegmentCard<Content: View>: View {
                 if let stamp {
                     Text(verbatim: stamp)
                         .font(.hub.meta)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                 }
             }
             .accessibilityElement(children: .combine)

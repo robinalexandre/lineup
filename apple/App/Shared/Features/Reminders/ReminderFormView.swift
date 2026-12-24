@@ -52,7 +52,7 @@ final class ReminderFormModel {
         showsProblems = true
         serverProblems = [:]
         generalError = nil
-        guard draft.problems.isEmpty else { return nil }
+        guard !isSaving, draft.problems.isEmpty else { return nil }
         isSaving = true
         defer { isSaving = false }
         do throws(APIError) {
@@ -439,7 +439,7 @@ struct ReminderFormView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(part.title)
                                 .font(.hub.footnote)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Color.hub.rowSecondary)
                             Text(verbatim: part.value(in: theirs, text: text))
                                 .font(.hub.body)
                                 .lineLimit(3)
@@ -494,7 +494,7 @@ struct ReminderFormView: View {
                 Label(CommonCopy.save, systemImage: "checkmark")
             }
             .modifier(SheetButtonLabel())
-            .disabled(model.isSaving)
+            .showsProgress(model.isSaving, expecting: .quick)
             .keyboardShortcut(.defaultAction)
             #if os(macOS)
             // ⌘S as well, from an invisible twin: one button holds one shortcut, and a `.hidden()`

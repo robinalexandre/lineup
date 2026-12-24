@@ -7,6 +7,8 @@ import SwiftUI
 /// serves a deep link there, with the same selection and keys as the inbox.
 struct TodaySectionScreen: View {
     let section: TodaySection
+    /// Only this space's rows, beside its hub.
+    var space: Space?
     @Environment(AppModel.self) private var model
     @Environment(OverviewStore.self) private var overview
     @Environment(RemindersStore.self) private var reminders
@@ -144,7 +146,11 @@ struct TodaySectionScreen: View {
     }
 
     private func items(in value: Overview) -> [AttentionItem] {
-        let scope = model.scope
+        let scope: Scope = switch space {
+        case .pro: .pro
+        case .perso: .perso
+        case nil: model.scope
+        }
         return switch section {
         case .attention: value.attention.inScope(scope)
         case .running: value.running.inScope(scope)

@@ -104,7 +104,8 @@ struct SendToAssistantSheet: View {
             if prepared {
                 ToolbarItem(placement: .confirmationAction) {
                     Button(action: send) { Label(AssistantCopy.string("assistant.send"), systemImage: "paperplane.fill") }
-                        .disabled(trimmed.isEmpty || isSending)
+                        .disabled(trimmed.isEmpty && !isSending)
+                        .showsProgress(isSending)
                         .keyboardShortcut(.return, modifiers: .command)
                 }
             }

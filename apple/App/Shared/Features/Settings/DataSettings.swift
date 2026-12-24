@@ -136,7 +136,7 @@ struct SettingsSourceRow: View {
         HStack(alignment: .firstTextBaseline, spacing: Spacing.m) {
             SettingsGlyphColumn {
                 Image(systemName: SettingsFreshness.symbol(source))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
             }
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: Spacing.xxs) {
@@ -144,11 +144,11 @@ struct SettingsSourceRow: View {
                     .font(.hub.rowTitle)
                 Text(value.detailText(now: now))
                     .font(.hub.rowContext)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                 if let skip {
                     Text(SettingsCopy.skip(skip))
                         .font(.hub.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                 }
                 if !freshness.errors.isEmpty {
                     Text(freshness.errors.joined(separator: " · "))
@@ -164,7 +164,7 @@ struct SettingsSourceRow: View {
                     .frame(width: HubSize.dot, height: HubSize.dot)
                 Text(freshness.refreshedAt.map { RelativeAge().compact($0, now: now) } ?? CommonCopy.string("freshness.never"))
                     .font(.hub.rowContext.monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
             }
             .fixedSize()
         }

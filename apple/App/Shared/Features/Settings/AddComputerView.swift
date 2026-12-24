@@ -198,7 +198,7 @@ struct AddComputerView: View {
                 .foregroundStyle(terminalOpened == false ? Color.hub.statusAttentionText : Color.primary)
                 Text(SettingsCopy.string("settings.computer.add.mac.why"))
                     .font(.hub.rowContext)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                 HStack(spacing: Spacing.m) {
                     Button {
                         Task { terminalOpened = await Self.openTerminal() }
@@ -249,7 +249,7 @@ struct AddComputerView: View {
                     Label(SettingsCopy.string("settings.computer.add.new"), systemImage: "arrow.clockwise")
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(creating)
+                .showsProgress(creating)
             } else {
                 HStack(spacing: Spacing.m) {
                     copyButton(setup.command)
@@ -291,7 +291,7 @@ struct AddComputerView: View {
             Spacer(minLength: Spacing.s)
             Text(SettingsCopy.string(done ? "settings.computer.add.part.done" : "settings.computer.add.part.waiting"))
                 .font(.hub.rowContext)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
         }
         .accessibilityElement(children: .combine)
     }
@@ -308,7 +308,7 @@ struct AddComputerView: View {
                         .font(.hub.cardTitle)
                     Text(SettingsCopy.string(drive ? "settings.computer.add.connected.drive" : "settings.computer.add.connected.detail"))
                         .font(.hub.rowContext)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                 }
                 .multilineTextAlignment(.center)
                 Button {

@@ -46,6 +46,13 @@ struct SessionRow: View {
     }
 
     private func standard(now: Date) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Spacing.s) {
+            glyph
+            standardLines(now: now)
+        }
+    }
+
+    private func standardLines(now: Date) -> some View {
         VStack(alignment: .leading, spacing: lineSpacing) {
             HStack(alignment: .firstTextBaseline, spacing: Spacing.s) {
                 titleView
@@ -72,13 +79,14 @@ struct SessionRow: View {
             statusView
             doneMeansView
         }
-        // On an iPhone the latest reply says where it stands: the prompt before it is one tap away.
-        if lastReply == nil || !(isBrief || isCompact) { lastPromptView }
+        // The latest reply says where it stands: the prompt before it is one tap away.
+        if lastReply == nil || (placed && !isCompact) { lastPromptView }
         lastReplyView
         if !isBrief {
             agentsView
             coordinatorView
-            usageView
+            // Its cost is in the session's details; the grouped list keeps it in view.
+            if placed { usageView }
         }
     }
 
@@ -124,7 +132,10 @@ struct SessionRow: View {
 
     private func stacked(now: Date) -> some View {
         VStack(alignment: .leading, spacing: Spacing.s) {
-            titleView
+            HStack(alignment: .firstTextBaseline, spacing: Spacing.s) {
+                glyph
+                titleView
+            }
             if hasContext { contextView }
             lines
             HStack(spacing: Spacing.s) {
@@ -134,12 +145,15 @@ struct SessionRow: View {
         }
     }
 
+    /// Its middle on the title's capitals, not its own symbol baseline.
+    private var glyph: some View {
+        StatusGlyph(status)
+            .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + capHalf }
+            .accessibilityHidden(true)
+    }
+
     private var titleView: some View {
         HStack(alignment: .firstTextBaseline, spacing: Spacing.s) {
-            // The glyph's middle on the title's capitals, not its own symbol baseline.
-            StatusGlyph(status)
-                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + capHalf }
-                .accessibilityHidden(true)
             Text(SessionsCopy.title(of: session))
                 .font(.hub.rowTitle)
                 .foregroundStyle(session.displayTitle == nil ? .secondary : .primary)

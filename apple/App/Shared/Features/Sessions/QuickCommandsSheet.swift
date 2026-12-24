@@ -66,7 +66,8 @@ struct QuickCommandsSheet: View {
     private var saveButton: some View {
         Button(CommonCopy.save, action: save)
             .keyboardShortcut(.return, modifiers: .command)
-            .disabled(!canSave)
+            .disabled(!canSave && !saving)
+            .showsProgress(saving, expecting: .quick)
             .accessibilityIdentifier("QuickCommandsSave")
     }
 
@@ -76,7 +77,7 @@ struct QuickCommandsSheet: View {
                 if items.isEmpty {
                     Text(SessionsRemoteCopy.string("sessions.remote.shell.quick.sheet.empty"))
                         .font(.hub.body)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                 }
                 ForEach($items) { $item in
                     QuickCommandRow(

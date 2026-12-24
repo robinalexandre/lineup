@@ -208,8 +208,10 @@ the last upload, and a sub-agent sent to the background, whose call answers at o
 *done* while it still works. An older hub sends no state: the apps then list the sub-agents
 flat, without a mark.
 
-The list is a tree: computer, then repository, then worktree or branch, with what needs you
-first at every level; a worktree is named on its branch's line and in the session's header,
+The list shows what needs you, then what works, then the recent sessions, newest first. "Group
+by computer and repository", in its filter menu, draws a tree instead: computer, then
+repository, then worktree or branch, with what needs you first at every level and each
+session's share of the plan and cost on its row; a worktree is named on its branch's line and in the session's header,
 and the session's folder is in its info.
 
 Verified on the fixtures and the demo data only; not yet seen with a real hub's sub-agents on

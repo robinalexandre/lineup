@@ -42,7 +42,7 @@ struct SessionRepoHeader: View {
         let name = repo.repo ?? SessionsCopy.string("sessions.tree.no_repo")
         SessionFoldButton(isFolded: isFolded, toggle: toggle) {
             Image(systemName: repo.repo == nil ? "questionmark.folder" : "folder")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
             Text(name)
                 .font(repo.repo == nil ? .hub.rowTitle : .hub.ref(.subheadline).weight(.semibold))
                 .lineLimit(1)
@@ -79,10 +79,10 @@ struct SessionBranchHeader: View {
                 .frame(width: SessionsMetrics.treeIndent - Spacing.s)
             Image(systemName: "arrow.triangle.branch")
                 .font(.hub.meta)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
             Text(name)
                 .font(branch.branch == nil ? .hub.rowContext : .hub.ref(.footnote))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
                 .lineLimit(1)
                 .truncationMode(.middle)
             if let worktree = branch.worktree {
@@ -122,7 +122,7 @@ struct SessionWorkersHeader: View {
             Text(line)
                 .font(.hub.rowContext)
                 .monospacedDigit()
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
                 .lineLimit(1)
             if isFolded { SessionFoldedStatus(status: status) }
         }
@@ -168,7 +168,7 @@ private struct SessionFoldedCount: View {
     var body: some View {
         Text(count, format: .number)
             .font(.caption2.weight(.semibold).monospacedDigit())
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.hub.rowSecondary)
             .padding(.horizontal, Spacing.s)
             .padding(.vertical, 1)
             .background(Capsule().fill(Color.secondary.opacity(0.18)))

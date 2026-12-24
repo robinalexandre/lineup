@@ -65,7 +65,7 @@ extension PullRequest {
         if status.isFinal { return .recent }
         if parked != nil { return .parked }
         if attention { return .attention }
-        if reviewed || waitingCode == .merge { return .ready }
+        if waitingCode != .changesFromUs, reviewed || waitingCode == .merge { return .ready }
         return .others
     }
 
@@ -220,7 +220,7 @@ struct ChangeLine: Identifiable, Hashable {
         file = change.file
         isIssue = issue
         let lower = change.text.lowercased().trimmingCharacters(in: .whitespaces)
-        failed = lower.hasSuffix("failed")
+        failed = lower.contains("-> failed") || lower.hasSuffix("failed")
         isLabel = lower.hasPrefix("labeled ") || lower.hasPrefix("unlabeled ")
         switch change.kind {
         case .comment:

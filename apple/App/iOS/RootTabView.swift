@@ -104,7 +104,7 @@ private struct TabPanes<Root: View>: View {
     @AppStorage(SessionsListFocus.key) private var listHidden = false
 
     var body: some View {
-        AdaptivePanes(path: router.stack(for: tab), isList: \.isList, companion: Self.companion, hidesList: hidesList) {
+        AdaptivePanes(path: router.stack(for: tab), isList: \.isList, companion: companion, hidesList: hidesList) {
             root
                 .unpairedBanner()
         } destination: { route in
@@ -123,9 +123,21 @@ private struct TabPanes<Root: View>: View {
     /// Savoir in the list pane: the groups, or the fiche of the selected node, beside it
     /// (DESIGN §7.12.3), instead of an empty pane. A plain list has its pane from the start, so
     /// its rows keep a list's width.
-    private static func companion(_ list: Route?) -> AnyView? {
+    private func companion(_ list: Route?) -> AnyView? {
         if case .knowledge(.home) = list { return AnyView(KnowledgeCompanionPane()) }
-        return list?.keepsListWidth == true ? AnyView(EmptyState.nothingSelected) : nil
+        if let list, list.keepsListWidth {
+            guard let place = Place.explained(by: list) else { return AnyView(EmptyState.nothingSelected) }
+            return AnyView(EmptyState(place.fallback, detail: CommonCopy.nothingSelected, symbol: place.symbol, placement: .center))
+        }
+        // Beside a tab's first screen on the open Duo: what is new, or what this space waits for.
+        // The iPad has its sidebar there already.
+        guard list == nil, Router.isPhone else { return nil }
+        switch tab {
+        case .today: return AnyView(TodaySectionScreen(section: .news))
+        case .pro: return AnyView(TodaySectionScreen(section: .attention, space: .pro))
+        case .perso: return AnyView(TodaySectionScreen(section: .attention, space: .perso))
+        default: return nil
+        }
     }
 }
 
@@ -168,11 +180,12 @@ private struct ComposeButton: ViewModifier {
     /// The open Duo on its side: the corner is no longer under the thumb, and the button would sit
     /// on the ends of the rows.
     @State private var width = MeasuredWidth(wideFrom: 700)
+    @Environment(\.paneContext) private var pane
 
     func body(content: Content) -> some View {
         if #available(iOS 27.1, *) {
             ToolbarEdgeReader { edge in
-                place(content, inBar: edge != nil || width.isWide || !Router.isPhone)
+                place(content, inBar: edge != nil || width.isWide || pane.isSplit || !Router.isPhone)
             }
         } else {
             place(content, inBar: !Router.isPhone)

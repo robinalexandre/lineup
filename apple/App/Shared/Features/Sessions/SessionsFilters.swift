@@ -43,12 +43,11 @@ extension SessionsStore {
     }
 }
 
-/// The filter chips under the search field: Interactives / Automatisations, Dépôt, Ordinateur,
-/// Période (DESIGN §6.7). On iPhone they scroll sideways; in the Mac's narrow list column they
+/// The filters set in the toolbar's menu, as chips under the search field to change or remove
+/// (DESIGN §6.7); none while the list is unfiltered. On iPhone they scroll sideways; in the Mac's narrow list column they
 /// wrap, so all four stay in view. They never truncate.
 struct SessionsFilterBar: View {
     let control: SessionsFilterControl
-    @Environment(HubCapabilities.self) private var capabilities
 
     var body: some View {
         #if os(macOS)
@@ -71,38 +70,33 @@ struct SessionsFilterBar: View {
 
     @ViewBuilder
     private var chips: some View {
-        FilterChip(SessionsCopy.string("sessions.filter.interactive"), isOn: control.kindBinding(.interactive))
-        FilterChip(SessionsCopy.string("sessions.filter.automation"), isOn: control.kindBinding(.automation))
-        if capabilities.managesSessions {
+        if filter.kind == .automation {
+            FilterChip(SessionsCopy.string("sessions.filter.automation"), isOn: control.kindBinding(.automation))
+        }
+        if filter.kind == .all {
+            FilterChip(SessionsCopy.string("sessions.filter.kind.all"), isOn: control.kindBinding(.all))
+        }
+        if filter.archivedOnly {
             FilterChip(SessionsCopy.string("sessions.manage.filter.archived"), isOn: control.binding(\.archivedOnly))
         }
-        divider
-        SessionsMenuChip(
+        if filter.repo != nil { SessionsMenuChip(
             title: filter.repo ?? SessionsCopy.string("sessions.filter.repo"),
             symbol: "folder", isActive: filter.repo != nil, closesOnChangeOf: filter, monospaced: filter.repo != nil
         ) {
             SessionsRepoPicker(repos: control.facets?.repos ?? [], selection: control.binding(\.repo))
-        }
-        SessionsMenuChip(
+        } }
+        if filter.machine != nil { SessionsMenuChip(
             title: filter.machine ?? SessionsCopy.string("sessions.filter.machine"),
             symbol: SessionsCopy.machineSymbol(filter.machine ?? ""), isActive: filter.machine != nil, closesOnChangeOf: filter
         ) {
             SessionsMachinePicker(machines: control.facets?.machines ?? [], selection: control.binding(\.machine))
-        }
-        SessionsMenuChip(
+        } }
+        if filter.period != .all { SessionsMenuChip(
             title: filter.period == .all ? SessionsCopy.string("sessions.filter.period") : SessionsCopy.period(filter.period),
             symbol: "calendar", isActive: filter.period != .all, closesOnChangeOf: filter
         ) {
             SessionsPeriodPicker(selection: control.binding(\.period))
-        }
-    }
-
-    private var divider: some View {
-        Capsule()
-            .fill(.separator)
-            .frame(width: 1, height: SessionsMetrics.chipDividerHeight)
-            .frame(minHeight: HubSize.touchTarget)
-            .accessibilityHidden(true)
+        } }
     }
 }
 
@@ -188,9 +182,11 @@ struct SessionsChoices<Content: View>: View {
     }
 }
 
-/// The toolbar's "Filtres" menu: the same choices as the chips, for the folded strip and the Mac.
+/// The toolbar's "Filtres" menu: every filter, and how the list is laid out.
 struct SessionsFilterMenu: View {
     let control: SessionsFilterControl
+    @Environment(HubCapabilities.self) private var capabilities
+    @AppStorage(SessionOrder.groupedKey) private var grouped = false
 
     var body: some View {
         let filter = control.filter
@@ -218,6 +214,11 @@ struct SessionsFilterMenu: View {
             } label: {
                 Label(SessionsCopy.period(filter.period), systemImage: "calendar")
             }
+            if capabilities.managesSessions {
+                Toggle(SessionsCopy.string("sessions.manage.filter.archived"), systemImage: "archivebox", isOn: control.binding(\.archivedOnly))
+            }
+            Divider()
+            Toggle(SessionsCopy.string("sessions.filter.grouped"), systemImage: "list.bullet.indent", isOn: $grouped)
             if !filter.isDefault {
                 Divider()
                 Button {

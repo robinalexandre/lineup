@@ -189,7 +189,7 @@ struct SessionChangesScreen: View {
                     .font(.subheadline)
                 Label(Self.headLine(changes), systemImage: "number")
                     .font(.hub.ref(.footnote))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
             }
             if store.isRefreshing(sessionID) {
                 RefreshStageLabel()
@@ -197,7 +197,7 @@ struct SessionChangesScreen: View {
             if loaded.error?.isConnectivity == true {
                 Label(DevCopy.string("dev.files.offline_cached"), systemImage: "wifi.slash")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
             }
             ForEach(Self.notices(answer, failure: store.refreshFailure(sessionID)), id: \.self) { notice in
                 Label(notice.text, systemImage: notice.symbol)
@@ -287,7 +287,7 @@ struct SessionChangesScreen: View {
         }
         Label(Self.notesFootnote, systemImage: "note.text")
             .font(.footnote)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.hub.rowSecondary)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, Spacing.xs)
     }
@@ -308,7 +308,7 @@ struct SessionChangesScreen: View {
                 if !list.isEmpty {
                     Text(DevCopy.string("dev.files.count \(list.changedFiles)"))
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                     DiffCounts(additions: list.additions, deletions: list.deletions)
                 }
             }
@@ -316,7 +316,7 @@ struct SessionChangesScreen: View {
             if list.files.isEmpty {
                 Text(Self.emptyLine(kind))
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                     .padding(.horizontal, Spacing.xs)
             } else {
                 VStack(alignment: .leading, spacing: Spacing.m) {
@@ -338,7 +338,7 @@ struct SessionChangesScreen: View {
             if list.truncated {
                 Label(SessionsCopy.string("sessions.changes.truncated"), systemImage: "scissors")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, Spacing.xs)
             }
@@ -505,7 +505,7 @@ private struct RefreshStageLabel: View {
                 ProgressView().controlSize(.small)
                 Text(text)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                     .contentTransition(.opacity)
             }
         }
@@ -546,7 +546,7 @@ struct DiffImageSides: View {
         VStack(alignment: .leading, spacing: Spacing.xs) {
             Text(title)
                 .font(.footnote.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
             Group {
                 if let data, let (picture, size) = Self.image(data) {
                     // Never larger than the image itself: a small icon stays sharp.
@@ -560,7 +560,7 @@ struct DiffImageSides: View {
                     Label(hasSide ? SessionsCopy.string("sessions.changes.image.unreadable") : missing,
                           systemImage: hasSide ? "photo.badge.exclamationmark" : missingSymbol)
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                         .frame(maxWidth: .infinity, minHeight: 96)
                 }
             }

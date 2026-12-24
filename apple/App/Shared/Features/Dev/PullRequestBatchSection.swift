@@ -54,7 +54,7 @@ struct PullRequestBatchSection: View {
             VStack(alignment: .leading, spacing: 0) {
                 Text(DevCopy.string("dev.batch.hint"))
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(Spacing.cardPadding)
                 CardRows(items: all) { candidate in row(candidate) }
@@ -97,7 +97,7 @@ struct PullRequestBatchSection: View {
                     if let quote = candidate.quote {
                         Text(verbatim: quote)
                             .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.hub.rowSecondary)
                             .lineLimit(2)
                     }
                 }
