@@ -77,7 +77,7 @@ struct SessionFileViewer: View {
         case .empty:
             VStack(spacing: Spacing.s) {
                 ProgressView()
-                Text(SessionsCopy.string("sessions.files.view.opening")).font(.footnote).foregroundStyle(.secondary)
+                Text(SessionsCopy.string("sessions.files.view.opening")).font(.footnote).foregroundStyle(Color.hub.rowSecondary)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .failed(let error, nil):
@@ -147,16 +147,16 @@ struct SessionFileViewer: View {
     private func notes(_ file: SessionFileContent) -> some View {
         Label(SessionsCopy.string("sessions.files.view.read_only"), systemImage: "lock")
             .font(.footnote)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.hub.rowSecondary)
         if file.truncated {
             Label(SessionsCopy.string("sessions.files.view.text_cut"), systemImage: "scissors")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
         }
         if file.redacted {
             Label(SessionsCopy.string("sessions.files.view.redacted"), systemImage: "eye.slash")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
         }
     }
 }
@@ -310,7 +310,8 @@ struct SessionFileAddSheet: View {
                 Button(SessionsCopy.string("sessions.files.add.submit"), systemImage: "plus") { confirming = true }
                     .devProminent()
                     .devSheetButton()
-                    .disabled(!canAdd)
+                    .disabled(!canAdd && !isSending)
+                    .showsProgress(isSending)
             }
         }
         .onChange(of: photo) { _, item in

@@ -5,6 +5,7 @@ import { useId, useState } from 'react';
 import { hub } from '../../../api/hub';
 import { putIssueTemplate } from '../../../api/sessionsRemote';
 import { Dialog, FieldProblem } from '../../../design/Dialog';
+import { PendingButton } from '../../../design/PendingButton';
 import { commonCopy } from '../../../shared/copy';
 import { useToast } from '../../../shared/toast';
 import { fromIssueCopy } from './fromIssueCopy';
@@ -19,13 +20,14 @@ export function IssueTemplateDialog({ repo, onClose }: { repo: string; onClose: 
   const templates = useIssueTemplates();
   const saved = templates.data?.repos.find((item) => item.repo === repo)?.template ?? '';
   const [text, setText] = useState<string | null>(null);
-  const [working, setWorking] = useState(false);
+  const [saving, setSaving] = useState<'reset' | 'save' | null>(null);
+  const working = saving !== null;
   const [problem, setProblem] = useState<string | null>(null);
   const shown = text ?? saved;
   const limit = templates.data?.limit ?? 2000;
 
-  const save = async (template: string) => {
-    setWorking(true);
+  const save = async (template: string, source: 'reset' | 'save') => {
+    setSaving(source);
     setProblem(null);
     try {
       await trusted(() => putIssueTemplate(hub, repo, template));
@@ -35,7 +37,7 @@ export function IssueTemplateDialog({ repo, onClose }: { repo: string; onClose: 
     } catch (error) {
       setProblem(remoteErrorText(error));
     } finally {
-      setWorking(false);
+      setSaving(null);
     }
   };
 
@@ -48,12 +50,12 @@ export function IssueTemplateDialog({ repo, onClose }: { repo: string; onClose: 
           <button type="button" className="button" onClick={onClose}>
             {commonCopy.cancel}
           </button>
-          <button type="button" className="button" disabled={working || saved === ''} onClick={() => void save('')}>
+          <PendingButton pending={saving === 'reset'} disabled={saving === 'save' || (!working && saved === '')} onClick={() => void save('', 'reset')}>
             {copy.templateReset}
-          </button>
-          <button type="button" className="button button--primary" disabled={working} onClick={() => void save(shown.trim())}>
+          </PendingButton>
+          <PendingButton className="button--primary" pending={saving === 'save'} disabled={saving === 'reset'} onClick={() => void save(shown.trim(), 'save')}>
             {copy.templateSave}
-          </button>
+          </PendingButton>
         </>
       }
     >

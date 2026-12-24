@@ -186,8 +186,9 @@ struct EmailPreview: View {
                     if !expanded { onUnfold?() }
                     withAnimation(HubMotion.spring) { expanded.toggle() }
                 }
-                .buttonStyle(.borderless)
-                .font(.hub.footnote.weight(.semibold))
+                .buttonStyle(.bordered)
+                .tint(Color.hub.tint)
+                .controlSize(expanded ? .small : .regular)
                 .accessibilityIdentifier("EmailMore")
             }
         }

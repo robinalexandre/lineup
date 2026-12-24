@@ -60,7 +60,7 @@ struct DevRelatedSection: View {
     private func label(_ item: RelatedItem, name: String, external: Bool) -> some View {
         HStack(spacing: Spacing.m) {
             Image(systemName: Self.symbol(item.kind))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
                 .frame(width: HubSize.statusGlyph)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: Spacing.xxs) {
@@ -72,7 +72,7 @@ struct DevRelatedSection: View {
                 if !detail.isEmpty {
                     Text(detail)
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
                 }

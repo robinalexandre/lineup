@@ -30,6 +30,8 @@ struct PortraitScreen: View {
     @State private var error: APIError?
     @State private var notice: String?
     @State private var busy = false
+    @State private var running: Running?
+    private enum Running { case adopt, refuse, forgetAll }
     /// The waiting portrait as the user is reading it: the lines left out and those reworded.
     @State private var dropped: Set<String> = []
     @State private var edits: [String: String] = [:]
@@ -165,7 +167,11 @@ struct PortraitScreen: View {
         }
         .confirmationDialog(NightCopy.string("night.adopted.forget.title"), isPresented: $forgettingAll, titleVisibility: .visible) {
             Button(NightCopy.string("night.adopted.forget"), role: .destructive) {
-                Task { await write(Routes.Portrait.forgetAdopted()) }
+                Task {
+                    running = .forgetAll
+                    defer { running = nil }
+                    await write(Routes.Portrait.forgetAdopted())
+                }
             }
             Button(CommonCopy.cancel, role: .cancel) {}
         } message: {
@@ -174,7 +180,11 @@ struct PortraitScreen: View {
         .confirmationDialog(NightCopy.string("night.waiting.drop.title"), isPresented: $refusing, titleVisibility: .visible) {
             Button(NightCopy.string("night.waiting.drop"), role: .destructive) {
                 guard let rev = page?.portrait?.waiting?.rev else { return }
-                Task { await write(Routes.Portrait.drop(rev: rev)) }
+                Task {
+                    running = .refuse
+                    defer { running = nil }
+                    await write(Routes.Portrait.drop(rev: rev))
+                }
             }
             Button(CommonCopy.cancel, role: .cancel) {}
         } message: {
@@ -217,14 +227,16 @@ struct PortraitScreen: View {
                     Label(NightCopy.string("night.waiting.adopt"), systemImage: "checkmark.seal")
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(busy || waiting.sections.flatMap(\.items).allSatisfy { dropped.contains($0.id) })
+                .disabled(running != .adopt && (busy || waiting.sections.flatMap(\.items).allSatisfy { dropped.contains($0.id) }))
+                .showsProgress(running == .adopt, expecting: .quick)
                 Button(role: .destructive) {
                     refusing = true
                 } label: {
                     Text(NightCopy.string("night.waiting.drop"))
                 }
                 .buttonStyle(.bordered)
-                .disabled(busy)
+                .disabled(busy && running != .refuse)
+                .showsProgress(running == .refuse, expecting: .quick)
                 Spacer(minLength: 0)
             }
             if !dropped.isEmpty || !edits.isEmpty {
@@ -306,7 +318,8 @@ struct PortraitScreen: View {
                 } label: {
                     Label(NightCopy.string("night.adopted.forget"), systemImage: "trash")
                 }
-                .disabled(busy)
+                .disabled(busy && running != .forgetAll)
+                .showsProgress(running == .forgetAll, expecting: .quick)
             } footer: {
                 SettingsFooter(NightCopy.string("night.adopted.footer \(name)"))
             }
@@ -600,6 +613,8 @@ struct PortraitScreen: View {
 
     private func adopt(_ waiting: WaitingPortrait) async {
         let adoption = PortraitAdoption(rev: waiting.rev, drop: dropped.sorted(), edits: edits)
+        running = .adopt
+        defer { running = nil }
         if await write(Routes.Portrait.adopt(adoption)) == nil {
             dropped = []
             edits = [:]

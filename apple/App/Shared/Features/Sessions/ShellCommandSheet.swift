@@ -96,7 +96,7 @@ struct ShellCommandSheet: View {
                     Image(systemName: "terminal")
                 }
                 .font(.hub.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
             }
             .padding(Spacing.l)
         }

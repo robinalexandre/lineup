@@ -12,6 +12,7 @@ struct HandoffTrustSheet: View {
     @State private var trust: HandoffTrust?
     @State private var error: APIError?
     @State private var working: String?
+    @State private var isWithdrawing = false
 
     var body: some View {
         NavigationStack {
@@ -19,17 +20,18 @@ struct HandoffTrustSheet: View {
                 Section {
                     Text(SettingsCopy.string("settings.computers.intro"))
                         .font(.hub.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                         .listRowBackground(Color.clear)
                 }
                 if let trust {
                     if trust.computers.isEmpty {
-                        Section { Text(SettingsCopy.string("settings.computers.empty")).foregroundStyle(.secondary) }
+                        Section { Text(SettingsCopy.string("settings.computers.empty")).foregroundStyle(Color.hub.rowSecondary) }
                     }
                     ForEach(trust.computers) { computer in
                         Section {
                             TrustedComputerRow(
                                 computer: computer, fingerprint: trust.fingerprint, working: working == computer.computer,
+                                withdrawing: working == computer.computer && isWithdrawing,
                                 ask: { Task { await ask(computer.computer) } },
                                 withdraw: { Task { await withdraw(computer) } })
                         }
@@ -104,7 +106,11 @@ struct HandoffTrustSheet: View {
     private func withdraw(_ computer: TrustedComputer) async {
         guard let request = computer.request else { return }
         working = computer.computer
-        defer { working = nil }
+        isWithdrawing = true
+        defer {
+            working = nil
+            isWithdrawing = false
+        }
         do {
             replace(try await model.repository.client.send(Routes.HandoffTrust.withdraw(request.id)).computer)
         } catch {
@@ -122,6 +128,7 @@ struct TrustedComputerRow: View {
     /// The hub's key, the only server value the line to copy is built from, once checked.
     let fingerprint: String
     var working = false
+    var withdrawing = false
     let ask: () -> Void
     let withdraw: () -> Void
 
@@ -139,7 +146,7 @@ struct TrustedComputerRow: View {
                 VStack(alignment: .leading, spacing: Spacing.xs) {
                     Text(SettingsCopy.string("settings.computers.approve_line"))
                         .font(.hub.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                     Text(commands.approve)
                         .font(.hub.footnote.monospaced())
                         .textSelection(.enabled)
@@ -153,14 +160,15 @@ struct TrustedComputerRow: View {
                     .accessibilityIdentifier("computer.where.\(computer.computer)")
             }
             Button(SettingsCopy.string("settings.computers.withdraw"), role: .destructive, action: withdraw)
-                .disabled(working)
+                .disabled(working && !withdrawing)
+                .showsProgress(withdrawing)
                 .accessibilityIdentifier("computer.withdraw.\(computer.computer)")
         }
         if computer.canAsk {
             Button(action: ask) {
                 HStack {
                     Text(SettingsCopy.string("settings.computers.ask \(computer.computer)"))
-                    if working {
+                    if working && !withdrawing {
                         Spacer()
                         ProgressView().controlSize(.small)
                     }

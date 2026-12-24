@@ -7,10 +7,13 @@ import SwiftUI
 /// serves a deep link there, with the same selection and keys as the inbox.
 struct TodaySectionScreen: View {
     let section: TodaySection
+    /// Only this space's rows, beside its hub.
+    var space: Space?
     @Environment(AppModel.self) private var model
     @Environment(OverviewStore.self) private var overview
     @Environment(RemindersStore.self) private var reminders
     @Environment(Router.self) private var router
+    @Environment(AppLock.self) private var lock
     @Environment(ToastCenter.self) private var toasts
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var writes = 0
@@ -51,6 +54,11 @@ struct TodaySectionScreen: View {
             }
         }
         .refreshable { await overview.refresh(scope: model.scope) }
+        .onChange(of: lock.isLocked) { _, locked in
+            guard locked else { return }
+            confirmation = nil
+            selection = nil
+        }
         .sensoryFeedback(.impact(weight: .light), trigger: writes)
         .confirmationDialog(
             TodayActions.confirmationTitle(confirmation),
@@ -73,6 +81,7 @@ struct TodaySectionScreen: View {
                 label(item, value: value)
                     .tag(item.id)
                     .itemActions(leading: actions.leading(for: item), trailing: actions.trailing(for: item))
+                    .proLockRedacted(space: item.space)
             }
         }
         .itemKeyboard(focused: selection) { id in
@@ -97,6 +106,7 @@ struct TodaySectionScreen: View {
                     }
                 }
                 .itemActions(leading: actions.leading(for: item), trailing: actions.trailing(for: item))
+                .proLockRedacted(space: item.space)
                 .listRowSeparator(item.id == items.first?.id ? .hidden : .automatic, edges: .top)
             }
         }
@@ -114,7 +124,7 @@ struct TodaySectionScreen: View {
 
     private var actions: TodayActions {
         TodayActions(
-            router: router, overview: overview, toasts: toasts,
+            router: router, overview: overview, toasts: toasts, isProLocked: { lock.isLocked },
             open: { route in
                 guard route.presentation == .push else {
                     router.open(route)
@@ -144,7 +154,11 @@ struct TodaySectionScreen: View {
     }
 
     private func items(in value: Overview) -> [AttentionItem] {
-        let scope = model.scope
+        let scope: Scope = switch space {
+        case .pro: .pro
+        case .perso: .perso
+        case nil: model.scope
+        }
         return switch section {
         case .attention: value.attention.inScope(scope)
         case .running: value.running.inScope(scope)

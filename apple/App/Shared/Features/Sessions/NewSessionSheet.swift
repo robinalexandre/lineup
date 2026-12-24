@@ -228,7 +228,8 @@ struct NewSessionSheet: View {
                         racing ? SessionsRemoteCopy.string("sessions.race.start") : SessionsRemoteCopy.string("sessions.remote.new.start"),
                         systemImage: racing ? "flag.checkered" : "play.fill")
                 }
-                .disabled(!canStart)
+                .disabled(!canStart && !isStarting)
+                .showsProgress(isStarting)
                 .keyboardShortcut(.return, modifiers: .command)
             }
         }
@@ -269,7 +270,7 @@ struct NewSessionSheet: View {
                     .accessibilityIdentifier("NewSessionAgent")
                     Text(agentFooter)
                         .font(.hub.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                 }
                 Picker(SessionsRemoteCopy.string("sessions.remote.new.repo"), selection: $repo) {
                     ForEach(chosen?.repos ?? []) { repo in
@@ -336,7 +337,7 @@ struct NewSessionSheet: View {
                 if forkNote {
                     Text(SessionsRemoteCopy.string("sessions.remote.new.fork.mode"))
                         .font(.hub.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                 }
             } footer: {
                 Text(
@@ -403,10 +404,10 @@ struct NewSessionSheet: View {
                 if let head = source.head {
                     Text(SessionsRemoteCopy.string("sessions.remote.new.source.head \(head)"))
                         .font(.hub.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                     Text(SessionsRemoteCopy.string("sessions.remote.new.source.fork"))
                         .font(.hub.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                 }
                 if source.tracker != nil {
                     trackerText
@@ -466,7 +467,7 @@ struct NewSessionSheet: View {
         .accessibilityIdentifier("NewSessionSourceTitle")
         if source?.body != nil {
             VStack(alignment: .leading, spacing: Spacing.xxs) {
-                Text(SessionsRemoteCopy.string("sessions.remote.new.source.body")).font(.hub.footnote).foregroundStyle(.secondary)
+                Text(SessionsRemoteCopy.string("sessions.remote.new.source.body")).font(.hub.footnote).foregroundStyle(Color.hub.rowSecondary)
                 TextEditor(
                     text: Binding(
                         get: { source?.body ?? "" },
@@ -474,7 +475,7 @@ struct NewSessionSheet: View {
                 )
                 .frame(minHeight: 120)
                 .accessibilityIdentifier("NewSessionSourceBody")
-                Text(SessionsRemoteCopy.string("sessions.remote.new.source.body.help")).font(.hub.footnote).foregroundStyle(.secondary)
+                Text(SessionsRemoteCopy.string("sessions.remote.new.source.body.help")).font(.hub.footnote).foregroundStyle(Color.hub.rowSecondary)
             }
         }
     }
@@ -520,7 +521,7 @@ struct NewSessionSheet: View {
         .accessibilityIdentifier("NewSessionSparse")
         Text(SessionsRemoteCopy.string("sessions.start.sparse.help"))
             .font(.hub.footnote)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.hub.rowSecondary)
     }
 
     /// The race: a switch, then 2 to 4 runs of an agent and a model the computer offers, what it

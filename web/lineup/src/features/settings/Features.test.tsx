@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FeatureState } from '../../api/features';
 import type { Overview } from '../../api/overview';
 import { aboutStore } from '../../shared/assistant';
@@ -55,6 +55,10 @@ function hubWithSwitches(initiallyOn: boolean) {
 
 const sidebar = () => screen.getByRole('complementary', { name: 'Barre latérale' });
 const searchStatus = () => document.querySelector('.feature-search__status') as HTMLElement;
+
+beforeEach(() => {
+  window.localStorage.setItem('lineup.sidebar.health', 'open');
+});
 
 describe('optional features', () => {
   it('lists them in Réglages › Fonctionnalités and turns one off for the whole app', async () => {

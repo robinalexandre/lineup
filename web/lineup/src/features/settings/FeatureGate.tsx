@@ -16,6 +16,7 @@ import { offers } from '../../shared/assistant';
 import { useToast } from '../../shared/toast';
 import { featureErrorText } from './FeaturesScreen';
 import { featureOffCopy as copy, featuresCopy } from './copy';
+import { PendingButton } from '../../design/PendingButton';
 
 export function Offered({ feature, children }: { feature: Feature; children: ReactNode }) {
   if (offers(feature)) return children;
@@ -56,9 +57,9 @@ function FeatureOff({ feature }: { feature: Feature }) {
         {state?.switchable ? copy.switchable : (state?.missing ?? featuresCopy.serverFallback)}
       </p>
       {state?.switchable ? (
-        <button type="button" className="button button--primary" onClick={() => void turnOn()} disabled={working}>
+        <PendingButton className="button--primary" onClick={() => void turnOn()} pending={working}>
           {working ? copy.turningOn : copy.turnOn}
-        </button>
+        </PendingButton>
       ) : null}
       <Link className="button button--plain" to={paths.features()}>
         {copy.allFeatures}

@@ -84,7 +84,7 @@ struct SessionWorkersStrip: View {
     private func from(_ coordinator: WorkersDock.Coordinator) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: Spacing.xs) {
             Text(SessionWorkersCopy.string("from"))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
             Button(SessionWorkersCopy.title(coordinator.title)) {
                 router.open(TranscriptTarget.session(coordinator.id).route)
             }
@@ -111,12 +111,12 @@ struct SessionWorkersStrip: View {
                 Text(line)
                     .font(.hub.meta)
                     .monospacedDigit()
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Image(systemName: "chevron.down")
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                     .rotationEffect(.degrees(expanded ? 180 : 0))
                     .accessibilityHidden(true)
             }
@@ -203,7 +203,7 @@ struct SessionWorkerRow: View {
                         .padding(.vertical, Spacing.xs)
                 }
                 .font(.hub.rowContext)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
                 .padding(.leading, SessionsMetrics.treeIndent + Spacing.s)
                 .padding(.bottom, Spacing.s)
             }
@@ -224,7 +224,7 @@ struct SessionWorkerRow: View {
                         .multilineTextAlignment(.leading)
                     Text(meta)
                         .font(.hub.meta)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                         .lineLimit(2)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -272,7 +272,7 @@ struct SessionWorkersSettingsSection: View {
                     if settings.machines.isEmpty {
                         Text(SessionsRemoteCopy.string("sessions.remote.settings.empty"))
                             .font(.hub.rowContext)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.hub.rowSecondary)
                     }
                     ForEach(settings.machines) { row($0) }
                     if !settings.machines.isEmpty {
@@ -281,7 +281,7 @@ struct SessionWorkersSettingsSection: View {
                 } else if let error = store.settingsError {
                     Text(SessionsRemoteCopy.message(for: error))
                         .font(.hub.rowContext)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                 } else {
                     ProgressView()
                 }
@@ -296,7 +296,7 @@ struct SessionWorkersSettingsSection: View {
             } footer: {
                 Text(SessionWorkersCopy.string("settings.footer"))
                     .font(.hub.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
             }
             .task { await store.refreshSettings() }
             .task(id: drafts) { await saveLimits() }
@@ -308,14 +308,14 @@ struct SessionWorkersSettingsSection: View {
             VStack(alignment: .leading, spacing: Spacing.xxs) {
                 HStack(spacing: Spacing.s) {
                     Image(systemName: SessionsCopy.machineSymbol(machine.machine))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                         .accessibilityHidden(true)
                     Text(machine.machine).font(.hub.rowTitle)
                 }
                 if let why = SessionWorkersCopy.runner(machine) {
                     Text(SessionsRemoteCopy.markdown(why))
                         .font(.hub.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -334,7 +334,7 @@ struct SessionWorkersSettingsSection: View {
             HStack {
                 Text(SessionWorkersCopy.named("settings.\(limit.rawValue)"))
                 Spacer(minLength: Spacing.s)
-                Text(value, format: .number).monospacedDigit().foregroundStyle(.secondary)
+                Text(value, format: .number).monospacedDigit().foregroundStyle(Color.hub.rowSecondary)
             }
         }
         .accessibilityValue(Text(value, format: .number))

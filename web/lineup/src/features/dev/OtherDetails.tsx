@@ -15,6 +15,7 @@ import { SkeletonRow } from '../../design/components';
 import { commonCopy, errorMessage } from '../../shared/copy';
 import { agoAge, clock, parseInstant, parseMoment, shortDate } from '../../shared/format';
 import { useNow, useOnline } from '../../shared/hooks';
+import { modLabel } from '../../shell/sessionKeys';
 import {
   ActionBar,
   Caption,
@@ -341,7 +342,7 @@ export function IssueDetail({ issue }: { issue: Issue }) {
   entries.push(
     { label: devCopy.action.copyLink, onSelect: c.copyLink },
     'separator',
-    { label: devCopy.action.stopWatching, onSelect: () => c.stopWatching(true), destructive: true, hint: 'Ctrl ⌫' },
+    { label: devCopy.action.stopWatching, onSelect: () => c.stopWatching(true), destructive: true, hint: modLabel('Backspace') },
   );
 
   return (

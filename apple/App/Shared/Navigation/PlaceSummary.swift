@@ -110,7 +110,7 @@ extension AppModel {
         case .handoffs:
             return summarize(handoffs.state) { response in
                 let open = response.handoffs.filter { $0.state == .open }
-                let yours = open.filter(\.waitsForYou).count
+                let yours = open.count { $0.section == .forYou }
                 return PlaceSummary(
                     line: .text(Self.join([
                         yours > 0 ? ShellCopy.text("shell.summary.mine \(yours)") : nil,
@@ -120,8 +120,11 @@ extension AppModel {
             }
 
         case .sessions:
-            // A prompt or a question a session waits on needs you: it is the place's count.
-            let waiting = sessionsRemote.isAvailable ? sessionsRemote.pending.count : 0
+            // The sessions of the list's "À toi", and a prompt of one the page does not hold.
+            let page = sessions.state.value?.sessions ?? []
+            let listed = Set(page.map(\.id))
+            let elsewhere = sessionsRemote.isAvailable ? Set(sessionsRemote.pending.map(\.sessionID)).subtracting(listed).count : 0
+            let waiting = page.count { !$0.isArchived && sessionsRemote.workStatus(of: $0) == .needsYou } + elsewhere
             var summary = summarize(sessions.state) { page in
                 let latest = page.sessions
                     .filter { $0.kind == .interactive }
@@ -131,6 +134,7 @@ extension AppModel {
                 return PlaceSummary(line: .text(ShellCopy.text("shell.summary.sessions.last \(name) \(RelativeAge().ago(at, now: now))")))
             }
             summary.count = waiting
+            if waiting > 0 { summary.line = .text(ShellCopy.text("shell.summary.mine \(waiting)")) }
             return summary
 
         case .knowledge:

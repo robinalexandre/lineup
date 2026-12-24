@@ -43,7 +43,7 @@ afterEach(() => {
 describe('Pull requests', () => {
   it('shows the sections of the native app, in order, grouped by repo', async () => {
     open('/pr');
-    const attention = await screen.findByRole('region', { name: /À traiter \(4\)/ });
+    const attention = await screen.findByRole('region', { name: 'À toi' });
     expect(within(attention).getByText('shop-api')).toBeInTheDocument();
     expect(within(attention).getByText('widgets')).toBeInTheDocument();
     const titles = screen.getAllByRole('region').map((region) => region.getAttribute('aria-labelledby'));
@@ -55,7 +55,7 @@ describe('Pull requests', () => {
       'dev-section-parked',
       'dev-section-recent',
     ]);
-    expect(screen.getByRole('region', { name: /Approuvées, en attente de fusion \(3\)/ })).toHaveTextContent('2 prêtes à fusionner');
+    expect(screen.getByRole('region', { name: 'Approuvées, en attente de fusion' })).toHaveTextContent('2 prêtes à fusionner');
     // De côté and the recent ones start folded.
     expect(within(screen.getByRole('region', { name: /De côté/ })).queryAllByRole('link')).toHaveLength(0);
     expect(within(screen.getByRole('region', { name: /Fusionnées ou fermées/ })).queryAllByRole('link')).toHaveLength(0);
@@ -64,7 +64,7 @@ describe('Pull requests', () => {
   it('folds a repo group, keeps its name and count, and remembers it on the device', async () => {
     window.localStorage.removeItem('lineup.dev.groups.collapsed');
     const { user } = open('/pr');
-    const attention = await screen.findByRole('region', { name: /À traiter/ });
+    const attention = await screen.findByRole('region', { name: /À toi/ });
     const group = within(attention).getByRole('button', { name: /Dépôt shop-api/ });
     expect(group).toHaveAttribute('aria-expanded', 'true');
     const rows = within(attention).getAllByRole('link').length;
@@ -80,7 +80,7 @@ describe('Pull requests', () => {
 
   it('marks Azure DevOps rows, unread ones, the CI state, conflicts and votes', async () => {
     const { user } = open('/pr');
-    const attention = await screen.findByRole('region', { name: /À traiter/ });
+    const attention = await screen.findByRole('region', { name: /À toi/ });
     const ado = within(attention).getByRole('link', { name: /Paginate the order history/ });
     expect(ado).toHaveTextContent('Azure DevOps');
     expect(ado).toHaveTextContent('CI à relancer');
@@ -102,7 +102,7 @@ describe('Pull requests', () => {
 
   it('filters to unread PRs, and says so when nothing is left', async () => {
     const { user } = open('/pr');
-    await screen.findByRole('region', { name: /À traiter/ });
+    await screen.findByRole('region', { name: /À toi/ });
     await user.click(screen.getByRole('button', { name: 'Filtrer' }));
     await user.click(screen.getByRole('menuitemcheckbox', { name: 'Non lues seulement' }));
     expect(screen.getByRole('button', { name: 'Filtrer, filtres actifs' })).toBeInTheDocument();
@@ -128,12 +128,12 @@ describe('Pull requests', () => {
     expect(await screen.findByText('Le serveur ne répond pas.')).toBeInTheDocument();
     fail = false;
     await user.click(within(list()).getByRole('button', { name: 'Réessayer' }));
-    expect(await screen.findByRole('region', { name: /À traiter/ })).toBeInTheDocument();
+    expect(await screen.findByRole('region', { name: /À toi/ })).toBeInTheDocument();
   });
 
   it('ends on one freshness chip per host', async () => {
     open('/pr');
-    await screen.findByRole('region', { name: /À traiter/ });
+    await screen.findByRole('region', { name: /À toi/ });
     const foot = list().querySelector('.dev-list__foot')!;
     expect(foot.textContent).toContain('GitHub');
     expect(foot.textContent).toContain('Azure DevOps');
@@ -195,8 +195,8 @@ describe('PR detail', () => {
   it('acknowledges from the bar behind an undo toast, with an Idempotency-Key', async () => {
     const { calls, user } = open(`/pr/${PR}`, { [`PUT ${API}/dev/prs/${PR}/ack`]: { body: devFixtures.prAcked } });
     const bar = await within(detail()).findByRole('toolbar');
-    await user.click(within(bar).getByRole('button', { name: 'Acquitter' }));
-    expect(await screen.findByText('widgets #412 acquittée')).toBeInTheDocument();
+    await user.click(within(bar).getByRole('button', { name: 'Masquer pour l’instant' }));
+    expect(await screen.findByText('widgets #412 masquée')).toBeInTheDocument();
     await waitFor(() => expect(writes(calls).some((c) => c.method === 'PUT')).toBe(true));
     const ack = writes(calls).find((c) => c.method === 'PUT')!;
     expect(ack.path).toBe(`${API}/dev/prs/${PR}/ack`);
@@ -208,7 +208,7 @@ describe('PR detail', () => {
     devWriteTiming.undoMs = 60_000;
     const { calls, user } = open(`/pr/${PR}`);
     const bar = await within(detail()).findByRole('toolbar');
-    await user.click(within(bar).getByRole('button', { name: 'Acquitter' }));
+    await user.click(within(bar).getByRole('button', { name: 'Masquer pour l’instant' }));
     await user.click(await screen.findByRole('button', { name: 'Annuler' }));
     expect(writes(calls).filter((c) => c.method === 'PUT')).toHaveLength(0);
     expect(detail().querySelector('.dev-state')).toHaveTextContent('CI à réparer.');
@@ -218,8 +218,8 @@ describe('PR detail', () => {
     const { calls, user } = open(`/pr/${PR}`, { [`PUT ${API}/dev/prs/${PR}/ack`]: { body: devFixtures.prAcked } });
     const bar = await within(detail()).findByRole('toolbar');
     await user.click(within(bar).getByRole('button', { name: 'Plus' }));
-    await user.click(screen.getByRole('menuitem', { name: /Acquitter…/ }));
-    const sheet = screen.getByRole('dialog', { name: 'Acquitter' });
+    await user.click(screen.getByRole('menuitem', { name: /Masquer avec une date/ }));
+    const sheet = screen.getByRole('dialog', { name: 'Masquer pour l’instant' });
     await user.click(within(sheet).getByLabelText('Jusqu’à une date'));
     const day = within(sheet).getByLabelText('Jusqu’au');
     await user.clear(day);
@@ -229,7 +229,7 @@ describe('PR detail', () => {
     const at = within(sheet).getByLabelText('Le');
     await user.clear(at);
     await user.type(at, '2026-12-01T09:30');
-    await user.click(within(sheet).getByRole('button', { name: 'Acquitter' }));
+    await user.click(within(sheet).getByRole('button', { name: 'Masquer pour l’instant' }));
     await waitFor(() => expect(writes(calls).some((c) => c.method === 'PUT')).toBe(true));
     expect(writes(calls).find((c) => c.method === 'PUT')!.body).toEqual({
       until: '2026-12-02',
@@ -244,12 +244,11 @@ describe('PR detail', () => {
       [`POST ${API}/dev/prs/${id}/merge`]: { body: { pr: { ...devFixtures.dev.prs[11], status: 'merged' } } },
     });
     const bar = await within(detail()).findByRole('toolbar');
-    // The one prominent button is in the state card, under what the PR waits for.
-    const [inBar, inCard] = within(detail()).getAllByRole('button', { name: 'Fusionner' });
-    expect(bar).toContainElement(inBar!);
-    expect(inBar).not.toHaveClass('button--primary');
-    expect(inCard!.closest('.dev-state')).not.toBeNull();
-    await user.click(inCard!);
+    // The next step shows once, in the state card under what the PR waits for.
+    expect(within(bar).queryByRole('button', { name: 'Fusionner' })).toBeNull();
+    const merge = within(detail()).getByRole('button', { name: 'Fusionner' });
+    expect(merge.closest('.dev-state')).not.toBeNull();
+    await user.click(merge);
     const dialog = screen.getByRole('alertdialog', { name: `Fusionner widgets #433 dans main${NNBSP}?` });
     expect(writes(calls)).toHaveLength(0);
     await user.click(within(dialog).getByRole('button', { name: 'Fusionner' }));
@@ -277,8 +276,7 @@ describe('PR detail', () => {
   it('shows GitHub’s refusal as its answer', async () => {
     const id = 'widgets-433-f14854f9';
     const { user } = open(`/pr/${id}`, { [`POST ${API}/dev/prs/${id}/merge`]: { status: 409, body: devFixtures.errorHostRefused } });
-    const bar = await within(detail()).findByRole('toolbar');
-    await user.click(within(bar).getByRole('button', { name: 'Fusionner' }));
+    await user.click(await within(detail()).findByRole('button', { name: 'Fusionner' }));
     await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Fusionner' }));
     await showsText(
       () => document.querySelector('.toast-region')!,
@@ -303,6 +301,25 @@ describe('PR detail', () => {
   });
 });
 
+describe('PR detail on a phone', () => {
+  it('shows the next step once, as the button of the bar at the bottom', async () => {
+    vi.spyOn(window, 'matchMedia').mockImplementation(
+      (query: string) =>
+        ({
+          matches: query === '(max-width: 760px)',
+          media: query,
+          addEventListener: () => undefined,
+          removeEventListener: () => undefined,
+        }) as unknown as MediaQueryList,
+    );
+    open('/pr/widgets-433-f14854f9');
+    const merge = await screen.findByRole('button', { name: 'Fusionner' });
+    expect(merge.closest('.bottom-bar')).not.toBeNull();
+    expect(screen.getAllByRole('button', { name: 'Fusionner' })).toHaveLength(1);
+    vi.mocked(window.matchMedia).mockRestore();
+  });
+});
+
 describe('Azure DevOps PRs', () => {
   it('keeps approve, merge and rerun on the host', async () => {
     const id = 'shop-api-77-4dfef293';
@@ -313,16 +330,16 @@ describe('Azure DevOps PRs', () => {
     dev.prs[0]!.checks[0]!.state = 'failed';
     const { user } = open(`/pr/${id}`, { [`GET ${API}/dev`]: { body: dev } });
     const bar = await within(detail()).findByRole('toolbar');
-    expect(within(bar).getByRole('button', { name: 'Ouvrir dans Azure DevOps' })).toBeInTheDocument();
     expect(within(bar).queryByRole('button', { name: 'Fusionner' })).toBeNull();
     hasText(detail(), `Approuver, fusionner et relancer${NNBSP}: depuis Azure DevOps uniquement.`);
     expect(within(detail()).queryByRole('button', { name: /^Relancer/ })).toBeNull();
     await user.click(within(bar).getByRole('button', { name: 'Plus' }));
     const menu = screen.getByRole('menu');
+    expect(within(menu).getByRole('menuitem', { name: /Ouvrir dans Azure DevOps/ })).toBeInTheDocument();
     expect(within(menu).queryByRole('menuitem', { name: /Approuver/ })).toBeNull();
     expect(within(menu).queryByRole('menuitem', { name: /Relancer/ })).toBeNull();
     // What only writes to the sync repo still works.
-    expect(within(menu).getByRole('menuitem', { name: /Acquitter…/ })).toBeInTheDocument();
+    expect(within(menu).getByRole('menuitem', { name: /Masquer avec une date/ })).toBeInTheDocument();
     expect(within(menu).getByRole('menuitem', { name: /Mettre de côté…/ })).toBeInTheDocument();
     expect(within(menu).getByRole('menuitem', { name: /Ne plus suivre/ })).toBeInTheDocument();
   });
@@ -398,10 +415,10 @@ describe('Revues, pipelines, issues', () => {
   it('lists the runs and opens one with its steps; a failed step shows its error lines', async () => {
     open('/run/b_29e80fbb', { [`GET ${API}/dev/builds/b_29e80fbb`]: { body: devFixtures.build } });
     const row = await within(list()).findByRole('link', { name: /Deploy shop-api/, current: true });
-    expect(row).toHaveTextContent('acquitté');
+    expect(row).toHaveTextContent('masqué');
     const pane = detail();
     expect(within(pane).getByRole('heading', { level: 1, name: 'Deploy shop-api' })).toBeInTheDocument();
-    expect(pane).toHaveTextContent('Acquitté jusqu’au 2 déc. · connu, ticket ouvert');
+    expect(pane).toHaveTextContent('Masqué jusqu’au 2 déc. · connu, ticket ouvert');
     expect(await within(pane).findByText('3 tests failed')).toBeInTheDocument();
     hasText(pane, `Relancer${NNBSP}: depuis Azure DevOps uniquement.`);
     expect(within(within(pane).getByRole('toolbar')).queryByRole('button', { name: 'Relancer' })).toBeNull();
@@ -439,7 +456,7 @@ describe('Keyboard', () => {
     const { calls, user, router } = open('/pr', {
       [`PUT ${API}/dev/prs/shop-api-77-4dfef293/ack`]: { body: devFixtures.prAcked },
     });
-    await screen.findByRole('region', { name: /À traiter/ });
+    await screen.findByRole('region', { name: /À toi/ });
     await user.keyboard('j');
     expect(document.activeElement).toHaveAttribute('href', '/lineup/pr/shop-api-77-4dfef293');
     await user.keyboard('j');

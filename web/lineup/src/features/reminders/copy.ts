@@ -81,6 +81,7 @@ const fr = {
 
   detail: {
     title: 'Rappel',
+    actions: 'Actions du rappel',
     when: 'Quand',
     start: 'Début',
     time: 'Heure',
@@ -256,6 +257,7 @@ const en: typeof fr = {
 
   detail: {
     title: 'Reminder',
+    actions: 'Reminder actions',
     when: 'When',
     start: 'Start',
     time: 'Time',
@@ -431,6 +433,7 @@ const es: typeof fr = {
 
   detail: {
     title: 'Recordatorio',
+    actions: 'Acciones del recordatorio',
     when: 'Cuándo',
     start: 'Inicio',
     time: 'Hora',
@@ -606,6 +609,7 @@ const zh: typeof fr = {
 
   detail: {
     title: '提醒',
+    actions: '提醒操作',
     when: '何时',
     start: '开始',
     time: '时间',

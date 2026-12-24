@@ -63,7 +63,7 @@ struct MainChannelsList: View {
                             if locked {
                                 Text(SettingsCopy.string("settings.main_channels.last_one"))
                                     .font(.hub.footnote)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Color.hub.rowSecondary)
                             }
                             if let problem = Self.problemText(channel.problem) {
                                 Text(problem)
@@ -79,7 +79,7 @@ struct MainChannelsList: View {
                 } else {
                     VStack(alignment: .leading, spacing: Spacing.xxs) {
                         Text(channel.label)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.hub.rowSecondary)
                         Text(SettingsCopy.string("settings.main_channels.not_configured"))
                             .font(.hub.footnote)
                             .foregroundStyle(.tertiary)

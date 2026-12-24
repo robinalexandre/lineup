@@ -148,7 +148,7 @@ struct BankingSettings: View {
         Section {
             Text(BankingCopy.string("banking.intro"))
                 .font(.hub.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
                 .listRowBackground(Color.clear)
         }
         if let error = banking.error {
@@ -171,7 +171,7 @@ struct BankingSettings: View {
                 if banking.connections.isEmpty {
                     Text(BankingCopy.string("banking.empty"))
                         .font(.hub.rowContext)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                 }
                 Button {
                     connecting = BankConnectStart(bank: "", country: "")
@@ -187,7 +187,7 @@ struct BankingSettings: View {
                 if banking.alerts.isEmpty {
                     Text(BankingCopy.string("banking.alerts.empty"))
                         .font(.hub.rowContext)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                 }
                 ForEach(banking.alerts) { alert in
                     BankAlertRow(alert: alert, ages: ages)
@@ -300,7 +300,7 @@ struct BankAccountRow: View {
                     .font(.hub.rowTitle)
                 Text(detail)
                     .font(.hub.rowContext)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
             }
             Spacer(minLength: Spacing.s)
             Text(account.balance.map { BankingCopy.amount($0.amount, currency: $0.currency.nonEmpty ?? account.currency) } ?? "—")
@@ -333,7 +333,7 @@ struct BankAlertRow: View {
             if let line {
                 Text(line)
                     .font(.hub.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
             }
         }
         .padding(.vertical, Spacing.xxs)

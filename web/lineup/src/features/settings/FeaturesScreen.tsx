@@ -55,6 +55,7 @@ import { useServerRestart } from './ServerRestart';
 import { HandoffTrustSheet } from './HandoffTrustSheet';
 import { BrowserExitsRow } from './BrowserExitsSheet';
 import { ConfirmDialog } from '../../design/Dialog';
+import { PendingButton } from '../../design/PendingButton';
 import { TRUST_LEVEL } from '../../api/handoffTrust';
 import { apiLevel } from '../../shared/assistant';
 
@@ -149,9 +150,9 @@ function FillLoginButton() {
   if (fill.hidden) return null;
   return (
     <>
-      <button type="button" className="button button--plain" onClick={() => void fill.start()}>
+      <PendingButton className="button--plain" pending={fill.starting} expecting="seconds" onClick={() => void fill.start()}>
         {copy.fill.action}
-      </button>
+      </PendingButton>
       {fill.dialog}
     </>
   );

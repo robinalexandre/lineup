@@ -20,6 +20,7 @@ import {
 } from '../../api/models';
 import { hub } from '../../api/hub';
 import { ConfirmDialog } from '../../design/Dialog';
+import { PendingButton } from '../../design/PendingButton';
 import { commonCopy } from '../../shared/copy';
 import { useToast } from '../../shared/toast';
 import { AssistantPage, AssistantProblem } from '../settings/AssistantParts';
@@ -30,6 +31,8 @@ import { modelsErrorText, testText } from './errors';
 import { modelLine } from './names';
 import './models.css';
 
+type ModelAction = 'pick' | 'test' | 'turnOn' | 'turnOff' | 'remove' | 'background';
+
 export function ModelsScreen() {
   const queryClient = useQueryClient();
   const toast = useToast();
@@ -37,14 +40,14 @@ export function ModelsScreen() {
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<Model | null>(null);
   const [signingIn, setSigningIn] = useState<Model | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
+  const [busy, setBusy] = useState<{ id: string; action: ModelAction } | null>(null);
   const [tests, setTests] = useState<Record<string, { ok: boolean; text: string }>>({});
 
   const failed = (error: unknown) => toast.show({ text: modelsErrorText(error) });
   const store = (next: Models) => queryClient.setQueryData(modelsQuery(hub).queryKey, next);
 
   const pick = async (model: Model) => {
-    setBusy(model.id);
+    setBusy({ id: model.id, action: 'pick' });
     try {
       store(await pickModel(hub, model.id));
       toast.show({ text: copy.picked(model.label) });
@@ -56,7 +59,7 @@ export function ModelsScreen() {
   };
 
   const test = async (model: Model) => {
-    setBusy(model.id);
+    setBusy({ id: model.id, action: 'test' });
     try {
       const result = await testModel(hub, model.id);
       setTests((current) => ({ ...current, [model.id]: { ok: result.ok, text: testText(result) } }));
@@ -68,7 +71,7 @@ export function ModelsScreen() {
   };
 
   const turn = async (model: Model, on: boolean) => {
-    setBusy(model.id);
+    setBusy({ id: model.id, action: on ? 'turnOn' : 'turnOff' });
     try {
       store(await turnServerModel(hub, on));
       toast.show({ text: on ? copy.turnedOn(model.label) : copy.turnedOff(model.label) });
@@ -80,7 +83,7 @@ export function ModelsScreen() {
   };
 
   const background = async (id: string | null) => {
-    setBusy('background');
+    setBusy({ id: 'background', action: 'background' });
     try {
       const next = await setBackgroundModel(hub, id);
       store(next);
@@ -94,6 +97,7 @@ export function ModelsScreen() {
   };
 
   const remove = async (model: Model) => {
+    setBusy({ id: model.id, action: 'remove' });
     try {
       await removeModel(hub, model.id);
       toast.show({ text: copy.removed });
@@ -101,6 +105,7 @@ export function ModelsScreen() {
       failed(error);
     }
     await queryClient.invalidateQueries({ queryKey: modelsQuery(hub).queryKey });
+    setBusy(null);
   };
 
   const models = list.data?.models ?? [];
@@ -114,7 +119,8 @@ export function ModelsScreen() {
         <ModelCard
           key={model.id}
           model={model}
-          busy={busy === model.id}
+          busy={busy?.id === model.id}
+          action={busy?.id === model.id ? busy.action : null}
           test={tests[model.id]}
           onPick={() => void pick(model)}
           onTest={() => void test(model)}
@@ -126,7 +132,7 @@ export function ModelsScreen() {
       {list.data?.roles ? (
         <BackgroundPicker
           data={list.data}
-          busy={busy === 'background'}
+          busy={busy?.action === 'background'}
           onChange={(id) => void background(id)}
         />
       ) : null}
@@ -209,6 +215,7 @@ function BackgroundPicker({ data, busy, onChange }: { data: Models; busy: boolea
 function ModelCard({
   model,
   busy,
+  action,
   test,
   onPick,
   onTest,
@@ -218,6 +225,7 @@ function ModelCard({
 }: {
   model: Model;
   busy: boolean;
+  action: ModelAction | null;
   test: { ok: boolean; text: string } | undefined;
   onPick: () => void;
   onTest: () => void;
@@ -250,32 +258,32 @@ function ModelCard({
       ) : null}
       <div className="assistant-row__actions models__actions" role="group" aria-label={copy.actions(model.label)}>
         {!model.active && !model.off ? (
-          <button type="button" className="button button--primary" onClick={onPick} disabled={busy}>
+          <PendingButton className="button--primary" onClick={onPick} pending={action === 'pick'} disabled={busy && action !== 'pick'}>
             {copy.use}
-          </button>
+          </PendingButton>
         ) : null}
         {model.off ? (
-          <button type="button" className="button button--primary" onClick={() => onTurn(true)} disabled={busy}>
+          <PendingButton className="button--primary" onClick={() => onTurn(true)} pending={action === 'turnOn'} disabled={busy && action !== 'turnOn'}>
             {copy.turnOn}
-          </button>
+          </PendingButton>
         ) : null}
         {needsSignIn ? (
           <button type="button" className="button" onClick={onSignIn} disabled={busy}>
             {copy.signIn}
           </button>
         ) : null}
-        <button type="button" className="button" onClick={onTest} disabled={busy}>
-          {busy ? copy.testing : copy.test}
-        </button>
+        <PendingButton onClick={onTest} pending={action === 'test'} expecting="seconds" disabled={busy && action !== 'test'}>
+          {action === 'test' ? copy.testing : copy.test}
+        </PendingButton>
         {server && !model.off ? (
-          <button type="button" className="button button--plain" onClick={() => onTurn(false)} disabled={busy}>
+          <PendingButton className="button--plain" onClick={() => onTurn(false)} pending={action === 'turnOff'} disabled={busy && action !== 'turnOff'}>
             {copy.turnOff}
-          </button>
+          </PendingButton>
         ) : null}
         {model.removable && !server ? (
-          <button type="button" className="button button--plain assistant-row__destructive" onClick={onRemove}>
+          <PendingButton className="button--plain assistant-row__destructive" onClick={onRemove} pending={action === 'remove'} disabled={busy && action !== 'remove'}>
             {copy.remove}
-          </button>
+          </PendingButton>
         ) : null}
       </div>
     </section>

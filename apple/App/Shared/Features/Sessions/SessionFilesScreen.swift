@@ -86,7 +86,7 @@ struct SessionFilesScreen: View {
 
     private var searchField: some View {
         HStack(spacing: Spacing.s) {
-            Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
+            Image(systemName: "magnifyingglass").foregroundStyle(Color.hub.rowSecondary).accessibilityHidden(true)
             TextField(SessionsCopy.string("sessions.files.search.placeholder"), text: $search)
                 .textFieldStyle(.plain)
                 .autocorrectionDisabled()
@@ -98,7 +98,7 @@ struct SessionFilesScreen: View {
                 Button {
                     search = ""
                 } label: {
-                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(Color.hub.rowSecondary)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(SessionsCopy.string("sessions.files.search.clear"))
@@ -122,7 +122,7 @@ struct SessionFilesScreen: View {
             if loaded.error?.isConnectivity == true {
                 Label(DevCopy.string("dev.files.offline_cached"), systemImage: "wifi.slash")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
             }
             if tree.isEmpty {
                 EmptyState(SessionsCopy.string("sessions.files.empty"), symbol: "folder")
@@ -134,7 +134,7 @@ struct SessionFilesScreen: View {
             if tree.truncated {
                 Label(SessionsCopy.string("sessions.files.truncated"), systemImage: "ellipsis.circle")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, Spacing.xs)
             }
@@ -194,12 +194,12 @@ struct SessionFilesScreen: View {
                 if node.isFolder {
                     Image(systemName: expanded.contains(node.path) ? "chevron.down" : "chevron.right")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                         .frame(width: 14)
                     Image(systemName: "folder").foregroundStyle(Color.hub.tint)
                 } else {
                     Color.clear.frame(width: 14, height: 1)
-                    Image(systemName: Self.symbol(for: node.path)).foregroundStyle(.secondary)
+                    Image(systemName: Self.symbol(for: node.path)).foregroundStyle(Color.hub.rowSecondary)
                 }
                 Text(verbatim: node.name)
                     .font(.hub.ref(.subheadline))
@@ -207,7 +207,7 @@ struct SessionFilesScreen: View {
                     .truncationMode(.middle)
                 Spacer(minLength: Spacing.s)
                 if !node.isFolder {
-                    Text(Self.size(node.size)).font(.hub.meta).foregroundStyle(.secondary)
+                    Text(Self.size(node.size)).font(.hub.meta).foregroundStyle(Color.hub.rowSecondary)
                 }
             }
             .padding(.leading, Spacing.cardPadding + CGFloat(row.depth) * Spacing.l)
@@ -247,7 +247,7 @@ struct SessionFilesScreen: View {
             if tree.truncated, store.searchResult(sessionID).value == nil, store.searchResult(sessionID).error == nil {
                 HStack(spacing: Spacing.s) {
                     ProgressView().controlSize(.small)
-                    Text(SessionsCopy.string("sessions.files.searching")).font(.footnote).foregroundStyle(.secondary)
+                    Text(SessionsCopy.string("sessions.files.searching")).font(.footnote).foregroundStyle(Color.hub.rowSecondary)
                 }
             } else {
                 EmptyState(SessionsCopy.string("sessions.files.no_match \(query)"), symbol: "magnifyingglass")
@@ -259,13 +259,13 @@ struct SessionFilesScreen: View {
                         viewing = OpenedFile(path: file.path)
                     } label: {
                         HStack(spacing: Spacing.s) {
-                            Image(systemName: Self.symbol(for: file.path)).foregroundStyle(.secondary)
+                            Image(systemName: Self.symbol(for: file.path)).foregroundStyle(Color.hub.rowSecondary)
                             Text(verbatim: file.path)
                                 .font(.hub.ref(.subheadline))
                                 .lineLimit(1)
                                 .truncationMode(.middle)
                             Spacer(minLength: Spacing.s)
-                            Text(Self.size(file.size)).font(.hub.meta).foregroundStyle(.secondary)
+                            Text(Self.size(file.size)).font(.hub.meta).foregroundStyle(Color.hub.rowSecondary)
                         }
                         .padding(.horizontal, Spacing.cardPadding)
                         .padding(.vertical, Spacing.s)
@@ -282,7 +282,7 @@ struct SessionFilesScreen: View {
             if found.count > 300 {
                 Text(SessionsCopy.string("sessions.files.more_matches"))
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                     .padding(.horizontal, Spacing.xs)
             }
         }

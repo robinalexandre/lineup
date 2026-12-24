@@ -69,7 +69,7 @@ extension View {
     }
 
     /// A Pro row of a "Tout" list while Pro is locked: its text redacted, not readable by
-    /// VoiceOver, and not tappable. Perso rows pass through.
+    /// VoiceOver, not tappable nor selectable, and without its actions. Perso rows pass through.
     func proLockRedacted(space: Space?) -> some View {
         modifier(ProLockRedaction(space: space))
     }
@@ -106,7 +106,9 @@ private struct ProLockRedaction: ViewModifier {
         // `.placeholder`: `.privacy` only hides views marked `privacySensitive()`.
         content
             .redacted(reason: hidden ? .placeholder : [])
+            .environment(\.hidesItemActions, hidden)
             .allowsHitTesting(!hidden)
+            .selectionDisabled(hidden)
             .accessibilityHidden(hidden)
     }
 }

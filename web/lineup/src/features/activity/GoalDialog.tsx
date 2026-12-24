@@ -4,6 +4,7 @@ import { useId, useState } from 'react';
 import { GOAL_PERIODS, type Goal, type GoalPeriod, type MetricInfo } from '../../api/goals';
 import { isHubError } from '../../api/errors';
 import { Dialog, FieldProblem } from '../../design/Dialog';
+import { PendingButton } from '../../design/PendingButton';
 import { commonCopy } from '../../shared/copy';
 import { AssistantProblem, assistantErrorText } from '../settings/AssistantParts';
 import { isBody, offeredMetrics } from './activityModel';
@@ -51,6 +52,7 @@ export function GoalDialog({
   const under = (field: string) => (problem?.field === field ? problem.text : null);
 
   const submit = async () => {
+    if (busy) return;
     const value = Number(target.replace(',', '.'));
     if (target.trim() === '' || !Number.isFinite(value)) {
       setProblem({ field: 'target', text: copy.form.fieldMissing });
@@ -72,9 +74,9 @@ export function GoalDialog({
           <button type="button" className="button" onClick={onClose}>
             {commonCopy.cancel}
           </button>
-          <button type="submit" form={`${ids}-form`} className="button button--primary" disabled={busy || !metric}>
+          <PendingButton type="submit" form={`${ids}-form`} className="button--primary" pending={busy} disabled={!metric && !busy}>
             {goal ? copy.form.save : copy.form.create}
-          </button>
+          </PendingButton>
         </>
       }
     >

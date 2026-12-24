@@ -7,7 +7,7 @@
 
 import { useRef, type ReactNode } from 'react';
 import type { Handoff } from '../../api/handoffs';
-import { StatusGlyph } from '../../design/components';
+import { BottomBar, StatusGlyph } from '../../design/components';
 import { Icon, type IconName } from '../../design/Icon';
 import { Menu, type MenuItem } from '../../design/Menu';
 import { assistantCopy } from '../assistant/copy';
@@ -17,12 +17,14 @@ import {
   canMessageAssistant,
   canSendToAssistant,
   caseOf,
+  needsSigning,
   itemStatus,
   machineName,
   machineOf,
   noteMoment,
   noteWritten,
   resumeCommand,
+  runQuestion,
   runsByItself,
   type BodySegment,
 } from './handoffsModel';
@@ -30,6 +32,7 @@ import { Markdown } from './Markdown';
 import { ReplyComposer } from './ReplyComposer';
 import { signCommand } from '../settings/trustCommands';
 import { offers } from '../../shared/assistant';
+import { useNarrow } from '../../shared/hooks';
 import { language } from '../../shared/i18n';
 
 export interface HandoffDetailActions {
@@ -68,17 +71,23 @@ export function HandoffDetail({
   const offersAssistant = !readOnly && canSendToAssistant(handoff) && !sendingToAssistant && offers('jobs');
   const offersAssistantMessage = canMessageAssistant(handoff) && offers('requests');
   const offersCommand = kase === 'openPlain';
+  const unsigned = needsSigning(handoff);
   // Links are live only in a note a trusted computer signed (ARCHITECTURE §7).
   const links = handoff.signed;
 
-  const primary: { label: string; icon: IconName; onClick: () => void; key: string } =
+  const narrow = useNarrow();
+  // While an answer is pending, answering is the action: closing the note sits in the menu.
+  const primary: { label: string; icon: IconName; onClick: () => void; key: string } | null =
     kase === 'closed'
       ? { label: copy.action.restore, icon: 'restore', onClick: actions.restore, key: 'E' }
       : kase === 'runPending'
         ? { label: copy.action.cancel, icon: 'close', onClick: actions.cancel, key: '' }
-        : { label: copy.action.done, icon: 'check', onClick: actions.done, key: 'E' };
+        : kase === 'awaitingAnswer'
+          ? null
+          : { label: copy.action.done, icon: 'check', onClick: actions.done, key: 'E' };
 
   const menu: (MenuItem | 'divider')[] = [];
+  if (kase === 'awaitingAnswer') menu.push({ label: copy.action.done, icon: 'check', onSelect: actions.done, disabled: readOnly });
   if (kase === 'openPlain' || kase === 'awaitingAnswer') {
     menu.push({ label: copy.action.cancel, icon: 'close', onSelect: actions.cancel, disabled: readOnly });
   }
@@ -90,9 +99,9 @@ export function HandoffDetail({
   if (menu.length > 0) menu.push('divider');
   menu.push({ label: copy.action.delete, icon: 'trash', onSelect: actions.delete, destructive: true, disabled: readOnly });
 
-  return (
-    <article className="handoff-detail" aria-labelledby="handoff-title">
-      <div className="handoff-detail__toolbar">
+  const buttons = (
+    <>
+      {primary ? (
         <button
           type="button"
           className="button"
@@ -103,14 +112,24 @@ export function HandoffDetail({
           <Icon name={primary.icon} size={14} />
           {primary.label}
         </button>
-        {editable ? (
-          <button type="button" className="button" onClick={actions.edit}>
-            <Icon name="pencil" size={14} />
-            {copy.action.edit}
-          </button>
-        ) : null}
-        <Menu label={copy.action.more} items={menu} />
-      </div>
+      ) : null}
+      {editable ? (
+        <button type="button" className="button" onClick={actions.edit}>
+          <Icon name="pencil" size={14} />
+          {copy.action.edit}
+        </button>
+      ) : null}
+      <Menu label={copy.action.more} items={menu} />
+    </>
+  );
+
+  return (
+    <article className="handoff-detail" aria-labelledby="handoff-title">
+      {narrow && primary ? (
+        <BottomBar label={copy.detail.actions}>{buttons}</BottomBar>
+      ) : (
+        <div className="handoff-detail__toolbar">{buttons}</div>
+      )}
 
       <header className="handoff-detail__header">
         <h2 className="handoff-detail__title" id="handoff-title" lang={guessLang(handoff.title)}>
@@ -124,7 +143,12 @@ export function HandoffDetail({
         now={now}
         sendingToAssistant={sendingToAssistant}
         hasReport={lastReport !== undefined}
-        command={offersCommand ? resumeCommand(handoff) : kase === 'awaitingAnswer' && !handoff.signed ? signCommand(handoff.id) : null}
+        command={offersCommand ? resumeCommand(handoff) : null}
+        approval={unsigned ? signCommand(handoff.id) : null}
+        question={kase === 'awaitingAnswer' ? runQuestion(handoff.body) : null}
+        reply={
+          kase === 'awaitingAnswer' ? <ReplyComposer handoff={handoff} readOnly={readOnly} inputRef={replyRef} asNote={unsigned} /> : null
+        }
         onReadReport={() => reportRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
         onCopyCommand={actions.copyCommand}
         onRestore={readOnly ? null : actions.restore}
@@ -152,8 +176,6 @@ export function HandoffDetail({
           />
         ))}
       </div>
-
-      {kase === 'awaitingAnswer' ? <ReplyComposer handoff={handoff} readOnly={readOnly} inputRef={replyRef} /> : null}
     </article>
   );
 }
@@ -198,7 +220,7 @@ function Chips({ handoff, now }: { handoff: Handoff; now: Date }) {
         </Chip>
       ) : null}
       {runs ? <Chip icon="settings">{copy.chip.runsOn(machineName(machineOf(handoff)))}</Chip> : null}
-      {runs && scope ? <Chip icon="lock">{copy.chip.scope(scope)}</Chip> : null}
+      {runs && scope ? <Chip icon="lock">{scope}</Chip> : null}
       {!runs && handoff.for ? <Chip icon="chevronRight">{copy.chip.for(machineName(handoff.for))}</Chip> : null}
       {handoff.signed ? <Chip icon="seal">{copy.chip.signed}</Chip> : null}
     </div>
@@ -209,6 +231,7 @@ function headline(handoff: Handoff, now: Date): string {
   if (handoff.state === 'done') return copy.state.closedDone;
   if (handoff.state === 'canceled') return copy.state.canceled;
   const machine = machineName(machineOf(handoff));
+  if (needsSigning(handoff)) return copy.state.approveFirst(machine);
   if (!runsByItself(handoff)) {
     return handoff.waits_for_you && handoff.from ? copy.state.fromElsewhere(machineName(handoff.from)) : copy.state.open;
   }
@@ -233,20 +256,20 @@ function detailLine(handoff: Handoff, now: Date, showsCommand: boolean): string 
     const when = noteMoment(handoff.closed, now);
     return when ? copy.state.closedAt(when) : null;
   }
+  if (needsSigning(handoff)) return copy.state.approveWhy;
   if (!runsByItself(handoff)) {
     if (!showsCommand) return null;
     return handoff.waits_for_you ? copy.state.fromElsewhereDetail : copy.state.openDetail;
   }
-  const unsigned = showsCommand ? copy.state.unsignedDetail : copy.reply.footnote;
   switch (handoff.status) {
     case 'running': {
       const when = noteMoment(handoff.started, now);
       return when ? copy.state.since(when) : null;
     }
     case 'needs-you':
-      return handoff.signed ? copy.state.needsYouDetail : unsigned;
+      return handoff.signed ? copy.state.needsYouDetail : null;
     case 'failed':
-      return handoff.signed ? copy.state.failedDetail : unsigned;
+      return handoff.signed ? copy.state.failedDetail : null;
     case 'done': {
       const when = noteMoment(handoff.ended, now);
       return when ? copy.state.ended(when) : null;
@@ -256,6 +279,17 @@ function detailLine(handoff: Handoff, now: Date, showsCommand: boolean): string 
   }
 }
 
+function CommandBlock({ command, label, onCopy }: { command: string; label: string; onCopy: (command: string) => void }) {
+  return (
+    <div className="command-block">
+      <span className="t-mono command-block__text">{command}</span>
+      <button type="button" className="button button--icon" aria-label={label} title={label} onClick={() => onCopy(command)}>
+        <Icon name="copy" size={15} />
+      </button>
+    </div>
+  );
+}
+
 /** Where the note stands, in one sentence, with the one thing to do about it. */
 function StateCard({
   handoff,
@@ -263,17 +297,24 @@ function StateCard({
   sendingToAssistant,
   hasReport,
   command,
+  approval,
+  question,
+  reply,
   onReadReport,
   onCopyCommand,
   onRestore,
   onSendToAssistant,
   onMessageAssistant,
 }: {
+  question: string | null;
+  reply: ReactNode;
   handoff: Handoff;
   now: Date;
   sendingToAssistant: boolean;
   hasReport: boolean;
   command: string | null;
+  /** The command that approves an unsigned note, on the computer that runs it. */
+  approval: string | null;
   onReadReport: () => void;
   onCopyCommand: (command: string) => void;
   onRestore: (() => void) | null;
@@ -283,13 +324,14 @@ function StateCard({
   const status = itemStatus(handoff);
   const kase = caseOf(handoff);
   const detail = detailLine(handoff, now, command !== null);
-  const copyLabel = kase === 'openPlain' ? copy.action.copyCommand : copy.action.copyApproval;
+  const machine = machineName(machineOf(handoff));
+  const title = headline(handoff, now);
   return (
-    <section className={`state-card${status === 'attention' ? ' state-card--attention' : ''}`} aria-label={headline(handoff, now)}>
+    <section className={`state-card${status === 'attention' ? ' state-card--attention' : ''}`} aria-label={title}>
       <div className="state-card__line">
         <StatusGlyph status={status} />
         <div className="state-card__text">
-          <p className={`state-card__headline${status === 'attention' ? ' tone-text--pending' : ''}`}>{headline(handoff, now)}</p>
+          <p className={`state-card__headline${status === 'attention' ? ' tone-text--pending' : ''}`}>{title}</p>
           {detail ? <p className="t-subheadline">{detail}</p> : null}
           {handoff.assistant_job ? (
             <p className="state-card__assistant t-subheadline">
@@ -304,14 +346,35 @@ function StateCard({
           ) : null}
         </div>
       </div>
-      {command ? (
-        <div className="command-block">
-          <span className="t-mono command-block__text">{command}</span>
-          <button type="button" className="button button--icon" aria-label={copyLabel} title={copyLabel} onClick={() => onCopyCommand(command)}>
-            <Icon name="copy" size={15} />
+      {command ? <CommandBlock command={command} label={copy.action.copyCommand} onCopy={onCopyCommand} /> : null}
+      {approval ? (
+        <>
+          <ol className="state-card__steps">
+            {copy.state.approveSteps(machine).map((step) => (
+              <li key={step}>{step}</li>
+            ))}
+            <li className="state-card__command">
+              <div className="command-block">
+                <span className="t-mono command-block__text">{approval}</span>
+              </div>
+            </li>
+            {kase === 'awaitingAnswer' ? <li>{copy.state.approveThen}</li> : null}
+          </ol>
+          <button type="button" className="button button--primary" onClick={() => onCopyCommand(approval)}>
+            <Icon name="copy" size={14} />
+            {copy.action.copyApproval}
           </button>
-        </div>
+        </>
       ) : null}
+      {question ? <p className="state-card__question">{question}</p> : null}
+      {approval && reply ? (
+        <details className="state-card__note">
+          <summary>{copy.reply.addAnyway}</summary>
+          {reply}
+        </details>
+      ) : (
+        reply
+      )}
       {kase === 'openPlain' && onSendToAssistant ? (
         <button type="button" className="button capsule-button" onClick={onSendToAssistant}>
           <Icon name="paperplane" size={14} />
@@ -325,7 +388,7 @@ function StateCard({
         </button>
       ) : null}
       {(kase === 'runDone' || kase === 'awaitingAnswer') && hasReport ? (
-        <button type="button" className="button capsule-button" onClick={onReadReport}>
+        <button type="button" className={approval ? "button button--plain" : "button capsule-button"} onClick={onReadReport}>
           <Icon name="report" size={14} />
           {copy.action.readReport}
         </button>

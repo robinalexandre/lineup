@@ -49,6 +49,8 @@ struct ProofCardView: View {
     let turnOnAgain: () -> Void
     /// The card's minutes are over, whatever the hub had time to say.
     @State private var isOver = false
+    @State private var pressed: Pressed?
+    private enum Pressed { case act, useCode, decline }
     @Environment(\.scenePhase) private var scenePhase
 
     private var status: ChatItemStatus { item.status == .pending && isOver ? .expired : item.status }
@@ -165,10 +167,14 @@ struct ProofCardView: View {
         .controlSize(.large)
         .disabled(isBusy || prompt.isBusy)
         if prompt.biometry != nil, prompt.question == nil, item.proof != nil {
-            Button(ProofCopy.string("proof.use_code")) { Task { await prompt.useCode() } }
+            Button(ProofCopy.string("proof.use_code")) {
+                pressed = .useCode
+                Task { await prompt.useCode() }
+            }
                 .buttonStyle(.borderless)
                 .font(.hub.footnote.weight(.semibold))
                 .disabled(isBusy || prompt.isBusy)
+                .showsProgress(prompt.isBusy && pressed == .useCode)
                 .accessibilityLabel(ProofCopy.string("proof.use_code.label \(action)"))
                 .accessibilityIdentifier("ProofUseCode")
         }
@@ -184,18 +190,24 @@ struct ProofCardView: View {
                 }
             }
             .buttonStyle(.borderedProminent)
-            .disabled(prompt.question != nil && !prompt.canSubmit)
+            .disabled(prompt.question != nil && !prompt.canSubmit && !prompt.isBusy)
+            .showsProgress((isBusy || prompt.isBusy) && pressed == .act)
             .accessibilityLabel(action)
             .accessibilityHint(item.summary)
             .accessibilityIdentifier("ProofAct")
         }
-        Button(ProofCopy.string("proof.decline"), role: .destructive, action: decline)
+        Button(ProofCopy.string("proof.decline"), role: .destructive) {
+            pressed = .decline
+            decline()
+        }
             .buttonStyle(.bordered)
+            .showsProgress(isBusy && pressed == .decline)
             .accessibilityLabel(ProofCopy.string("proof.decline.label \(action)"))
             .accessibilityIdentifier("ProofDecline")
     }
 
     private func act() {
+        pressed = .act
         Task { await prompt.act(reason: ProofCopy.string("proof.reason \(action)")) }
     }
 

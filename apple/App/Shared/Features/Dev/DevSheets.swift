@@ -147,12 +147,12 @@ struct AckSheet: View {
             let ref = store.pullRequest(id)?.ref ?? id
             let day = hasUntil ? LocalDay(until, in: .current) : nil
             let moment = remind ? Self.moment(remindAt) : nil
-            actions.undoable(DevCopy.string("dev.toast.acked \(ref)"), symbol: "bell.slash.fill") {
+            actions.undoable(DevCopy.string("dev.toast.acked \(ref)"), symbol: "eye.slash.fill") {
                 store.acknowledge(pr: id, until: day, note: text.isEmpty ? nil : text, remindOn: moment)
             }
         case .run(let id):
             let title = store.run(id)?.runTitle ?? id
-            actions.undoable(DevCopy.string("dev.toast.run_acked \(title)"), symbol: "bell.slash.fill") {
+            actions.undoable(DevCopy.string("dev.toast.run_acked \(title)"), symbol: "eye.slash.fill") {
                 store.acknowledge(run: id, note: text.isEmpty ? nil : text)
             }
         }

@@ -73,7 +73,8 @@ struct GoalFormView: View {
             ToolbarItem(placement: .cancellationAction) { Button(CommonCopy.cancel) { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {
                 Button(CommonCopy.save) { Task { await save() } }
-                    .disabled(saving || Self.parse(target) == nil)
+                    .disabled(!saving && Self.parse(target) == nil)
+                    .showsProgress(saving, expecting: .quick)
             }
         }
     }

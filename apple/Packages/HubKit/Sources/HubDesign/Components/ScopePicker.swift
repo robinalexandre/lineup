@@ -75,9 +75,11 @@ struct ScopePickerPlacement: ViewModifier {
     @Binding var selection: ScopeKind
     let hiddenAttention: [SpaceKind: Int]
     @Environment(\.horizontalSizeClass) private var width
+    @Environment(\.paneContext) private var pane
 
     /// "Work | Personal" and "Trabajo | Personal" run into the buttons of an iPhone's bar.
-    private var fitsInBar: Bool { width != .compact }
+    /// So does any of them in the narrow bar of a list beside its detail.
+    private var fitsInBar: Bool { width != .compact && !pane.isSplit }
 
     func body(content: Content) -> some View {
         if #available(iOS 27.1, macOS 27.1, *) {

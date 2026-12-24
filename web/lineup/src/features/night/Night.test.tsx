@@ -37,6 +37,10 @@ const toastText = () => document.querySelector('.toast-region')?.textContent ?? 
 const row = (id: string) => document.querySelector(`[data-testid="${id}"]`) as HTMLElement;
 const section = (name: string | RegExp) => screen.getByRole('region', { name }) as HTMLElement;
 
+beforeEach(() => {
+  window.localStorage.setItem('lineup.sidebar.assistant', 'open');
+});
+
 describe('Portrait', () => {
   it('says what Sam knows of you: a portrait to read, the adopted one, what is kept, the habits', async () => {
     open('/portrait');

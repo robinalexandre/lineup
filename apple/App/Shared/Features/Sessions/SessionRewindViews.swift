@@ -118,7 +118,7 @@ private struct RewindChangeList: View {
             HStack(spacing: Spacing.s) {
                 Text(SessionRewindCopy.changeWords(change.action))
                     .font(.hub.meta)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                     .frame(minWidth: 56, alignment: .leading)
                 Text(verbatim: change.path)
                     .font(.hub.ref(.subheadline))
@@ -128,7 +128,7 @@ private struct RewindChangeList: View {
             .accessibilityElement(children: .combine)
         }
         if hidden > 0 {
-            Text(SessionRewindCopy.string("files.more \(hidden)")).font(.footnote).foregroundStyle(.secondary)
+            Text(SessionRewindCopy.string("files.more \(hidden)")).font(.footnote).foregroundStyle(Color.hub.rowSecondary)
         }
     }
 }
@@ -262,7 +262,7 @@ struct SessionRewindSheet: View {
     private func filesSection(_ found: RewindPreview) -> some View {
         switch found.files {
         case .ok where found.total == 0:
-            Section { Text(SessionRewindCopy.string("files.nothing")).font(.footnote).foregroundStyle(.secondary) }
+            Section { Text(SessionRewindCopy.string("files.nothing")).font(.footnote).foregroundStyle(Color.hub.rowSecondary) }
         case .ok:
             Section {
                 // Never ticked for the user: putting files back is a choice made each time.
@@ -280,9 +280,9 @@ struct SessionRewindSheet: View {
                 }
             }
         case .off:
-            Section { Text(SessionRewindCopy.string("files.off")).font(.footnote).foregroundStyle(.secondary) }
+            Section { Text(SessionRewindCopy.string("files.off")).font(.footnote).foregroundStyle(Color.hub.rowSecondary) }
         case .noCopy, .unknown:
-            Section { Text(SessionRewindCopy.string("files.none")).font(.footnote).foregroundStyle(.secondary) }
+            Section { Text(SessionRewindCopy.string("files.none")).font(.footnote).foregroundStyle(Color.hub.rowSecondary) }
         }
     }
 

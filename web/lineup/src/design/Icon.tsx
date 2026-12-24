@@ -6,7 +6,7 @@
 
 import type { CSSProperties, ReactElement, SVGProps } from 'react';
 
-const FILLED = new Set<string>(['attention', 'waiting', 'ready', 'needsYou', 'failed', 'dot']);
+const FILLED = new Set<string>(['attention', 'waiting', 'ready', 'needsYou', 'failed', 'quiet', 'dot']);
 
 const PATHS = {
   today: (
@@ -89,6 +89,7 @@ const PATHS = {
   ),
   plus: <path d="M12 5v14M5 12h14" />,
   close: <path d="M6 6l12 12M18 6 6 18" />,
+  archive: <path d="M4 5h16v4H4zM5.5 9v10h13V9M10 12.5h4" />,
   trash: (
     <>
       <path d="M4.5 6.5h15M9.5 6.5V4.5h5v2" />
@@ -196,6 +197,13 @@ const PATHS = {
       <path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" />
     </>
   ),
+  help: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M9.5 9.5a2.5 2.5 0 1 1 3.4 2.3c-.6.3-.9.8-.9 1.5v.4M12 16.7v.1" />
+    </>
+  ),
+  heart: <path d="M12 20s-8-4.7-8-10.5A4.5 4.5 0 0 1 12 6.700 4.5 4.500 0 0 1 20 9.500C20 15.300 12 20 12 20z" />,
   info: (
     <>
       <circle cx="12" cy="12" r="8.5" />
@@ -492,7 +500,8 @@ const PATHS = {
       <path d="m7.5 12.5 3 3 6-6.5" stroke="var(--glyph-mark, #fff)" strokeWidth="2.4" fill="none" />
     </>
   ),
-  quiet: <circle cx="12" cy="12" r="8.5" />,
+  quiet: <circle cx="12" cy="12" r="5" />,
+  filter: <path d="M4 6h16M7 12h10M10 18h4" />,
   acknowledged: (
     <>
       <path d="M6 16V11a6 6 0 0 1 10.2-4.3M18 11v5l1.5 2H8" />

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { normalize, score, tokens } from '../features/search/engine';
-import { answerPrompt, CONFIRM_ALLOW_EVENT, GUARDED, keyLabel, matchShortcut, RESERVED, runSessionShortcut, sameKey, SHORTCUTS, stepSession } from './sessionKeys';
+import { answerPrompt, CONFIRM_ALLOW_EVENT, GUARDED, isAppleKeyboard, keyLabel, matchShortcut, RESERVED, runSessionShortcut, sameKey, SHORTCUTS, stepSession } from './sessionKeys';
 
 const press = (code: string, mods: Partial<Record<'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey', boolean>> = {}) => ({
   code,
@@ -38,6 +38,7 @@ describe('Shortcut map', () => {
     const next = SHORTCUTS.find((s) => s.id === 'next')!;
     expect(keyLabel(next, true)).toBe('⌥⌘↓');
     expect(keyLabel(next, false)).toBe('Ctrl Alt ↓');
+    expect(keyLabel({ code: 'KeyK', mod: true, alt: false, shift: false }, isAppleKeyboard('MacIntel'))).toBe('⌘K');
   });
 });
 

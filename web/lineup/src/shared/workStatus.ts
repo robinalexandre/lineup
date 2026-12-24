@@ -104,15 +104,15 @@ export function commandWorkStatus(state: string): WorkStatus {
   }
 }
 
-/** A pull request by what it waits for: a red CI is a failure, whatever else it waits for. */
-export function prWorkStatus(code: string, ciState?: string | null): WorkStatus {
+/** A pull request by what it waits for, the same on Today and in its list: red is for the CI to handle. */
+export function prWorkStatus(code: string): WorkStatus {
   switch (code) {
     case 'ci_fix':
+    case 'ci_requeue':
       return 'failed';
     case 'conflict_fix':
-    case 'ci_requeue':
     case 'changes_from_us':
-      return ciState === 'failed' ? 'failed' : 'needsYou';
+      return 'needsYou';
     case 'ci':
       return 'working';
     case 'merge':
@@ -167,6 +167,7 @@ export function itemWorkStatus(item: Pick<AttentionItem, 'tone' | 'reason' | 'ki
     case 'run_failed':
     case 'failed':
     case 'ci_fix':
+    case 'ci_requeue':
       return 'failed';
     case 'running':
       return 'working';

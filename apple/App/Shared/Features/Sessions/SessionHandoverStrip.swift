@@ -16,6 +16,8 @@ struct SessionHandoverStrip: View {
     @Environment(ToastCenter.self) private var toasts
     @State private var state: HandoverState?
     @State private var busy = false
+    @State private var pressed: Pressed?
+    private enum Pressed { case handOff, choose, cancel }
 
     /// Every agent the hub takes for a hand-off; one the session's computer does not have answers
     /// `agent_unavailable`, said in words.
@@ -55,7 +57,7 @@ struct SessionHandoverStrip: View {
         HStack(alignment: .firstTextBaseline, spacing: Spacing.xs) {
             Text(label)
                 .font(.hub.meta)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
             ForEach(sessions) { linked in
                 Button(linked.title ?? SessionsCopy.string("sessions.session.untitled")) {
                     router.open(TranscriptTarget.session(linked.id).route)
@@ -74,16 +76,19 @@ struct SessionHandoverStrip: View {
         case "queued":
             waiting(SessionsCopy.string("sessions.handover.queued"), continuation) {
                 Button(SessionsCopy.string("sessions.handover.cancel")) { cancel() }
+                    .showsProgress(pressed == .cancel, expecting: .quick)
             }
         case "offered":
             waiting(SessionsCopy.string("sessions.handover.offered"), continuation) {
                 Button(SessionsCopy.string("sessions.handover.choose")) { choose() }
+                    .showsProgress(pressed == .choose)
                 Button(SessionsCopy.string("sessions.handover.cancel")) { cancel() }
+                    .showsProgress(pressed == .cancel, expecting: .quick)
             }
         case "skipped":
-            Text(SessionsCopy.string("sessions.handover.skipped")).font(.hub.meta).foregroundStyle(.secondary)
+            Text(SessionsCopy.string("sessions.handover.skipped")).font(.hub.meta).foregroundStyle(Color.hub.rowSecondary)
         case "failed":
-            Text(SessionsCopy.string("sessions.handover.failed")).font(.hub.meta).foregroundStyle(.secondary)
+            Text(SessionsCopy.string("sessions.handover.failed")).font(.hub.meta).foregroundStyle(Color.hub.rowSecondary)
         default:
             EmptyView()
         }
@@ -96,7 +101,7 @@ struct SessionHandoverStrip: View {
             VStack(alignment: .leading, spacing: 0) {
                 Text(text).font(.hub.meta)
                 if let at = continuation.runAt ?? continuation.resetsAt {
-                    Text(at, style: .time).font(.hub.meta).foregroundStyle(.secondary)
+                    Text(at, style: .time).font(.hub.meta).foregroundStyle(Color.hub.rowSecondary)
                 }
             }
             Spacer(minLength: Spacing.s)
@@ -112,7 +117,8 @@ struct SessionHandoverStrip: View {
                 }
             }
             .font(.hub.meta)
-            .disabled(busy)
+            .disabled(busy && pressed != .handOff)
+            .showsProgress(pressed == .handOff)
             Spacer(minLength: Spacing.s)
             Toggle(
                 SessionsCopy.string("sessions.handover.setting"),
@@ -127,10 +133,14 @@ struct SessionHandoverStrip: View {
 
     // MARK: Actions
 
-    private func run(_ work: @escaping () async throws -> Void) {
+    private func run(_ action: Pressed? = nil, _ work: @escaping () async throws -> Void) {
         busy = true
+        pressed = action
         Task {
-            defer { busy = false }
+            defer {
+                busy = false
+                pressed = nil
+            }
             do {
                 try await work()
             } catch {
@@ -141,7 +151,7 @@ struct SessionHandoverStrip: View {
     }
 
     private func handOff(to agent: String) {
-        run {
+        run(.handOff) {
             let answer = try await store.handOff(sessionID, HandoffRequest(agent: agent))
             toasts.show(ToastItem(SessionsCopy.string("sessions.handover.started"), symbol: "arrow.right.circle", duration: 3))
             if !answer.command.sessionID.isEmpty {
@@ -150,9 +160,9 @@ struct SessionHandoverStrip: View {
         }
     }
 
-    private func choose() { run { state = try await store.chooseContinuation(sessionID) } }
+    private func choose() { run(.choose) { state = try await store.chooseContinuation(sessionID) } }
 
-    private func cancel() { run { state = try await store.cancelContinuation(sessionID) } }
+    private func cancel() { run(.cancel) { state = try await store.cancelContinuation(sessionID) } }
 
     private func setDefault(_ on: Bool) {
         run {

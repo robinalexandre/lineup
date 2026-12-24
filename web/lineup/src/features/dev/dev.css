@@ -32,28 +32,13 @@
 .dev-section-list {
   margin-bottom: var(--space-l);
 }
-.dev-fold {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-s);
-  width: 100%;
-  padding: var(--space-xs) 0;
-  border: 0;
-  background: transparent;
-  color: var(--label);
-  text-align: left;
-}
-.dev-fold__title {
-  color: var(--label);
-}
 .dev-fold__note {
   font-size: var(--text-footnote);
   font-weight: 600;
 }
-.dev-fold .icon {
-  margin-left: auto;
-  align-self: center;
-  color: var(--label-secondary);
+/* The title wraps rather than being cut by its note. */
+.section-header__line:has(.dev-fold__note) .section-header__title {
+  white-space: normal;
 }
 .dev-repo {
   display: flex;

@@ -14,6 +14,7 @@ struct SessionsScreen: View {
     @State private var query = ""
     @State private var scope: SessionSearchQuery.Scope = .all
     @AppStorage(SessionFolds.storageKey) private var folds = SessionFolds()
+    @AppStorage(SessionOrder.groupedKey) private var grouped = false
     @FocusState private var searchFocused: Bool
 
     @Environment(SessionsStore.self) private var store
@@ -62,9 +63,14 @@ struct SessionsScreen: View {
         #endif
     }
 
+    private var newSession: (@MainActor () -> Void)? {
+        guard remote.isAvailable, remote.overview != nil else { return nil }
+        return { router.open(.sessions(.newSession)) }
+    }
+
     var body: some View {
         panes
-            .modifier(SectionActionsWhen(isPublished: publishesActions, find: { searchFocused = true }, refresh: { await refresh() }))
+            .modifier(SectionActionsWhen(isPublished: publishesActions, newItem: newSession, find: { searchFocused = true }, refresh: { await refresh() }))
             .modifier(SessionShortcutKeys(step: stepSession, openSearch: searchOpener))
             .onAppear(perform: applyLaunch)
     }
@@ -80,7 +86,7 @@ struct SessionsScreen: View {
     private func stepSession(_ direction: Int) {
         guard let page = store.state.value else { return }
         let ids = SessionOrder.visibleIDs(
-            page, archivedOnly: store.filter.archivedOnly, folds: folds, status: remote.workStatus(of:))
+            page, archivedOnly: store.filter.archivedOnly, folds: folds, grouped: grouped, status: remote.workStatus(of:))
         guard let id = SessionStepper.step(ids, from: detailTarget?.sessionID, by: direction) else { return }
         selection.wrappedValue = .session(id)
     }
@@ -156,12 +162,13 @@ enum SessionsMacSelection {
 /// Mac never both publish.
 struct SectionActionsWhen: ViewModifier {
     let isPublished: Bool
+    var newItem: (@MainActor () -> Void)?
     let find: @MainActor () -> Void
     let refresh: @MainActor () async -> Void
 
     func body(content: Content) -> some View {
         if isPublished {
-            content.menuBarActions(\.sectionActions, SectionActions(find: find, refresh: refresh))
+            content.menuBarActions(\.sectionActions, SectionActions(newItem: newItem, find: find, refresh: refresh))
         } else {
             content
         }
@@ -203,7 +210,10 @@ struct SessionsBrowser: View {
                             Label(SessionsRemoteCopy.string("sessions.remote.new.title"), systemImage: SessionsMetrics.newSessionSymbol)
                         }
                         .help(SessionsRemoteCopy.string("sessions.remote.new.title"))
+                        #if os(iOS)
+                        // On the Mac ⇧⌘N is the menu's, and ⌘N this list's new item.
                         .keyboardShortcut("n", modifiers: [.command, .shift])
+                        #endif
                         .accessibilityIdentifier("NewSession")
                     }
                 }
@@ -314,6 +324,7 @@ struct SessionsList: View {
     @Environment(SessionsRemoteStore.self) private var remote
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(SessionFolds.storageKey) private var folds = SessionFolds()
+    @AppStorage(SessionOrder.groupedKey) private var grouped = false
 
     var body: some View {
         let sections = store.state.value.map {
@@ -324,24 +335,28 @@ struct SessionsList: View {
             if let waiting = sections?.waiting, !waiting.isEmpty {
                 Section {
                     ForEach(waiting) { session in
-                        SessionLinkRow(session: session)
+                        SessionLinkRow(session: session, isBrief: true)
                             .listRowInsets(.vertical, 0)
                     }
                 } header: {
                     Text(StatusGroup.needsYou.title)
+                        .hubSectionHeaderStyle()
                         .accessibilityIdentifier("SessionsWaiting")
                 }
             }
             Section {
-                filterRow
-                PlanUsageRow()
-                SessionStatsRow()
-                ComputersRow()
+                if !store.filter.isDefault { filterRow }
+                if !overviewFollowsWorking(sections) { SessionsOverviewRow() }
                 RacesEntry()
                 if let banner { banner.sessionsBannerRow() }
             }
             content(sections)
         }
+    }
+
+    /// The usage and the computers come after what waits and what runs.
+    private func overviewFollowsWorking(_ sections: SessionSections?) -> Bool {
+        !grouped && sections?.working.isEmpty == false
     }
 
     private var filterRow: some View {
@@ -409,8 +424,8 @@ struct SessionsList: View {
         .sessionsPlainRow()
     }
 
-    /// Computer, then repository, then worktree or branch, what needs a hand first at every
-    /// level (DESIGN §6.7). The next page is read when the list's end comes in view: in a tree
+    /// What works, then the recent ones; or, when the user groups them, computer, then
+    /// repository, then worktree or branch (DESIGN §6.7). The next page is read when the list's end comes in view: in a tree
     /// the oldest session is not the last row.
     @ViewBuilder
     private func rows(_ page: SessionsPage, _ sections: SessionSections) -> some View {
@@ -421,9 +436,34 @@ struct SessionsList: View {
                         .listRowInsets(.vertical, 0)
                 }
             } header: {
-                Text(SessionsCopy.string("sessions.manage.pinned.header"))
+                Text(SessionsCopy.string("sessions.manage.pinned.header")).hubSectionHeaderStyle()
             }
         }
+        if grouped {
+            tree(sections)
+        } else {
+            plain(sections.working, title: StatusGroup.working.title)
+            if overviewFollowsWorking(sections) { Section { SessionsOverviewRow() } }
+            plain(sections.recent, title: SessionsCopy.string("sessions.section.recent"))
+        }
+        nextPage(page)
+    }
+
+    @ViewBuilder
+    private func plain(_ sessions: [SessionSummary], title: String) -> some View {
+        if !sessions.isEmpty {
+            Section {
+                ForEach(sessions) { session in
+                    SessionLinkRow(session: session)
+                        .listRowInsets(.vertical, 0)
+                }
+            } header: {
+                Text(title).hubSectionHeaderStyle()
+            }
+        }
+    }
+
+    private func tree(_ sections: SessionSections) -> some View {
         ForEach(sections.tree.computers) { computer in
             Section {
                 if !folds.contains(.computer(computer.id)) {
@@ -451,6 +491,10 @@ struct SessionsList: View {
                 }
             }
         }
+    }
+
+    @ViewBuilder
+    private func nextPage(_ page: SessionsPage) -> some View {
         if page.nextCursor != nil {
             if store.loadMoreFailed {
                 SessionsRetryRow { Task { await store.loadMore() } }
@@ -506,7 +550,7 @@ struct SessionsList: View {
                 }
             }
             .font(.hub.footnote)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.hub.rowSecondary)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.vertical, Spacing.l)
         }
@@ -571,6 +615,7 @@ struct SessionLinkRow: View {
     var placed = false
     /// Right under its coordinator: the row does not name it again.
     var nested = false
+    var isBrief = false
 
     @Environment(\.openURL) private var openURL
     @Environment(Router.self) private var router
@@ -588,13 +633,13 @@ struct SessionLinkRow: View {
         SessionListLink(target: .session(session.id)) {
             SessionRow(
                 session: session, status: remote.workStatus(of: session), showsLastPrompt: showsLastPrompt, placed: placed,
-                nested: nested, tightestWindow: store.tightestWindow, openPR: open)
+                nested: nested, isBrief: isBrief, tightestWindow: store.tightestWindow, openPR: open)
         }
         #else
         SessionListLink(target: .session(session.id)) {
             SessionRow(
                 session: session, status: remote.workStatus(of: session), showsLastPrompt: showsLastPrompt, placed: placed,
-                nested: nested, tightestWindow: store.tightestWindow)
+                nested: nested, isBrief: isBrief, tightestWindow: store.tightestWindow)
         }
         .overlayPreferenceValue(SessionPRBounds.self) { anchors in
             GeometryReader { proxy in
@@ -674,7 +719,7 @@ struct SessionsRetryRow: View {
         HStack(spacing: Spacing.m) {
             Text(SessionsCopy.string("sessions.list.more_failed"))
                 .font(.hub.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
             Spacer(minLength: Spacing.s)
             Button(action: retry) {
                 Label(CommonCopy.retry, systemImage: "arrow.clockwise")

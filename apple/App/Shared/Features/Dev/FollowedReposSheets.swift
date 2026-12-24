@@ -78,7 +78,8 @@ struct AddRepoAccountSheet: View {
                         Button(method == .device ? ReposCopy.string("dev.repos.add.sign_in") : ReposCopy.string("dev.repos.add.confirm")) {
                             Task { await add() }
                         }
-                        .disabled(!canAdd || isWorking)
+                        .disabled(!canAdd && !isWorking)
+                        .showsProgress(isWorking)
                     }
                 }
             }
@@ -198,7 +199,7 @@ struct AddRepoAccountSheet: View {
                         if let read = provider.tokenRead, !read.isEmpty {
                             Text(ReposCopy.string("dev.repos.add.token.scopes \(read)"))
                                 .font(.hub.footnote)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Color.hub.rowSecondary)
                         }
                     } header: {
                         Text(ReposCopy.string("dev.repos.add.token"))
@@ -367,7 +368,7 @@ private struct MethodRow: View {
                     Text(title).foregroundStyle(.primary)
                     Text(detail)
                         .font(.hub.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -441,7 +442,7 @@ struct DeviceCodePanel: View {
                         ProgressView()
                         Text(ReposCopy.string("dev.repos.signin.waiting"))
                             .font(.hub.rowContext)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.hub.rowSecondary)
                     }
                 case .expired, .denied, .none:
                     SettingsNotice(
@@ -539,7 +540,7 @@ struct AccountSignInSheet: View {
                             } else {
                                 HStack(spacing: Spacing.m) {
                                     ProgressView()
-                                    Text(CommonCopy.preparing).foregroundStyle(.secondary)
+                                    Text(CommonCopy.preparing).foregroundStyle(Color.hub.rowSecondary)
                                 }
                             }
                         }
@@ -561,7 +562,8 @@ struct AccountSignInSheet: View {
                 if !signsIn {
                     ToolbarItem(placement: .confirmationAction) {
                         Button(CommonCopy.save) { Task { await saveToken() } }
-                            .disabled(token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isWorking)
+                            .disabled(token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !isWorking)
+                            .showsProgress(isWorking)
                     }
                 }
             }
@@ -596,7 +598,7 @@ struct AccountSignInSheet: View {
                 if let scopes = write ? provider?.tokenWrite : provider?.tokenRead, !scopes.isEmpty {
                     Text(ReposCopy.string("dev.repos.add.token.scopes \(scopes)"))
                         .font(.hub.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                 }
             } footer: {
                 SettingsFooter(ReposCopy.string("dev.repos.add.token.footer"))
@@ -660,7 +662,7 @@ struct RepoPickerSheet: View {
                     Section {
                         Text(ReposCopy.string("dev.repos.pick.empty"))
                             .font(.hub.rowContext)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.hub.rowSecondary)
                     }
                 }
                 if !shown.isEmpty {
@@ -766,7 +768,7 @@ private struct PickRow: View {
                         if repo.isPrivate {
                             Image(systemName: "lock.fill")
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Color.hub.rowSecondary)
                                 .accessibilityLabel(ReposCopy.string("dev.repos.pick.private"))
                         }
                         if repo.archived {
@@ -775,13 +777,13 @@ private struct PickRow: View {
                     }
                     Text(repo.path)
                         .font(.hub.ref(.footnote))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                         .lineLimit(1)
                         .truncationMode(.middle)
                     if let description = repo.description, !description.isEmpty {
                         Text(description)
                             .font(.hub.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.hub.rowSecondary)
                             .lineLimit(2)
                     }
                 }
@@ -867,6 +869,7 @@ struct FollowedRepoSheet: View {
                     Button(ReposCopy.string("dev.repos.repo.remove"), systemImage: "minus.circle", role: .destructive) {
                         confirmsRemoval = true
                     }
+                    .showsProgress(isWorking)
                 } footer: {
                     if everything { SettingsFooter(ReposCopy.string("dev.repos.repo.remove.everything")) }
                 }

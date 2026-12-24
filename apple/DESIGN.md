@@ -159,7 +159,7 @@ screen pushed there: the feature-off screen, which says so and leads to the hub'
 
 | Tab | SF Symbol | Root content |
 |---|---|---|
-| **Aujourd'hui** | `tray.full` | The sentence and the inbox, scoped. Badge = "À traiter" count in the launch scope |
+| **Aujourd'hui** | `tray.full` | The sentence and the inbox, scoped. Badge = "À toi" count in the launch scope |
 | **Assistant** (the name set on the hub) | `sparkles` | While the hub serves `chat`: the conversation with the assistant (§7.13), whose title (the assistant's initial and name, a chevron, a dot when something waits) opens the assistant's card, as a contact's in a messaging app: "Ce qu'il sait de toi" (Portrait), "Ses nuits" (Rêves), Relances, "Ce qu'il surveille" (Sentinelle), "Ce qu'il fait seul" (Autorisations), each with a one-line summary from the page it opens, and "Parler avec Siri" (on Mac too, where the chat is the detail column). The card opens above the chat and each screen above the card, on the tab's own path: one Back leads to the card, then one to the chat. The card is a list (`Route.isList`): on the open Duo it takes the list pane, Back to the chat in its bar, and the screen it opens shows beside it. The title's VoiceOver label is "Fiche de <name>", its value "Quelque chose t'attend" while the dot shows. Otherwise what the assistant knows of you and does by herself: Portrait, Rêves, Relances, Sentinelle, Autorisations (the screens of Réglages › Assistant, §9.3). Shown while the hub serves the chat or one of those screens |
 | **Pro** | `chevron.left.forwardslash.chevron.right` | Hub list: Pull requests, Revues demandées, Pipelines, Issues, Rappels, Handoffs, Sessions, Savoir |
 | **Perso** | `figure.run` | Hero card, then Sport, Journal alimentaire, Recettes, Guides, Rappels, Tâches de l’assistant, Savoir, Traduction animale (under test, only where the hub lists `animal_translation`), Veilles, Mails, Lieux. Veilles (`hub://watches`, while the hub serves `watches`): each watch's best price, its change and its new offers, a watch opening on its offers grouped across sites (plain text, links that open in the browser), its sites and rules, with Modifier, Mettre en pause and Supprimer in its menu; on Mac an item of the Perso group. Mails (`hub://mails`, while the hub serves `mail_automations`): the offers, the rules with their switch and Supprimer, and 30 days of activity with Annuler; on Mac an item of the Perso group. Lieux: "Position" (this iPhone's location sharing), then the places it watches with their tasks (Lieux surveillés); every way in (`hub://places`, a notification, a launch argument, a route revealed from outside) lands there, one Back leading to Perso |
@@ -211,7 +211,8 @@ when a list and its detail show side by side (§19).
   live (a workout run, a cooking stepper, one or more timers). See §7.9.
 - **Compose**: a round prominent `plus` menu above the tab bar, at the trailing edge of
   Aujourd'hui and of the two hubs, where the thumb is; the list scrolls clear of it. On the
-  folded Duo it is an item of the side strip, already under the thumb, and on iPad a bar item
+  folded Duo it is an item of the side strip, already under the thumb; on the open Duo on its
+  side, where the corner is out of reach and the rows end under it, and on iPad, a bar item
   (`composeButton`). Also Home Screen quick actions: "Nouveau rappel", "Photo du repas", "Noter un repas", "Séance faite",
   "Nouveau handoff", "Nouveau minuteur". The Pro hub lists only the Pro entries, the
   Perso hub only the Perso ones. iOS shows at most four Home Screen quick actions, so
@@ -272,8 +273,9 @@ side itself on the Mac, and never draws "Rien de sélectionné": inside the 360 
 that showed the item twice (a squeezed copy beside the real one, each adding its buttons to
 the toolbar) and left half the window empty with nothing open. Sessions did both until #561.
 `MacLayoutSnapshots.testPlacesWithAnItemOpen` keeps one item per kind of place in view.
-Unified toolbar: `ScopePicker` (Aujourd'hui, Savoir), refresh, search field, the compose menu in words ("Nouveau": a
-list has a `plus` of its own beside it), inspector toggle.
+Unified toolbar: `ScopePicker` (Aujourd'hui, Savoir), refresh, search field, the compose menu in words ("Nouveau"),
+inspector toggle. One such button per screen: a list with a `plus` of its own (`Place.createsItems`)
+replaces the compose menu, whose entries stay in Fichier › Créer.
 
 ```
 ┌ Sidebar ────────────┬ List ─────────────────────────┬ Detail ───────────────────────┐
@@ -287,7 +289,7 @@ list has a `plus` of its own beside it), inspector toggle.
 │ Handoffs         1  │ ○ #401 …  En attente de revue │ Nouveautés (3)                │
 │ Sessions            │                               │ Description                   │
 │ PERSO               │                               │                               │
-│ Sport               │                               │ [Fusionner] [Acquitter] [⋯]   │
+│ Sport               │                               │ [Fusionner] [Masquer pour l'instant] [⋯]   │
 │ Journal alimentaire │                               │                               │
 │ Recettes            │                               │                               │
 │ Guides              │                               │                               │
@@ -299,7 +301,8 @@ list has a `plus` of its own beside it), inspector toggle.
 └─────────────────────┴───────────────────────────────┴───────────────────────────────┘
 ```
 
-- "Discussion" follows "Aujourd'hui" and holds the assistant's pages, folded: "Assistant" (the
+- The chat, under the assistant's own name, follows "Aujourd'hui" and holds its pages, folded:
+  "À propos de <nom>" (the
   list column holds its screens, each opening in the detail) and its tasks. On a hub without the
   chat, "Assistant" takes its place. Then "Savoir" (§7.12) and "Lieux", with no count.
 - The assistant's pages and "Santé" are folded until the user opens them, and the device
@@ -333,7 +336,7 @@ Single-letter keys act only when a list has focus, never while a text field does
 | ↑ ↓ or J K | Move in the list. → or Return opens, ← returns to the list |
 | Space | Peek: unfold the row in place |
 | E | Fait / Lu (the row's primary clearing action) |
-| A | Acquitter (PR, pipeline) |
+| A | Masquer pour l'instant (PR, pipeline) |
 | P | Mettre de côté / Reprendre (park) |
 | S | Reporter (snooze a reminder; ack until a date for a PR) |
 | O or ⌘↩ | Open in the browser |
@@ -354,13 +357,13 @@ The keys of the knowledge map (orbit, zoom, fly-to, neighbours) are in §7.12.6.
 Centred panel, 640 pt wide, one field, grouped results, fully keyboard driven. Focus is
 trapped and restored on close.
 
-- **Empty query**: "À traiter" (top five inbox rows), "Récents", "Actions".
+- **Empty query**: "À toi" (top five inbox rows), "Récents", "Actions".
 - **Typed query**: fuzzy match over cached items (PR numbers, titles, repos, reminders,
   handoffs, programmes, recipes, guides, session titles) and verbs.
 - **Verbs** (verb first): "Nouveau rappel…", "Noter un repas…", "Démarrer une séance…",
   "Lancer un minuteur… 8 min", "Chercher dans les sessions…", "Aller à Pipelines",
   "Passer en Pro", "Actualiser".
-- **Item then action**: Return opens. ⌘Return lists the item's actions (Acquitter,
+- **Item then action**: Return opens. ⌘Return lists the item's actions (Masquer pour l'instant,
   Reporter, Confier à Claude, Copier le prompt, Ouvrir dans le navigateur).
 - **Inline reminder parsing**: "rappel appeler le comptable demain 9h" prefills title,
   date and time. A preview line shows what was understood ("Rappel · demain 9 h 00 ·
@@ -395,11 +398,16 @@ minimum), `expanded` (unfolded).
 
 ```
 [status glyph]  Title, semibold when unread (1 line Mac, 2 lines iPhone)   [age]
-                context: ref · what it waits for · who                    [space marker]
+                context: `#412` · what it waits for · who                 [space marker]
+                         what it waits for · place (any other row; Today starts with its kind)
 ```
 
 - **Unread**: a 6 pt tint dot before the title.
-- **Context line** always says what the item waits for, in French.
+- **Context line** always says what the item waits for, first except after a pull request's
+  short number: cut short, a row loses its place, never its state. A place the title already
+  says is not repeated, and a terminal session says where to answer ("Réponds sur windows"),
+  on a second line if it must. On Aujourd'hui, where kinds mix, the line starts with what the row
+  is ("Session", "Handoff", "Tâche"…). An amber mark always comes with its reason.
 - **Trailing meta**: relative age in caption with monospaced digits ("2 h", "hier"), or
   a countdown.
 - **Unfold** (Space on Mac, chevron tap or long-press peek on iPhone): the two or three
@@ -418,9 +426,9 @@ its accessibility label (or the row says it beside it), never colour alone.
 | Needs you | `questionmark.circle.fill`, amber "?" | `status.pending` (text: `status.pendingText`) | À toi · Needs you · Te necesita · 需要你处理 | The next move is the user's: a prompt, a question, a conflict, changes requested, a review, a due reminder |
 | Done | `checkmark.circle.fill` | `status.ok` | Terminé · Done · Hecho · 已完成 | Finished well: CI green, a run or command that succeeded, a merged PR, a mergeable PR |
 | Failed | `xmark.circle.fill` | `status.attention` (red) | Échec · Failed · Fallido · 失败 | Failed or interrupted: a red CI, a failed run, check or handoff, a session cut by a restart |
-| Idle | `circle` | `status.quiet` (grey) | Au repos · Idle · Inactivo · 空闲 | Nothing runs and nothing is asked: waiting on others, queued, closed, canceled |
+| Idle | `circle.fill`, a small dot | `status.quiet` (grey) | Au repos · Idle · Inactivo · 空闲 | Nothing runs and nothing is asked: waiting on others, queued, closed, canceled |
 
-- **Idle marks.** Acknowledged (`bell.slash.fill`) and parked (`moon.fill`) are idle with a mark
+- **Idle marks.** Hidden for now (`eye.slash.fill`) and parked (`moon.fill`) are idle with a mark
   of their own and their own word ("Acquitté", "De côté").
 - **As last seen.** The state's symbol drawn in outline at 60% (Azure DevOps rows past the
   stale threshold, `stale` builds); working stays still.
@@ -445,7 +453,7 @@ Web: `shared/workStatus.ts` (the type and the mappings), `StatusGlyph`, `statusW
 | Session, as its computer reports it (a terminal's `live` state first, when the hub lists `sessions_live_state` and sends a known one) | `live.state: working`; `running`, `silent` (mid-turn, quiet) | `live.state: needs_you` (a permission, a question, a plan, a sign-in, an answer: its reason in words, "Attend ton accord · Bash"); `waiting`; a remote prompt waiting for an answer | `live.state: done`; no state and every PR merged or closed (`pr_state: done`) | `live.state: failed`; `cut` (a restart interrupted it) | no live state and no state reported, open or not |
 | Message sent to a session (remote command) | `running` | | `done` | `failed` | `queued` (held or not), `canceled`, `expired` |
 | Step of Claude's plan on a session (`plan`, #412) | `in_progress` | | `completed` | | `pending`, an unknown status |
-| Pull request (after acks and parking, which are idle marks) | `ci` waiting, or CI running | conflict, CI to requeue, changes requested, an unread human comment | mergeable (`merge`), merged | CI to fix, or any red CI | waiting for review, for others, `merge_first`, closed, abandoned |
+| Pull request (after acks and parking, which are idle marks) | `ci` waiting, or CI running | conflict, changes requested, an unread human comment | mergeable (`merge`), merged | CI to fix or to requeue; a CI red besides is said on the PR's page | waiting for review, for others, `merge_first`, closed, abandoned |
 | Review requested from the user | | always | | | |
 | CI check, Actions job or step, pipeline step | `running` | | `passed`, `succeeded`, with warnings | `failed`, `broken`, `expired` | `queued`, `skipped`, `canceled` |
 | Pipeline run | `running` | | `succeeded`, partially | `failed` (acknowledged: idle mark) | `queued`, `canceled` |
@@ -459,9 +467,9 @@ and the glyph it draws now.
 
 | Screen | Apple (iPhone, Mac) | Web |
 |---|---|---|
-| Aujourd'hui: À traiter, Nouveautés, Depuis hier, Prêt | `ItemRow` with `StatusGlyph`, `AttentionItem.workStatus` (`TodayMapping`) | `ItemRow`, `itemStatus` → `itemWorkStatus` |
-| Aujourd'hui: À traiter, a session's prompt or a deployment waiting (#435) | `StatusGlyph`: needs you; `bell.slash` before the age when muted | the same |
-| Aujourd'hui: À traiter, a terminal session waiting (#433) | `StatusGlyph`: needs you, its reason, "Réponds dans le terminal"; Open only; `bell.slash` when muted | the same |
+| Aujourd'hui: À toi, Nouveautés, Depuis hier, Prêt | `ItemRow` with `StatusGlyph`, `AttentionItem.workStatus` (`TodayMapping`) | `ItemRow`, `itemStatus` → `itemWorkStatus` |
+| Aujourd'hui: À toi, a session's prompt or a deployment waiting (#435) | `StatusGlyph`: needs you; `bell.slash` before the age when muted | the same |
+| Aujourd'hui: À toi, a terminal session waiting (#433) | `StatusGlyph`: needs you, its reason, "Réponds dans le terminal"; Open only; `bell.slash` when muted | the same |
 | Aujourd'hui: En cours | `StatusGlyph(.running)` (working) | the same |
 | Aujourd'hui: Reprendre | Was `text.bubble`; now the session's glyph | Was the sessions icon; now the session's glyph |
 | Pull requests (list, sections, search) | `PullRequest.devStatus` | `prStatus` |
@@ -520,10 +528,10 @@ actions. A full swipe triggers the first action.
 
 | Item | Leading swipe | Trailing swipe |
 |---|---|---|
-| PR needing attention | Acquitter (A) | Reporter (S), Mettre de côté (P) |
+| PR needing attention | Masquer pour l'instant (A) | Reporter (S), Mettre de côté (P) |
 | PR, other | Lu (E); "Marquer comme lu" in Aujourd'hui | Mettre de côté, Ne plus suivre |
 | Review request | Ouvrir (O) | Confier à Claude |
-| Pipeline run | Acquitter; "Marquer comme lu" when it succeeded (Nouveautés) | Relancer (dialog) |
+| Pipeline run | Masquer pour l'instant; "Marquer comme lu" when it succeeded (Nouveautés) | Relancer (dialog) |
 | Issue | Lu; "Marquer comme lu" in Aujourd'hui | Ne plus suivre |
 | Reminder, one-off | Fait (E) | Reporter, Supprimer |
 | Reminder, repeating | Fait pour aujourd'hui | Reporter, Arrêter (dialog) |
@@ -607,8 +615,8 @@ own (the same steps, its own toast or inline line).
 | Rappels | Fait, Fait pour aujourd'hui, Reporter, Supprimer | Optimistic, queued, undo | Outbox (`RemindersStore`) | Staged (`useReminders`) |
 | Rappels | Arrêter (after its dialog), Restaurer, Déplacer vers Pro/Perso | Optimistic, queued | Outbox | Held; the move `useOptimistic`, queued |
 | Rappels | Créer, Modifier (form) | Optimistic, queued | Outbox, the form waits for its answer | The form waits for its answer; offline `sendOrQueue`, the form closes and the reminder shows as it will be |
-| Aujourd'hui | Row actions (fait, lu, acquitter, passer, terminer, ne plus suivre), Tout marquer lu | Optimistic, queued, undo | Outbox (`OverviewStore`) | Staged |
-| Aujourd'hui | Opening a row of À traiter marks it seen on every device (`POST /overview/seen`) | Optimistic, queued | Helper (`OverviewStore.markSeen`): the dot and the badge drop at once, the write waits in the outbox offline | `mutateOptimistic`, rolled back without a toast (no outbox) |
+| Aujourd'hui | Row actions (fait, lu, masquer, passer, terminer, ne plus suivre), Tout marquer lu | Optimistic, queued, undo | Outbox (`OverviewStore`) | Staged |
+| Aujourd'hui | Opening a row of À toi marks it seen on every device (`POST /overview/seen`) | Optimistic, queued | Helper (`OverviewStore.markSeen`): the dot and the badge drop at once, the write waits in the outbox offline | `mutateOptimistic`, rolled back without a toast (no outbox) |
 | Aujourd'hui, Réglages | Couper ou réactiver les notifications d'un dépôt ou d'un ordinateur; son par type de notification (`PUT /needs-you/settings`) | Optimistic | Helper, `queues: false` (a mute that waited would let pushes through): rolled back with its toast offline | Helper (Réglages › À toi only; no row menu on the web) |
 | Aujourd'hui, Dev | Relancer un run, un check, la CI | Confirmed | Dialog, then waits | Dialog with §4.6 |
 | Tâches | Passer aujourd'hui, Annuler, Déplacer | Optimistic, queued | Outbox (`TasksStore`) | Staged |
@@ -617,7 +625,7 @@ own (the same steps, its own toast or inline line).
 | Handoffs | Créer, Modifier (form) | Optimistic, queued | Outbox, the form waits | Form waits |
 | Handoffs | Répondre à un run | Confirmed (a run reads it) | Waits, queued offline | Waits |
 | Handoffs | Envoyer à l'assistant, Lancer, Relancer ailleurs | Confirmed (assistant) | Waits | Waits |
-| Dev | Lu, Acquitter, Réactiver, Mettre de côté, Reprendre, Ne plus suivre, Suivre une revue, acquitter un run, issue lue ou écartée | Optimistic, queued, undo | Outbox (`DevStore.write`) | Cache (`devWrites`) |
+| Dev | Lu, Masquer pour l'instant, Réafficher, Mettre de côté, Reprendre, Ne plus suivre, Suivre une revue, masquer un run, issue lue ou écartée | Optimistic, queued, undo | Outbox (`DevStore.write`) | Cache (`devWrites`) |
 | Dev | Fusionner, Approuver une PR ou une revue | Confirmed | §4.6 on the bar button | §4.6 in the dialog |
 | Dev | Prête ou brouillon, Fermer, Rouvrir | Confirmed | Dialog, then waits | §4.6 in the dialog |
 | Dev | Commenter, Répondre, Réagir | Confirmed (a person reads it) | Waits | §4.6 on Publier |
@@ -667,7 +675,7 @@ own (the same steps, its own toast or inline line).
 | Objectifs, Projets | Supprimer | Confirmed (destructive) | Dialog, then waits | Dialog, then waits |
 | Nuit | Garder ou écarter un rêve, un fait, une idée | Optimistic | Helper, `queues: false` | Helper |
 | Nuit | Adopter, refuser, oublier le portrait ou une ligne | Confirmed (destructive) | Waits | Waits |
-| Barre des menus, widgets, notifications, Siri | Fait, Reporter, Acquitter, Lu | Optimistic, queued | Outbox, or `PendingWrites` for the extensions | n/a |
+| Barre des menus, widgets, notifications, Siri | Fait, Reporter, Masquer pour l'instant, Lu | Optimistic, queued | Outbox, or `PendingWrites` for the extensions | n/a |
 | Palette (⌘K) | Fait, Reporter | Optimistic, queued, undo | Staged on the row (`RemindersStore`), sent when the undo toast ends; a reminder the list does not hold yet keeps the plain undo toast | n/a |
 | Sessions | Envoyer un message à une session | Optimistic, queued | Helper, queued with its `Idempotency-Key`: the message shows at once and the hub's copy replaces it; refused, the composer gets its text back with why. Queued, it is read back from the outbox itself (`Outbox.sessionMessages`), so it shows as "En attente d'envoi" after a restart too, with "Modifier", "Annuler" and, for several, "Tout envoyer" (§6.7) | Confirmed: a browser passes the hub's trusted-app check with a passkey step, which a write shown early cannot wait for |
 | Sessions | Répondre à une demande d'autorisation ou à une question | Optimistic | Helper, `queues: false` (a prompt expires in 30 min): it leaves at once, comes back refused with why on its card | Confirmed (passkey, as above) |
@@ -679,7 +687,9 @@ own (the same steps, its own toast or inline line).
 
 ### 4.6 Feedback timing for confirmed actions
 
-A confirmed action's control shows how long it has been waiting, never more:
+Every button that waits for a server (a sign-in, a password, a save, a send) shows how long it has
+been waiting, never more. Greying it out is not enough. Only the button that was pressed spins; the
+form's other buttons are disabled:
 
 | Time since the tap | What the control shows |
 |---|---|
@@ -694,7 +704,8 @@ nothing around the control moves. VoiceOver hears "En cours".
 
 - Apple: `FeedbackTiming` (HubCore) for the phases, `.pendingFeedback(_:expecting:stage:)`
   on the control and `PendingLabel` inside it (HubDesign). `DevBarButton` reads the phase
-  itself.
+  itself. `.showsProgress(_:)` gives any other button its spinner, and disables it at once:
+  Return or VoiceOver could otherwise send the same form twice.
 - Web: `feedbackPhase` and `usePendingPhase` (`shared/feedbackTiming.ts`), `PendingButton`
   (`design/PendingButton.tsx`); the Dev confirmation dialog keeps itself open with its button
   pending while the host answers.
@@ -717,7 +728,7 @@ widget and the menu bar popover.
 Sections follow, in a plain `List`, each shown only when non-empty, in this order unless
 the device has its own (below). What the sentence counts comes right under it:
 
-1. **À traiter**: at most five rows, then "Tout voir (8)" which pushes the full list.
+1. **À toi**: at most five rows, then "Tout voir (8)" which pushes the full list.
    Order by severity, then age:
    1. handoffs with status `needs-you` or `failed`;
    2. PRs needing attention;
@@ -727,7 +738,7 @@ the device has its own (below). What the sentence counts comes right under it:
    6. open plain handoffs written on another computer.
 
    **Needs you** (#435, when the hub lists `needs_you`; an older hub keeps Today as above).
-   À traiter is the one inbox of everything waiting for the user: a coding session's
+   À toi is the one inbox of everything waiting for the user: a coding session's
    permission prompt, question or plan ("Demande ton accord", "Te pose une question", "Plan à
    valider"; the row opens the session, whose card answers it, §8.4) and a GitHub deployment
    waiting for review ("Déploiement à revoir"; the row opens its review sheet) join the rows
@@ -739,11 +750,11 @@ the device has its own (below). What the sentence counts comes right under it:
      Today tab's badge (iPhone) and the sidebar's Aujourd'hui count (Mac) are the rows of À
      traiter in the scope on screen not opened yet.
    - **Rows that wait for an answer** (`needs_answer`: a prompt, a run that asks, a
-     deployment) offer only what opens or answers them: never Terminer, Acquitter, Reporter,
+     deployment) offer only what opens or answers them: never Terminer, Masquer pour l'instant, Reporter,
      Mettre de côté, Ne plus suivre or Marquer comme lu.
    - **Mute.** A row of a repository or a computer carries "Couper les notifications de
      widgets" / "… de mac" in its context menu and VoiceOver actions (never a swipe);
-     "Réactiver les notifications de …" once muted. The row stays in Today with a small
+     "Réafficher les notifications de …" once muted. The row stays in Today with a small
      `bell.slash` before its age; VoiceOver adds "Notifications coupées". The mutes and a
      sound per kind of notification (Son / Silencieux) are listed in Réglages ›
      Notifications, for every device (§11.1).
@@ -776,8 +787,8 @@ Footer: one `FreshnessChip` per source in scope.
 a sheet titled "Ordre des sections" for the scope on screen ("Aujourd'hui · Pro"): every
 section the scope can show, empty or not, in a list always in edit mode on iPhone (drag
 handles) and dragged by the row on Mac, which also shows a `line.3.horizontal` hint and
-"Monter" / "Descendre" in the row's menu. Each row but "À traiter" has a switch to hide its
-section ("À traiter" reads "Toujours affichée": the sentence counts its rows). The hero is
+"Monter" / "Descendre" in the row's menu. Each row but "À toi" has a switch to hide its
+section ("À toi" reads "Toujours affichée": the sentence counts its rows). The hero is
 named "Carte Perso" there. Changes apply at once; "OK" closes, and "Rétablir l'ordre par
 défaut" (disabled while nothing changed) brings back this order with every section shown.
 The order is kept per device and per scope; an empty section keeps its place, and a
@@ -817,7 +828,7 @@ Sections, in this order, collapsible, state remembered:
 
 | Section | Rule |
 |---|---|
-| **À traiter** | `waiting` is a conflict fix, a CI fix, changes from us or CI to requeue; or conflicts; or an unread comment from a human. Excludes parked, acknowledged and already reviewed PRs |
+| **À toi** | `waiting` is a conflict fix, a CI fix, changes from us or CI to requeue; or conflicts; or an unread comment from a human. Excludes parked, acknowledged and already reviewed PRs |
 | **À relire** | The review requests |
 | **En attente des autres** | Every other open PR |
 | **Approuvées, en attente de fusion** | Reviewed PRs, or `waiting` is the merge. Header: "3 prêtes à fusionner" in green |
@@ -828,8 +839,8 @@ Sections, in this order, collapsible, state remembered:
   in merge order. A stacked PR is indented one level with `arrow.turn.down.right` and
   "après #398".
 - Row: status glyph, title, context "`widgets #412` · CI à réparer · 2 approbations",
-  age. Azure DevOps rows carry a small "Azure DevOps" capsule. Acknowledged rows are dimmed with
-  `bell.slash.fill` and "jusqu'au 28 nov.".
+  age. Azure DevOps rows carry a small "Azure DevOps" capsule. Hidden rows are dimmed with
+  `eye.slash.fill` and "jusqu'au 28 nov.".
 - Filters (Mac toolbar menu, iPhone toolbar `line.3.horizontal.decrease` menu): Hôte
   (GitHub / Azure DevOps), Dépôt, "Non lues seulement".
 
@@ -861,19 +872,20 @@ appears; unread rows then fade from semibold to regular.
    middle truncation), host capsule, note ("ouverte par toi"), stacking link
    "après #398".
 2. **State card**: one sentence, the largest text on the screen (title2): "CI à
-   réparer." Then, when they apply: "Conflit avec main.", "Acquittée jusqu'au 2 déc. ·
-   rappel créé" with "Réactiver", "De côté depuis le 20 nov. · en attente d'une
-   décision" with "Reprendre". Last, the **next step**, the one prominent button of the
-   screen: "Fusionner" when mergeable, "Approuver" on a review request, "Diagnostiquer avec
+   réparer." Then, when they apply: "En échec : build" on a red CI, "Conflit avec main.", "Masquée jusqu'au 2 déc. ·
+   rappel créé" with "Réafficher", "De côté depuis le 20 nov. · en attente d'une
+   décision" with "Reprendre". Then the **next step**, the one prominent button of the
+   screen, once: at the foot of the card on the Mac, in the bar under the thumb on iPhone, and
+   in both on the folded Duo, whose side strip shows no words: "Fusionner" when mergeable, "Approuver" on a review request, "Diagnostiquer avec
    Claude…" when the CI is red, else none. Putting the PR aside is not a next step.
    **Sessions** (#441, only while the hub lists `sessions_pr_links_manual`; placed after CI):
    a card with each session working on the PR (title, "mac · branche", opening its
    transcript) and "Délier" on its trailing edge, or "Aucune session ne travaille sur cette
    PR."; its last row "Lier une session…" opens a sheet of recent sessions (those of the
    PR's repository first, searchable). Optimistic like the session side (§4.5).
-3. **Nouveautés** (only when there are unread changes): one row per change with a
+3. **Nouveautés** (only when there are unread changes; after the CI when it is red): one row per change with a
    symbol (`text.bubble` comment, `hand.thumbsup` vote, `arrow.right` status,
-   `checkmark.seal` check). A comment shows the author, a "(bot)" tag, the file path in
+   `checkmark.seal` check, `xmark.seal` when it failed). A comment shows the author, a "(bot)" tag, the file path in
    monospaced and the text as plain quoted text. Third-party text is never rendered as
    markdown and links in it are not live.
 4. **CI**: a summary line ("CI échouée · 1 optionnelle échouée"), then a `CheckRow` per
@@ -890,17 +902,19 @@ appears; unread rows then fade from semibold to regular.
 scrolled away; its buttons are plain, the card holds the prominent one:
 
 - Primary, by state: "Fusionner" when mergeable (waiting is the merge, no conflict);
-  "Approuver" on a review request; otherwise "Acquitter" when it needs attention, else
+  "Approuver" on a review request; otherwise "Masquer pour l'instant" when it needs attention, else
   "Ouvrir".
-- Menu: Approuver, Relancer la CI, Acquitter, Acquitter avec une date, une note ou un
-  rappel…, Réactiver, Mettre de côté… / Reprendre,
+- Menu: Approuver, Relancer la CI, Masquer pour l'instant, Masquer pour l'instant avec une date, une note ou un
+  rappel…, Réafficher, Mettre de côté… / Reprendre,
   Confier à Claude… (Diagnostiquer avec Claude… when the CI is red), Copier le prompt,
-  Ouvrir dans le navigateur, Copier le lien, Tout acquitter pour ce dépôt, Ne plus suivre.
+  Ouvrir dans le navigateur, Copier le lien, Masquer tout ce dépôt pour l'instant, Ne plus suivre.
+  "Démarrer une session" is in the bar, and in this menu while the CI is red: beside
+  "Diagnostiquer avec Claude…" it would be a second way to do the same.
 
 **Red CI.** A failed or broken check, an optional one too, makes the CI red, whatever
 else the PR waits for (an ack, a conflict, a review). An open PR with a red CI always
-offers "Diagnostiquer avec Claude…" (`sparkles`): a row under its checks in the CI
-section, with "Claude cherche pourquoi la CI échoue, puis corrige et pousse sur la
+offers "Diagnostiquer avec Claude…" (`sparkles`): the state card's next step, or, when that
+is "Fusionner" or "Approuver", a row under its checks in the CI section, with "Claude cherche pourquoi la CI échoue, puis corrige et pousse sur la
 branche de la PR, ou te fait seulement un rapport : tu choisis."; the menu's entry in
 place of "Confier à Claude…"; the row's swipe and context menu; and Today's row for a
 PR whose reason is the CI to fix (or a review request that also says "CI en échec").
@@ -1066,12 +1080,12 @@ drawn), the failure is inline in the sheet, the feedback is the sheet's own "En 
 
 **Sheets**
 
-- *Acquitter*: optional "Jusqu'au" date, optional note, toggle "Créer aussi un rappel".
+- *Masquer pour l'instant*: optional "Jusqu'au" date, optional note, toggle "Créer aussi un rappel".
 
-**Two ways to acknowledge, each named for what it does.** "Acquitter" (`bell.slash`)
+**Two ways to acknowledge, each named for what it does.** "Masquer pour l'instant" (`eye.slash`)
 acknowledges at once, with an undo toast: the PR or run stops asking until something
-changes. The sheet above opens from "Acquitter avec une date, une note ou un rappel…"
-(`bell.badge.slash`) on a PR, and "Acquitter avec une note…" on a pipeline run, whose
+changes. The sheet above opens from "Masquer avec une date, une note ou un rappel…"
+(`calendar.badge.clock`) on a PR, and "Masquer avec une note…" on a pipeline run, whose
 sheet has the note only. Never two entries that differ by an ellipsis alone: the menus
 of the PR and run details, and the palette's actions (⌘Return), use these words.
 - *Mettre de côté*: one field "Pourquoi ?" (optional).
@@ -1126,7 +1140,7 @@ of the PR and run details, and the palette's actions (⌘Return), use these word
 **Azure DevOps PRs.** Approuver, Fusionner and Relancer are hidden in v1 (§18): they appear
 neither in the action bar, nor in the menu, nor as a swipe. A caption says "Depuis le
 PC Azure DevOps ou Azure DevOps uniquement." and "Ouvrir dans Azure DevOps" takes the
-primary slot. Lu, Acquitter, Mettre de côté and Ne plus suivre work (they only write to
+primary slot. Lu, Masquer pour l'instant, Mettre de côté and Ne plus suivre work (they only write to
 the sync repo). Under the header: "Azure DevOps · vu par le PC il y a 3 h."
 
 ### 6.4 Revues demandées, Pipelines, Issues
@@ -1141,7 +1155,7 @@ the sync repo). Under the header: "Azure DevOps · vu par le PC il y a 3 h."
   A stale row uses the "as last seen" glyph and "vu pour la dernière fois à 14:02".
   Detail: status, pipeline, branch, trigger ("manuel" / "push"), commit, duration,
   "demandé par", then steps grouped by job with a state mark; failed steps unfold their
-  error lines. Actions: Relancer (dialog), Acquitter, Acquitter avec une note… (§6.3),
+  error lines. Actions: Relancer (dialog), Masquer pour l'instant, Masquer pour l'instant avec une note… (§6.3),
   Diagnostiquer avec Claude…, Ouvrir. Empty: "Aucun pipeline récent."
 - **Runs à approuver** (with the hub's `dev_run_approvals`, API §7.5): under the deployments, the
   runs GitHub holds for an outside contributor's PR. Row: attention glyph when the user may
@@ -1309,13 +1323,23 @@ leading to it. On the iPad and the Mac, and on the web at 1100 px and above, a t
 stays on the device (`sessions.listHidden`). The header, the sub-agents strip and the composer keep
 their layout; only the container widens. Sub-agent transcripts keep the list as it was.
 
-**À toi first.** The sessions that wait for the user open the list, above the filters, the
+**À toi first.** The sessions that wait for the user open the list, above the
 plan and the computers: a flat section "À toi", a question before a failure, each row naming its
-repository, branch and computer. A session is in one place only: there, else in "Épinglées",
+repository, branch and computer, with the latest reply and nothing else. A session is in one place only: there, else in "Épinglées",
 else in the tree (`SessionSections` in HubCore, `splitSessions` on the web). No section when
 nothing waits, nor in "Archivées".
 
-**List.** Then a tree, the same on iPhone, Mac and web (after Orca's sidebar, MIT, stablyai/orca):
+**Usage et ordinateurs.** One row under "À toi" holds the plan's gauges, the agents'
+activity and the computers, folded until the user opens it and remembered on the device
+(`sessions.overview.open`, `lineup.sessions.overview` on the web). Folded, it keeps a chip per
+warning ("Forfait Claude · Limite proche", "Disque presque plein sur tower").
+
+**List.** Then "En cours" and "Récentes", newest first, each row naming its repository, branch and
+computer; the quota and cost of a session are in its details.
+
+**Grouped.** "Grouper par ordinateur et dépôt", in the filter menu (`sessions.grouped`,
+`lineup.sessions.grouped` on the web, off by default), draws a tree instead, with each session's
+quota and cost on its row, the same on iPhone, Mac and web (after Orca's sidebar, MIT, stablyai/orca):
 **computer** (section header: its symbol, its name, "3 sessions"), then **repository** (a
 folder and the name in monospace; "Hors dépôt" for sessions run outside one), then **worktree
 or branch** (a small status glyph, the most urgent state of its sessions; the branch in
@@ -1342,12 +1366,13 @@ sessions with their hits. Search field always visible.
   ones needs a hub that sends `agents_working`; an older one shows "3 sous-agents"). Third
   line (secondary, one line): the last prompt; under it, while the hub lists
   `sessions_last_reply`, the start of Claude's latest reply (`arrow.turn.down.right`, one
-  line, redacted and cut by the hub; nothing from an older hub; "Dernière réponse : …" in the
+  line, redacted and cut by the hub, in place of the prompt but in the Mac's grouped list; nothing from an older hub; "Dernière réponse : …" in the
   spoken label, none in search results). Trailing PR capsules ("#135", tappable). A
   session open now on a computer says "ouverte en ce moment" in its spoken label (the green
   dot it had is gone: green now means done).
-- Filter chips: "Interactives" (default) / "Automatisations", Dépôt, Ordinateur (mac /
-  windows), Période ("7 jours", "30 jours", "Tout").
+- One filter menu: "Interactives" (default) / "Automatisations" / "Toutes", Dépôt, Ordinateur (mac /
+  windows), Période ("7 jours", "30 jours", "Tout"), Archivées. A filter that is set shows as a
+  chip under the search field; the unfiltered list shows none.
 - Footer: "Indexé depuis le 1er oct. · 412 sessions" and the per-computer upload
   freshness.
 - Nothing uploaded: "Aucune session envoyée." with "Le hook d'envoi n'a encore rien
@@ -2651,7 +2676,8 @@ checkbox while it waits. "Tout cocher", then "Accepter la sélection (n)" / "Tou
 (both confirm in a dialog) and "Refuser". Each line then shows its state with a symbol and
 a word: En cours, Faite, Échouée, Refusée (struck through), Expirée. What the request read
 sets the warning: others' words, a quiet note; words aimed at an assistant ("hostile"), a
-red border, "Contenu suspect" and a warning haptic on confirm. Words typed in the chat never
+red border, "Contenu suspect", a warning haptic on confirm, and no "Tout accepter": each action
+is ticked by hand, "Tout refuser" is the prominent button. Words typed in the chat never
 approve anything: only these buttons do. A changed card (`409 proposal_changed`) reloads
 and says so. A question with options (`choice`): one tap answers, or tick then "Envoyer".
 
@@ -2792,7 +2818,7 @@ sentence.
 | **Espaces** | "Au lancement" (Tout / Pro / Perso / Le dernier utilisé). "Groupes Pro" (editable list). "Un mode de concentration peut choisir l'espace" with a link to the Focus settings |
 | **Comptes** (while the hub serves `accounts`, hub-api.md §28) | One row per account: the provider's tile, its name, the address, what it is used for ("Mails · Agendas", "En pause") and a warning line when it must sign in again. A row opens the account: "Compte utilisé" (the account's pause), then one section per service it offers: on, "Lecture seule" or read and write, "En pause"; for mail "Nouveaux mails dès leur arrivée" (and "Envoyer après ton accord" once the hub can send); for calendars each one's switch (in the agenda), "Relire la liste des agendas", and with write access "Nouveaux événements" (where events may go, "Agenda par défaut"); "Anniversaires des contacts". "Retirer le compte" asks first. "Ajouter un compte" opens a sheet: the providers this hub signs in to, then "À utiliser" (the services, read or write) and the sign-in: a password form (address, app password in a `SecureField` emptied once sent, a link to make one, the servers for "Autre hébergeur"), "Se connecter avec Google" (`ASWebAuthenticationSession`, PKCE; the code goes to the hub), or "Se connecter avec Microsoft" (the code in large monospaced type, "Copier", "Ouvrir la page", the hub followed every few seconds). Every switch applies at once; a refusal puts it back with the hub's reason in words |
 | **Comptes bancaires** (while the hub lists `banking`, hub-api.md §41) | A first line says the banks are read-only, with the user's consent, and that Lineup never sees a login. One group per bank: its accounts (name, product, "•••• 0123", the last balance on the trailing edge, or a dash), then the consent's line ("Consentement jusqu'au 24 févr. 2027", "Expire dans 5 j · 2 déc. 2026" in the pending tone, "Consentement expiré" or "révoqué par la banque" in the attention tone) with "Renouveler" beside it once it runs short and a "Plus" menu (Renouveler, Actualiser, Déconnecter). "Déconnecter" asks first and names the bank. "Ajouter une banque" opens a sheet: a country (the person's region, else France), the bank's name searched as it is typed, "Personnel" or "Professionnel" when the bank signs in both, then the bank's own page in `ASWebAuthenticationSession` (ephemeral) on the hub's `https` callback `/lineup/settings/banking?flow=`, and the hub read every 3 s: "En attente de la banque…" with Annuler (which gives the flow up), then connected, declined, failed with the hub's words, or ran out of time with "Réessayer". A renewal skips the search. The footer says how long a consent lasts and the last sync. "Alertes": each rule as a sentence ("Solde sous 500 € · Compte courant", "Virement reçu contenant « salaire » · tous les comptes") with when it last fired, removed by a swipe after a confirmation; the footer says alerts are created by asking the assistant |
-| **Notifications** | One toggle per type (§11.1). "Masquer les titres Azure DevOps" (on). Badge: "À traiter" in Pro / Les deux / Aucun |
+| **Notifications** | One toggle per type (§11.1). "Masquer les titres Azure DevOps" (on). Badge: "À toi" in Pro / Les deux / Aucun |
 | **Séance** | Sons, Voix (voice and rate), Haptique, "Sons même en mode silencieux", "Garder l'écran allumé", "Préparation : 10 s" (read-only), Live Activity |
 | **Santé** (iPhone and iPad only; while the hub serves `apple_health`, hub-api.md §32; not in the demo) | "Ce que Lineup peut lire": one switch per type the hub takes (Pas, Séances de sport, Sommeil, Fréquence cardiaque, au repos, Variabilité, Poids, Énergie active); a footer says it goes to the hub alone, never iCloud, and that unticking deletes it from the hub. Ticking one asks iOS for read access to that type (`HKHealthStore.requestAuthorization`, read only, never write), then reads and sends it in the background (observer query, background delivery, anchored queries; an anchor moves only once the hub took the samples). The first time the app sees a hub that serves `apple_health` (turned on from Fonctionnalités, or a hub that already had it; remembered per hub, never in the demo, never over onboarding), Réglages › Santé opens by itself with an explanatory line on top. "Tout autoriser" asks iOS once for every type (its own sheet lets the person pick each) and turns every switch on; iOS hides which reads were refused, so a footnote says a refused type sends nothing and where to change it. Refused or unavailable, the switch goes back with "Impossible d'activer Santé" and where to allow it in Réglages. Once one is on: "Dernier envoi", "Envoyer maintenant", and "Tout désactiver et l'effacer du hub" (asks first). Unpairing also has the hub forget it. The row's value reads "2 sur 8 activés" |
 | **Bilan d'usage** (while the hub lists `usage_analytics`, hub-api.md §35; in the demo with a fixed week, its off switch hidden) | A first line says what is kept: names, counts and durations, on the person's own hub, nothing leaves it, never the text of a message, mail, PR or session. A 7, 30 or 90 days picker; "Écrans les plus / moins ouverts", "Actions les plus / moins utilisées", "Chargements lents" (median and p90 of what took over 1,5 s) and "Notifications ouvertes" ("9 sur 11" led to the screen they pointed at); skeleton rows while loading, "Réessayer" on a failure with nothing kept, and "Le bilan s'affiche après quelques jours d'usage." while empty. "Garder le bilan" (7 to 365 days) is an optimistic write rolled back with a toast; "Effacer le bilan" and "Couper le bilan d'usage" (which has the hub drop everything, for every device) ask first and wait for the hub. The app records through one `UsageTracker` (`HubStore`): screens in `RouteView`, actions through `Repository.mutate(action:)`, slow loads in `UsageTimingClient`, notification taps in `Notifications.handle`; it sends nothing unless `/about` lists the feature, in batches a few seconds apart, never retried |
@@ -2804,6 +2830,7 @@ sentence.
 | **Données** | "En attente d'envoi (2)" (the outbox: each item with "Réessayer" and "Abandonner"), cache size, "Vider le cache", sources and their freshness |
 | **Apparence** | Système / Clair / Sombre. Mac list density: Compact / Confortable |
 | **Mises à jour** (while the hub is at API level 2 or more, hub-api.md §24; `404 not_found` reads "Les mises à jour ne sont pas sur ce serveur") | "Version en cours", "Dernière version" with its notes in the app's language (or "Aucune mise à jour disponible"), "Dernière recherche" and "Rechercher une mise à jour" (`POST /updates/check`, at most every 15 minutes on the server). An older server's `404` reads `GET /updates` instead and counts as no search: the button gives way to "Ce serveur cherche les versions une fois par jour ; la recherche immédiate arrive avec la version 1.6.0.", kept on this device for that server version (an update brings the button back). "Quand une version sort": Demander à chaque fois / Installer automatiquement / Ne jamais chercher (`PUT /updates`). "Installer <version>" (`POST /updates/install`) becomes the live steps "Téléchargement de la version", "Redémarrage", "Vérification qu'elle répond", followed through the server's restart, then "Mise à jour vers <version> terminée", or that the server went back to the version before, failed or needs a look. The server keeps that last status for good, so it shows only while it is news: an install this app followed, a status whose `at` is less than 24 h old (never one without `at`), or a failed install whose release is still the one offered. A `409` is said by its code: `not_latest` (read again), `not_set_up` (updated by hand, no Install), `busy`. Back in the foreground, at most every six hours, the app reads the updates, asks the server to look (not with "Ne jamais chercher") and offers a release that is newer and installable in a sheet: its notes, "Installer", "Pas maintenant" (kept per version on this device). Never over another sheet or cover |
+| **Aide** (the Mac's Help menu opens it too) | What Lineup is for in one sentence, then one line per place the hub serves (Aujourd'hui, Passations, Sessions, Pull requests, the assistant), "Connecter un ordinateur" (opens Appareils), the keyboard shortcuts (not on an iPhone), "Lire le guide complet" (the public documentation) |
 | **À propos** | Version, server host, "Copier le diagnostic", "Désappairer cet appareil" (dialog; clears the Keychain token and the cache) |
 
 ## 10. States
@@ -2856,12 +2883,12 @@ clears its notification on the others (silent push).
 
 | Type | Space | Title / body | Actions | Level |
 |---|---|---|---|---|
-| `pr.attention` | Pro | "widgets #412" / "CI à réparer : build-validation a échoué" | Ouvrir · Acquitter · Reporter à demain · Envoyer à la session | active |
+| `pr.attention` | Pro | "widgets #412" / "CI à réparer : build-validation a échoué" | Ouvrir · Masquer pour l'instant · Reporter à demain · Envoyer à la session | active |
 | `pr.comment` (humans only) | Pro | "widgets #412" / "Jane : « … »" | Ouvrir · Lu · Envoyer à la session | active |
 | `pr.ready` | Pro | "widgets #412 est prête à fusionner" | Fusionner (unlock, then dialog) · Ouvrir | passive |
 | `pr.final` | Pro | "widgets #412 fusionnée" | none | passive |
 | `review.requested` | Pro | "Revue demandée" / "Jane · widgets #77" | Ouvrir | active |
-| `run.failed` | Pro | "Pipeline échoué" / "widgets · deploy · main" | Ouvrir · Acquitter · Envoyer à la session | active |
+| `run.failed` | Pro | "Pipeline échoué" / "widgets · deploy · main" | Ouvrir · Masquer pour l'instant · Envoyer à la session | active |
 | `deploy.waiting` (with `dev_deployments`) | Pro | "Déploiement en attente de ta revue" / "widgets · deploy · production" | Ouvrir (the deployment; the review is a tap there) | time-sensitive |
 | `issue.updated` | Pro | "widgets #9" / "Nouveau commentaire de Jane" | Ouvrir · Ne plus suivre | passive |
 | `handoff.new` | Pro | "Handoff de windows" / title | Ouvrir | active |
@@ -2879,7 +2906,7 @@ clears its notification on the others (silent push).
   ton attention". A Notification Service Extension fetches the real text from the
   server when "Masquer les titres Azure DevOps" is off; with it on, the generic text stays.
 - The Pro and Perso categories map to the Focus filter. The badge (the app icon on iPhone,
-  the Dock on Mac) is the "À traiter" count in the chosen scope (Réglages › Notifications ›
+  the Dock on Mac) is the "À toi" count in the chosen scope (Réglages › Notifications ›
   Badge: Pro or Les deux). With **Needs you** it counts, like the Today tab, the rows not
   opened yet on any device, muted ones included: it drops at once when a row is opened here
   (optimistic), and when one is opened on another device the hub's badge-only push lowers it
@@ -2888,7 +2915,7 @@ clears its notification on the others (silent push).
 - Mac: the same notifications; a click opens the item in the main window.
 - **Needs you** (#435, when the hub lists `needs_you`). Réglages › Notifications adds two
   groups, both kept on the hub for every device (`/needs-you/settings`): **Coupées**, the
-  repositories and computers muted from a row of Aujourd'hui (§5), each with "Réactiver",
+  repositories and computers muted from a row of Aujourd'hui (§5), each with "Réafficher",
   or "Aucun dépôt ni ordinateur coupé"; and **Sons**, one Son / Silencieux choice per type
   shown above ("Silencieux": the notification arrives without a sound). A muted
   repository's or computer's items keep their rows and send no push. The switches above
@@ -2924,11 +2951,11 @@ when unpaired.
 
 | Widget | Sizes | Content |
 |---|---|---|
-| **À traiter** | small, medium, large; Mac desktop | Small: the count in SF Rounded and the sentence. Medium / large: 3 / 6 `ItemRow`s; reminder rows have an interactive "Fait" checkbox. Large adds the freshness line |
+| **À toi** | small, medium, large; Mac desktop | Small: the count in SF Rounded and the sentence. Medium / large: 3 / 6 `ItemRow`s; reminder rows have an interactive "Fait" checkbox. Large adds the freshness line |
 | **Rappels du jour** | small, medium | Due and next reminders with an interactive "Fait" |
 | **Repas** | small, medium | The two band gauges, "68 / 100 à 125 g"; medium adds a "Photo" button |
 | **Séance** | small | The week as seven dots, "2 séances", and "Reprendre · Séance A" or the next session with "Commencer" |
-| Lock Screen circular | accessory | The "À traiter" count with a tone ring, or the protein gauge |
+| Lock Screen circular | accessory | The "À toi" count with a tone ring, or the protein gauge |
 | Lock Screen rectangular | accessory | The next reminder, or "2 PR à traiter" |
 | Lock Screen inline | accessory | "3 à traiter · prochain rappel 14 h" |
 | Controls (Control Center, Action button, Lock Screen) | control | "Photo du repas", "Nouveau rappel", "Reprendre la séance", "Minuteur 5 min", "Parler à <name>" (§11.4) |
@@ -2982,7 +3009,7 @@ intent, without its words, so Siri and Spotlight suggest it.
      reminder after a preview row; Return on an item opens it in the main window).
   2. The Today sentence.
   3. "En cours": timers and workout with pause and stop.
-  4. "À traiter": up to five rows; inline actions on hover or focus (Ouvrir, Acquitter,
+  4. "À toi": up to five rows; inline actions on hover or focus (Ouvrir, Masquer pour l'instant,
      Fait) and the keys A / E / S.
   5. "Aujourd'hui": next reminders, the meal line.
   6. Footer: `ScopePicker`, freshness chips, "Actualiser", "Ouvrir Lineup", "Réglages…".
@@ -3127,7 +3154,7 @@ still progresses.
 |---|---|
 | Segmented change, chip toggle, round pill, scope change | selection |
 | Effort track, each integer crossed | light impact; heavier at 10 |
-| Fait, Acquitter, Mettre de côté, save | light impact, then success on confirmation |
+| Fait, Masquer pour l'instant, Mettre de côté, save | light impact, then success on confirmation |
 | Merge, approve, session saved | success notification |
 | Failure, validation error | error notification |
 | Destructive dialog shown | warning notification |
@@ -3456,7 +3483,12 @@ AdaptivePanes(path: router.stack(for: tab), isList: \.isList) {
 - Side by side, the list takes 44% of the width (320 pt minimum) and the detail the
   rest; each pane has its own `NavigationStack` and so its own bar. Tapping a row
   (`PaneLink`) replaces the detail instead of pushing. With nothing opened the detail
-  pane shows an `EmptyState`: "Rien de sélectionné."
+  pane shows an `EmptyState`: "Rien de sélectionné." A plain list (`Route.keepsListWidth`) has
+  its empty pane from the start, so its rows never stretch across the screen; a day or a
+  dashboard takes the whole width until it opens something. Beside Aujourd'hui stand its
+  Nouveautés, beside Pro and Perso what waits for the user there.
+- The panes split from 700 pt of width, read alone: the Duo on its side (890 pt), not upright
+  (626 pt). Never compare the width with the height (see `MeasuredWidth`).
 - Single, the whole path is one stack.
 - The path lives in the router, not in view state. When the panes merge, the item
   becomes the top of the stack; when they split, it becomes the detail pane again and
@@ -3481,10 +3513,10 @@ differs.
 | **Aujourd'hui** (§5) | One column. `ScopePicker` is the first row. The sentence wraps on up to three lines | Portrait: one column, `ScopePicker` back in the bar. Landscape: `AdaptivePanes`, the inbox on the left, the selected item on the right | `plus` (compose menu), `gearshape` (Réglages) |
 | **Pro hub**, **Perso hub** (§6.1, §7.1) | Inset grouped list; summaries on one line, truncated at the tail | Portrait: the same list, `PersoHero` at full width. Landscape: the hub is the list pane until a section is opened; the section's list then takes the list pane (Back to the hub) and its item the detail pane | `plus` (compose menu) |
 | **Pull requests** (§6.2) | List, two-line rows; repo sub-headers stay sticky | Portrait: list. Landscape: list and PR detail side by side | Filter menu |
-| **PR detail** (§6.3) | One column: header, state card, Nouveautés, CI, votes, description | Portrait: one column, 680 pt reading width. Landscape: the detail pane; CI and Nouveautés stay stacked (side by side only from 900 pt) | The primary action by state (Fusionner `arrow.triangle.merge`, Approuver `checkmark.seal`, Acquitter `bell.slash`, Ouvrir `safari`), then `ellipsis` with every other action |
+| **PR detail** (§6.3) | One column: header, state card, Nouveautés, CI, votes, description | Portrait: one column, 680 pt reading width. Landscape: the detail pane; CI and Nouveautés stay stacked (side by side only from 900 pt) | The primary action by state (Fusionner `arrow.triangle.merge`, Approuver `checkmark.seal`, Masquer pour l'instant `eye.slash`, Ouvrir `safari`), then `ellipsis` with every other action |
 | **Revues demandées, Pipelines, Issues** and their details (§6.4) | List; detail pushed | Portrait: the same. Landscape: list and detail side by side | List: nothing. Detail: the primary action (Approuver, Relancer `arrow.clockwise`, Ouvrir), `ellipsis` |
 | **Rappels** list and detail (§6.5) | List with 44 pt checkboxes; detail pushed | Portrait: the same. Landscape: list and detail side by side | List: `plus` (Nouveau rappel). Detail: Fait `checkmark.circle`, `ellipsis` |
-| **Reminder form**, **New handoff**, **Acquitter**, **Mettre de côté**, **Confier à Claude**, **Log form**, **Meal sheet**, **Corriger l'estimation** (sheets) | Sheet over the content column, one field per row; the segmented controls of "Confier à Claude" stack when they do not fit | Portrait and landscape: a centred sheet at the system's form width; the keyboard never covers the focused field | Annuler `xmark`, Enregistrer `checkmark` (or the sheet's own confirm: Créer le handoff, Noter) |
+| **Reminder form**, **New handoff**, **Masquer pour l'instant**, **Mettre de côté**, **Confier à Claude**, **Log form**, **Meal sheet**, **Corriger l'estimation** (sheets) | Sheet over the content column, one field per row; the segmented controls of "Confier à Claude" stack when they do not fit | Portrait and landscape: a centred sheet at the system's form width; the keyboard never covers the focused field | Annuler `xmark`, Enregistrer `checkmark` (or the sheet's own confirm: Créer le handoff, Noter) |
 | **Handoffs** list and detail (§6.6) | List; detail pushed, chips wrap; the reply composer is pinned above the bottom edge of the content | Portrait: the same, 680 pt reading width. Landscape: list and detail side by side, the composer in the detail pane | List: `plus` (Nouveau handoff). Detail: Terminer `checkmark.circle`, Modifier `pencil` when editable, `ellipsis` |
 | **Sessions** list and search (§6.7) | List with the search field; filter chips scroll horizontally | Portrait: the same. Landscape: list and transcript side by side | Filter menu; `plus` (Nouvelle session) with `sessions_remote` |
 | **Transcript** (§6.7) | Reading column at full width; code blocks scroll horizontally; "Sommaire" is a sheet; with `sessions_remote`, the prompt cards and the composer at the foot | Portrait: 680 pt column, "Sommaire" as a trailing sheet. Landscape: the detail pane, with "Sommaire" still a sheet; the foot under the detail pane only | Sommaire `list.bullet`, find `magnifyingglass`, `ellipsis` (with "Droits accordés") |

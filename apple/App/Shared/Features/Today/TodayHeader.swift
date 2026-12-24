@@ -22,7 +22,7 @@ struct TodayHeader: View {
             if let detail = sentence.detail {
                 Text(detail)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .transition(.opacity)
             }

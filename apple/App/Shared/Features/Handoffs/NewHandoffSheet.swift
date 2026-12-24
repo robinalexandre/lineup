@@ -106,7 +106,8 @@ struct NewHandoffSheet: View {
                 Button(action: save) {
                     Label(HandoffsCopy.string("handoffs.form.create"), systemImage: "checkmark")
                 }
-                .disabled(isSaving || store.isReadOnly)
+                .disabled(store.isReadOnly && !isSaving)
+                .showsProgress(isSaving, expecting: .quick)
             }
         }
         // A swipe down (or Esc) on a dirty form asks, as the Annuler button does (DESIGN §3.2).

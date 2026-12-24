@@ -127,7 +127,8 @@ struct SessionGitFixSheet: View {
                 Button(SessionsCopy.string("sessions.git.fix.send"), systemImage: "paperplane") { Task { await send() } }
                     .devProminent()
                     .devSheetButton()
-                    .disabled(!loaded || isSending || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(!isSending && (!loaded || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
+                    .showsProgress(isSending)
             }
         }
         .task { await load() }
@@ -205,11 +206,11 @@ struct SessionGitCommitSheet: View {
                     HStack(spacing: Spacing.s) {
                         Text(verbatim: file.path).font(.hub.ref(.footnote)).lineLimit(1).truncationMode(.middle)
                         Spacer(minLength: Spacing.s)
-                        Text(verbatim: file.status).font(.hub.meta).foregroundStyle(.secondary)
+                        Text(verbatim: file.status).font(.hub.meta).foregroundStyle(Color.hub.rowSecondary)
                     }
                 }
                 if state.truncated {
-                    Text(SessionsCopy.string("sessions.git.files.truncated")).font(.footnote).foregroundStyle(.secondary)
+                    Text(SessionsCopy.string("sessions.git.files.truncated")).font(.footnote).foregroundStyle(Color.hub.rowSecondary)
                 }
             } header: {
                 Text(SessionsCopy.string("sessions.git.commit.files"))
@@ -275,7 +276,8 @@ struct SessionGitCommitSheet: View {
                 Button(SessionsCopy.string("sessions.git.commit.submit"), systemImage: "checkmark") { Task { await send() } }
                     .devProminent()
                     .devSheetButton()
-                    .disabled(!canCommit)
+                    .disabled(!canCommit && !isSending)
+                    .showsProgress(isSending)
             }
         }
         .interactiveDismissDisabled(isSending)
@@ -362,7 +364,7 @@ struct SessionGitPushSheet: View {
                 } icon: {
                     Image(systemName: "number")
                 }
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
                 if !force, state.ahead > 0, !state.commits.isEmpty {
                     ForEach(Array(state.commits.suffix(state.ahead).enumerated()), id: \.offset) { _, line in
                         Text(verbatim: line).font(.footnote).lineLimit(2)
@@ -406,12 +408,14 @@ struct SessionGitPushSheet: View {
                     Button(SessionsCopy.string("sessions.git.force.submit"), systemImage: "exclamationmark.triangle") { confirmsForce = true }
                         .devSheetButton()
                         .tint(Color.hub.statusAttentionText)
-                        .disabled(!allowed || isSending)
+                        .disabled(!allowed && !isSending)
+                        .showsProgress(isSending)
                 } else {
                     Button(SessionsCopy.string("sessions.git.push.submit"), systemImage: "arrow.up") { Task { await send() } }
                         .devProminent()
                         .devSheetButton()
-                        .disabled(!allowed || isSending)
+                        .disabled(!allowed && !isSending)
+                        .showsProgress(isSending)
                 }
             }
         }
@@ -537,7 +541,8 @@ struct SessionGitPullRequestSheet: View {
                     Button(SessionsCopy.string("sessions.git.pr.submit"), systemImage: "arrow.triangle.pull") { Task { await open(draft) } }
                         .devProminent()
                         .devSheetButton()
-                        .disabled(trimmedTitle.isEmpty || trimmedBase.isEmpty || isSending)
+                        .disabled((trimmedTitle.isEmpty || trimmedBase.isEmpty) && !isSending)
+                        .showsProgress(isSending)
                 }
             }
         }
@@ -566,7 +571,7 @@ struct SessionGitPullRequestSheet: View {
                 if draft.template {
                     Label(SessionsCopy.string("sessions.git.pr.template"), systemImage: "doc.text")
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                 }
             } header: {
                 Text(SessionsCopy.string("sessions.git.pr.header"))
@@ -621,7 +626,7 @@ struct SessionGitPullRequestSheet: View {
                     Text(SessionsCopy.string("sessions.git.pr.opened \(opened.label)")).font(.body.weight(.semibold))
                     Text(SessionsCopy.string("sessions.git.pr.opened.detail"))
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             } icon: {

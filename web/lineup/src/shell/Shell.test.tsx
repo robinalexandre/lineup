@@ -45,6 +45,8 @@ describe('Shell', () => {
     renderApp('/today');
     const title = await screen.findByRole('button', { name: 'Santé' });
     const health = within(title.parentElement!);
+    expect(title).toHaveAttribute('aria-expanded', 'false');
+    await userEvent.click(title);
     expect(health.getAllByRole('link').map((link) => link.textContent)).toEqual([
       'Journal alimentaire',
       'Recettes',
@@ -60,16 +62,33 @@ describe('Shell', () => {
     expect(health.queryByRole('link', { name: 'Sport' })).toBeNull();
   });
 
+  it('remembers a group the person opened, and opens the one of the place on screen', async () => {
+    aboutStore.set({ assistant_name: 'Sam', languages: ['fr'], features: ['goals', 'meals', 'tasks', 'dreams'] });
+    signIn();
+    mockFetch({ 'GET /hub/v1/overview': { body: fixtures.overview } });
+    const first = renderApp('/today');
+    await userEvent.click(await screen.findByRole('button', { name: 'Santé' }));
+    first.unmount();
+    const second = renderApp('/today');
+    expect(await screen.findByRole('button', { name: 'Santé' })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: 'Sam' })).toHaveAttribute('aria-expanded', 'false');
+    second.unmount();
+    renderApp('/dreams');
+    expect(await screen.findByRole('button', { name: 'Sam' })).toHaveAttribute('aria-expanded', 'true');
+    expect(window.localStorage.getItem('lineup.sidebar.assistant')).toBeNull();
+  });
+
   it('keeps the served health entries only, and drops the group without any', async () => {
     aboutStore.set({ assistant_name: 'Sam', languages: ['fr'], features: ['goals', 'tasks'] });
     signIn();
     mockFetch({ 'GET /hub/v1/overview': { body: fixtures.overview } });
     renderApp('/today');
     const title = await screen.findByRole('button', { name: 'Santé' });
+    await userEvent.click(title);
     expect(within(title.parentElement!).getAllByRole('link').map((link) => link.textContent)).toEqual(['Activité et objectifs']);
     act(() => aboutStore.set({ assistant_name: 'Sam', languages: ['fr'], features: ['tasks'] }));
     expect(screen.queryByRole('button', { name: 'Santé' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Perso' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sam' })).toBeInTheDocument();
   });
 
   it('switches the scope with the picker and with Ctrl+1 2 3', async () => {

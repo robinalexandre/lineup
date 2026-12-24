@@ -629,25 +629,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Acknowledge"
+            "value" : "Hide for now"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Confirmar"
+            "value" : "Ocultar por ahora"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Acquitter"
+            "value" : "Masquer pour l’instant"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "确认"
+            "value" : "暂时隐藏"
           }
         }
       }
@@ -1783,6 +1783,209 @@
         }
       }
     },
+    "today.row.kind.channel" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chat"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chat"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Discussion"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "聊天"
+          }
+        }
+      }
+    },
+    "today.row.kind.deployment" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deployment"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Despliegue"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Déploiement"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "部署"
+          }
+        }
+      }
+    },
+    "today.row.kind.handoff" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Handoff"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Handoff"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Handoff"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "交接"
+          }
+        }
+      }
+    },
+    "today.row.kind.reminder" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reminder"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recordatorio"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rappel"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "提醒"
+          }
+        }
+      }
+    },
+    "today.row.kind.session" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Session"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sesión"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Session"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "会话"
+          }
+        }
+      }
+    },
+    "today.row.kind.task" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Task"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tarea"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tâche"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "任务"
+          }
+        }
+      }
+    },
+    "today.row.kind.tool" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connected tool"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Herramienta conectada"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Outil connecté"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已连接的工具"
+          }
+        }
+      }
+    },
     "today.row.muted" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1847,25 +2050,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "To handle"
+            "value" : "Needs you"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Por atender"
+            "value" : "Te necesitan"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "À traiter"
+            "value" : "À toi"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "待处理"
+            "value" : "需要你处理"
           }
         }
       }
@@ -2166,25 +2369,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Drag a section to move it. An empty section keeps its place and comes back as soon as it has something; “To handle” is always shown."
+            "value" : "Drag a section to move it. An empty section keeps its place and comes back as soon as it has something; “Needs you” is always shown."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Arrastra una sección para moverla. Una sección vacía conserva su sitio y vuelve en cuanto tiene algo; «Por atender» siempre está visible."
+            "value" : "Arrastra una sección para moverla. Una sección vacía conserva su sitio y vuelve en cuanto tiene algo; «Te necesitan» siempre está visible."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Glisse une section pour la déplacer. Une section vide garde sa place et revient dès qu’elle a quelque chose ; « À traiter » reste toujours affichée."
+            "value" : "Glisse une section pour la déplacer. Une section vide garde sa place et revient dès qu’elle a quelque chose ; « À toi » reste toujours affichée."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "拖动分区即可移动。空分区会保留位置，一有内容就会重新出现；“待处理”始终显示。"
+            "value" : "拖动分区即可移动。空分区会保留位置，一有内容就会重新出现；“需要你处理”始终显示。"
           }
         }
       }
@@ -2630,25 +2833,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pipeline acknowledged"
+            "value" : "Pipeline hidden until it changes"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pipeline confirmado"
+            "value" : "Pipeline oculto hasta que cambie"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pipeline acquitté"
+            "value" : "Pipeline masqué jusqu’à ce qu’il change"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "流水线已确认"
+            "value" : "流水线已隐藏，直到有变化"
           }
         }
       }

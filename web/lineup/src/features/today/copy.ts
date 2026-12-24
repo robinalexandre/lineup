@@ -20,7 +20,7 @@ const fr = {
 
   section: {
     running: 'En cours',
-    attention: 'À traiter',
+    attention: 'À toi',
     news: 'Nouveautés',
     sinceYesterday: 'Depuis hier',
     today: 'Aujourd’hui',
@@ -69,6 +69,16 @@ const fr = {
   },
 
   /** A terminal session waiting there (`live=1`): read here, answered in the terminal. */
+  rowKind: {
+    channel: 'Discussion',
+    deployment: 'Déploiement',
+    handoff: 'Handoff',
+    reminder: 'Rappel',
+    task: 'Tâche',
+    tool: 'Outil connecté',
+    prompt: 'Session',
+    terminal: 'Session',
+  } as Record<string, string>,
   terminal: {
     reason: {
       permission: 'Attend ton accord',
@@ -79,6 +89,7 @@ const fr = {
     } as Record<string, string>,
     fallback: 'Attend ta réponse',
     answerThere: 'Réponds dans le terminal',
+    answerOn: (machine: string) => `Réponds sur ${machine}`,
   },
 
   failure: {
@@ -195,7 +206,7 @@ const en: typeof fr = {
 
   section: {
     running: 'Running',
-    attention: 'To handle',
+    attention: 'Needs you',
     news: 'New',
     sinceYesterday: 'Since yesterday',
     today: 'Today',
@@ -241,16 +252,27 @@ const en: typeof fr = {
     muted: 'Notifications muted',
   },
 
+  rowKind: {
+    channel: 'Chat',
+    deployment: 'Deployment',
+    handoff: 'Handoff',
+    reminder: 'Reminder',
+    task: 'Task',
+    tool: 'Connected tool',
+    prompt: 'Session',
+    terminal: 'Session',
+  },
   terminal: {
     reason: {
       permission: 'Needs your approval',
       question: 'Asks you a question',
       plan: 'Plan to approve',
       auth: 'Sign-in needed',
-      input: 'Waits for your answer',
+      input: 'Waiting for your answer',
     },
-    fallback: 'Waits for your answer',
+    fallback: 'Waiting for your answer',
     answerThere: 'Answer in the terminal',
+    answerOn: (machine: string) => `Answer on ${machine}`,
   },
 
   failure: {
@@ -365,7 +387,7 @@ const es: typeof fr = {
 
   section: {
     running: 'En curso',
-    attention: 'Por atender',
+    attention: 'Te necesitan',
     news: 'Novedades',
     sinceYesterday: 'Desde ayer',
     today: 'Hoy',
@@ -411,6 +433,16 @@ const es: typeof fr = {
     muted: 'Notificaciones silenciadas',
   },
 
+  rowKind: {
+    channel: 'Chat',
+    deployment: 'Despliegue',
+    handoff: 'Handoff',
+    reminder: 'Recordatorio',
+    task: 'Tarea',
+    tool: 'Herramienta conectada',
+    prompt: 'Sesión',
+    terminal: 'Sesión',
+  },
   terminal: {
     reason: {
       permission: 'Espera tu aprobación',
@@ -421,6 +453,7 @@ const es: typeof fr = {
     },
     fallback: 'Espera tu respuesta',
     answerThere: 'Responde en el terminal',
+    answerOn: (machine: string) => `Responde en ${machine}`,
   },
 
   failure: {
@@ -534,7 +567,7 @@ const zh: typeof fr = {
 
   section: {
     running: '进行中',
-    attention: '待处理',
+    attention: '需要你处理',
     news: '新动态',
     sinceYesterday: '昨天以来',
     today: '今天',
@@ -580,16 +613,27 @@ const zh: typeof fr = {
     muted: '通知已静音',
   },
 
+  rowKind: {
+    channel: '聊天',
+    deployment: '部署',
+    handoff: '交接',
+    reminder: '提醒',
+    task: '任务',
+    tool: '已连接的工具',
+    prompt: '会话',
+    terminal: '会话',
+  },
   terminal: {
     reason: {
       permission: '等你批准',
       question: '向你提问',
       plan: '计划待确认',
       auth: '需要登录',
-      input: '等你回答',
+      input: '等你回复',
     },
-    fallback: '等你回答',
+    fallback: '等你回复',
     answerThere: '请在终端中回答',
+    answerOn: (machine: string) => `请在 ${machine} 上回答`,
   },
 
   failure: {

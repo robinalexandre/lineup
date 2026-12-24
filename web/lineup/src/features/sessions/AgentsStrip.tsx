@@ -7,6 +7,7 @@
 import { useId, useState } from 'react';
 import type { SessionAgent } from '../../api/sessions';
 import { StatusGlyph } from '../../design/components';
+import { PendingButton } from '../../design/PendingButton';
 import { commonCopy } from '../../shared/copy';
 import { sessionsCopy } from './copy';
 import { remoteCopy } from './remote/copy';
@@ -24,12 +25,13 @@ export function AgentsStrip({
   agents: SessionAgent[];
   onOpen: (agent: SessionAgent) => void;
   /** Present where the hub, the runner and the agent can stop one sub-agent on its own (§8.17). */
-  onStop?: (agent: SessionAgent) => void;
+  onStop?: (agent: SessionAgent) => void | Promise<void>;
 }) {
   const copy = sessionsCopy.agent;
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState('');
   const treeId = useId();
+  const [stopping, setStopping] = useState<string | null>(null);
   if (agents.length === 0) return null;
   const summary = agentsSummary(agents);
   const folded = fold(filter.trim());
@@ -100,9 +102,17 @@ export function AgentsStrip({
                       <Glyph name="arrowRight" size={12} className="agent-node__chevron" />
                     </button>
                     {onStop && state === 'working' ? (
-                      <button type="button" className="button button--plain agents-strip__stop" onClick={() => onStop(agent)}>
+                      <PendingButton
+                        className="button--plain agents-strip__stop"
+                        pending={stopping === agent.stream}
+                        expecting="seconds"
+                        onClick={() => {
+                          setStopping(agent.stream);
+                          void Promise.resolve(onStop(agent)).finally(() => setStopping(null));
+                        }}
+                      >
                         {remoteCopy.queue.stop}
-                      </button>
+                      </PendingButton>
                     ) : null}
                   </li>
                 );

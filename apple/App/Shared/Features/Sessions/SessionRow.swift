@@ -13,6 +13,8 @@ struct SessionRow: View {
     var placed = false
     /// Right under the session that started it: the row does not name it again.
     var nested = false
+    /// Under "À toi": why it waits and its last words, nothing else.
+    var isBrief = false
     /// The plan window closest to its limit: the row adds the session's share of it when it is
     /// the 5-hour one.
     var tightestWindow: String?
@@ -44,6 +46,13 @@ struct SessionRow: View {
     }
 
     private func standard(now: Date) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Spacing.s) {
+            glyph
+            standardLines(now: now)
+        }
+    }
+
+    private func standardLines(now: Date) -> some View {
         VStack(alignment: .leading, spacing: lineSpacing) {
             HStack(alignment: .firstTextBaseline, spacing: Spacing.s) {
                 titleView
@@ -60,13 +69,24 @@ struct SessionRow: View {
                     capsules
                 }
             }
+            lines
+        }
+    }
+
+    @ViewBuilder
+    private var lines: some View {
+        if !isBrief {
             statusView
             doneMeansView
-            lastPromptView
-            lastReplyView
+        }
+        // The latest reply says where it stands: the prompt before it is one tap away.
+        if lastReply == nil || (placed && !isCompact) { lastPromptView }
+        lastReplyView
+        if !isBrief {
             agentsView
             coordinatorView
-            usageView
+            // Its cost is in the session's details; the grouped list keeps it in view.
+            if placed { usageView }
         }
     }
 
@@ -89,7 +109,7 @@ struct SessionRow: View {
         return SessionWorkersCopy.string("of \(SessionWorkersCopy.title(link.title))")
     }
 
-    private var hasContext: Bool { !SessionsCopy.context(of: session, placed: placed).isEmpty }
+    private var hasContext: Bool { !SessionsCopy.context(of: session, placed: placed, status: status).isEmpty }
 
     /// "3 sous-agents · 1 en cours", with the running glyph while one works.
     @ViewBuilder
@@ -112,15 +132,12 @@ struct SessionRow: View {
 
     private func stacked(now: Date) -> some View {
         VStack(alignment: .leading, spacing: Spacing.s) {
-            titleView
+            HStack(alignment: .firstTextBaseline, spacing: Spacing.s) {
+                glyph
+                titleView
+            }
             if hasContext { contextView }
-            statusView
-            doneMeansView
-            lastPromptView
-            lastReplyView
-            agentsView
-            coordinatorView
-            usageView
+            lines
             HStack(spacing: Spacing.s) {
                 age(now: now)
                 capsules
@@ -128,12 +145,15 @@ struct SessionRow: View {
         }
     }
 
+    /// Its middle on the title's capitals, not its own symbol baseline.
+    private var glyph: some View {
+        StatusGlyph(status)
+            .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + capHalf }
+            .accessibilityHidden(true)
+    }
+
     private var titleView: some View {
         HStack(alignment: .firstTextBaseline, spacing: Spacing.s) {
-            // The glyph's middle on the title's capitals, not its own symbol baseline.
-            StatusGlyph(status)
-                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + capHalf }
-                .accessibilityHidden(true)
             Text(SessionsCopy.title(of: session))
                 .font(.hub.rowTitle)
                 .foregroundStyle(session.displayTitle == nil ? .secondary : .primary)
@@ -196,7 +216,7 @@ struct SessionRow: View {
             .foregroundStyle(Color.hub.rowSecondary)
             .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
             // A long branch is cut in its middle, but never what the session waits for.
-            .truncationMode(SessionsCopy.liveStatus(of: session)?.status == .attention ? .tail : .middle)
+            .truncationMode(status == .needsYou || SessionsCopy.liveStatus(of: session)?.status == .attention ? .tail : .middle)
     }
 
     @ViewBuilder
@@ -303,7 +323,7 @@ struct SessionRow: View {
 
     private var contextString: AttributedString {
         var result = AttributedString()
-        for (index, part) in SessionsCopy.context(of: session, placed: placed).enumerated() {
+        for (index, part) in SessionsCopy.context(of: session, placed: placed, status: status).enumerated() {
             if index > 0 { result += AttributedString("\u{00A0}· ") }
             switch part {
             case .ref(let ref):

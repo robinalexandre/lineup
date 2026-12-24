@@ -41,6 +41,9 @@ public struct SessionFolds: Hashable, Sendable, RawRepresentable {
 public struct SessionSections: Hashable, Sendable {
     public var waiting: [SessionSummary]
     public var pinned: [SessionSummary]
+    /// The others, newest first, for the plain list; `tree` holds the same ones by place.
+    public var working: [SessionSummary]
+    public var recent: [SessionSummary]
     public var tree: SessionTree
 
     public init(_ sessions: [SessionSummary], archivedOnly: Bool, status: (SessionSummary) -> WorkStatus) {
@@ -55,12 +58,14 @@ public struct SessionSections: Hashable, Sendable {
             pinned = rest.filter(\.isPinned)
             rest.removeAll(where: \.isPinned)
         }
+        working = archivedOnly ? [] : rest.filter { status($0) == .working }
+        recent = archivedOnly ? rest : rest.filter { status($0) != .working }
         tree = SessionTree(rest, status: status)
     }
 
     /// The sessions on screen, in order, without the folded groups.
-    public func visibleSessions(_ folds: SessionFolds) -> [SessionSummary] {
-        waiting + pinned + tree.visibleSessions(folds)
+    public func visibleSessions(_ folds: SessionFolds, grouped: Bool = true) -> [SessionSummary] {
+        waiting + pinned + (grouped ? tree.visibleSessions(folds) : working + recent)
     }
 }
 

@@ -76,7 +76,8 @@ struct HandoffRepoSheet: View {
                 Button(action: save) {
                     Label(HandoffsCopy.string(mode == .rerun ? "handoffs.repo.rerun" : "handoffs.repo.copy"), systemImage: "checkmark")
                 }
-                .disabled(!canSave)
+                .disabled(!canSave && !isSaving)
+                .showsProgress(isSaving, expecting: .quick)
             }
         }
         .onAppear {

@@ -130,7 +130,7 @@ struct SendToSessionSheet: View {
             }
             Label(Self.topicLine(request, hunk: askedHunk, notes: store.notes(pr: request.about.id).value), systemImage: Self.topicSymbol(request.topic))
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
             if let question = request.question {
                 QuotedText(question)
                     .accessibilityLabel(DevCopy.string("dev.files.question.label \(question)"))
@@ -206,7 +206,7 @@ struct SendToSessionSheet: View {
                 if session.open {
                     Label(DevCopy.string("dev.session.open_in_terminal"), systemImage: "hourglass")
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                 }
             case .start(let start):
                 Label {
@@ -214,7 +214,7 @@ struct SendToSessionSheet: View {
                         Text(DevCopy.string("dev.session.new \(start.machine)"))
                         Text(Self.place([start.repo, start.branch]))
                             .font(.hub.ref(.footnote))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.hub.rowSecondary)
                             .lineLimit(1)
                             .truncationMode(.middle)
                     }
@@ -323,7 +323,7 @@ struct SendToSessionSheet: View {
                     Text(Self.sentLine(target)).font(.body.weight(.semibold))
                     Text(DevCopy.string("dev.session.sent.detail"))
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             } icon: {

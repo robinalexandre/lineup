@@ -15,6 +15,7 @@ import { createMeal, type MealMoment } from '../../api/meals';
 import { paths } from '../../app/links';
 import { Dialog } from '../../design/Dialog';
 import { Icon, type IconName } from '../../design/Icon';
+import { PendingButton } from '../../design/PendingButton';
 import { commonCopy, errorMessage } from '../../shared/copy';
 import { number } from '../../shared/format';
 import { useToast } from '../../shared/toast';
@@ -98,9 +99,9 @@ export function AddMealDialog({ guide, onClose }: { guide: StepsGuide; onClose: 
           <button type="button" className="button" onClick={onClose}>
             {commonCopy.cancel}
           </button>
-          <button type="submit" form={`${ids}-form`} className="button button--primary" disabled={saving}>
+          <PendingButton type="submit" form={`${ids}-form`} className="button--primary" pending={saving}>
             {copy.meal.save}
-          </button>
+          </PendingButton>
         </>
       }
     >

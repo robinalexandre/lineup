@@ -26,15 +26,13 @@ import {
   type ListFilter,
 } from './model';
 import { useSessionsList } from './queries';
-import { ScopePickerRow, SearchHome, SearchResultsPane, SessionsListPane, WaitingSessions } from './SessionsList';
+import { ActiveFilters, FilterMenu, ScopePickerRow, SearchHome, SearchResultsPane, SessionsListPane, WaitingSessions } from './SessionsList';
 import { SessionsRemoteBar } from './remote/entry';
 import { RightsView } from './remote/RightsView';
 import { TranscriptView } from './TranscriptView';
 import { ChangesView } from './changes/ChangesView';
 import { FilesView } from './files/FilesView';
-import { ComputersStrip } from './computers/ComputersStrip';
-import { PlanUsageStrip } from './usage/PlanUsageStrip';
-import { StatsCard } from './usage/StatsCard';
+import { OverviewStrip } from './OverviewStrip';
 import { RacesStrip } from './race/RacesStrip';
 import './sessions.css';
 
@@ -83,7 +81,13 @@ export function SessionsScreen({ rights = false, changes = false, files = false 
 
   const setFilter = (next: ListFilter) => {
     const values = filterParams(next);
-    update({ kind: values.kind ?? null, repo: values.repo ?? null, machine: values.machine ?? null, period: values.period ?? null });
+    update({
+      kind: values.kind ?? null,
+      repo: values.repo ?? null,
+      machine: values.machine ?? null,
+      period: values.period ?? null,
+      archived: values.archived ?? null,
+    });
   };
 
   useEffect(() => {
@@ -134,25 +138,27 @@ export function SessionsScreen({ rights = false, changes = false, files = false 
       <SessionsRemoteBar />
       <AutomationsLink />
       <RacesStrip />
-      <PlanUsageStrip />
-      <StatsCard />
-      <ComputersStrip />
-      <div className="sessions-field">
-        <Icon name="search" size={14} />
-        <input
-          ref={field}
-          type="search"
-          value={raw}
-          placeholder={sessionsCopy.search.prompt}
-          aria-label={sessionsCopy.search.prompt}
-          onChange={(event) => update({ q: event.target.value || null })}
-          onFocus={() => setSearchActive(true)}
-          onBlur={onFieldBlur}
-          onKeyDown={onFieldKey}
-          autoComplete="off"
-          spellCheck={false}
-        />
+      <OverviewStrip />
+      <div className="sessions-search-line">
+        <div className="sessions-field">
+          <Icon name="search" size={14} />
+          <input
+            ref={field}
+            type="search"
+            value={raw}
+            placeholder={sessionsCopy.search.prompt}
+            aria-label={sessionsCopy.search.prompt}
+            onChange={(event) => update({ q: event.target.value || null })}
+            onFocus={() => setSearchActive(true)}
+            onBlur={onFieldBlur}
+            onKeyDown={onFieldKey}
+            autoComplete="off"
+            spellCheck={false}
+          />
+        </div>
+        <FilterMenu filter={filter} onChange={setFilter} />
       </div>
+      <ActiveFilters filter={filter} onChange={setFilter} />
       {searching || searchActive ? <ScopePickerRow scope={scope} onChange={(value) => update({ in: value === 'all' ? null : value })} /> : null}
       {searching ? (
         <SearchResultsPane
@@ -203,7 +209,7 @@ export function SessionsScreen({ rights = false, changes = false, files = false 
   const focused = hiddenList && Boolean(id) && !rights && !changes && !files;
   return (
     <div className={`sessions-focus${focused ? ' is-list-hidden' : ''}`}>
-      <ListDetail list={list} detail={detail} hasSelection={Boolean(id)} backTo={listPath(params)} backLabel={sessionsCopy.title} />
+      <ListDetail list={list} detail={detail} hasSelection={Boolean(id)} backTo={listPath(params)} backLabel={sessionsCopy.title} ownHeader={!rights && !changes && !files} />
     </div>
   );
 }

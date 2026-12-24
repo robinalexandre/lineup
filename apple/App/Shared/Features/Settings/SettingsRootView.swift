@@ -94,6 +94,7 @@ struct SettingsSectionView: View {
             case .data: DataSettings()
             case .appearance: AppearanceSettings()
             case .updates: UpdatesSettings()
+            case .help: HelpSettings()
             case .about: AboutSettings()
             }
         }
@@ -232,7 +233,7 @@ struct SettingsHome: View {
         case .health:
             health.enabled.isEmpty
                 ? nil : HealthCopy.string("health.home.count \(health.enabled.count) \(HealthDataType.allCases.count)")
-        case .workout, .meals, .sessions, .assistant, .features, .accounts, .models, .banking, .usage: nil
+        case .help, .workout, .meals, .sessions, .assistant, .features, .accounts, .models, .banking, .usage: nil
         }
     }
 
@@ -357,7 +358,7 @@ struct SettingsIdentityHeader: View {
                         .accessibilityHidden(true)
                     Text(status.text)
                         .font(.hub.rowContext)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if unencrypted {

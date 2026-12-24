@@ -138,7 +138,7 @@ struct ComputersRow: View {
         } else if store.computersError != nil {
             HStack(spacing: Spacing.s) {
                 Text(ComputersCopy.string("sessions.computers.failed"))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                 Button(CommonCopy.retry) { Task { await store.refreshComputers() } }
                     .buttonStyle(.borderless)
             }
@@ -153,11 +153,11 @@ struct ComputersRow: View {
                     .font(.hub.footnote.weight(.semibold))
                 Text(ComputersCopy.count(store.computers.count))
                     .font(.hub.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                 Spacer(minLength: 0)
                 Image(systemName: isOpen ? "chevron.up" : "chevron.down")
                     .font(.hub.meta)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                     .accessibilityHidden(true)
             }
             ForEach(store.computers.compactMap { ComputersCopy.warnings(of: $0) }, id: \.self) { text in
@@ -190,13 +190,13 @@ private struct ComputerLine: View {
                 if computer.running {
                     Text(ComputersCopy.string("sessions.computers.running"))
                         .font(.hub.meta)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                 }
                 Spacer(minLength: 0)
                 if let seen = computer.observedAt {
                     Text(ComputersCopy.string("sessions.computers.seen \(ages.ago(seen, now: now))"))
                         .font(.hub.meta)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                         .lineLimit(1)
                 }
             }
@@ -211,7 +211,7 @@ private struct ComputerLine: View {
             if !versions.isEmpty {
                 Text(versions.joined(separator: " · "))
                     .font(.hub.meta)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
             }
             if computer.needsClientUpdate {
                 Chip(
@@ -219,7 +219,7 @@ private struct ComputerLine: View {
                     tone: .status(.waiting), size: .small)
                 Text(ComputersCopy.string("sessions.computers.needs_update.hint"))
                     .font(.hub.meta)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
             }
         }
         .padding(.leading, Spacing.s)
@@ -247,7 +247,7 @@ struct ComputerFigureLine: View {
                 .lineLimit(2)
         }
         .font(.hub.meta)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(Color.hub.rowSecondary)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(figure.label), \(figure.value)")
     }

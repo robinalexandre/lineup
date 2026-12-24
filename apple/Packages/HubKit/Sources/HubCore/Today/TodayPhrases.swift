@@ -80,8 +80,11 @@ extension AttentionItem {
     /// A terminal session's row: answered in its terminal.
     public var answersInTerminal: Bool { kind == .terminal }
 
-    /// "Réponds dans le terminal", under a terminal session's row.
-    public static var answerInTerminal: String { TodayText.string("today.terminal.answer_there") }
+    /// "Réponds sur windows", under a terminal session's row.
+    public var answerThere: String {
+        guard let machine, !machine.isEmpty else { return TodayText.string("today.terminal.answer_there") }
+        return TodayText.string("today.terminal.answer_on \(machine)")
+    }
 }
 
 extension SessionLiveReason {

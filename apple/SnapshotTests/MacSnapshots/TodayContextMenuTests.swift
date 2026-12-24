@@ -27,7 +27,7 @@ final class TodayContextMenuTests: XCTestCase {
     func testANewsRowsContextMenuOffersMarquerCommeLu() throws {
         let model = load()
         let news = try XCTUnwrap(model.overview.state.value?.news)
-        let actions = TodayActions(router: model.router, overview: model.overview, toasts: model.toasts, open: { _ in })
+        let actions = TodayActions(router: model.router, overview: model.overview, toasts: model.toasts, isProLocked: { false }, open: { _ in })
         let read = TodayCopy.string("today.action.read")
         let merged = try XCTUnwrap(news.first { $0.kind == .pr && $0.reason == .merged })
         XCTAssertEqual(try menuTitles(of: merged, actions: actions, model: model), [read], "a merged PR is only read")

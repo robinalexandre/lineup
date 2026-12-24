@@ -61,11 +61,11 @@ struct GithubProjectsScreen: View {
                 Section { ProgressView().frame(maxWidth: .infinity) }
             } else {
                 Section {
-                    Text(GithubProjectsCopy.string("githubProjects.subtitle")).font(.hub.footnote).foregroundStyle(.secondary)
+                    Text(GithubProjectsCopy.string("githubProjects.subtitle")).font(.hub.footnote).foregroundStyle(Color.hub.rowSecondary)
                 }
                 Section {
                     if store.projects.isEmpty {
-                        Text(GithubProjectsCopy.string("githubProjects.empty")).foregroundStyle(.secondary)
+                        Text(GithubProjectsCopy.string("githubProjects.empty")).foregroundStyle(Color.hub.rowSecondary)
                     }
                     ForEach(store.projects) { project in
                         NavigationLink {
@@ -73,7 +73,7 @@ struct GithubProjectsScreen: View {
                         } label: {
                             VStack(alignment: .leading, spacing: Spacing.xxs) {
                                 Text(project.title).font(.hub.rowTitle)
-                                Text(detail(project)).font(.hub.footnote).foregroundStyle(.secondary)
+                                Text(detail(project)).font(.hub.footnote).foregroundStyle(Color.hub.rowSecondary)
                             }
                         }
                         .accessibilityIdentifier("GithubProject.\(project.id)")
@@ -182,13 +182,13 @@ struct GithubProjectScreen: View {
                 }
             }
             Spacer()
-            Text(GithubProjectsCopy.string("githubProjects.cards \(view.items.count)")).font(.hub.footnote).foregroundStyle(.secondary)
+            Text(GithubProjectsCopy.string("githubProjects.cards \(view.items.count)")).font(.hub.footnote).foregroundStyle(Color.hub.rowSecondary)
         }
         .padding(.horizontal)
     }
 
     private func note(_ text: String) -> some View {
-        Text(text).font(.hub.footnote).foregroundStyle(.secondary).padding(.horizontal)
+        Text(text).font(.hub.footnote).foregroundStyle(Color.hub.rowSecondary).padding(.horizontal)
     }
 
     // MARK: Board
@@ -237,7 +237,7 @@ struct GithubProjectScreen: View {
             } else {
                 Text(card.title).font(.hub.rowTitle)
             }
-            Text(GithubProjectsCopy.reference(card)).font(.hub.footnote).foregroundStyle(.secondary)
+            Text(GithubProjectsCopy.reference(card)).font(.hub.footnote).foregroundStyle(Color.hub.rowSecondary)
             if view.write, let board = view.board {
                 Menu(GithubProjectsCopy.string("githubProjects.move.hint")) {
                     ForEach(board.options.filter { $0.id != card.status }) { option in
@@ -291,14 +291,14 @@ struct GithubProjectScreen: View {
                     } else {
                         Text(card.title).font(.hub.rowTitle)
                     }
-                    Text(GithubProjectsCopy.reference(card)).font(.hub.footnote).foregroundStyle(.secondary)
+                    Text(GithubProjectsCopy.reference(card)).font(.hub.footnote).foregroundStyle(Color.hub.rowSecondary)
                     if view.board != nil {
                         Text(view.statusName(of: card) ?? GithubProjectsCopy.string("githubProjects.no_status"))
                             .font(.hub.footnote)
                     }
                     ForEach(view.tableFields) { field in
                         if let value = card.values[field.id], !value.isEmpty {
-                            Text("\(field.name) · \(value)").font(.hub.footnote).foregroundStyle(.secondary)
+                            Text("\(field.name) · \(value)").font(.hub.footnote).foregroundStyle(Color.hub.rowSecondary)
                         }
                     }
                 }

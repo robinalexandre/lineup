@@ -371,7 +371,8 @@ struct LogFormView: View {
             } label: {
                 Label(CommonCopy.save, systemImage: "checkmark")
             }
-            .disabled(model.phase != .ready || model.isSaving)
+            .disabled(model.phase != .ready && !model.isSaving)
+            .showsProgress(model.isSaving, expecting: .quick)
             .keyboardShortcut("s", modifiers: .command)
         }
     }

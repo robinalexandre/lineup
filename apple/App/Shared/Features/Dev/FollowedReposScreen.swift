@@ -47,7 +47,7 @@ struct FollowedReposScreen: View {
                 Section {
                     Text(ReposCopy.string("dev.repos.intro"))
                         .font(.hub.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                         .listRowBackground(Color.clear)
                 }
                 if page.knownAccounts.isEmpty {
@@ -142,7 +142,7 @@ struct FollowedReposScreen: View {
             if mine.isEmpty {
                 Text(ReposCopy.string(account.everything ? "dev.repos.account.none_everything" : "dev.repos.account.none"))
                     .font(.hub.rowContext)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
             }
             ForEach(mine) { repo in
                 Button {
@@ -383,7 +383,7 @@ private struct AccountHeader: View {
                     .font(.hub.rowTitle)
                 Text(ReposCopy.auth(account))
                     .font(.hub.rowContext)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                 if !chips.isEmpty {
                     FlowLayout(spacing: Spacing.xs, lineSpacing: Spacing.xs) {
                         ForEach(chips, id: \.title) { chip in
@@ -427,7 +427,7 @@ private struct RepoRow: View {
                     .foregroundStyle(repo.paused ? .secondary : .primary)
                 Text(repo.path)
                     .font(.hub.ref(.footnote))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Text(repo.paused ? ReposCopy.string("dev.repos.repo.paused") : ReposCopy.follows(repo.follow, among: kinds))
@@ -465,7 +465,8 @@ private struct TypedPathRow: View {
             Button(ReposCopy.string("dev.repos.account.follow_path"), action: follow)
                 .buttonStyle(.borderless)
                 .font(.hub.rowContext.weight(.semibold))
-                .disabled(isWorking || path.trimmingCharacters(in: .whitespaces).isEmpty)
+                .disabled(path.trimmingCharacters(in: .whitespaces).isEmpty && !isWorking)
+                .showsProgress(isWorking)
         }
     }
 }
@@ -486,7 +487,7 @@ struct RowText: View {
             if let detail {
                 Text(detail)
                     .font(.hub.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }

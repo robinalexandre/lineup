@@ -46,7 +46,8 @@ struct WorkStatusTests {
     @Test func aRedCIIsAFailureWhateverElseThePRWaitsFor() {
         #expect(WorkStatus(waitingCode: .ciFix) == .failed)
         #expect(WorkStatus(waitingCode: .conflictFix) == .needsYou)
-        #expect(WorkStatus(waitingCode: .conflictFix, ciState: .failed) == .failed)
+        #expect(WorkStatus(waitingCode: .ciRequeue) == .failed)
+        #expect(item(.attention, .ciRequeue).workStatus == .failed)
         #expect(WorkStatus(waitingCode: .ci) == .working)
         #expect(WorkStatus(waitingCode: .merge) == .done)
         #expect(WorkStatus(waitingCode: .merged) == .done)

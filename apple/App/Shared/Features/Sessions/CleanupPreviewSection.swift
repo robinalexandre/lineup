@@ -14,17 +14,17 @@ struct CleanupPreviewSection: View {
         Section {
             Text(SessionsRemoteCopy.markdown(CleanupCopy.status(of: preview)))
                 .font(.hub.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             if let reported = preview.reportedAt {
                 Text(CleanupCopy.reported(reported, now: HubClock.now))
                     .font(.hub.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
             }
             if preview.worktrees.isEmpty {
                 Text(SessionsRemoteCopy.string("sessions.cleanup.empty"))
                     .font(.hub.rowContext)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                     .frame(minHeight: 44, alignment: .leading)
             }
             if !preview.toRemove.isEmpty {
@@ -44,7 +44,7 @@ struct CleanupPreviewSection: View {
         } footer: {
             Text(SessionsRemoteCopy.markdown(SessionsRemoteCopy.string("sessions.cleanup.footer")))
                 .font(.hub.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
         }
         .accessibilityIdentifier("CleanupPreview.\(machine.machine)")
     }
@@ -52,7 +52,7 @@ struct CleanupPreviewSection: View {
     private func subheader(_ title: String) -> some View {
         Text(title)
             .font(.hub.footnote)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.hub.rowSecondary)
             .textCase(nil)
             .accessibilityAddTraits(.isHeader)
     }
@@ -69,7 +69,7 @@ struct CleanupPreviewSection: View {
             }
             Text(worktree.branch)
                 .font(.hub.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
             if let context {
                 Text(context)
                     .font(.hub.footnote)

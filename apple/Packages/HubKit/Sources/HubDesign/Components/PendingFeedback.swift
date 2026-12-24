@@ -16,6 +16,26 @@ extension View {
     ) -> some View {
         modifier(PendingFeedbackModifier(pending: pending, expectation: expectation, stage: stage))
     }
+
+    /// The same rule on any button, whatever its label: a spinner takes the button's place, which
+    /// keeps its size. On the button that was pressed only, never on the others of the form.
+    public func showsProgress(_ pending: Bool, expecting expectation: FeedbackTiming.Expectation = .seconds) -> some View {
+        // Disabled at once: ignoring taps leaves Return and VoiceOver able to send twice.
+        modifier(ProgressInPlace()).disabled(pending).pendingFeedback(pending, expecting: expectation)
+    }
+}
+
+private struct ProgressInPlace: ViewModifier {
+    @Environment(\.pendingPhase) private var phase
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(phase >= .spinner ? 0 : 1)
+            .overlay {
+                if phase >= .spinner { ProgressView().controlSize(.small).accessibilityHidden(true) }
+            }
+            .accessibilityValue(phase >= .disabled ? CommonCopy.string("pending.in_progress") : "")
+    }
 }
 
 struct PendingFeedbackModifier: ViewModifier {

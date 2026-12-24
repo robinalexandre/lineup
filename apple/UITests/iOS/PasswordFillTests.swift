@@ -34,10 +34,10 @@ final class PasswordFillTests: XCTestCase {
         XCTAssertTrue(element.exists, app.debugDescription)
     }
 
-    /// The list has drawn its first group; "The web" is the last one, further down.
+    /// The list is drawn; "The web" is its last group, further down.
     private func waitForTheList(_ app: XCUIApplication) {
-        let first = app.descendants(matching: .any)["feature-group.learns"].firstMatch
-        XCTAssertTrue(first.waitForExistence(timeout: 15), app.debugDescription)
+        let search = app.textFields["features.search"].firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 15), app.debugDescription)
     }
 
     func testTheSheetShowsTheSiteFillsOnceAndForgets() {

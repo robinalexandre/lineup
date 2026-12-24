@@ -263,6 +263,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
               className="composer__send"
               onClick={() => void submit()}
               disabled={empty || sending || disabled}
+              aria-busy={sending || undefined}
               aria-label={chatCopy.composer.send}
             >
               <Icon name={sending ? 'running' : 'arrowUp'} size={16} />

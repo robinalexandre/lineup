@@ -70,7 +70,7 @@ function BankPage({ title, children, back }: { title: string; children: ReactNod
         </Link>
       ) : null}
       <div className="bank-hub__head">
-        <h1 className="t-large-title" id={titleId} data-hub-content>
+        <h1 className="t-large-title screen-title" id={titleId} data-hub-content>
           {title}
         </h1>
         <Link className="button button--plain bank-hub__settings" to={paths.banking()} aria-label={copy.settings} title={copy.settings}>

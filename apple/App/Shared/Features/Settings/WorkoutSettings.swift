@@ -55,7 +55,7 @@ struct WorkoutSettings: View {
                             Image(systemName: "hare.fill").accessibilityLabel(SettingsCopy.string("settings.workout.voice.fast"))
                         }
                         .labelsHidden()
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                     }
                     .padding(.vertical, Spacing.xxs)
                     Button {
@@ -84,7 +84,7 @@ struct WorkoutSettings: View {
                 #endif
                 LabeledContent {
                     Text(SettingsCopy.string("settings.workout.preparation.value \(DeviceSettings.preparationSeconds)"))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                         .monospacedDigit()
                 } label: {
                     Label(SettingsCopy.string("settings.workout.preparation"), systemImage: "timer")

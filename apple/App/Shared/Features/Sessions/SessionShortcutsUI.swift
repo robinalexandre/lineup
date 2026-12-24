@@ -55,13 +55,16 @@ private extension ShortcutKey {
     }
 }
 
-/// The session list's order on screen: what waits for the user, the pinned ones, then each computer's repositories and
-/// branches, as `SessionsList` draws them, without the folded groups.
+/// The session list's order on screen, as `SessionsList` draws it: what waits for the user, the
+/// pinned ones, then the plain list or, grouped, each computer's repositories and branches
+/// without the folded ones.
 enum SessionOrder {
+    static let groupedKey = "sessions.grouped"
+
     static func visibleIDs(
-        _ page: SessionsPage, archivedOnly: Bool, folds: SessionFolds, status: @escaping (SessionSummary) -> WorkStatus
+        _ page: SessionsPage, archivedOnly: Bool, folds: SessionFolds, grouped: Bool = true, status: @escaping (SessionSummary) -> WorkStatus
     ) -> [String] {
-        SessionSections(page.sessions, archivedOnly: archivedOnly, status: status).visibleSessions(folds).map(\.id)
+        SessionSections(page.sessions, archivedOnly: archivedOnly, status: status).visibleSessions(folds, grouped: grouped).map(\.id)
     }
 }
 
@@ -113,7 +116,7 @@ struct ShortcutHelpSheet: View {
                     Section(SearchCopy.string("shortcuts.group.\(group.rawValue)")) {
                         ForEach(SessionShortcut.list(in: group), id: \.self) { shortcut in
                             LabeledContent(SearchCopy.string("shortcuts.key.\(shortcut.rawValue)")) {
-                                Text(shortcut.key.display).font(.body.monospaced()).foregroundStyle(.secondary)
+                                Text(shortcut.key.display).font(.body.monospaced()).foregroundStyle(Color.hub.rowSecondary)
                             }
                         }
                     }

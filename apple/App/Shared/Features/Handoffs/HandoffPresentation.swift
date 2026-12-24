@@ -45,7 +45,7 @@ enum HandoffCase: Hashable {
 extension Handoff {
     var section: HandoffSection {
         if state != .open { return .closed }
-        return waitsForYou ? .forYou : .open
+        return waitsForYou && !(runsByItself && status == .done) ? .forYou : .open
     }
 
     var actionCase: HandoffCase {
@@ -89,7 +89,7 @@ extension Handoff {
         case .canceled: return (HandoffsCopy.string("handoffs.status.canceled"), .quiet)
         default: break
         }
-        guard runsByItself else { return nil }
+        guard runsByItself else { return waitsForYou ? (HandoffsCopy.string("handoffs.status.pick_up"), .attention) : nil }
         switch status {
         case .running: return (HandoffsCopy.string("handoffs.status.running"), .running)
         case .done: return (HandoffsCopy.string("handoffs.status.done"), .ready)
@@ -108,7 +108,7 @@ extension Handoff {
     func contextParts<Unfold: View>(showsRepo: Bool = true) -> [ItemRow<Unfold>.Part] {
         var parts: [ItemRow<Unfold>.Part] = []
         // The status word leads, so a folded phone never truncates it away.
-        if let word = statusWord { parts.append(.status(word.0, word.1)) }
+        if let word = statusWord { parts.append(.status(word.0.prefix(1).uppercased() + word.0.dropFirst(), word.1)) }
         if let from { parts.append(.text(HandoffsCopy.string("handoffs.row.from \(HandoffsCopy.machine(from))"))) }
         if showsRepo, let repoName { parts.append(.ref(repoName)) }
         if needsSigning {
@@ -125,7 +125,10 @@ extension Handoff {
         return parts
     }
 
-    var dateValue: Date? { NoteDates.date(closed ?? date) }
+    /// Its latest event, as Aujourd'hui dates it.
+    var latestStamp: String? { closed ?? ended ?? started ?? date }
+
+    var dateValue: Date? { NoteDates.date(latestStamp) }
 
     /// What a session types to pick the note up on a computer.
     var resumeCommand: String { "claude \"pick up the handoff \(id)\"" }
@@ -154,7 +157,7 @@ struct HandoffPeek: View {
     var body: some View {
         Text(verbatim: text)
             .font(.hub.rowContext)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.hub.rowSecondary)
             .lineLimit(3)
             .padding(.bottom, Spacing.xs)
     }
@@ -164,7 +167,7 @@ extension [Handoff] {
     /// Each section's notes grouped by the tail of their repo, newest first, "Général" last.
     func grouped(in section: HandoffSection) -> [HandoffGroup] {
         let notes = filter { $0.section == section }
-            .sorted { ($0.closed ?? $0.date ?? "") > ($1.closed ?? $1.date ?? "") }
+            .sorted { ($0.latestStamp ?? "") > ($1.latestStamp ?? "") }
         var order: [String?] = []
         var groups: [String?: [Handoff]] = [:]
         for note in notes {

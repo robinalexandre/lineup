@@ -75,12 +75,12 @@ struct ReplyComposer: View {
                 if hasLineBreak {
                     Label(HandoffsCopy.string("handoffs.reply.one_line"), systemImage: "arrow.right.to.line")
                         .font(.hub.meta)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 } else if !typeSize.isAccessibilitySize {
                     Text(HandoffsCopy.string("handoffs.reply.footnote"))
                         .font(.hub.meta)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer()

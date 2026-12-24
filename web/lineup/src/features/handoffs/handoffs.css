@@ -6,16 +6,14 @@
   gap: var(--space-s);
   padding: var(--space-xs) var(--space-s) var(--space-m);
 }
+.handoffs__header > .button {
+  margin-left: auto;
+}
 .handoffs__banners {
   margin: 0 var(--space-s) var(--space-m);
 }
 .handoffs-section {
   margin-bottom: var(--section-gap);
-}
-.handoffs-section__title {
-  display: flex;
-  justify-content: space-between;
-  padding: 0 var(--space-s) var(--space-xs);
 }
 .handoffs-group + .handoffs-group {
   margin-top: var(--space-s);
@@ -25,23 +23,6 @@
   font-size: var(--text-footnote);
   font-weight: 600;
   color: var(--label-secondary);
-}
-.handoffs-fold {
-  display: flex;
-  align-items: center;
-  gap: var(--space-xs);
-  width: 100%;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  font: inherit;
-  letter-spacing: inherit;
-  text-transform: inherit;
-  color: inherit;
-}
-.handoffs-fold > span:first-child {
-  flex: 1;
-  text-align: left;
 }
 .handoffs-footer {
   padding: 0 var(--space-s) var(--space-l);
@@ -124,6 +105,47 @@
 .state-card__headline {
   font-size: var(--text-headline);
   font-weight: 600;
+}
+.state-card__steps {
+  list-style: decimal;
+  display: grid;
+  gap: var(--space-s);
+  width: 100%;
+  margin: 0;
+  padding-left: var(--space-xl);
+}
+.state-card__command {
+  list-style: none;
+  counter-increment: list-item 0;
+}
+.state-card__question {
+  width: 100%;
+  margin: 0;
+  max-height: 12em;
+  overflow: auto;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  font-size: var(--text-headline);
+}
+/* In the card the composer is a plain field, not the bar pinned under the note. */
+.state-card .reply-composer {
+  width: 100%;
+  min-width: 0;
+  position: static;
+  margin: 0;
+  padding: 0;
+  border-top: 0;
+  background: none;
+  backdrop-filter: none;
+}
+.state-card__note {
+  width: 100%;
+  min-width: 0;
+}
+.state-card__note > summary {
+  padding: var(--space-xs) 0;
+  color: var(--tint);
+  cursor: pointer;
 }
 .state-card__assistant {
   display: inline-flex;
@@ -352,4 +374,7 @@ ol.markdown__list {
 .form-counter--end {
   justify-self: end;
   padding: 0 var(--space-m) var(--space-s);
+}
+.shell--narrow .handoffs__header {
+  padding: 0;
 }

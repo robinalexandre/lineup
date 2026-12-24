@@ -59,6 +59,8 @@ public struct ItemRow<Unfold: View>: View {
     /// A small secondary symbol before the age ("bell.slash" on a muted row); the row's
     /// spoken label says it.
     var mark: String?
+    private var wrapsContext = false
+    @State private var isPointed = false
 
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -113,6 +115,13 @@ public struct ItemRow<Unfold: View>: View {
         self.unfold = unfold()
     }
 
+    /// Lets the context take two lines, for a row whose last words matter: where to answer it.
+    public func wrappingContext(_ wraps: Bool) -> Self {
+        var row = self
+        row.wrapsContext = wraps
+        return row
+    }
+
     public var body: some View {
         VStack(alignment: .rowTitleColumn, spacing: 0) {
             TimelineView(.periodic(from: .now, by: isCountdown ? 1 : 60)) { timeline in
@@ -126,6 +135,9 @@ public struct ItemRow<Unfold: View>: View {
         .padding(.vertical, verticalPadding)
         .frame(maxWidth: .infinity, minHeight: minHeight, alignment: .leading)
         .contentShape(.rect)
+        #if os(macOS)
+        .onHover { isPointed = $0 }
+        #endif
         // One element: the header's label, then the unfolded lines, with the unfolded buttons
         // as custom actions, so VoiceOver, Voice Control and Switch Control reach them.
         .accessibilityElement(children: .combine)
@@ -209,7 +221,10 @@ public struct ItemRow<Unfold: View>: View {
             detailView
             HStack(spacing: Spacing.s) {
                 trailingView(now: now)
-                if let space { SpaceMarker(space) }
+                if let space {
+                    Text(verbatim: "·").foregroundStyle(.secondary)
+                    SpaceMarker(space)
+                }
             }
             capsuleView
         }
@@ -277,7 +292,7 @@ public struct ItemRow<Unfold: View>: View {
         Text(contextString)
             .font(.hub.rowContext)
             .foregroundStyle(Color.hub.rowSecondary)
-            .lineLimit(typeSize.isAccessibilitySize ? 3 : density == .expanded ? 2 : 1)
+            .lineLimit(typeSize.isAccessibilitySize ? 3 : density == .expanded || (wrapsContext && density != .compact) ? 2 : 1)
             .truncationMode(.tail)
             .opacity(isDimmed ? 0.8 : 1)
     }
@@ -345,6 +360,9 @@ public struct ItemRow<Unfold: View>: View {
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(.secondary)
+                #if os(macOS)
+                .opacity(isPointed || unfolded.wrappedValue ? 1 : 0)
+                #endif
                 .accessibilityLabel(Text(common: "common.more"))
                 // The hit area is 44 pt; the row's height and the age's place are not.
                 .padding(.vertical, chevronOverhang)
@@ -620,6 +638,11 @@ public struct ItemAction: Identifiable {
     }
 }
 
+extension EnvironmentValues {
+    /// A row whose content is hidden offers no action: no swipe, no menu, none for VoiceOver.
+    @Entry public var hidesItemActions = false
+}
+
 extension View {
     /// Attaches a row's actions as swipes, a context menu and VoiceOver custom actions.
     public func itemActions(leading: [ItemAction] = [], trailing: [ItemAction] = []) -> some View {
@@ -639,8 +662,17 @@ extension View {
 }
 
 struct ItemActionsModifier: ViewModifier {
-    let leading: [ItemAction]
-    let trailing: [ItemAction]
+    let offeredLeading: [ItemAction]
+    let offeredTrailing: [ItemAction]
+    @Environment(\.hidesItemActions) private var hidden
+
+    init(leading: [ItemAction], trailing: [ItemAction]) {
+        offeredLeading = leading
+        offeredTrailing = trailing
+    }
+
+    private var leading: [ItemAction] { hidden ? [] : offeredLeading }
+    private var trailing: [ItemAction] { hidden ? [] : offeredTrailing }
 
     func body(content: Content) -> some View {
         content

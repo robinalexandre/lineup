@@ -6,9 +6,10 @@
 
 import type { ReactNode } from 'react';
 import type { Reminder } from '../../api/reminders';
-import { StatusGlyph, type ItemStatus } from '../../design/components';
+import { BottomBar, StatusGlyph, type ItemStatus } from '../../design/components';
 import { Icon, type IconName } from '../../design/Icon';
 import { commonCopy } from '../../shared/copy';
+import { useNarrow } from '../../shared/hooks';
 import { assistantCopy } from '../assistant/copy';
 import { remindersCopy as copy } from './copy';
 import {
@@ -58,6 +59,30 @@ export function ReminderDetail({
   const status = STATE_STATUS[reminder.state] ?? 'quiet';
   const stateWord = copy.detail.state[reminder.state as keyof typeof copy.detail.state] ?? copy.detail.state.later;
   const details = reminder.details && reminder.details !== reminder.title ? reminder.details : '';
+  const narrow = useNarrow();
+  const primary = (
+    <>
+      {offer.complete ? (
+        <button type="button" className="button button--primary" onClick={onComplete} title={`${repeats(reminder) ? copy.action.doneToday : copy.action.done} (E)`}>
+          <Icon name="check" size={15} />
+          {repeats(reminder) ? copy.action.doneToday : copy.action.done}
+        </button>
+      ) : null}
+      {offer.restore ? (
+        <button type="button" className="button button--primary" onClick={onRestore} title={`${copy.action.restore} (E)`}>
+          <Icon name="restore" size={15} />
+          {copy.action.restore}
+        </button>
+      ) : null}
+      {offer.snooze ? (
+        <button type="button" className="button" onClick={onSnooze} title={`${copy.action.snooze} (S)`}>
+          <Icon name="snooze" size={15} />
+          {copy.action.snooze}
+        </button>
+      ) : null}
+    </>
+  );
+  const hasPrimary = offer.complete || offer.restore || offer.snooze;
 
   return (
     <article className="reminder-detail" aria-labelledby="reminder-title">
@@ -84,29 +109,9 @@ export function ReminderDetail({
             ))}
           </p>
         ) : null}
-        {offer.complete || offer.restore || offer.snooze ? (
-          <div className="reminder-detail__primary">
-            {offer.complete ? (
-              <button type="button" className="button button--primary" onClick={onComplete} title={`${repeats(reminder) ? copy.action.doneToday : copy.action.done} (E)`}>
-                <Icon name="check" size={15} />
-                {repeats(reminder) ? copy.action.doneToday : copy.action.done}
-              </button>
-            ) : null}
-            {offer.restore ? (
-              <button type="button" className="button button--primary" onClick={onRestore} title={`${copy.action.restore} (E)`}>
-                <Icon name="restore" size={15} />
-                {copy.action.restore}
-              </button>
-            ) : null}
-            {offer.snooze ? (
-              <button type="button" className="button" onClick={onSnooze} title={`${copy.action.snooze} (S)`}>
-                <Icon name="snooze" size={15} />
-                {copy.action.snooze}
-              </button>
-            ) : null}
-          </div>
-        ) : null}
+        {hasPrimary && !narrow ? <div className="reminder-detail__primary">{primary}</div> : null}
       </header>
+      {hasPrimary && narrow ? <BottomBar label={copy.detail.actions}>{primary}</BottomBar> : null}
 
       {!reminder.editable ? (
         <p className="reminder-detail__note t-subheadline">

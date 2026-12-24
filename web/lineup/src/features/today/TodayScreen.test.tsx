@@ -43,13 +43,13 @@ describe('Aujourd’hui', () => {
   it('shows the sections in the design’s order, each only when it has something', () => {
     show(fixtures.overview);
     // "Depuis hier" is for mornings only.
-    expect(sectionTitles()).toEqual(['À traiter', 'En cours', 'Nouveautés', 'Aujourd’hui', 'Reprendre', 'Prêt']);
+    expect(sectionTitles()).toEqual(['À toi', 'En cours', 'Nouveautés', 'Aujourd’hui', 'Reprendre', 'Prêt']);
   });
 
   it('adds "Depuis hier" before 11:00', () => {
     show(fixtures.overview, 'all', MORNING);
     expect(sectionTitles()).toEqual([
-      'À traiter',
+      'À toi',
       'En cours',
       'Nouveautés',
       'Depuis hier',
@@ -61,7 +61,7 @@ describe('Aujourd’hui', () => {
 
   it('lists five rows to handle, then "Tout voir", which unfolds the rest in place', async () => {
     show(fixtures.overview);
-    const attention = section('À traiter');
+    const attention = section('À toi');
     expect(within(attention).getAllByRole('link')).toHaveLength(5);
     const seeAll = within(attention).getByRole('button', { name: 'Tout voir (13)' });
     await userEvent.click(seeAll);
@@ -71,7 +71,7 @@ describe('Aujourd’hui', () => {
 
   it('gives each row its reason and leads to the item’s deep link path', () => {
     show(fixtures.overview);
-    const attention = section('À traiter');
+    const attention = section('À toi');
     const handoff = within(attention).getByRole('link', { name: /Stabiliser le test e2e du paiement/ });
     expect(handoff).toHaveAttribute('href', '/lineup/handoff/2026-11-26-flaky-e2e');
     expect(handoff).toHaveTextContent('En échec');
@@ -86,10 +86,10 @@ describe('Aujourd’hui', () => {
 
   it('marks the space of each row in Tout only', () => {
     const { unmount } = show(fixtures.overview);
-    expect(within(section('À traiter')).getAllByText('Pro').length).toBeGreaterThan(0);
+    expect(within(section('À toi')).getAllByText('Pro').length).toBeGreaterThan(0);
     unmount();
     show(fixtures.overview, 'pro');
-    expect(within(section('À traiter')).queryAllByText('Pro')).toHaveLength(0);
+    expect(within(section('À toi')).queryAllByText('Pro')).toHaveLength(0);
   });
 
   it('shows running items with the time since they started', () => {
@@ -166,7 +166,7 @@ describe('Aujourd’hui', () => {
   it('keeps Perso to its own rows, with no sessions nor Azure DevOps', () => {
     show(fixtures.overview, 'perso');
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('3 choses t’attendent.');
-    expect(sectionTitles()).toEqual(['À traiter', 'Aujourd’hui']);
+    expect(sectionTitles()).toEqual(['À toi', 'Aujourd’hui']);
     const footer = screen.getByRole('contentinfo');
     expect(footer).not.toHaveTextContent('GitHub');
   });
@@ -188,7 +188,7 @@ describe('Aujourd’hui', () => {
 
   it('shows one quiet row for a source that could not be read', () => {
     show(fixtures.overviewDevDown);
-    const attention = section('À traiter');
+    const attention = section('À toi');
     expect(attention).toHaveTextContent('Pull requests indisponibles');
     expect(attention).toHaveTextContent('PR Azure DevOps indisponibles');
     // Azure DevOps is read by a computer only: no retry for it.

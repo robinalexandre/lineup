@@ -85,3 +85,27 @@
   color: var(--label);
   font-variant-numeric: tabular-nums;
 }
+
+.sessions-overview__toggle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs) var(--space-s);
+  width: 100%;
+  min-height: 32px;
+  padding: var(--space-xs);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--label);
+  font: inherit;
+  font-size: var(--text-caption);
+  text-align: start;
+  cursor: pointer;
+}
+.sessions-overview__toggle:hover {
+  background: var(--fill-quaternary);
+}
+.sessions-overview__title {
+  font-weight: 600;
+}

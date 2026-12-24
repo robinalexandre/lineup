@@ -37,12 +37,12 @@ struct PromptBlock: View {
                 }
             }
             .font(.hub.meta.weight(.semibold))
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.hub.rowSecondary)
             content
             if message.images > 0 {
                 Label(SessionsCopy.string("sessions.transcript.prompt.images \(message.images)"), systemImage: "photo")
                     .font(.hub.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                     .padding(.vertical, Spacing.xs)
                     .padding(.horizontal, Spacing.s)
                     .background(.fill.tertiary, in: .rect(cornerRadius: Radius.thumbnail, style: .continuous))
@@ -72,7 +72,7 @@ struct PromptBlock: View {
         case .command, .shell:
             HStack(spacing: Spacing.xs) {
                 if message.kind == .shell {
-                    Image(systemName: "terminal").imageScale(.small).foregroundStyle(.secondary)
+                    Image(systemName: "terminal").imageScale(.small).foregroundStyle(Color.hub.rowSecondary)
                 }
                 Text(SessionsCopy.redacted(text))
                     .font(.hub.ref(.subheadline, weight: .medium))
@@ -120,7 +120,7 @@ struct ShellOutputBlock: View {
         VStack(alignment: .leading, spacing: Spacing.s) {
             HStack(spacing: Spacing.s) {
                 Label(SessionsCopy.string("sessions.transcript.shell.output"), systemImage: "terminal")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                 if failed {
                     Label(SessionsCopy.string("sessions.transcript.shell.failed"), systemImage: "xmark.circle.fill")
                         .foregroundStyle(Color.hub.statusAttentionText)
@@ -131,7 +131,7 @@ struct ShellOutputBlock: View {
             if text.isEmpty {
                 Text(SessionsCopy.string("sessions.transcript.shell.empty"))
                     .font(.hub.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
             } else {
                 Text(SessionsCopy.redacted(shown))
                     .font(.hub.ref(.footnote))
@@ -205,9 +205,9 @@ struct ToolSummaryLine: View {
                 HStack(alignment: .firstTextBaseline, spacing: Spacing.s) {
                     Image(systemName: "wrench.and.screwdriver")
                         .symbolRenderingMode(.hierarchical)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                     Text(summary)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                         .lineLimit(isUnfolded || typeSize.isAccessibilitySize ? 3 : 1)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     if failures > 0 {
@@ -239,7 +239,7 @@ struct ToolSummaryLine: View {
                     if showsRetentionNote {
                         Text(SessionsCopy.string("sessions.transcript.tools.not_kept"))
                             .font(.hub.meta)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.hub.rowSecondary)
                             .padding(.top, Spacing.xxs)
                     }
                 }
@@ -253,7 +253,7 @@ struct ToolSummaryLine: View {
 
     private var summary: String {
         let count = SessionsCopy.string("sessions.transcript.tools.count \(tools.count)")
-        let names = message.toolCounts.prefix(4).map { "\($0.name.isEmpty ? "?" : $0.name) \($0.count)" }
+        let names = message.toolCounts.prefix(4).map { "\(SessionsCopy.shortTool($0.name)) \($0.count)" }
         return ([count] + names).joined(separator: " · ")
     }
 
@@ -273,7 +273,7 @@ private struct ToolCallRow: View {
                 .foregroundStyle(color)
                 .imageScale(.small)
                 .accessibilityLabel(Text(status))
-            Text(tool.name ?? "?")
+            Text(SessionsCopy.shortTool(tool.name))
                 .font(.hub.ref(.footnote, weight: .semibold))
                 .foregroundStyle(.primary)
                 .lineLimit(1)
@@ -281,7 +281,7 @@ private struct ToolCallRow: View {
             if let label = tool.label, !label.isEmpty {
                 Text(SessionsCopy.redacted(label))
                     .font(.hub.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                     .lineLimit(2)
                     .truncationMode(.middle)
                     .textSelection(.enabled)
@@ -350,11 +350,11 @@ struct AgentLink: View {
                         if let messages { Text(SessionsCopy.string("sessions.transcript.agent.messages \(messages)")) }
                     }
                     .font(.hub.meta)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                     if let known, known.workStatus == .working, let activity = known.activity {
                         Text(SessionsCopy.redacted(activity))
                             .font(.hub.ref(.caption))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.hub.rowSecondary)
                             .lineLimit(1)
                             .truncationMode(.middle)
                     }
@@ -387,7 +387,7 @@ struct LabelledAnswerBlock: View {
         VStack(alignment: .leading, spacing: Spacing.s) {
             Label(title, systemImage: symbol)
                 .font(.hub.meta.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
             if let text = message.text, !text.isEmpty {
                 MarkdownText(SessionsCopy.redactedMarkdown(text), links: .disabled)
                     .textSelection(.enabled)
@@ -429,7 +429,7 @@ struct TranscriptMarker: View {
                 line
                 Label(SessionsCopy.string("sessions.transcript.marker.compact"), systemImage: "arrow.down.right.and.arrow.up.left")
                     .font(.hub.meta.weight(.medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                     .fixedSize()
                 line
             }
@@ -439,14 +439,14 @@ struct TranscriptMarker: View {
             if let duration = message.durationMS {
                 Text(SessionsCopy.string("sessions.transcript.marker.turn \(Formatters.duration(duration / 1000))"))
                     .font(.hub.meta)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
         case .away:
             if let text = message.text, !text.isEmpty {
                 Text(SessionsCopy.redacted(text))
                     .font(.hub.footnote.italic())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                     .textSelection(.enabled)
             }
         default:

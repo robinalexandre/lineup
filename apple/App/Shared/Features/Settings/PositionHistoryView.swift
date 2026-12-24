@@ -205,7 +205,7 @@ struct PositionHistoryView: View {
                         .foregroundStyle(Color.hub.tint)
                     Text("\(Self.time(last.recordedAt)) · \(SettingsCopy.lastKnown(last))")
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                 }
                 .contentShape(Rectangle())
             }
@@ -227,14 +227,14 @@ struct PositionHistoryView: View {
                 VStack(alignment: .leading, spacing: Spacing.xxs) {
                     if stay.isMove {
                         Label(SettingsCopy.string("settings.positions.move"), systemImage: "arrow.triangle.turn.up.right.diamond")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.hub.rowSecondary)
                     } else {
                         Text(stay.place ?? placeholder)
                             .foregroundStyle(stay.place == nil ? Color.secondary : Color.primary)
                     }
                     Text(Self.detail(stay))
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                 }
                 Spacer(minLength: 0)
                 if isLast {
@@ -479,7 +479,7 @@ private struct PositionsLockView: View {
                     .font(.hub.stateSentence)
                 Text(detail(biometry))
                     .font(.hub.rowContext)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
             }
             .multilineTextAlignment(.center)
             .frame(maxWidth: HubSize.readingWidth)
@@ -497,7 +497,7 @@ private struct PositionsLockView: View {
             if gate.failed {
                 Text(SettingsCopy.string("settings.positions.lock.failed"))
                     .font(.hub.rowContext)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                     .multilineTextAlignment(.center)
             }
         }

@@ -216,6 +216,13 @@ button.today-read:focus-visible {
 }
 
 @media (max-width: 760px) {
+  .today__see-all {
+    min-height: var(--touch-target);
+  }
+  .today-read {
+    width: var(--touch-target);
+    height: var(--touch-target);
+  }
   .today {
     padding: var(--space-l) var(--space-s) var(--space-3xl);
   }

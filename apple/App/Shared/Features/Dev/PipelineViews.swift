@@ -166,10 +166,10 @@ struct RunDetailView: View {
                     }
                     if let ack = run.ack {
                         StateLine(
-                            symbol: "bell.slash.fill", text: ackSentence(ack),
+                            symbol: "eye.slash.fill", text: ackSentence(ack),
                             actionTitle: DevCopy.string("dev.action.reactivate")
                         ) {
-                            actions.undoable(DevCopy.string("dev.toast.run_reactivated \(run.runTitle)"), symbol: "bell.fill") {
+                            actions.undoable(DevCopy.string("dev.toast.run_reactivated \(run.runTitle)"), symbol: "eye.fill") {
                                 store.unacknowledge(run: run.id)
                             }
                         }
@@ -182,7 +182,7 @@ struct RunDetailView: View {
             if run.host.isWork {
                 Label(DevCopy.string("dev.work.run_host_only"), systemImage: "building.2")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                     .padding(.horizontal, Spacing.xs)
             }
         }
@@ -275,7 +275,7 @@ struct RunDetailView: View {
             case .some(.failed(let error, nil)):
                 Text(ErrorCopy.message(for: DevErrors.errorCase(error, dataFrom: nil)))
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                     .padding(Spacing.cardPadding)
             case .some(.empty), .none:
                 VStack(spacing: 0) {
@@ -297,7 +297,7 @@ struct RunDetailView: View {
         if !detail.stepsAvailable || detail.steps.isEmpty {
             Text(emptySteps(detail))
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(Spacing.cardPadding)
         } else {
@@ -306,7 +306,7 @@ struct RunDetailView: View {
                     if index > 0 { Divider() }
                     Text(job.job)
                         .font(.hub.ref(.caption, weight: .semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                         .padding(.horizontal, Spacing.cardPadding)
                         .padding(.top, Spacing.m)
                         .padding(.bottom, Spacing.xs)
@@ -349,14 +349,14 @@ struct RunDetailView: View {
                         .disabled(isOffline || isWorking)
                 }
                 if run.status == .failed && run.ack == nil {
-                    Button(DevCopy.string("dev.action.ack"), systemImage: "bell.slash") { acknowledge(run) }
+                    Button(DevCopy.string("dev.action.ack"), systemImage: "eye.slash") { acknowledge(run) }
                     Button(DevCopy.string("dev.action.ack_run_note"), systemImage: "bell.badge.slash") {
                         router.open(.dev(.ackRun(id: run.id)))
                     }
                 }
                 if run.ack != nil {
                     Button(DevCopy.string("dev.action.reactivate"), systemImage: "bell") {
-                        actions.undoable(DevCopy.string("dev.toast.run_reactivated \(run.runTitle)"), symbol: "bell.fill") {
+                        actions.undoable(DevCopy.string("dev.toast.run_reactivated \(run.runTitle)"), symbol: "eye.fill") {
                             store.unacknowledge(run: run.id)
                         }
                     }
@@ -383,7 +383,7 @@ struct RunDetailView: View {
     }
 
     private func acknowledge(_ run: Build) {
-        actions.undoable(DevCopy.string("dev.toast.run_acked \(run.runTitle)"), symbol: "bell.slash.fill") {
+        actions.undoable(DevCopy.string("dev.toast.run_acked \(run.runTitle)"), symbol: "eye.slash.fill") {
             store.acknowledge(run: run.id, note: nil)
         }
     }
@@ -451,7 +451,7 @@ struct PipelineStepRow: View {
             if !step.errors.isEmpty {
                 Image(systemName: "chevron.down")
                     .font(.caption.weight(.bold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                     .rotationEffect(.degrees(isUnfolded ? 180 : 0))
             }
         }
@@ -462,7 +462,7 @@ struct PipelineStepRow: View {
         VStack(alignment: .leading, spacing: Spacing.xs) {
             Text(DevCopy.string("dev.steps.failed_lines"))
                 .font(.footnote.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
             ForEach(Array(step.errors.enumerated()), id: \.offset) { _, line in
                 Text(verbatim: line)
                     .font(.hub.ref(.footnote))

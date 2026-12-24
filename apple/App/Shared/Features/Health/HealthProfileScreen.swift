@@ -45,7 +45,8 @@ struct HealthProfileScreen: View {
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 Button(CommonCopy.save) { Task { await save() } }
-                    .disabled(saving || changes?.isEmpty ?? true)
+                    .disabled(!saving && (changes?.isEmpty ?? true))
+                    .showsProgress(saving, expecting: .quick)
             }
         }
         .task { if page == nil { await load() } }

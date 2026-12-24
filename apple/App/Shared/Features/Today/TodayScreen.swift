@@ -59,6 +59,7 @@ struct TodayPaneSelection: Hashable, Sendable {
 struct TodayInbox: View {
     @Environment(AppModel.self) private var model
     @Environment(OverviewStore.self) private var overview
+    @Environment(AppLock.self) private var lock
     @Environment(RemindersStore.self) private var reminders
     @Environment(Router.self) private var router
     @Environment(ToastCenter.self) private var toasts
@@ -106,6 +107,11 @@ struct TodayInbox: View {
                     selection = route.flatMap { route in orderedRows.first { $0.route == route }?.id }
                 }
                 // A row opened (selected on the Mac, tapped on the iPhone) is read on every device.
+                .onChange(of: lock.isLocked) { _, locked in
+                    guard locked else { return }
+                    confirmation = nil
+                    selection = nil
+                }
                 .onChange(of: selection) { _, id in
                     guard let item = id.flatMap(item(forRow:)) else { return }
                     Task { await overview.markSeen(item) }
@@ -302,6 +308,7 @@ struct TodayInbox: View {
             Section {
                 if let choice = heroChoice {
                     PersoHeroCard(choice: choice, open: openDetail)
+                        .todayColumn()
                         .listRowSeparator(.hidden)
                         .todayRowInsets(cardInsets)
                         .selectionDisabled()
@@ -394,6 +401,7 @@ struct TodayInbox: View {
             Spacer(minLength: 0)
             TodayReadAllButton(items: items, actions: actions)
         }
+        .todayColumn()
     }
 
     private func shown(_ items: [AttentionItem], section: TodaySection) -> [AttentionItem] {
@@ -597,7 +605,7 @@ struct TodayInbox: View {
         if isUnpaired {
             Text(TodayCopy.string("today.unpaired"))
                 .font(.hub.rowContext)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .listRowSeparator(.hidden)
                 .todayRowInsets(headerInsets)
@@ -636,7 +644,7 @@ struct TodayInbox: View {
         }
         #else
         // The plain id: a row tagged `Optional(id)` is not selectable in a `String?` selection.
-        label().tag(id)
+        label().todayColumn().tag(id)
         #endif
     }
 
@@ -666,7 +674,7 @@ struct TodayInbox: View {
 
     private var actions: TodayActions {
         TodayActions(
-            router: router, overview: overview, toasts: toasts, open: openDetail,
+            router: router, overview: overview, toasts: toasts, isProLocked: { lock.isLocked }, open: openDetail,
             repeats: { item in reminders.todayRepeats(item, in: overview.state.value) },
             reminderTime: { item in reminders.todayTime(item, in: overview.state.value) },
             confirm: { confirmation = $0 },

@@ -29,8 +29,9 @@ import {
 import { StatusGlyph } from '../../../design/components';
 import { AllowConfirm } from './AllowConfirm';
 import { commonCopy } from '../../../shared/copy';
-import { CONFIRM_ALLOW_EVENT } from '../../../shell/sessionKeys';
+import { CONFIRM_ALLOW_EVENT, modLabel } from '../../../shell/sessionKeys';
 import { Icon } from '../../../design/Icon';
+import { PendingButton } from '../../../design/PendingButton';
 import { agoAge, parseInstant } from '../../../shared/format';
 import { useNow } from '../../../shared/hooks';
 import { useOptimistic } from '../../../shared/optimistic';
@@ -457,6 +458,7 @@ function Composer({
   const percent = contextPercent(session?.usage?.context);
   const [key, setKey] = useState(newIdempotencyKey);
   const [sending, setSending] = useState(false);
+  const [sentBy, setSentBy] = useState<'send' | 'now' | 'compact' | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [marking, setMarking] = useState<number | null>(null);
   const [shell, setShell] = useState(false);
@@ -598,6 +600,7 @@ function Composer({
       setProblem(copy.tooLong);
       return;
     }
+    setSentBy(now ? 'now' : 'send');
     setSending(true);
     setProblem(null);
     const attachments: ImageUpload[] = takesImages
@@ -647,6 +650,7 @@ function Composer({
   /** "Compact": the agent's own `/compact`, sent like any message. */
   const compact = async () => {
     if (sending || blocker) return;
+    setSentBy('compact');
     setSending(true);
     setProblem(null);
     try {
@@ -1105,15 +1109,16 @@ function Composer({
                 </span>
               ) : null}
               {compactTaken && percent !== null && percent >= CONTEXT_WARN ? (
-                <button
-                  type="button"
-                  className="button button--plain remote-composer__compact"
+                <PendingButton
+                  className="button--plain remote-composer__compact"
                   onClick={() => void compact()}
-                  disabled={Boolean(blocker) || sending}
+                  pending={sending && sentBy === 'compact'}
+                  expecting="seconds"
+                  disabled={Boolean(blocker) || (sending && sentBy !== 'compact')}
                   title={pickCopy.compactHelp}
                 >
                   {pickCopy.compact}
-                </button>
+                </PendingButton>
               ) : null}
             </>
           )}
@@ -1127,8 +1132,9 @@ function Composer({
                 disabled={Boolean(blocker) || sending || !text.trim()}
                 aria-label={copy.sendNow}
                 title={copy.sendNowHelp}
+                aria-busy={(sending && sentBy === 'now') || undefined}
               >
-                <Glyph name="bolt" size={15} />
+                {sending && sentBy === 'now' ? <span className="pending-button__spinner" aria-hidden="true" /> : <Glyph name="bolt" size={15} />}
               </button>
             ) : null}
             {inShell ? (
@@ -1138,9 +1144,10 @@ function Composer({
                 onClick={submit}
                 disabled={!canSubmit}
                 aria-label={sending ? shellCopy.sending : shellCopy.run}
-                title={`${shellCopy.run} (Ctrl Enter)`}
+                title={`${shellCopy.run} (${modLabel('Enter')})`}
+                aria-busy={sending || undefined}
               >
-                <Icon name="terminal" size={15} />
+                {sending ? <span className="pending-button__spinner" aria-hidden="true" /> : <Icon name="terminal" size={15} />}
               </button>
             ) : (
               <button
@@ -1149,9 +1156,10 @@ function Composer({
                 onClick={() => void send()}
                 disabled={Boolean(blocker) || sending || !text.trim()}
                 aria-label={sending ? copy.sending : copy.send}
-                title={`${copy.send} (Ctrl Enter)`}
+                title={`${copy.send} (${modLabel('Enter')})`}
+                aria-busy={(sending && sentBy === 'send') || undefined}
               >
-                <Icon name="arrowUp" size={20} />
+                {sending && sentBy === 'send' ? <span className="pending-button__spinner" aria-hidden="true" /> : <Icon name="arrowUp" size={20} />}
               </button>
             )}
           </span>
@@ -1208,14 +1216,15 @@ export function PromptCard({ prompt, sessionId }: { prompt: RemotePrompt; sessio
   const now = useNow(30_000);
   const [picks, setPicks] = useState<Record<string, QuestionPick>>({});
   const [reason, setReason] = useState('');
-  const [working, setWorking] = useState(false);
+  const [answering, setAnswering] = useState<'deny' | 'always' | 'answer' | 'allow' | null>(null);
+  const working = answering !== null;
   const [problem, setProblem] = useState<string | null>(null);
   const questions = prompt.kind === 'question' ? (prompt.questions ?? []) : [];
   const answers = questions.length > 0 ? answersOf(questions, picks) : null;
   const left = minutesLeft(prompt, now);
 
   const answer = async (body: Answer, done: string) => {
-    setWorking(true);
+    setAnswering(body.decision === 'deny' ? 'deny' : 'answers' in body ? 'answer' : 'scope' in body ? 'always' : 'allow');
     setProblem(null);
     try {
       await trusted(() => answerPrompt(hub, prompt.id, body));
@@ -1228,7 +1237,7 @@ export function PromptCard({ prompt, sessionId }: { prompt: RemotePrompt; sessio
         void queryClient.invalidateQueries({ queryKey: PROMPTS_KEY });
       }
     } finally {
-      setWorking(false);
+      setAnswering(null);
     }
   };
 
@@ -1318,46 +1327,49 @@ export function PromptCard({ prompt, sessionId }: { prompt: RemotePrompt; sessio
         </div>
       ) : null}
       <div className="remote-prompt__actions">
-        <button
-          type="button"
-          className={denyFirst ? 'button button--primary' : 'button'}
+        <PendingButton
+          className={denyFirst ? 'button--primary' : undefined}
           data-shortcut={questions.length === 0 ? 'deny' : undefined}
           onClick={deny}
-          disabled={working}
+          pending={answering === 'deny'}
+          expecting="seconds"
+          disabled={working && answering !== 'deny'}
         >
           {copy.deny}
-        </button>
+        </PendingButton>
         {always ? (
-          <button
-            type="button"
-            className="button"
-            disabled={working}
+          <PendingButton
+            pending={answering === 'always'}
+            expecting="seconds"
+            disabled={working && answering !== 'always'}
             onClick={() =>
               void answer({ decision: 'allow', scope: 'session', session_digest: prompt.session_digest! }, copy.allowedSession)
             }
           >
             {copy.always}
-          </button>
+          </PendingButton>
         ) : null}
         {questions.length > 0 ? (
-          <button
-            type="button"
-            className={denyFirst ? 'button' : 'button button--primary'}
-            disabled={working || answers === null}
+          <PendingButton
+            className={denyFirst ? undefined : 'button--primary'}
+            pending={answering === 'answer'}
+            expecting="seconds"
+            disabled={(working && answering !== 'answer') || (!working && answers === null)}
             onClick={() => answers && void answer({ decision: 'allow', answers }, copy.answered)}
           >
             {working ? copy.answering : copy.answer}
-          </button>
+          </PendingButton>
         ) : (
-          <button
-            type="button"
-            className={denyFirst ? 'button' : 'button button--primary'}
+          <PendingButton
+            className={denyFirst ? undefined : 'button--primary'}
             data-shortcut="approve"
-            disabled={working}
+            pending={answering === 'allow'}
+            expecting="seconds"
+            disabled={working && answering !== 'allow'}
             onClick={() => void answer({ decision: 'allow' }, copy.allowed)}
           >
             {copy.allow}
-          </button>
+          </PendingButton>
         )}
       </div>
       {confirming ? (

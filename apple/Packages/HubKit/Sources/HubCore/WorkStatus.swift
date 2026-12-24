@@ -126,11 +126,11 @@ extension WorkStatus {
     }
 
     /// A pull request by what it waits for, before acks and parking (which the screens show as
-    /// idle with their own mark). A red CI is a failure, whatever else the PR waits for.
-    public init(waitingCode code: WaitingCode, ciState: CIState = .unknown) {
+    /// idle with their own mark), the same on Today and in its list: red is for the CI to handle.
+    public init(waitingCode code: WaitingCode) {
         switch code {
-        case .ciFix: self = .failed
-        case .conflictFix, .ciRequeue, .changesFromUs: self = ciState == .failed ? .failed : .needsYou
+        case .ciFix, .ciRequeue: self = .failed
+        case .conflictFix, .changesFromUs: self = .needsYou
         case .ci: self = .working
         case .merge, .merged, .completed: self = .done
         case .mergeFirst, .review, .reviewThenCIRequeue, .closed, .abandoned, .unknown: self = .idle
@@ -177,7 +177,7 @@ extension WorkStatus {
             return
         }
         switch item.reason {
-        case .runFailed, .failed, .ciFix:
+        case .runFailed, .failed, .ciFix, .ciRequeue:
             self = .failed
             return
         case .running:

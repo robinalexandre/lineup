@@ -94,7 +94,7 @@ struct AgentAccountsSections: View {
                 if let lines = events(view), !lines.isEmpty { eventsSection(lines) }
             } else if let error = store.failure(for: machine) {
                 Section(AgentAccountsCopy.string("agentaccounts.title")) {
-                    Text(SessionsRemoteCopy.message(for: error)).font(.hub.rowContext).foregroundStyle(.secondary)
+                    Text(SessionsRemoteCopy.message(for: error)).font(.hub.rowContext).foregroundStyle(Color.hub.rowSecondary)
                 }
             }
         }
@@ -110,17 +110,17 @@ struct AgentAccountsSections: View {
             }
             if let reported = view.reportedAt {
                 Text(AgentAccountsCopy.string("agentaccounts.reported \(ages.ago(reported, now: HubClock.now))"))
-                    .font(.hub.footnote).foregroundStyle(.secondary)
+                    .font(.hub.footnote).foregroundStyle(Color.hub.rowSecondary)
                 if !view.hasSeveral {
                     Text(AgentAccountsCopy.markdown(AgentAccountsCopy.named("agentaccounts.single")))
-                        .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        .foregroundStyle(Color.hub.rowSecondary).fixedSize(horizontal: false, vertical: true)
                 }
                 if let auto = view.auto {
                     Text(AgentAccountsCopy.markdown(AgentAccountsCopy.named(auto ? "agentaccounts.auto.on" : "agentaccounts.auto.off")))
-                        .font(.hub.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        .font(.hub.footnote).foregroundStyle(Color.hub.rowSecondary).fixedSize(horizontal: false, vertical: true)
                 }
             } else {
-                Text(AgentAccountsCopy.string("agentaccounts.never")).font(.hub.footnote).foregroundStyle(.secondary)
+                Text(AgentAccountsCopy.string("agentaccounts.never")).font(.hub.footnote).foregroundStyle(Color.hub.rowSecondary)
             }
             if let problem {
                 Text(problem).font(.hub.footnote).foregroundStyle(Color.hub.statusAttentionText)
@@ -166,7 +166,7 @@ struct AgentAccountsSections: View {
         let working = request?.state.isWaiting == true
         return VStack(alignment: .leading, spacing: Spacing.xxs) {
             Text(account.label ?? AgentAccountsCopy.string("agentaccounts.own")).font(.hub.rowTitle)
-            Text(AgentAccountsCopy.facts(account, now: HubClock.now)).font(.hub.footnote).foregroundStyle(.secondary)
+            Text(AgentAccountsCopy.facts(account, now: HubClock.now)).font(.hub.footnote).foregroundStyle(Color.hub.rowSecondary)
             if account.active {
                 Text(AgentAccountsCopy.string("agentaccounts.active")).font(.hub.footnote.weight(.semibold))
             }

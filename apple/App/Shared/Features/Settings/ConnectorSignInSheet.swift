@@ -38,7 +38,7 @@ struct SignedInConnectorRow: View {
                 .font(.hub.footnote)
                 .foregroundStyle(Color.hub.statusOkText)
                 .accessibilityIdentifier("connector.signed_in.\(name)")
-                if let url { Text(url).font(.hub.footnote).foregroundStyle(.secondary) }
+                if let url { Text(url).font(.hub.footnote).foregroundStyle(Color.hub.rowSecondary) }
             }
             Spacer()
             if let actions {

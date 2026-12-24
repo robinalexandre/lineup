@@ -14,6 +14,7 @@ import {
   groupByPlace,
   highlightRuns,
   liveWaitLine,
+  answerLine,
   parseQuery,
   plainSnippet,
   queryFilter,
@@ -75,10 +76,11 @@ describe('Sessions model', () => {
   it('says why a terminal session waits, and that it is answered there', () => {
     const session = sessionFixtures.sessions.sessions[0]!;
     const live = { state: 'needs_you', reason: 'permission', tool: 'Bash', at: '2026-11-26T14:30:00Z', since: '2026-11-26T14:30:00Z' };
-    expect(liveWaitLine({ ...session, live })).toBe('Attend ton accord · Bash · Réponds dans le terminal');
-    expect(liveWaitLine({ ...session, live: { ...live, reason: null, tool: null } })).toBe('Attend ta réponse · Réponds dans le terminal');
+    expect(liveWaitLine({ ...session, live })).toBe('Attend ton accord · Bash');
+    expect(answerLine({ ...session, live })).toBe(`Réponds sur ${session.machine}`);
+    expect(liveWaitLine({ ...session, live: { ...live, reason: null, tool: null } })).toBe('Attend ta réponse');
     expect(liveWaitLine({ ...session, live: { ...live, reason: 'later_reason', tool: null } })).toBe(
-      'Attend ta réponse · Réponds dans le terminal',
+      'Attend ta réponse',
     );
     expect(liveWaitLine({ ...session, live: { ...live, state: 'working' } })).toBeNull();
     expect(liveWaitLine({ ...session, live: null })).toBeNull();

@@ -246,14 +246,14 @@ final class MenuBarController {
                 self?.snooze(item)
             })
         case (.pr, _) where item.tone == .attention:
-            actions.append(MenuBarAction("menubar.action.ack", symbol: "bell.slash", primary: true, key: "a") { [weak self] in
+            actions.append(MenuBarAction("menubar.action.ack", symbol: "eye.slash", primary: true, key: "a") { [weak self] in
                 self?.acknowledge(item)
             })
             actions.append(MenuBarAction("menubar.action.snooze", symbol: "moon.zzz", key: "s") { [weak self] in
                 self?.acknowledge(item, until: self?.today.adding(days: 1))
             })
         case (.build, .runFailed):
-            actions.append(MenuBarAction("menubar.action.ack", symbol: "bell.slash", primary: true, key: "a") { [weak self] in
+            actions.append(MenuBarAction("menubar.action.ack", symbol: "eye.slash", primary: true, key: "a") { [weak self] in
                 self?.acknowledge(item)
             })
         default:
@@ -284,10 +284,10 @@ final class MenuBarController {
     private func acknowledge(_ item: AttentionItem, until: LocalDay? = nil) {
         let label = MenuBarCopy.string("menubar.label.acked \(item.ref ?? item.title)")
         if item.kind == .build {
-            write(item, message: MenuBarCopy.string("menubar.toast.acked.run"), symbol: "bell.slash.fill", endpoint: Routes.Dev.ack(build: item.itemID), label: label)
+            write(item, message: MenuBarCopy.string("menubar.toast.acked.run"), symbol: "eye.slash.fill", endpoint: Routes.Dev.ack(build: item.itemID), label: label)
         } else {
             write(
-                item, message: MenuBarCopy.string("menubar.toast.acked.pr"), symbol: "bell.slash.fill",
+                item, message: MenuBarCopy.string("menubar.toast.acked.pr"), symbol: "eye.slash.fill",
                 endpoint: Routes.Dev.ack(pr: item.itemID, AckRequest(until: until)), label: label
             )
         }

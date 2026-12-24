@@ -12,6 +12,7 @@ import { buildRows, isOption, ResultsList, sessionCommand, type Option } from '.
 import { useRunCommand, useSearchIndex, useSessionsGroup } from '../features/search/useSearch';
 import { Icon } from '../design/Icon';
 import { useNow } from '../shared/hooks';
+import { modLabel } from './sessionKeys';
 import { useScope } from '../shared/scope';
 
 export function CommandPalette({ onClose }: { onClose: () => void }) {
@@ -155,7 +156,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
         <p className="palette__foot t-caption t-secondary">
           {searchCopy.paletteHint}
           <span className="palette__keys">
-            <kbd>↑↓</kbd> {searchCopy.hint.move} <kbd>↩</kbd> {searchCopy.hint.open} <kbd>Ctrl ↩</kbd> {searchCopy.hint.actions}
+            <kbd>↑↓</kbd> {searchCopy.hint.move} <kbd>↩</kbd> {searchCopy.hint.open} <kbd>{modLabel('Enter')}</kbd> {searchCopy.hint.actions}
           </span>
         </p>
       </div>

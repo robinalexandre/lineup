@@ -26,6 +26,7 @@ import { paths } from '../../app/links';
 import { Banner } from '../../design/components';
 import { ConfirmDialog } from '../../design/Dialog';
 import { Icon } from '../../design/Icon';
+import { PendingButton } from '../../design/PendingButton';
 import { offers as hubOffers } from '../../shared/assistant';
 import { commonCopy } from '../../shared/copy';
 import { agoAge, parseInstant, shortDate } from '../../shared/format';
@@ -46,6 +47,7 @@ export function MailScreen() {
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
   /** One key per offer answered, kept across a retry so the hub writes it once. */
   const keys = useRef(new Map<string, string>());
+  const [answered, setAnswered] = useState<Record<string, boolean>>({});
 
   const failed = (error: unknown) => toast.show({ text: assistantErrorText(error, copy.off) });
   const refresh = () => Promise.all([rules.refetch(), activity.refetch()]);
@@ -90,6 +92,7 @@ export function MailScreen() {
 
   const answer = (offer: MailOffer, accept: boolean) =>
     working(offer.id, async () => {
+      setAnswered((current) => ({ ...current, [offer.id]: accept }));
       const idempotencyKey = keys.current.get(offer.id) ?? newIdempotencyKey();
       keys.current.set(offer.id, idempotencyKey);
       await answerMailOffer(hub, offer.id, accept, idempotencyKey);
@@ -112,7 +115,7 @@ export function MailScreen() {
   return (
     <section className="settings assistant mail" aria-labelledby="mail-title">
       <header className="mail__header">
-        <h1 className="t-large-title" id="mail-title">
+        <h1 className="t-large-title screen-title" id="mail-title">
           {copy.title}
         </h1>
         <p className="t-subheadline t-secondary">{copy.subtitle}</p>
@@ -137,12 +140,12 @@ export function MailScreen() {
                 <p className="t-headline">{offer.question}</p>
               </div>
               <div className="assistant-row__actions">
-                <button type="button" className="button" disabled={busy.has(offer.id)} onClick={() => void answer(offer, false)}>
+                <PendingButton pending={busy.has(offer.id) && answered[offer.id] === false} expecting="seconds" disabled={busy.has(offer.id) && answered[offer.id] !== false} onClick={() => void answer(offer, false)}>
                   {copy.offers.never}
-                </button>
-                <button type="button" className="button button--primary" disabled={busy.has(offer.id)} onClick={() => void answer(offer, true)}>
+                </PendingButton>
+                <PendingButton className="button--primary" pending={busy.has(offer.id) && answered[offer.id] === true} expecting="seconds" disabled={busy.has(offer.id) && answered[offer.id] !== true} onClick={() => void answer(offer, true)}>
                   {copy.offers.always}
-                </button>
+                </PendingButton>
               </div>
             </div>
           ))}
@@ -245,9 +248,9 @@ function RuleRow({
             onChange={(event) => onToggle(event.target.checked)}
           />
         </label>
-        <button type="button" className="button button--plain assistant-row__destructive" disabled={busy} onClick={onDelete}>
+        <PendingButton className="button--plain assistant-row__destructive" pending={busy} onClick={onDelete}>
           {copy.rules.delete}
-        </button>
+        </PendingButton>
       </div>
     </div>
   );
@@ -272,9 +275,9 @@ function ActionRow({ action, now, busy, onUndo }: { action: MailAction; now: Dat
       </div>
       {action.undoable ? (
         <div className="assistant-row__actions">
-          <button type="button" className="button" disabled={busy} onClick={onUndo}>
+          <PendingButton pending={busy} expecting="seconds" onClick={onUndo}>
             {copy.activity.undo}
-          </button>
+          </PendingButton>
         </div>
       ) : null}
     </div>

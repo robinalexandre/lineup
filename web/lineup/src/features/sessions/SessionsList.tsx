@@ -4,13 +4,14 @@
  * is empty). Pages load as the end of the list comes into view.
  */
 
-import { Fragment, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Link } from 'react-router';
+import { paths } from '../../app/links';
 import { isHubError } from '../../api/errors';
 import type { SessionSummary } from '../../api/overview';
 import { offersSessionManage, type SearchHit, type SearchScope, type SessionKind } from '../../api/sessions';
 import { manageCopy } from './manageCopy';
-import { Banner, EmptyState, SkeletonRow, StatusGlyph } from '../../design/components';
+import { Banner, EmptyState, SectionHeader, SkeletonRow, StatusGlyph } from '../../design/components';
 import { Icon } from '../../design/Icon';
 import { commonCopy, errorMessage } from '../../shared/copy';
 import { clock, parseInstant } from '../../shared/format';
@@ -19,6 +20,7 @@ import { usePendingPrompts } from './remote/queries';
 import { sessionsCopy } from './copy';
 import { useFolds } from './folds';
 import { Glyph } from './Glyph';
+import { sessionsGrouped } from './grouping';
 import { transcriptPath } from './links';
 import {
   groupByPlace,
@@ -242,7 +244,10 @@ function useSessionSections(filter: ListFilter, now: Date) {
       (session) => mostUrgent([own(session), ...workers(session).map((row) => own(row.session))]),
       (session) => 1 + workers(session).length,
     );
-    return { waiting, pinned, tree, workers, own };
+    const newest = [...rest].sort((a, b) => lastActivity(b) - lastActivity(a));
+    const working = newest.filter((session) => own(session) === 'working');
+    const recent = newest.filter((session) => own(session) !== 'working');
+    return { waiting, pinned, tree, workers, own, working, recent };
   }, [sessions, prompts, filter.archived]);
   return { list, sessions, groups };
 }
@@ -253,13 +258,13 @@ export function WaitingSessions({ filter, selectedId, keep, now }: { filter: Lis
   if (waiting.length === 0) return null;
   return (
     <section className="place-computer sessions-waiting" aria-labelledby="sessions-waiting">
-      <h2 className="place-computer__head">
-        <StatusGlyph work="needsYou" decorative />
-        <span className="place-computer__name" id="sessions-waiting">
-          {commonCopy.statusGroup.needsYou}
-        </span>
-        <span className="place-computer__count t-caption">{sessionsCopy.footer.count(waiting.length)}</span>
-      </h2>
+      <SectionHeader
+        id="sessions-waiting"
+        title={commonCopy.statusGroup.needsYou}
+        lead={<StatusGlyph work="needsYou" decorative />}
+        count={waiting.length}
+        countLabel={sessionsCopy.footer.count(waiting.length)}
+      />
       <ul className="list-section__rows">
         {waiting.map((session) => (
           <SessionRow key={session.id} session={session} now={now} to={transcriptPath(session.id, {}, keep)} selected={session.id === selectedId} />
@@ -287,6 +292,18 @@ export function SessionsListPane({
   const { pinned } = groups;
   const sources = list.data?.pages[0]?.data.sources;
   const folds = useFolds();
+  const grouped = sessionsGrouped.use() === 1;
+  const flat = (label: string, rows: SessionSummary[]) =>
+    rows.length > 0 ? (
+      <section className="place-computer sessions-flat" aria-label={label}>
+        <SectionHeader title={label} count={rows.length} countLabel={sessionsCopy.footer.count(rows.length)} />
+        <ul className="list-section__rows">
+          {rows.map((session) => (
+            <SessionRow key={session.id} session={session} now={now} to={transcriptPath(session.id, {}, keep)} selected={session.id === selectedId} />
+          ))}
+        </ul>
+      </section>
+    ) : null;
 
   let body: ReactNode;
   if (!list.data) {
@@ -296,6 +313,9 @@ export function SessionsListPane({
       <div className="empty-state">
         <p>{sessionsCopy.empty}</p>
         <p className="t-subheadline">{sessionsCopy.emptyDetail}</p>
+        <Link to={paths.devices()} className="button">
+          {sessionsCopy.emptyConnect}
+        </Link>
       </div>
     ) : (
       <EmptyState action={{ label: sessionsCopy.filter.clear, onClick: () => onFilter({ kind: 'interactive', repo: null, machine: null, period: 'all' }) }}>
@@ -308,11 +328,12 @@ export function SessionsListPane({
       <>
         {pinned.length > 0 ? (
           <section className="place-computer" aria-label={manageCopy.pinned}>
-            <h2 className="place-computer__head">
-              <Glyph name="pinned" size={14} />
-              <span className="place-computer__name">{manageCopy.pinned}</span>
-              <span className="place-computer__count t-caption">{sessionsCopy.footer.count(pinned.length)}</span>
-            </h2>
+            <SectionHeader
+              title={manageCopy.pinned}
+              lead={<Glyph name="pinned" size={14} />}
+              count={pinned.length}
+              countLabel={sessionsCopy.footer.count(pinned.length)}
+            />
             <ul className="list-section__rows">
               {pinned.map((session) => (
                 <SessionRow key={session.id} session={session} now={now} to={transcriptPath(session.id, {}, keep)} selected={session.id === selectedId} />
@@ -320,20 +341,22 @@ export function SessionsListPane({
             </ul>
           </section>
         ) : null}
-        {groups.tree.map((computer, index) => {
+        {grouped ? null : flat(commonCopy.statusGroup.working, groups.working)}
+        {grouped ? null : flat(sessionsCopy.recentSection, groups.recent)}
+        {(grouped ? groups.tree : []).map((computer, index) => {
           const computerFolded = folds.isFolded('computer', computer.machine);
           return (
             <section key={computer.machine} className="place-computer" aria-labelledby={`sessions-computer-${index}`}>
-              <h2 className="place-computer__head">
-                <FoldButton folded={computerFolded} onToggle={() => folds.toggle('computer', computer.machine)}>
-                  <Glyph name="computer" size={14} />
-                  <span className="place-computer__name" id={`sessions-computer-${index}`}>
-                    {computer.machine}
-                  </span>
-                  {computerFolded ? <FoldedStatus statuses={computer.repos.flatMap((repo) => repo.branches.map((branch) => branch.status))} /> : null}
-                  <span className="place-computer__count t-caption">{sessionsCopy.footer.count(computer.count)}</span>
-                </FoldButton>
-              </h2>
+              <SectionHeader
+                id={`sessions-computer-${index}`}
+                title={computer.machine}
+                lead={<Glyph name="computer" size={14} />}
+                note={computerFolded ? <FoldedStatus statuses={computer.repos.flatMap((repo) => repo.branches.map((branch) => branch.status))} /> : null}
+                count={computer.count}
+                countLabel={sessionsCopy.footer.count(computer.count)}
+                expanded={!computerFolded}
+                onToggle={() => folds.toggle('computer', computer.machine)}
+              />
               {(computerFolded ? [] : computer.repos).map((repo) => {
                 const repoFolded = folds.isFolded('repo', repo.key);
                 return (
@@ -436,7 +459,6 @@ export function SessionsListPane({
 
   return (
     <>
-      <FilterBar filter={filter} onChange={onFilter} />
       {list.data && list.isError && !list.isFetchNextPageError ? (
         <div className="sessions-banner">
           <Banner icon="warning" action={{ label: commonCopy.retry, onClick: () => void list.refetch() }}>
@@ -446,6 +468,88 @@ export function SessionsListPane({
       ) : null}
       <div>{body}</div>
     </>
+  );
+}
+
+const lastActivity = (session: SessionSummary) => (parseInstant(session.last_at) ?? parseInstant(session.started_at))?.getTime() ?? 0;
+
+/** "Filter", beside the search field: every filter of the list and how it is grouped. */
+export function FilterMenu({ filter, onChange }: { filter: ListFilter; onChange: (filter: ListFilter) => void }) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const grouped = sessionsGrouped.use() === 1;
+  const copy = sessionsCopy.filter;
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (event: MouseEvent) => {
+      if (!root.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [open]);
+  return (
+    <div
+      className="sessions-filter-menu"
+      ref={root}
+      onKeyDown={(event) => {
+        if (!open || event.key !== 'Escape') return;
+        event.preventDefault();
+        event.stopPropagation();
+        setOpen(false);
+        button.current?.focus();
+      }}
+    >
+      <button
+        ref={button}
+        type="button"
+        className="button"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+      >
+        <Icon name="filter" size={14} />
+        {copy.button}
+      </button>
+      {open ? (
+        <div className="sessions-filter-menu__panel" role="dialog" aria-label={copy.button}>
+          <FilterBar filter={filter} onChange={onChange} />
+          <label className="sessions-filter-menu__group">
+            <input type="checkbox" checked={grouped} onChange={(event) => sessionsGrouped.set(event.target.checked ? 1 : 0)} />
+            {copy.grouped}
+          </label>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** The filters in force, under the search field, each removed on its own. */
+export function ActiveFilters({ filter, onChange }: { filter: ListFilter; onChange: (filter: ListFilter) => void }) {
+  const copy = sessionsCopy.filter;
+  const active: [string, Partial<ListFilter>][] = [];
+  if (filter.kind === 'automation') active.push([copy.automation, { kind: 'interactive' }]);
+  if (filter.kind === 'all') active.push([copy.everyKind, { kind: 'interactive' }]);
+  if (filter.archived) active.push([manageCopy.archivedFilter, { archived: false }]);
+  if (filter.repo) active.push([filter.repo, { repo: null }]);
+  if (filter.machine) active.push([filter.machine, { machine: null }]);
+  if (filter.period !== 'all') active.push([filter.period === 'week' ? copy.periodWeek : copy.periodMonth, { period: 'all' }]);
+  if (active.length === 0) return null;
+  return (
+    <div className="sessions-filters" role="group" aria-label={copy.active}>
+      {active.map(([label, reset]) => (
+        <button
+          key={label}
+          type="button"
+          className="chip-toggle is-active"
+          aria-label={copy.remove(label)}
+          onClick={() => onChange({ ...filter, ...reset })}
+        >
+          {label}
+          <Glyph name="close" size={10} />
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -710,9 +814,7 @@ export function SearchHome({
       {recents.length > 0 ? (
         <section className="list-section" aria-labelledby="sessions-recents">
           <div className="sessions-home__head">
-            <h2 className="list-section__title t-section-header" id="sessions-recents">
-              {copy.recent}
-            </h2>
+            <SectionHeader id="sessions-recents" title={copy.recent} />
             <button type="button" className="button button--plain t-footnote" onClick={onClearRecents}>
               {copy.recentClear}
             </button>
@@ -735,9 +837,7 @@ export function SearchHome({
         </section>
       ) : null}
       <section className="list-section" aria-labelledby="sessions-tokens">
-        <h2 className="list-section__title t-section-header" id="sessions-tokens">
-          {copy.tokens}
-        </h2>
+        <SectionHeader id="sessions-tokens" title={copy.tokens} />
         <div className="sessions-tokens">
           {tokenSuggestions(facets, latest, now).map((token) => (
             <button
@@ -755,9 +855,7 @@ export function SearchHome({
       </section>
       {latest.length > 0 ? (
         <section className="list-section" aria-labelledby="sessions-latest">
-          <h2 className="list-section__title t-section-header" id="sessions-latest">
-            {copy.latest}
-          </h2>
+          <SectionHeader id="sessions-latest" title={copy.latest} />
           <ul className="list-section__rows">
             {latest.map((session) => (
               <SessionRow key={session.id} session={session} now={now} to={transcriptPath(session.id, {}, keep)} />

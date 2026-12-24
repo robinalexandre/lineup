@@ -39,7 +39,7 @@ struct FollowUpsSettings: View {
                     if open.isEmpty {
                         Text(SettingsCopy.string("settings.followups.empty"))
                             .font(.hub.rowContext)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.hub.rowSecondary)
                     }
                     ForEach(open) { row($0) }
                 } header: {
@@ -114,7 +114,7 @@ struct FollowUpsSettings: View {
                     .font(.hub.rowTitle)
                 Text(item.subject)
                     .font(.hub.rowContext)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                 Text(Self.status(item))
                     .font(.footnote)
                     .foregroundStyle(item.status == .asked ? Color.hub.statusPendingText : .secondary)
@@ -225,7 +225,7 @@ struct FollowUpDayEditor: View {
                     .font(.hub.rowTitle)
                 Text(followUp.subject)
                     .font(.hub.rowContext)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
             }
             Section {
                 if isSent {

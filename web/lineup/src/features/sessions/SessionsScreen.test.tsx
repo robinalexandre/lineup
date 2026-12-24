@@ -46,10 +46,13 @@ function open(path: string, extra?: MockRoutes) {
 }
 
 describe('Sessions list', () => {
+  beforeEach(() => window.localStorage.setItem('lineup.sessions.grouped', '1'));
+  afterEach(() => window.localStorage.removeItem('lineup.sessions.grouped'));
+
   it('lists the sessions by computer, repo and branch, with their last prompt and PR capsules', async () => {
     open('/session');
     const mac = await screen.findByRole('region', { name: 'mac' });
-    expect(within(mac).getByText('5 sessions')).toBeInTheDocument();
+    expect(within(mac).getByLabelText('5 sessions')).toBeInTheDocument();
     expect(within(mac).getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent)).toEqual(['widgets', 'lineup']);
     // Under a repo, one node per worktree and branch, the latest first.
     expect(
@@ -76,7 +79,7 @@ describe('Sessions list', () => {
       'https://github.com/acme/widgets/pull/412',
     );
     const windows = screen.getByRole('region', { name: 'windows' });
-    expect(within(windows).getByText('2 sessions')).toBeInTheDocument();
+    expect(within(windows).getByLabelText('2 sessions')).toBeInTheDocument();
     expect(within(windows).getAllByRole('link')[0]).toHaveTextContent('shop-api');
     expect(await screen.findByText('Indexé depuis le 22 nov. · 8 sessions')).toBeInTheDocument();
     expect(screen.getByText(/^mac · il y a 5/)).toBeInTheDocument();
@@ -102,7 +105,7 @@ describe('Sessions list', () => {
 
     await user.click(fold(/^mac/));
     expect(within(mac).queryAllByRole('heading', { level: 3 })).toEqual([]);
-    expect(within(mac).getByText('5 sessions')).toBeInTheDocument();
+    expect(within(mac).getByLabelText('5 sessions')).toBeInTheDocument();
 
     view.unmount();
     open('/session');
@@ -129,7 +132,7 @@ describe('Sessions list', () => {
     // Out of the tree: it names its own place, and shows once.
     expect(importer).toHaveTextContent('fix/importer/paris-dates');
     expect(within(mac).queryByRole('link', { name: /Fix the statement importer dates/ })).toBeNull();
-    const filters = screen.getByRole('button', { name: 'Automatisations' });
+    const filters = screen.getByRole('button', { name: 'Filtrer' });
     expect(waiting.compareDocumentPosition(filters) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const tower = screen.getByRole('region', { name: 'tower' });
     expect(within(tower).getByRole('heading', { level: 3 })).toHaveTextContent('Sans dépôt');
@@ -139,6 +142,7 @@ describe('Sessions list', () => {
   it('filters by kind, repo and computer through the API', async () => {
     const { calls } = open('/session');
     await screen.findByRole('region', { name: 'mac' });
+    await userEvent.click(screen.getByRole('button', { name: 'Filtrer' }));
     await userEvent.click(screen.getByRole('button', { name: 'Automatisations' }));
     await waitFor(() => expect(calls.some((call) => call.path.includes('kind=automation'))).toBe(true));
     await userEvent.selectOptions(await screen.findByRole('combobox', { name: 'Ordinateur' }), 'windows');
@@ -150,7 +154,8 @@ describe('Sessions list', () => {
   it('says when nothing was uploaded yet', async () => {
     open('/session', { 'GET /hub/v1/sessions': { body: sessionFixtures.empty } });
     expect(await screen.findByText('Aucune session envoyée.')).toBeInTheDocument();
-    expect(screen.getByText('Le hook d’envoi n’a encore rien transmis.')).toBeInTheDocument();
+    expect(screen.getByText(/Connecte un ordinateur/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Connecter un ordinateur' })).toHaveAttribute('href', expect.stringContaining('/settings/devices'));
   });
 
   it('says it is offline with nothing kept', async () => {
@@ -164,6 +169,37 @@ describe('Sessions list', () => {
     );
     renderApp('/session');
     expect(await screen.findByText('Hors ligne, et rien en mémoire pour l’instant.')).toBeInTheDocument();
+  });
+});
+
+describe('Sessions flat list', () => {
+  beforeEach(() => window.localStorage.removeItem('lineup.sessions.grouped'));
+
+  it('lists what works and what is recent, each row naming its place, until grouping is asked for', async () => {
+    open('/session');
+    const recent = await screen.findByRole('region', { name: 'Récentes' });
+    expect(screen.queryByRole('region', { name: 'mac' })).toBeNull();
+    const importer = screen.getByRole('link', { name: /Fix the statement importer dates/ });
+    expect(importer).toHaveTextContent('fix/importer/paris-dates');
+    expect(importer).toHaveTextContent('mac');
+    expect(recent).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Filtrer' }));
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Grouper par ordinateur et dépôt' }));
+    expect(await screen.findByRole('region', { name: 'mac' })).toBeInTheDocument();
+    expect(window.localStorage.getItem('lineup.sessions.grouped')).toBe('1');
+    window.localStorage.removeItem('lineup.sessions.grouped');
+  });
+
+  it('shows an active filter as a chip that removes it', async () => {
+    open('/session');
+    await screen.findByRole('region', { name: 'Récentes' });
+    await userEvent.click(screen.getByRole('button', { name: 'Filtrer' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Automatisations' }));
+    await userEvent.keyboard('{Escape}');
+    const chip = await screen.findByRole('button', { name: /Retirer.*Automatisations/ });
+    await userEvent.click(chip);
+    expect(screen.queryByRole('button', { name: /Retirer.*Automatisations/ })).toBeNull();
   });
 });
 
@@ -410,6 +446,7 @@ describe('Transcript', () => {
   });
 
   it('goes back to the list when the session is gone', async () => {
+    window.localStorage.setItem('lineup.sessions.grouped', '1');
     const { router } = open('/session/0b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e');
     expect(await screen.findByRole('region', { name: 'mac' })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/lineup/session');

@@ -63,7 +63,7 @@ struct SearchScreen: View {
         #if os(iOS)
         .listStyle(.insetGrouped)
         .listSectionSpacing(.compact)
-        .searchable(text: $text, prompt: Text(SearchCopy.string("search.field.prompt")))
+        .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: Text(SearchCopy.string("search.field.prompt")))
         .searchFocused($searchFocused)
         .onSubmit(of: .search) { submit(engine) }
         .safeAreaBar(edge: .top) { scopeBar }
@@ -160,7 +160,7 @@ struct SearchScreen: View {
                         Label {
                             Text(recent).foregroundStyle(.primary)
                         } icon: {
-                            Image(systemName: "clock.arrow.circlepath").foregroundStyle(.secondary)
+                            Image(systemName: "clock.arrow.circlepath").foregroundStyle(Color.hub.rowSecondary)
                         }
                         .font(.hub.body)
                         .frame(maxWidth: .infinity, minHeight: rowMinimum, alignment: .leading)
@@ -298,12 +298,12 @@ struct SearchScreen: View {
                     if error.isConnectivity {
                         Label(SearchCopy.string("search.sessions.offline"), systemImage: "wifi.slash")
                             .font(.hub.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.hub.rowSecondary)
                     } else {
                         HStack {
                             Label(SearchCopy.errorMessage(error), systemImage: "exclamationmark.triangle")
                                 .font(.hub.footnote)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Color.hub.rowSecondary)
                             Spacer()
                             Button(CommonCopy.retry) {
                                 sessionSearch.cancel()

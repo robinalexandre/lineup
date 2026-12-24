@@ -43,14 +43,17 @@ const main = () => document.querySelector('main')!;
 
 describe('Sessions in English', () => {
   it('lists the sessions by computer, repo and branch', async () => {
+    window.localStorage.setItem('lineup.sessions.grouped', '1');
     open('/session');
     const mac = await screen.findByRole('region', { name: 'mac' });
     expect(within(mac).getByRole('link', { name: 'Open PR #412' })).toBeInTheDocument();
-    expect(within(mac).getByText('5 sessions')).toBeInTheDocument();
+    expect(within(mac).getByLabelText('5 sessions')).toBeInTheDocument();
     expect(within(mac).getByText('worktree hub-app')).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'windows' })).toBeInTheDocument();
     expect(await screen.findByText(/^Indexed since (22 Nov|Nov 22) · 8 sessions$/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Filter' }));
     expect(screen.getByRole('button', { name: 'Automations' })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Group by computer and repo' })).toBeChecked();
     expect(frenchLeft(main(), data)).toEqual([]);
   });
 

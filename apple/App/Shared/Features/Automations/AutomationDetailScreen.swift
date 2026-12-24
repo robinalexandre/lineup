@@ -20,6 +20,7 @@ struct AutomationDetailScreen: View {
     @State private var renewing = false
     @State private var running = false
     @State private var working = false
+    @State private var newSecretPending = false
     @State private var gone = false
     @State private var secret: String?
     /// One key per tap of "Run now" until it went through, so a retry starts one run.
@@ -184,7 +185,8 @@ struct AutomationDetailScreen: View {
                 }
             }
             Button(AutomationsCopy.string("automations.secret.renew"), systemImage: "key") { renewing = true }
-                .disabled(working)
+                .disabled(working && !newSecretPending)
+                .showsProgress(newSecretPending, expecting: .quick)
         } header: {
             Text(AutomationsCopy.string("automations.secret.url"))
         } footer: {
@@ -315,8 +317,12 @@ struct AutomationDetailScreen: View {
 
     private func renewSecret() async {
         working = true
+        newSecretPending = true
         problem = nil
-        defer { working = false }
+        defer {
+            working = false
+            newSecretPending = false
+        }
         do throws(APIError) {
             secret = try await client.send(Routes.Automations.newWebhookSecret(id)).webhookSecret
         } catch {

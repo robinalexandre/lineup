@@ -27,6 +27,7 @@ import { remoteCopy } from './copy';
 import { agentSupports, remoteErrorText, sessionAgent } from './model';
 import { agentsOffered, COMMANDS_KEY, queueOffered, takeOverOffered, trusted, useRemoteStatus } from './queries';
 import { TakeOverDialog } from './TakeOver';
+import { PendingButton } from '../../../design/PendingButton';
 
 /** The session's messages that can still change, in the order its computer takes them. */
 export function waitingOf(commands: readonly RemoteCommand[]): RemoteCommand[] {
@@ -38,16 +39,20 @@ export function waitingOf(commands: readonly RemoteCommand[]): RemoteCommand[] {
 function useQueueWrite(sessionId: string) {
   const toast = useToast();
   const queryClient = useQueryClient();
-  return async (run: () => Promise<unknown>, done?: string) => {
+  const [running, setRunning] = useState<string | null>(null);
+  const write = async (run: () => Promise<unknown>, done?: string, name: string | null = null) => {
+    setRunning(name);
     try {
       await trusted(run);
       if (done) toast.show({ text: done });
     } catch (error) {
       toast.show({ text: remoteErrorText(error) });
     } finally {
+      setRunning(null);
       void queryClient.invalidateQueries({ queryKey: [...COMMANDS_KEY, sessionId] });
     }
   };
+  return { write, running };
 }
 
 const HELD_BY_TERMINAL = ['open_in_terminal', 'terminal_busy', 'terminal_stays'];
@@ -65,7 +70,7 @@ export function QueueActions({
   takesOver?: boolean;
 }) {
   const copy = remoteCopy.queue;
-  const write = useQueueWrite(sessionId);
+  const { write, running } = useQueueWrite(sessionId);
   const [editing, setEditing] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   if (!queueOffered()) return null;
@@ -74,12 +79,12 @@ export function QueueActions({
     return (
       <span className="remote-queue" role="group" aria-label={copy.paused}>
         <span className="remote-queue__note t-footnote t-secondary">{copy.paused}</span>
-        <button type="button" className="button button--plain" onClick={() => void write(() => retryCommand(hub, command.id), copy.retried)}>
+        <PendingButton className="button--plain" pending={running === 'retry'} expecting="seconds" disabled={running !== null && running !== 'retry'} onClick={() => void write(() => retryCommand(hub, command.id), copy.retried, 'retry')}>
           {copy.retry}
-        </button>
-        <button type="button" className="button button--plain" onClick={() => void write(() => discardCommand(hub, command.id), copy.discarded)}>
+        </PendingButton>
+        <PendingButton className="button--plain" pending={running === 'discard'} expecting="seconds" disabled={running !== null && running !== 'discard'} onClick={() => void write(() => discardCommand(hub, command.id), copy.discarded, 'discard')}>
           {copy.discard}
-        </button>
+        </PendingButton>
       </span>
     );
   }
@@ -105,14 +110,15 @@ export function QueueActions({
           aria-label={copy.field}
           onChange={(event) => setEditing(event.target.value)}
         />
-        <button
-          type="button"
-          className="button button--plain"
-          disabled={editing.trim() === ''}
-          onClick={() => void write(() => editCommand(hub, command.id, editing.trim())).then(() => setEditing(null))}
+        <PendingButton
+          className="button--plain"
+          pending={running === 'save'}
+          expecting="seconds"
+          disabled={editing.trim() === '' && running !== 'save'}
+          onClick={() => void write(() => editCommand(hub, command.id, editing.trim()), undefined, 'save').then(() => setEditing(null))}
         >
           {copy.save}
-        </button>
+        </PendingButton>
         <button type="button" className="button button--plain" onClick={() => setEditing(null)}>
           {copy.cancelEdit}
         </button>
@@ -147,13 +153,14 @@ export function QueueActions({
         {copy.down}
       </button>
       {next ? (
-        <button
-          type="button"
-          className="button button--plain"
-          onClick={() => void write(() => mergeCommands(hub, [command.id, next.id]), copy.merged)}
+        <PendingButton
+          className="button--plain"
+          pending={running === 'merge'}
+          expecting="seconds"
+          onClick={() => void write(() => mergeCommands(hub, [command.id, next.id]), copy.merged, 'merge')}
         >
           {copy.merge}
-        </button>
+        </PendingButton>
       ) : null}
     </span>
   );
@@ -186,16 +193,17 @@ export function useTaskStopper(
 /** "Continue" under the session's latest message when its reply was cut off and nothing newer waits. */
 export function ContinueButton({ commands, sessionId }: { commands: readonly RemoteCommand[]; sessionId: string }) {
   const copy = remoteCopy.queue;
-  const write = useQueueWrite(sessionId);
+  const { write, running } = useQueueWrite(sessionId);
   if (!queueOffered()) return null;
   const latest = commands.find((command) => command.kind === 'send' || command.kind === 'start');
   if (!latest || !latest.cut_off || commands.some((command) => command.state === 'queued' || command.state === 'running')) return null;
   return (
     <p className="remote-queue remote-queue--cutoff">
       <span className="t-footnote t-secondary">{copy.cutOff}</span>
-      <button
-        type="button"
-        className="button button--plain"
+      <PendingButton
+        className="button--plain"
+        pending={running === 'continue'}
+        expecting="seconds"
         onClick={() =>
           void write(() =>
             sendToSession(
@@ -203,11 +211,13 @@ export function ContinueButton({ commands, sessionId }: { commands: readonly Rem
               { session_id: sessionId, text: copy.continueText, permission_mode: latest.permission_mode, pausable: true },
               newIdempotencyKey(),
             ),
+            undefined,
+            'continue',
           )
         }
       >
         {copy.continue}
-      </button>
+      </PendingButton>
     </p>
   );
 }

@@ -13,6 +13,8 @@ struct AccountDetailView: View {
     var showsCalendars = false
     @State private var error: APIError?
     @State private var removing = false
+    @State private var isRemoving = false
+    @State private var isRefreshing = false
     @Environment(\.dismiss) private var dismiss
     @Environment(AppModel.self) private var model
 
@@ -24,7 +26,7 @@ struct AccountDetailView: View {
                 } else {
                     Section {
                         Text(AccountsCopy.string("accounts.gone"))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.hub.rowSecondary)
                     }
                 }
             }
@@ -64,7 +66,7 @@ struct AccountDetailView: View {
                     Text(account.address).font(.hub.rowTitle)
                     Text(accounts.provider(account.provider)?.name ?? account.provider.rawValue)
                         .font(.hub.rowContext)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                 }
             }
             .accessibilityElement(children: .combine)
@@ -88,7 +90,8 @@ struct AccountDetailView: View {
 
         Section {
             Button(AccountsCopy.string("accounts.remove"), role: .destructive) { removing = true }
-                .disabled(busy)
+                .disabled(busy && !isRemoving)
+                .showsProgress(isRemoving)
         }
     }
 
@@ -120,7 +123,7 @@ struct AccountDetailView: View {
                         isOn: Binding(
                             get: { mail.send }, set: { on in change(account, mail: AccountMailChange(send: on)) { $0.services.mail?.send = on } }))
                     if let why = mail.sendWhy {
-                        Text(why).font(.hub.rowContext).foregroundStyle(.secondary)
+                        Text(why).font(.hub.rowContext).foregroundStyle(Color.hub.rowSecondary)
                     }
                 }
                 pauseToggle(mail.paused) { paused in change(account, mail: AccountMailChange(paused: paused)) { $0.services.mail?.paused = paused } }
@@ -167,7 +170,8 @@ struct AccountDetailView: View {
                 Button(AccountsCopy.string("accounts.calendars.refresh"), systemImage: "arrow.clockwise") {
                     Task { await refresh(account) }
                 }
-                .disabled(accounts.working.contains(account.id))
+                .disabled(accounts.working.contains(account.id) && !isRefreshing)
+                .showsProgress(isRefreshing)
             }
         } header: {
             Text(AccountsCopy.service(.calendar))
@@ -284,12 +288,16 @@ struct AccountDetailView: View {
     }
 
     private func refresh(_ account: Account) async {
+        isRefreshing = true
+        defer { isRefreshing = false }
         let refused = await accounts.refreshCalendars(account)
         withAnimation { error = refused }
     }
 
     private func remove() async {
         guard let account = accounts.account(id) else { return }
+        isRemoving = true
+        defer { isRemoving = false }
         if let refused = await accounts.remove(account) {
             withAnimation { error = refused }
             return

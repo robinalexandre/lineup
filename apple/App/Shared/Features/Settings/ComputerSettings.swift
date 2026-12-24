@@ -142,7 +142,7 @@ private struct ComputerPartsSection: View {
             if part == .app, let pairer {
                 Text(SettingsCopy.string("settings.devices.paired_by \(pairer)"))
                     .font(.hub.rowContext)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
             }
             if !paired.isEmpty {
                 if removing == part {
@@ -246,7 +246,7 @@ struct ComputerSettings: View {
             } else {
                 Section {
                     Text(SettingsCopy.string("settings.devices.computer.not_found"))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                 }
             }
         }
@@ -323,7 +323,7 @@ struct ComputerSettings: View {
                 if computer.runnerOnline == false {
                     Text(SettingsCopy.string("settings.devices.computer.sleep.offline"))
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                 }
             }
             if let said {
@@ -331,7 +331,7 @@ struct ComputerSettings: View {
                     SettingsNotice(symbol: "exclamationmark.triangle.fill", tone: .hub.statusAttention, text: said.text)
                 } else {
                     Text(said.text)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                         .accessibilityAddTraits(.updatesFrequently)
                 }
             }

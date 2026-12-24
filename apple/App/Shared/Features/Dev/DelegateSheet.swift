@@ -200,7 +200,7 @@ struct DelegateSheet: View {
                         Text(DelegateTaskCopy.title(task, in: subject))
                         Text(DelegateTaskCopy.detail(task, pushesToPullRequest: subject.pushesToPullRequest))
                             .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.hub.rowSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     .tag(task)

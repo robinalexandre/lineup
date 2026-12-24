@@ -95,7 +95,7 @@ final class TodaySnapshots: XCTestCase {
         await prepare(model, scope: .all)
         let row = try XCTUnwrap(model.overview.state.value?.attention.first { $0.kind == .reminder && $0.reason == .due })
         let actions = TodayActions(
-            router: model.router, overview: model.overview, toasts: model.toasts, open: { model.router.showDetail($0) },
+            router: model.router, overview: model.overview, toasts: model.toasts, isProLocked: { false }, open: { model.router.showDetail($0) },
             repeats: { model.reminders.reminder(id: $0.itemID)?.repeats })
         let markDone = try XCTUnwrap(actions.itemActions(for: row).markDone, "a due reminder has Fait")
         markDone()
@@ -121,7 +121,7 @@ final class TodaySnapshots: XCTestCase {
             .undoToast(model.toasts)
             .lineupEnvironment(model)
         try attach(view, named: "today-news", size: CGSize(width: 1280, height: 1100))
-        let actions = TodayActions(router: model.router, overview: model.overview, toasts: model.toasts, open: { model.router.showDetail($0) })
+        let actions = TodayActions(router: model.router, overview: model.overview, toasts: model.toasts, isProLocked: { false }, open: { model.router.showDetail($0) })
         actions.markAllNewsRead(try XCTUnwrap(model.overview.state.value?.news))
         XCTAssertEqual(model.overview.state.value?.news.map(\.kind), [.handoff])
         XCTAssertEqual(model.toasts.current?.message, TodayCopy.string("today.toast.news_read"))

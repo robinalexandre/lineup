@@ -41,9 +41,9 @@ afterEach(() => {
 describe('Dev screens in English', () => {
   it('shows the pull request list, every section unfolded', async () => {
     const { user } = open('/pr');
-    const attention = await screen.findByRole('region', { name: /To handle \(4\)/ });
+    const attention = await screen.findByRole('region', { name: 'Needs you' });
     expect(within(attention).getByRole('link', { name: /Paginate the order history/ })).toHaveTextContent('CI to rerun');
-    expect(screen.getByRole('region', { name: /Approved, waiting to merge \(3\)/ })).toHaveTextContent('2 ready to merge');
+    expect(screen.getByRole('region', { name: 'Approved, waiting to merge' })).toHaveTextContent('2 ready to merge');
     await user.click(screen.getByRole('button', { name: /Set aside/ }));
     await user.click(screen.getByRole('button', { name: /Recently merged or closed/ }));
     expect(frenchLeft(main(), data())).toEqual([]);
@@ -71,8 +71,8 @@ describe('Dev screens in English', () => {
     const bar = within(pane).getByRole('toolbar');
     await user.click(within(bar).getByRole('button', { name: 'More' }));
     expect(frenchLeft(main(), data())).toEqual([]);
-    await user.click(screen.getByRole('menuitem', { name: /Acknowledge…/ }));
-    const ack = screen.getByRole('dialog', { name: 'Acknowledge' });
+    await user.click(screen.getByRole('menuitem', { name: /Hide with a date/ }));
+    const ack = screen.getByRole('dialog', { name: 'Hide for now' });
     expect(frenchLeft(ack, data())).toEqual([]);
     await user.click(within(ack).getByRole('button', { name: 'Cancel' }));
 
@@ -101,7 +101,7 @@ describe('Dev screens in English', () => {
   it('shows the pipelines and a run with its steps', async () => {
     open('/run/b_29e80fbb', { [`GET ${API}/dev/builds/b_29e80fbb`]: { body: devFixtures.build } });
     const row = await within(list()).findByRole('link', { name: /Deploy shop-api/, current: true });
-    expect(row).toHaveTextContent('acknowledged');
+    expect(row).toHaveTextContent('hidden');
     expect(await within(detail()).findByText('3 tests failed')).toBeInTheDocument();
     expect(detail()).toHaveTextContent('Rerun: from Azure DevOps only.');
     expect(frenchLeft(main(), data(devFixtures.build))).toEqual([]);

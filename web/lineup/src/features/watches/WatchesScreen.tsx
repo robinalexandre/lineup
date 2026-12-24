@@ -28,9 +28,9 @@ import {
 } from '../../api/watches';
 import { newIdempotencyKey } from '../../api/client';
 import { paths } from '../../app/links';
-import { EmptyState, ItemRow, ListDetail, ListSection, SkeletonRow, type ContextPart } from '../../design/components';
+import { CreateButton, EmptyState, ItemRow, ListDetail, ListSection, SkeletonRow, type ContextPart } from '../../design/components';
 import { ConfirmDialog } from '../../design/Dialog';
-import { Icon, type IconName } from '../../design/Icon';
+import type { IconName } from '../../design/Icon';
 import { commonCopy } from '../../shared/copy';
 import { agoAge, parseInstant } from '../../shared/format';
 import { useNow } from '../../shared/hooks';
@@ -169,22 +169,17 @@ export function WatchesScreen() {
     <div className="watches" data-list>
       <header className="watches__header">
         <div>
-          <h1 className="t-title2">{copy.title}</h1>
+          <h1 className="t-title2 screen-title">{copy.title}</h1>
           <p className="t-footnote t-secondary">{copy.subtitle}</p>
         </div>
-        <button
-          type="button"
-          className="button button--icon"
-          aria-label={copy.new}
-          title={copy.new}
+        <CreateButton
+          label={copy.new}
           disabled={!list.data}
           onClick={() => {
             key.current = null;
             setPrompt({ kind: 'new' });
           }}
-        >
-          <Icon name="plus" size={18} />
-        </button>
+        />
       </header>
       {list.error ? <AssistantProblem text={assistantErrorText(list.error, copy.off)} onRetry={() => void list.refetch()} /> : null}
       {list.isPending ? (

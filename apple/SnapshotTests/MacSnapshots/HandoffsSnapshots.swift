@@ -233,7 +233,8 @@ final class HandoffsStoreTests: XCTestCase {
             await model.handoffs.refresh()
             let notes = model.handoffs.handoffs
             let forYou = notes.grouped(in: .forYou).flatMap(\.handoffs).map(\.id)
-            XCTAssertEqual(Set(forYou), ["2026-11-26-flaky-e2e", "2026-11-26-fix-the-importer", "2026-11-25-ops-notes", "2026-11-25-payments-review"])
+            XCTAssertEqual(Set(forYou), ["2026-11-26-flaky-e2e", "2026-11-26-fix-the-importer", "2026-11-25-payments-review"])
+            XCTAssertTrue(notes.grouped(in: .open).flatMap(\.handoffs).contains { $0.id == "2026-11-25-ops-notes" }, "a finished run waits for nobody")
             XCTAssertEqual(notes.grouped(in: .open).map(\.title), ["widgets", "Général"])
             XCTAssertEqual(notes.grouped(in: .closed).flatMap(\.handoffs).count, 2)
         }

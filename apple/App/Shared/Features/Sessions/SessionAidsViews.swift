@@ -94,7 +94,7 @@ struct ComposerSuggestionsView: View {
             if let notice {
                 Text(notice)
                     .font(.hub.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(Spacing.s)
                     .accessibilityIdentifier("SessionMenuNotice")
@@ -122,13 +122,13 @@ struct ComposerSuggestionsView: View {
                     if let tag = row.tag {
                         Text(verbatim: tag)
                             .font(.hub.ref(.caption))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.hub.rowSecondary)
                     }
                 }
                 if let secondary = row.secondary {
                     Text(verbatim: secondary)
                         .font(.hub.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                         .lineLimit(1)
                 }
             }
@@ -192,7 +192,7 @@ struct SavedPromptsMenu: View {
         } label: {
             Label(SessionAidsCopy.string("saved.button"), systemImage: "text.badge.star")
                 .labelStyle(.iconOnly)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
                 .frame(minWidth: HubSize.touchTarget, minHeight: HubSize.touchTarget)
         }
         .menuIndicator(.hidden)
@@ -293,7 +293,8 @@ struct SavedPromptsSheet: View {
     private var saveButton: some View {
         Button(CommonCopy.save, action: save)
             .keyboardShortcut(.return, modifiers: .command)
-            .disabled(!canSave)
+            .disabled(!canSave && !saving)
+            .showsProgress(saving, expecting: .quick)
             .accessibilityIdentifier("SavedPromptsSave")
     }
 
@@ -309,14 +310,14 @@ struct SavedPromptsSheet: View {
                 } else {
                     Text(SessionAidsCopy.string("saved.no_repo"))
                         .font(.hub.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                 }
             }
             Section {
                 if items.wrappedValue.isEmpty {
                     Text(SessionAidsCopy.string("saved.sheet.empty"))
                         .font(.hub.body)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                 }
                 ForEach(items) { $item in
                     SavedPromptRow(

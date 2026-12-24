@@ -118,10 +118,10 @@ struct StateLine: View {
         Label {
             Text(text).fixedSize(horizontal: false, vertical: true)
         } icon: {
-            Image(systemName: symbol).foregroundStyle(.secondary)
+            Image(systemName: symbol).foregroundStyle(Color.hub.rowSecondary)
         }
         .font(.subheadline)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(Color.hub.rowSecondary)
     }
 
     @ViewBuilder private var button: some View {
@@ -211,7 +211,7 @@ struct CheckRow: View {
                 if showsRerun && isOffline {
                     Text(CommonCopy.unavailableOffline)
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                 }
             }
             .accessibilityElement(children: .combine)
@@ -243,7 +243,7 @@ struct CheckRow: View {
             if opensSteps {
                 Image(systemName: "chevron.forward")
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                     .accessibilityHidden(true)
             }
         }
@@ -262,7 +262,7 @@ struct ChangeRow: View {
         HStack(alignment: .firstTextBaseline, spacing: Spacing.m) {
             Image(systemName: line.symbol)
                 .font(.subheadline.weight(.medium))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
                 .frame(width: HubSize.statusGlyph)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: Spacing.xs) {
@@ -272,20 +272,20 @@ struct ChangeRow: View {
                     if line.isBot {
                         Text(DevCopy.string("dev.change.bot"))
                             .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.hub.rowSecondary)
                     }
                 }
                 if let file = line.file {
                     Text(file)
                         .font(.hub.ref(.footnote))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                         .lineLimit(1)
                         .truncationMode(.middle)
                 }
                 if let detail = line.detail {
                     Text(detail)
                         .font(.hub.ref(.footnote))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                         .textSelection(.enabled)
                 }
                 if let quote = line.quote {
@@ -329,12 +329,12 @@ struct InfoRow: View {
     var body: some View {
         ViewThatFits(in: .horizontal) {
             HStack(alignment: .firstTextBaseline, spacing: Spacing.m) {
-                Text(label).foregroundStyle(.secondary)
+                Text(label).foregroundStyle(Color.hub.rowSecondary)
                 Spacer(minLength: Spacing.m)
                 valueText.multilineTextAlignment(.trailing)
             }
             VStack(alignment: .leading, spacing: Spacing.xxs) {
-                Text(label).foregroundStyle(.secondary)
+                Text(label).foregroundStyle(Color.hub.rowSecondary)
                 valueText
             }
         }
@@ -487,7 +487,7 @@ struct DetailHeader<Chips: View>: View {
             if let subtitle {
                 Text(subtitle)
                     .font(subtitleMonospaced ? .hub.ref(.subheadline) : .subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .textSelection(.enabled)

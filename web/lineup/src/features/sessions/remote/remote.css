@@ -18,15 +18,6 @@
   justify-content: center;
 }
 
-.sidebar__count--attention {
-  min-width: 18px;
-  padding: 0 5px;
-  border-radius: var(--radius-capsule);
-  background: var(--status-attention);
-  color: var(--tint-contrast);
-  text-align: center;
-}
-
 .remote-dock {
   flex: none;
   display: grid;

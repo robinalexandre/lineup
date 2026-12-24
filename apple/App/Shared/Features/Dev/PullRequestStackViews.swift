@@ -104,7 +104,7 @@ struct PullRequestStackSection: View {
             if stack.isStacked { Divider() }
             Label(DevCopy.named(flag.0), systemImage: flag.1)
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(Spacing.cardPadding)
         }
@@ -129,7 +129,7 @@ private struct MemberLine: View {
                     .lineLimit(2)
                 Text(detail)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
             }
             Spacer(minLength: 0)
         }

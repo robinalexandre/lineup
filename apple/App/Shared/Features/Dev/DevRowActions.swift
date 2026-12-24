@@ -55,7 +55,7 @@ enum PRActions {
     static func unfoldButtons(_ pr: PullRequest, _ actions: DevActions) -> [RowActionButtons.Item] {
         var items: [RowActionButtons.Item] = []
         if pr.attention {
-            items.append(.init(DevCopy.string("dev.action.ack"), symbol: "bell.slash", prominent: true) { acknowledgeNow(pr, actions) })
+            items.append(.init(DevCopy.string("dev.action.ack"), symbol: "eye.slash", prominent: true) { acknowledgeNow(pr, actions) })
         } else if pr.ack != nil {
             items.append(.init(DevCopy.string("dev.action.reactivate"), symbol: "bell", prominent: true) { reactivateNow(pr, actions) })
         } else if pr.parked != nil {
@@ -72,7 +72,7 @@ enum PRActions {
     }
 
     static func acknowledge(_ pr: PullRequest, _ actions: DevActions) -> ItemAction {
-        ItemAction(DevCopy.string("dev.action.ack"), symbol: "bell.slash", role: .primary, key: "a") {
+        ItemAction(DevCopy.string("dev.action.ack"), symbol: "eye.slash", role: .primary, key: "a") {
             acknowledgeNow(pr, actions)
         }
     }
@@ -100,13 +100,13 @@ enum PRActions {
     // What the actions do, for the detail's buttons and menus.
 
     static func acknowledgeNow(_ pr: PullRequest, _ actions: DevActions) {
-        actions.undoable(DevCopy.string("dev.toast.acked \(pr.ref)"), symbol: "bell.slash.fill") {
+        actions.undoable(DevCopy.string("dev.toast.acked \(pr.ref)"), symbol: "eye.slash.fill") {
             actions.store.acknowledge(pr: pr.id, until: nil, note: nil, remindOn: nil)
         }
     }
 
     static func reactivateNow(_ pr: PullRequest, _ actions: DevActions) {
-        actions.undoable(DevCopy.string("dev.toast.reactivated \(pr.ref)"), symbol: "bell.fill") {
+        actions.undoable(DevCopy.string("dev.toast.reactivated \(pr.ref)"), symbol: "eye.fill") {
             actions.store.unacknowledge(pr: pr.id)
         }
     }
@@ -166,7 +166,7 @@ enum RunActions {
         if run.ack != nil {
             return [
                 ItemAction(DevCopy.string("dev.action.reactivate"), symbol: "bell", role: .primary) {
-                    actions.undoable(DevCopy.string("dev.toast.run_reactivated \(run.runTitle)"), symbol: "bell.fill") {
+                    actions.undoable(DevCopy.string("dev.toast.run_reactivated \(run.runTitle)"), symbol: "eye.fill") {
                         actions.store.unacknowledge(run: run.id)
                     }
                 },
@@ -174,8 +174,8 @@ enum RunActions {
         }
         guard run.status == .failed else { return [] }
         return [
-            ItemAction(DevCopy.string("dev.action.ack"), symbol: "bell.slash", role: .primary, key: "a") {
-                actions.undoable(DevCopy.string("dev.toast.run_acked \(run.runTitle)"), symbol: "bell.slash.fill") {
+            ItemAction(DevCopy.string("dev.action.ack"), symbol: "eye.slash", role: .primary, key: "a") {
+                actions.undoable(DevCopy.string("dev.toast.run_acked \(run.runTitle)"), symbol: "eye.slash.fill") {
                     actions.store.acknowledge(run: run.id, note: nil)
                 }
             },

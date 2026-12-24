@@ -30,6 +30,7 @@ struct PasswordFillSheet: View {
     @State private var password = ""
     @State private var code = ""
     @State private var working = false
+    @State private var vaultInUse: String?
     @State private var problem: String?
     @State private var step: Step?
     /// The page the code is for: the one the last answer showed, not the one the sheet opened on.
@@ -123,13 +124,15 @@ struct PasswordFillSheet: View {
                 case .login:
                     ToolbarItem(placement: .confirmationAction) {
                         Button(BrowserCopy.string("browser.fill.button")) { Task { await fill() } }
-                            .disabled(!sendable || working)
+                            .disabled(!sendable && !working)
+                            .showsProgress(working && vaultInUse == nil)
                             .accessibilityIdentifier("fill.send")
                     }
                 case .code:
                     ToolbarItem(placement: .confirmationAction) {
                         Button(BrowserCopy.string("browser.fill.code.send")) { Task { await sendCode() } }
-                            .disabled(!codeSendable || working)
+                            .disabled(!codeSendable && !working)
+                            .showsProgress(working)
                             .accessibilityIdentifier("fill.code.send")
                     }
                 case .checking:
@@ -191,7 +194,8 @@ struct PasswordFillSheet: View {
                             } label: {
                                 Label(BrowserCopy.string("browser.fill.vault \(PasswordVault.name(vault))"), systemImage: "lock.shield")
                             }
-                            .disabled(working)
+                            .disabled(working && vaultInUse != vault)
+                            .showsProgress(vaultInUse == vault)
                             .accessibilityIdentifier("fill.vault.\(vault)")
                         }
                     } footer: {
@@ -294,7 +298,11 @@ struct PasswordFillSheet: View {
         guard !working, let origin = field.origin else { return }
         wipe()
         working = true
-        defer { working = false }
+        vaultInUse = vault
+        defer {
+            working = false
+            vaultInUse = nil
+        }
         do {
             let answer = try await model.repository.client.send(Routes.Browser.vaultFill(origin: origin, fromChat: fromChat))
             await answered(answer, passwordSent: true)

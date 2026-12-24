@@ -11,7 +11,8 @@ import { offersHunkQuestions, offersPrFiles, offersSessionFeedback } from '../..
 import { paths } from '../../app/links';
 import { commonCopy } from '../../shared/copy';
 import { agoAge, parseInstant, parseMoment, shortDate } from '../../shared/format';
-import { useNow, useOnline } from '../../shared/hooks';
+import { useNarrow, useNow, useOnline } from '../../shared/hooks';
+import { modLabel } from '../../shell/sessionKeys';
 import {
   ActionBar,
   Caption,
@@ -72,6 +73,7 @@ export function PullRequestDetail({ pr }: { pr: PullRequest }) {
   const commands = useDevCommands();
   const query = useDev();
   const online = useOnline();
+  const narrow = useNarrow();
   const now = useNow(30_000);
   // The news stay on screen once the PR is read; the parent keys this view by PR.
   const [shownChanges] = useState(() => (pr.unread > 0 ? pr.changes : []));
@@ -127,8 +129,27 @@ export function PullRequestDetail({ pr }: { pr: PullRequest }) {
     }
     entries.push('separator');
   }
+  const red = pr.checks.some((check) => FAILED_CHECKS.includes(check.state)) && !isFinal(pr.status);
+  // What moves this PR on. Hiding it is not a next step.
+  const nextStep: BarButton | null =
+    primary === 'merge' || primary === 'approve'
+      ? primaryButton
+      : red
+        ? { label: devCopy.action.diagnose, onClick: c.diagnose }
+        : null;
+  const hideButton: BarButton | null = pr.attention
+    ? { label: devCopy.action.ack, onClick: c.acknowledge, title: devCopy.action.ackTooltip }
+    : null;
+  // The next step shows once: in the state card on a wide screen, in the bottom bar on a phone.
+  const barButton: BarButton | null = narrow
+    ? nextStep
+      ? { ...nextStep, prominent: true }
+      : primary === 'acknowledge'
+        ? hideButton
+        : primaryButton
+    : (hideButton ?? (primary === 'open' ? primaryButton : null));
   if (pr.unread > 0) entries.push({ label: devCopy.action.read, onSelect: () => c.markRead(), hint: 'E' });
-  if (primary !== 'acknowledge' && pr.attention) entries.push({ label: devCopy.action.ack, onSelect: c.acknowledge, hint: 'A' });
+  if (hideButton && barButton?.label !== hideButton.label) entries.push({ label: devCopy.action.ack, onSelect: c.acknowledge, hint: 'A' });
   entries.push({ label: devCopy.action.ackOptions, onSelect: () => c.acknowledgeOptions(false), hint: pr.attention ? 'S' : undefined });
   if (pr.ack) entries.push({ label: devCopy.action.reactivate, onSelect: c.reactivate });
   entries.push(
@@ -137,7 +158,8 @@ export function PullRequestDetail({ pr }: { pr: PullRequest }) {
       : { label: devCopy.action.parkOptions, onSelect: c.park, hint: 'P' },
   );
   const toSession = offersSessionFeedback() && !isFinal(pr.status);
-  const failed = pr.checks.some((check) => FAILED_CHECKS.includes(check.state));
+  const failedNames = pr.checks.filter((check) => FAILED_CHECKS.includes(check.state)).map((check) => check.name);
+  const failed = failedNames.length > 0;
   if (toSession && (failed || pr.conflicts)) {
     entries.push('separator');
     if (failed) entries.push({ label: devCopy.toSession.menuCi, onSelect: () => c.sendCi() });
@@ -146,23 +168,14 @@ export function PullRequestDetail({ pr }: { pr: PullRequest }) {
   entries.push(
     'separator',
     { label: devCopy.action.delegate, onSelect: c.delegate },
-    { label: devCopy.action.copyPrompt, onSelect: () => void c.copyPrompt(), hint: 'Ctrl Alt C' },
+    { label: devCopy.action.copyPrompt, onSelect: () => void c.copyPrompt(), hint: modLabel('KeyC', { alt: true }) },
     'separator',
     { label: openLabel(pr.host, 'menu'), onSelect: c.open, hint: 'O' },
     { label: devCopy.action.copyLink, onSelect: c.copyLink },
     'separator',
     { label: devCopy.action.ackRepo, onSelect: c.acknowledgeRepo },
-    { label: devCopy.action.stopWatching, onSelect: () => c.stopWatching(true), destructive: true, hint: 'Ctrl ⌫' },
+    { label: devCopy.action.stopWatching, onSelect: () => c.stopWatching(true), destructive: true, hint: modLabel('Backspace') },
   );
-
-  // What moves this PR on, under the sentence that says what it waits for. Putting it aside is
-  // not a next step: "Acquitter" stays in the bar.
-  const nextStep: BarButton | null =
-    primary === 'merge' || primary === 'approve'
-      ? primaryButton
-      : failed && !isFinal(pr.status)
-        ? { label: devCopy.action.diagnose, onClick: c.diagnose }
-        : null;
 
   const reason = attentionReason(pr);
   const sentence = `${reason ? `${reason}. ` : ''}${waitingPhrase(pr)}.`;
@@ -173,11 +186,58 @@ export function PullRequestDetail({ pr }: { pr: PullRequest }) {
   const ui = useDevUi();
   const startSource = fromPullRequest(pr);
 
+  const news =
+    lines.length > 0 ? (
+      <DetailSection title={devCopy.detail.news} count={lines.length}>
+        <ChangeRows
+          lines={lines}
+          action={(line, index) => {
+            const change = shownChanges[index];
+            if (!toSession || line.kind !== 'comment' || line.bot || !change) return null;
+            return (
+              <button
+                type="button"
+                className="button button--plain dev-change__action"
+                onClick={() => c.sendComment(change.text)}
+                aria-label={devCopy.toSession.commentLabel(line.headline)}
+              >
+                {devCopy.toSession.action}
+              </button>
+            );
+          }}
+        />
+      </DetailSection>
+    ) : null;
+  const ci = (
+    <DetailSection
+      title={devCopy.detail.ci}
+      accessory={<span className={`dev-ci-summary dev-ci-summary--${pr.ci_state}`}>{ciSummary(pr)}</span>}
+    >
+      {pr.checks.length === 0 ? (
+        <p className="dev-card__empty">{devCopy.ci.noChecks}</p>
+      ) : (
+        <ul className="dev-rows">
+          {pr.checks.map((check) => (
+            <CheckRow
+              key={check.name}
+              pr={pr}
+              check={check}
+              canRerun={hostOk && check.can_rerun}
+              offline={offline}
+              onRerun={() => c.rerunCheck(check.name)}
+            />
+          ))}
+        </ul>
+      )}
+    </DetailSection>
+  );
+
   return (
     <article className="dev-detail">
       <ActionBar
         title={ref}
-        primary={primaryButton}
+        primary={barButton}
+        phone={narrow}
         entries={entries}
         extra={
           startSource && startFromSourceOffered() && !isFinal(pr.status)
@@ -208,6 +268,7 @@ export function PullRequestDetail({ pr }: { pr: PullRequest }) {
         {ado && pr.checked ? (
           <StateLine icon="computer">{devCopy.ado.seen(agoAge(parseInstant(pr.checked) ?? now, now))}</StateLine>
         ) : null}
+        {red ? <StateLine icon="failed">{devCopy.state.failedChecks(failedNames.join(', '))}</StateLine> : null}
         {pr.conflicts ? (
           <StateLine icon="merge" action={toSession ? { label: devCopy.toSession.action, onClick: c.sendConflict } : undefined}>
             {devCopy.state.conflict(pr.target)}
@@ -229,7 +290,7 @@ export function PullRequestDetail({ pr }: { pr: PullRequest }) {
             {parkSentence(pr, now)}
           </StateLine>
         ) : null}
-        {nextStep ? (
+        {!narrow && nextStep ? (
           <button type="button" className="button button--primary dev-state__next" onClick={nextStep.onClick} disabled={nextStep.disabled} title={nextStep.title}>
             {nextStep.label}
           </button>
@@ -238,48 +299,8 @@ export function PullRequestDetail({ pr }: { pr: PullRequest }) {
       {ado ? <Caption icon="building">{devCopy.ado.hostOnly}</Caption> : null}
 
       <div className="dev-columns">
-        {lines.length > 0 ? (
-          <DetailSection title={devCopy.detail.news} count={lines.length}>
-            <ChangeRows
-              lines={lines}
-              action={(line, index) => {
-                const change = shownChanges[index];
-                if (!toSession || line.kind !== 'comment' || line.bot || !change) return null;
-                return (
-                  <button
-                    type="button"
-                    className="button button--plain dev-change__action"
-                    onClick={() => c.sendComment(change.text)}
-                    aria-label={devCopy.toSession.commentLabel(line.headline)}
-                  >
-                    {devCopy.toSession.action}
-                  </button>
-                );
-              }}
-            />
-          </DetailSection>
-        ) : null}
-        <DetailSection
-          title={devCopy.detail.ci}
-          accessory={<span className={`dev-ci-summary dev-ci-summary--${pr.ci_state}`}>{ciSummary(pr)}</span>}
-        >
-          {pr.checks.length === 0 ? (
-            <p className="dev-card__empty">{devCopy.ci.noChecks}</p>
-          ) : (
-            <ul className="dev-rows">
-              {pr.checks.map((check) => (
-                <CheckRow
-                  key={check.name}
-                  pr={pr}
-                  check={check}
-                  canRerun={hostOk && check.can_rerun}
-                  offline={offline}
-                  onRerun={() => c.rerunCheck(check.name)}
-                />
-              ))}
-            </ul>
-          )}
-        </DetailSection>
+        {red ? ci : news}
+        {red ? news : ci}
       </div>
 
       <BatchSection pr={pr} news={shownChanges} />

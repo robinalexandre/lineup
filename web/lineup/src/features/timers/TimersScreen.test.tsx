@@ -127,7 +127,8 @@ describe('Minuteurs', () => {
   it('creates a named timer with Nouveau minuteur', async () => {
     const { user } = open();
     await screen.findByRole('heading', { level: 1, name: 'Minuteurs' });
-    await user.click(screen.getByRole('button', { name: 'Nouveau minuteur' }));
+    await user.click(screen.getByRole('button', { name: 'Nouveau' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Minuteur' }));
     const dialog = screen.getByRole('dialog', { name: 'Nouveau minuteur' });
     await user.click(within(dialog).getByRole('button', { name: `10${NBSP}min` }));
     expect(within(dialog).getByText('10:00')).toBeInTheDocument();

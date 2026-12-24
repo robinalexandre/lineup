@@ -80,7 +80,7 @@ struct NotificationSettings: View {
                         Text(SettingsCopy.string("settings.notifications.work"))
                         Text(SettingsCopy.string("settings.notifications.work.detail"))
                             .font(.hub.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.hub.rowSecondary)
                     }
                 }
             } footer: {
@@ -169,7 +169,7 @@ struct NotificationSettings: View {
                 + (shared?.mutedMachines ?? []).map { MutedSource(name: $0, isRepo: false) }
             if muted.isEmpty {
                 Text(SettingsCopy.string("settings.notifications.muted.none"))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
             }
             ForEach(muted) { entry in
                 HStack {
@@ -178,7 +178,7 @@ struct NotificationSettings: View {
                             Text(entry.name)
                             Text(SettingsCopy.string(entry.isRepo ? "settings.notifications.muted.repo" : "settings.notifications.muted.machine"))
                                 .font(.hub.footnote)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Color.hub.rowSecondary)
                         }
                     } icon: {
                         Image(systemName: entry.isRepo ? "folder" : "desktopcomputer")
@@ -232,7 +232,7 @@ struct NotificationSettings: View {
                 Text(SettingsCopy.category(category))
                 Text(SettingsCopy.detail(category))
                     .font(.hub.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
             }
         }
     }

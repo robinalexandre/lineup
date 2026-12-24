@@ -102,7 +102,7 @@ struct ChatScreen: View {
                         .buttonStyle(.borderless)
                         .font(.hub.footnote)
                         .frame(maxWidth: .infinity)
-                        .disabled(store.isLoadingOlder)
+                        .showsProgress(store.isLoadingOlder, expecting: .quick)
                 }
                 let shown = store.shown
                 ForEach(Array(shown.enumerated()), id: \.element.id) { index, message in

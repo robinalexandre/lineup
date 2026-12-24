@@ -50,7 +50,7 @@ struct UpdatesForm: View {
                 LabeledContent(SettingsCopy.string("settings.updates.latest"), value: latest.version)
             } else {
                 Text(SettingsCopy.string("settings.updates.up_to_date"))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
             }
             LabeledContent(SettingsCopy.string("settings.updates.checked")) {
                 if let checked = updates.checkedAt ?? store.lastChecked {
@@ -62,7 +62,7 @@ struct UpdatesForm: View {
             if store.checksOnlyDaily {
                 Text(SettingsCopy.string("settings.updates.check.daily"))
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                     .accessibilityIdentifier("updates.check.daily")
             } else {
                 Button {
@@ -131,7 +131,7 @@ struct UpdatesForm: View {
                     if let why = SettingsCopy.updateReason(result, now: .now) {
                         Text(why)
                             .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.hub.rowSecondary)
                             .accessibilityIdentifier("updates.result.reason")
                     }
                 }

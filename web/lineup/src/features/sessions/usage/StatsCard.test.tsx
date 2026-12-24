@@ -35,6 +35,7 @@ const stats = {
 };
 
 beforeEach(() => {
+  window.localStorage.setItem('lineup.sessions.overview', 'open');
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW);
   inEnglish();

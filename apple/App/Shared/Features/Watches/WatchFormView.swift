@@ -161,7 +161,8 @@ struct WatchFormView: View {
             }
             ToolbarItem(placement: .confirmationAction) {
                 Button(CommonCopy.save) { Task { await save() } }
-                    .disabled(saving || query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || chosen.isEmpty)
+                    .disabled(!saving && (query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || chosen.isEmpty))
+                    .showsProgress(saving, expecting: .quick)
             }
         }
     }

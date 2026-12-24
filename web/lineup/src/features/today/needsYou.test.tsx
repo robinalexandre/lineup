@@ -60,7 +60,7 @@ afterEach(() => {
   aboutStore.set({ assistant_name: 'Sam', languages: ['fr', 'en'] });
 });
 
-/** The hub's overview with the prompt first, every other row of À traiter already opened. */
+/** The hub's overview with the prompt first, every other row of À toi already opened. */
 function served(): Overview {
   const overview = clone(fixtures.overview);
   overview.attention = [
@@ -84,16 +84,16 @@ function hub(overview: Overview = served(), routes: MockRoutes = {}) {
   return calls;
 }
 
-const attention = () => screen.getByRole('region', { name: 'À traiter' });
+const attention = () => screen.getByRole('region', { name: 'À toi' });
 const rowOf = (title: string) =>
   [...attention().querySelectorAll('.row')].find((node) => node.querySelector('.row__title')?.textContent === title) as HTMLElement;
 const todayCount = () => screen.getByRole('link', { name: /Aujourd’hui/ }).querySelector('.sidebar__count')?.textContent ?? null;
 
-describe('Aujourd’hui: À traiter is the “Needs you” inbox', () => {
+describe('Aujourd’hui: À toi is the “Needs you” inbox', () => {
   it('asks the hub for the whole inbox and lists a session’s prompt, unread and muted', async () => {
     const calls = hub();
     renderApp('/today');
-    await screen.findByRole('region', { name: 'À traiter' });
+    await screen.findByRole('region', { name: 'À toi' });
     expect(calls.find((call) => call.path.startsWith('/hub/v1/overview'))?.path).toContain('needs_you=1');
     const row = rowOf('Bash: npm test');
     expect(row).toHaveTextContent('Demande ton accord');
@@ -109,7 +109,7 @@ describe('Aujourd’hui: À traiter is the “Needs you” inbox', () => {
   it('reads a row on every device once it is opened here', async () => {
     const calls = hub();
     renderApp('/today');
-    await screen.findByRole('region', { name: 'À traiter' });
+    await screen.findByRole('region', { name: 'À toi' });
     await userEvent.click(within(rowOf('Bash: npm test')).getByRole('link'));
     await waitFor(() => expect(calls.some((call) => call.method === 'POST')).toBe(true));
     const post = calls.find((call) => call.method === 'POST');
@@ -122,7 +122,7 @@ describe('Aujourd’hui: À traiter is the “Needs you” inbox', () => {
     overview.attention[0] = { ...PROMPT, seen: true };
     const calls = hub(overview);
     renderApp('/today');
-    await screen.findByRole('region', { name: 'À traiter' });
+    await screen.findByRole('region', { name: 'À toi' });
     await userEvent.click(within(rowOf('Bash: npm test')).getByRole('link'));
     expect(calls.filter((call) => call.method === 'POST')).toEqual([]);
   });
@@ -130,7 +130,7 @@ describe('Aujourd’hui: À traiter is the “Needs you” inbox', () => {
   it('marks a row handled, whatever its kind, behind the cancel toast', async () => {
     const calls = hub();
     renderApp('/today');
-    await screen.findByRole('region', { name: 'À traiter' });
+    await screen.findByRole('region', { name: 'À toi' });
     await userEvent.click(within(rowOf('Bash: npm test')).getByRole('button', { name: 'Marquer comme traité' }));
     expect(rowOf('Bash: npm test')).toBeUndefined();
     expect(await screen.findByText('Marqué comme traité')).toBeInTheDocument();
@@ -140,11 +140,25 @@ describe('Aujourd’hui: À traiter is the “Needs you” inbox', () => {
     expect(post?.body).toEqual({ items: [{ kind: 'prompt', id: PROMPT.id, version: PROMPT.version, handled: true }] });
   }, 15000);
 
+  it('moves between rows with J and marks the focused one handled with E, undo kept', async () => {
+    hub();
+    renderApp('/today');
+    await screen.findByRole('region', { name: 'À toi' });
+    await userEvent.keyboard('j');
+    expect(document.activeElement).toBe(within(rowOf('Bash: npm test')).getByRole('link'));
+    await userEvent.keyboard('s');
+    expect(rowOf('Bash: npm test')).toBeDefined();
+    await userEvent.keyboard('e');
+    expect(rowOf('Bash: npm test')).toBeUndefined();
+    await userEvent.keyboard('{Control>}z{/Control}');
+    expect(rowOf('Bash: npm test')).toBeDefined();
+  });
+
   it('offers no handled button to a hub without needs_you_handled', async () => {
     aboutStore.set({ assistant_name: 'Sam', languages: ['fr', 'en'], features: FEATURES.filter((name) => name !== 'needs_you_handled') });
     hub();
     renderApp('/today');
-    await screen.findByRole('region', { name: 'À traiter' });
+    await screen.findByRole('region', { name: 'À toi' });
     expect(within(attention()).queryByRole('button', { name: 'Marquer comme traité' })).toBeNull();
   });
 
@@ -176,7 +190,7 @@ describe('Aujourd’hui: À traiter is the “Needs you” inbox', () => {
     overview.attention = [channel, ...overview.attention];
     hub(overview);
     renderApp('/today');
-    await screen.findByRole('region', { name: 'À traiter' });
+    await screen.findByRole('region', { name: 'À toi' });
     const row = rowOf('WhatsApp');
     expect(row).toHaveTextContent('Relie le téléphone à nouveau');
     expect(within(row).getByRole('link')).toHaveAttribute('href', '/lineup/settings');
@@ -196,7 +210,7 @@ describe('an older hub, without “needs_you”', () => {
     const older = clone(fixtures.overview);
     const calls = hub(older);
     renderApp('/today');
-    await screen.findByRole('region', { name: 'À traiter' });
+    await screen.findByRole('region', { name: 'À toi' });
     expect(calls.find((call) => call.path.startsWith('/hub/v1/overview'))?.path).not.toContain('needs_you');
     expect(within(rowOf('Search the products by reference')).getByRole('img', { name: /non lue?/ })).toBeInTheDocument();
     await userEvent.click(within(rowOf('Search the products by reference')).getByRole('link'));

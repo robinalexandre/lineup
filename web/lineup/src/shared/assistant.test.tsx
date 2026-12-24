@@ -1,11 +1,15 @@
 import { screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fixtures } from '../test/fixtures';
 import { mockFetch, renderApp, signIn } from '../test/renderApp';
 import { aboutStore, before, DEFAULT_ABOUT, offers, ofAssistant, readAbout, thatAssistant } from './assistant';
 
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+
+beforeEach(() => {
+  window.localStorage.setItem('lineup.sidebar.assistant', 'open');
 });
 
 describe('the assistant', () => {

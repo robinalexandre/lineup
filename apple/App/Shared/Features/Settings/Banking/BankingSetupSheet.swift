@@ -91,7 +91,7 @@ struct BankingSetupSheet: View {
         Section {
             Text(BankingCopy.string("banking.setup.intro"))
                 .font(.hub.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
                 .listRowBackground(Color.clear)
         }
         accountStep(setup)
@@ -107,7 +107,7 @@ struct BankingSetupSheet: View {
         Section {
             Text(BankingCopy.string("banking.setup.step5.text"))
                 .font(.hub.rowContext)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
             Button(BankingCopy.string("banking.setup.connect"), systemImage: "link") {
                 if connectModel == nil { connectModel = BankingModel(client: model.repository.client) }
                 connecting = BankConnectStart(bank: "", country: "")
@@ -175,7 +175,7 @@ struct BankingSetupSheet: View {
                     ProgressView()
                     Text(BankingCopy.string("banking.setup.certificate.making"))
                         .font(.hub.rowContext)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                 }
             }
         } header: {
@@ -249,7 +249,7 @@ struct BankingSetupSheet: View {
                         ProgressView()
                         Text(BankingCopy.string("banking.setup.restarting"))
                             .font(.hub.rowContext)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.hub.rowSecondary)
                     }
                 case .slow:
                     SettingsNotice(

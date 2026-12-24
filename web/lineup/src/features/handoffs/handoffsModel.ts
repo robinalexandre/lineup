@@ -93,7 +93,22 @@ export function runsByItself(handoff: Handoff): boolean {
 
 export function sectionOf(handoff: Handoff): HandoffSection {
   if (handoff.state !== 'open') return 'closed';
+  // A finished run is news to read, not something that waits (the overview files it the same way).
+  if (runsByItself(handoff) && handoff.status === 'done') return 'open';
   return handoff.waits_for_you ? 'forYou' : 'open';
+}
+
+/** What a stopped run asks: the last question of its report, else the report itself, as plain text. */
+export function runQuestion(body: string): string | null {
+  const report = bodySegments(body)
+    .filter((segment) => segment.kind === 'report')
+    .pop();
+  const lines = (report?.text ?? '')
+    .split('\n')
+    .map((line) => line.replace(/^\s*(?:#{1,6}|[-*>]|\d+\.)\s+/, '').replace(/\*\*|`/g, '').trim())
+    .filter(Boolean);
+  const questions = lines.join(' ').match(/[^.!?。！？]*(?:[.](?=\S)[^.!?。！？]*)*[?？]/g);
+  return questions?.pop()?.trim() || lines.join('\n') || null;
 }
 
 export function caseOf(handoff: Handoff): HandoffCase {
@@ -158,7 +173,7 @@ export function itemStatus(handoff: Handoff): ItemStatus {
 export function statusWord(handoff: Handoff, now: Date): { text: string; status: ItemStatus } | null {
   if (handoff.state === 'done') return { text: copy.status.closedDone, status: 'ready' };
   if (handoff.state === 'canceled') return { text: copy.status.canceled, status: 'quiet' };
-  if (!runsByItself(handoff)) return null;
+  if (!runsByItself(handoff)) return handoff.waits_for_you ? { text: copy.status.pickUp, status: 'attention' } : null;
   switch (handoff.status) {
     case 'running':
       return { text: copy.status.running, status: 'running' };
@@ -190,7 +205,7 @@ export function contextParts(handoff: Handoff, now: Date, showsRepo = true): Con
   const repo = repoName(handoff);
   if (showsRepo && repo) parts.push({ text: repo, mono: true });
   const machine = machineOf(handoff);
-  if (needsSigning(handoff)) parts.push({ text: copy.row.toSign, status: 'attention' });
+  if (needsSigning(handoff)) parts.push({ text: copy.row.toSign(machineName(machine ?? '')), status: 'attention' });
   else if (runsByItself(handoff)) parts.push({ text: machine ? copy.row.runsOn(machineName(machine)) : copy.row.runsAlone });
   else if (handoff.for) parts.push({ text: copy.row.for(machineName(handoff.for)) });
   return parts;
@@ -201,13 +216,16 @@ export interface HandoffGroup {
   handoffs: Handoff[];
 }
 
+/** Its latest event, as Aujourd'hui dates it. */
+export const latestStamp = (h: Handoff) => h.closed ?? h.ended ?? h.started ?? h.date;
+
 /** A section's notes grouped by the tail of their repo, newest first, "Général" last. */
 export function groupedIn(handoffs: Handoff[], section: HandoffSection): HandoffGroup[] {
   const notes = handoffs
     .filter((h) => sectionOf(h) === section)
     .sort((a, b) => {
-      const left = a.closed ?? a.date ?? '';
-      const right = b.closed ?? b.date ?? '';
+      const left = latestStamp(a) ?? '';
+      const right = latestStamp(b) ?? '';
       return left < right ? 1 : left > right ? -1 : 0;
     });
   const groups = new Map<string | null, Handoff[]>();

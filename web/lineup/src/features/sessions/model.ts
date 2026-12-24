@@ -63,8 +63,7 @@ export function sessionContext(session: SessionSummary, place = true): ContextPa
 }
 
 /**
- * Why a terminal session waits for the user, and where to answer it ("Attend ton accord · Bash ·
- * Réponds dans le terminal"); null unless its live state (`sessions_live_state`) is needs you.
+ * Why a terminal session waits for the user ("Attend ton accord · Bash"); null unless its live state (`sessions_live_state`) is needs you.
  */
 export function liveWaitLine(session: SessionSummary): string | null {
   const live = session.live;
@@ -72,7 +71,12 @@ export function liveWaitLine(session: SessionSummary): string | null {
   const copy = sessionsCopy.live;
   const why = (live.reason ? copy.reason[live.reason] : undefined) ?? copy.fallback;
   const tool = live.tool?.trim();
-  return [why, tool, copy.answerThere].filter(Boolean).join(' · ');
+  return [why, tool].filter(Boolean).join(' · ');
+}
+
+/** Where to answer it, on a line of its own so it is never cut; null when nothing waits. */
+export function answerLine(session: SessionSummary): string | null {
+  return session.live?.state === 'needs_you' ? sessionsCopy.live.answerOn(session.machine) : null;
 }
 
 /** The last prompt on the row's third line, unless it is already the title. */

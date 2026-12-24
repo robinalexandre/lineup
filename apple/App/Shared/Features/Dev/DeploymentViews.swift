@@ -155,7 +155,7 @@ private struct HeldRunContent: View {
             }
             Label(DevCopy.string("dev.held.warning"), systemImage: "exclamationmark.shield")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, Spacing.xs)
         }
@@ -300,7 +300,7 @@ struct DeploymentDetailView: View {
             facts(deployment)
             Label(DevCopy.string("dev.deployment.github_only"), systemImage: "building.2")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, Spacing.xs)
         }
@@ -328,7 +328,7 @@ struct DeploymentDetailView: View {
                             .font(.subheadline.weight(.semibold))
                         Text(environmentLine(environment))
                             .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.hub.rowSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 0)

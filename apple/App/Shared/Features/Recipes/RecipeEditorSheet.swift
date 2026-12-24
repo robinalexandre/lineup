@@ -57,7 +57,7 @@ struct RecipeEditorSheet: View {
             }
             ToolbarItem(placement: .confirmationAction) {
                 Button(action: save) { Label(CommonCopy.save, systemImage: "checkmark") }
-                    .disabled(isSaving)
+                    .showsProgress(isSaving, expecting: .quick)
                     .keyboardShortcut("s", modifiers: .command)
             }
         }
@@ -249,6 +249,7 @@ struct RecipeEditorSheet: View {
     }
 
     private func save() {
+        guard !isSaving else { return }
         let current = draft.wrappedValue
         guard current.isValid else {
             showsValidation = true

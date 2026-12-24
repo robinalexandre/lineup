@@ -142,7 +142,7 @@ struct ScopePickerSheet: View {
             Form {
                 if let scopes {
                     if scopes.isEmpty {
-                        Section { Text(TrackersCopy.string("trackers.scopes.none")).foregroundStyle(.secondary) }
+                        Section { Text(TrackersCopy.string("trackers.scopes.none")).foregroundStyle(Color.hub.rowSecondary) }
                     } else {
                         Section {
                             ForEach(scopes) { scope in
@@ -242,7 +242,7 @@ struct TrackerStatusSheet: View {
             Form {
                 if let states {
                     if states.isEmpty {
-                        Section { Text(TrackersCopy.string("trackers.states.empty")).foregroundStyle(.secondary) }
+                        Section { Text(TrackersCopy.string("trackers.states.empty")).foregroundStyle(Color.hub.rowSecondary) }
                     } else {
                         Section {
                             ForEach(states) { state in

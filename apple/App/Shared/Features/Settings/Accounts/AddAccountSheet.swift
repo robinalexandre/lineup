@@ -82,7 +82,7 @@ private struct ProviderRow: View {
                     .font(.hub.rowTitle)
                 Text(provider.services.map(AccountsCopy.service).joined(separator: " · "))
                     .font(.hub.rowContext)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
             }
             Spacer(minLength: 0)
             Image(systemName: "chevron.right")
@@ -428,7 +428,7 @@ struct DeviceCodeView: View {
                 VStack(spacing: Spacing.m) {
                     Text(AccountsCopy.string("accounts.code.instructions"))
                         .font(.hub.rowContext)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                     Text(flow.userCode ?? "—")
@@ -467,7 +467,7 @@ struct DeviceCodeView: View {
                         ProgressView()
                         Text(waitingLine)
                             .font(.hub.rowContext)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.hub.rowSecondary)
                     }
                 case .done:
                     Label(AccountsCopy.string("accounts.code.done"), systemImage: "checkmark.circle.fill")

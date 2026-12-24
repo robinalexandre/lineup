@@ -23,7 +23,7 @@ struct SearchResultRow: View {
                 if let space = shownSpace { SpaceMarker(space) }
                 Text(entry.date.map { RelativeAge().compact($0) } ?? "")
                     .font(.hub.meta)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                     .lineLimit(1)
                     .frame(minWidth: ageColumn, alignment: .trailing)
             }
@@ -57,7 +57,7 @@ struct SearchResultRow: View {
                     .foregroundStyle(.primary)
                 Text(preview)
                     .font(.hub.rowContext)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)

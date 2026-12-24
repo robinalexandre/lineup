@@ -6,14 +6,13 @@
 import { Link, Navigate, useParams } from 'react-router';
 import { paths } from '../app/links';
 import { Icon } from '../design/Icon';
-import { PendingPromptsBadge } from '../features/sessions/remote/entry';
-import { useOverview } from '../shared/useOverview';
 import { shellCopy } from './copy';
 import { hubPlaces } from './places';
+import { usePlaceCount } from './SidebarGroup';
 
 export function SpaceHub() {
   const { space } = useParams();
-  const data = useOverview().data?.data;
+  const countOf = usePlaceCount(space === 'perso' ? 'perso' : 'pro');
   if (space !== 'pro' && space !== 'perso') return <Navigate to={paths.today()} replace />;
   return (
     <section className="space-hub" aria-labelledby="space-hub-title">
@@ -22,7 +21,7 @@ export function SpaceHub() {
       </h1>
       <ul className="space-hub__list">
         {hubPlaces(space).map((place) => {
-          const count = data && place.count ? place.count(data, space) : 0;
+          const count = countOf(place);
           return (
             <li key={place.id}>
               <Link to={place.to} className="space-hub__row">
@@ -34,7 +33,6 @@ export function SpaceHub() {
                   <span className="space-hub__about">{place.about}</span>
                 </span>
                 {count > 0 ? <span className="space-hub__count">{count}</span> : null}
-                {place.id === 'sessions' ? <PendingPromptsBadge /> : null}
                 <Icon name="chevronRight" size={14} />
               </Link>
             </li>

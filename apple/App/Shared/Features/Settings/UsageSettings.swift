@@ -17,6 +17,8 @@ struct UsageAnalyticsSettings: View {
     @State private var confirmsClear = false
     @State private var confirmsOff = false
     @State private var isWorking = false
+    @State private var turningOff = false
+    private var clearing: Bool { isWorking && !turningOff }
 
     var body: some View {
         Form {
@@ -50,14 +52,16 @@ struct UsageAnalyticsSettings: View {
                 } label: {
                     Label(UsageStatsCopy.string("usage.clear"), systemImage: "trash")
                 }
-                .disabled(isWorking || (held?.events ?? summary.value?.events ?? 0) == 0)
+                .disabled(!clearing && (isWorking || (held?.events ?? summary.value?.events ?? 0) == 0))
+                .showsProgress(clearing, expecting: .quick)
                 if !model.mode.isMock {
                     Button(role: .destructive) {
                         confirmsOff = true
                     } label: {
                         Label(UsageStatsCopy.string("usage.off"), systemImage: "eye.slash")
                     }
-                    .disabled(isWorking)
+                    .disabled(clearing)
+                    .showsProgress(turningOff)
                 }
             } footer: {
                 SettingsFooter(UsageStatsCopy.string("usage.off.footer"))
@@ -87,7 +91,7 @@ struct UsageAnalyticsSettings: View {
                 ForEach(value.slow) { row in
                     LabeledContent(UsageStatsCopy.title(of: row.name)) {
                         Text(UsageStatsCopy.string("usage.slow.row \(UsageStatsCopy.seconds(row.medianMs)) \(UsageStatsCopy.seconds(row.p90Ms))"))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.hub.rowSecondary)
                     }
                     .accessibilityElement(children: .combine)
                 }
@@ -102,7 +106,7 @@ struct UsageAnalyticsSettings: View {
                 ForEach(value.notifications) { row in
                     LabeledContent(UsageStatsCopy.title(of: row.name)) {
                         Text(UsageStatsCopy.string("usage.notifications.row \(row.followed) \(row.opened)"))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.hub.rowSecondary)
                     }
                     .accessibilityElement(children: .combine)
                 }
@@ -119,7 +123,7 @@ struct UsageAnalyticsSettings: View {
             Section {
                 ForEach(rows) { row in
                     LabeledContent(UsageStatsCopy.title(of: row.name)) {
-                        Text(row.count, format: .number.locale(.hub)).foregroundStyle(.secondary)
+                        Text(row.count, format: .number.locale(.hub)).foregroundStyle(Color.hub.rowSecondary)
                     }
                     .accessibilityElement(children: .combine)
                 }
@@ -193,7 +197,11 @@ struct UsageAnalyticsSettings: View {
     /// Turns the feature off for every device: the apps stop sending and the hub drops what it kept.
     private func turnOff() async {
         isWorking = true
-        defer { isWorking = false }
+        turningOff = true
+        defer {
+            isWorking = false
+            turningOff = false
+        }
         do {
             _ = try await FeatureSwitching.turn(HubFeature.usageAnalytics.rawValue, on: false, model: model)
             model.toasts.show(ToastItem(UsageStatsCopy.string("usage.off.done"), symbol: "eye.slash"))

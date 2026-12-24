@@ -81,7 +81,7 @@ struct SentinelSettings: View {
                         } else if let check = rule.lastCheck {
                             Text(SettingsCopy.string("settings.sentinel.rule.checked \(RelativeAge().ago(check, now: HubClock.now))"))
                                 .font(.footnote)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Color.hub.rowSecondary)
                         }
                     }
                 }
@@ -99,7 +99,7 @@ struct SentinelSettings: View {
             if alerts.isEmpty {
                 Text(SettingsCopy.string("settings.sentinel.alerts.empty"))
                     .font(.hub.rowContext)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
             }
             ForEach(alerts) { alert in
                 VStack(alignment: .leading, spacing: Spacing.xxs) {
@@ -107,7 +107,7 @@ struct SentinelSettings: View {
                         .font(.hub.rowContext)
                     Text(alert.at.formatted(date: .abbreviated, time: .shortened))
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                 }
             }
         } header: {
@@ -120,7 +120,7 @@ struct SentinelSettings: View {
             if devices.isEmpty {
                 Text(SettingsCopy.string("settings.sentinel.devices.empty"))
                     .font(.hub.rowContext)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
             }
             ForEach(devices) { deviceRow($0) }
         } header: {
@@ -143,11 +143,11 @@ struct SentinelSettings: View {
                 if device.label != nil {
                     Text(device.name)
                         .font(.hub.rowContext)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                 }
                 Text(Self.where(device))
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Menu {

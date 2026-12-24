@@ -12,7 +12,7 @@ final class TodayActionsTests: XCTestCase {
     private func make() async throws -> (AppModel, MockHubClient, TodayActions, [AttentionItem]) {
         let model = AppModel.preview()
         await model.overview.refresh()
-        let actions = TodayActions(router: model.router, overview: model.overview, toasts: model.toasts, open: { _ in })
+        let actions = TodayActions(router: model.router, overview: model.overview, toasts: model.toasts, isProLocked: { false }, open: { _ in })
         let due = try XCTUnwrap(model.overview.state.value).attention.filter { $0.kind == .reminder && $0.reason == .due }
         XCTAssertGreaterThanOrEqual(due.count, 2, "the fixtures have two due reminders")
         return (model, model.repository.client as! MockHubClient, actions, due)
@@ -95,7 +95,7 @@ final class TodayActionsTests: XCTestCase {
         let row = due[0]
         let time = LocalTime(hour: 19, minute: 30)
         let actions = TodayActions(
-            router: model.router, overview: model.overview, toasts: model.toasts, open: { _ in }, reminderTime: { _ in time })
+            router: model.router, overview: model.overview, toasts: model.toasts, isProLocked: { false }, open: { _ in }, reminderTime: { _ in time })
         actions.snooze(row, .nextMonday)
         let expected = TodayActions.snoozedToast(TodayActions.snoozeMoment(.nextMonday, keeping: time))
         XCTAssertEqual(model.toasts.current?.message, expected)
@@ -110,12 +110,31 @@ final class TodayActionsTests: XCTestCase {
         XCTAssertFalse(titles.contains(TodayCopy.string("today.action.stop")))
     }
 
+    func testALockedWorkRowOffersAndRunsNothing() async throws {
+        let model = AppModel.preview()
+        _ = try await make()
+        await model.overview.refresh(scope: .all)
+        let value = try XCTUnwrap(model.overview.state.value)
+        let work = value.attention.filter { $0.space == .pro }
+        XCTAssertFalse(work.isEmpty)
+        let open = TodayActions(router: model.router, overview: model.overview, toasts: model.toasts, isProLocked: { false }, open: { _ in })
+        let locked = TodayActions(
+            router: model.router, overview: model.overview, toasts: model.toasts, isProLocked: { true }, open: { _ in })
+        XCTAssertTrue(work.contains { !open.all(for: $0).isEmpty })
+        for item in work {
+            XCTAssertTrue(locked.all(for: item).isEmpty)
+            XCTAssertNil(locked.handle(item))
+            locked.run(.markHandled, on: item)
+            XCTAssertFalse(model.overview.isHidden(item))
+        }
+    }
+
     func testReporterAsksBeforeItWrites() async throws {
         let (_, _, _, due) = try await make()
         let row = due[0]
         var asked: TodayConfirmation?
         let model = AppModel.preview()
-        let actions = TodayActions(router: model.router, overview: model.overview, toasts: model.toasts, open: { _ in }, confirm: { asked = $0 })
+        let actions = TodayActions(router: model.router, overview: model.overview, toasts: model.toasts, isProLocked: { false }, open: { _ in }, confirm: { asked = $0 })
         let snooze = try XCTUnwrap(actions.itemActions(for: row).snooze)
         snooze()
         XCTAssertEqual(asked, .snoozeReminder(row))

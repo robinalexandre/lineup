@@ -360,7 +360,7 @@ struct FeaturesList: View {
         Section {
             Text(SettingsCopy.string("settings.features.intro"))
                 .font(.hub.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
                 .listRowBackground(Color.clear)
             FeatureSearchField(query: $query)
         }
@@ -461,7 +461,7 @@ private struct FeatureSearchField: View {
 
     var body: some View {
         HStack(spacing: Spacing.s) {
-            Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
+            Image(systemName: "magnifyingglass").foregroundStyle(Color.hub.rowSecondary).accessibilityHidden(true)
             // A prompt and no label: a Mac form would set a label apart and push the text right.
             TextField(
                 SettingsCopy.string("settings.features.search"), text: $query,
@@ -485,7 +485,7 @@ private struct FeatureSearchField: View {
                 Button {
                     query = ""
                 } label: {
-                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(Color.hub.rowSecondary)
                 }
                 .buttonStyle(.borderless)
                 .accessibilityLabel(SettingsCopy.string("settings.features.search.clear"))
@@ -522,7 +522,7 @@ private struct FeatureGroupHeader: View {
                     Text(FeaturesList.countText(total: counts.total, on: counts.on))
                         .font(.hub.footnote)
                         .textCase(nil)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                 }
                 Spacer(minLength: 0)
             }
@@ -544,7 +544,7 @@ private struct ToConnectRow: View {
         HStack(spacing: Spacing.m) {
             VStack(alignment: .leading, spacing: Spacing.xxs) {
                 Text(item.label)
-                Text(item.groupLabel).font(.hub.footnote).foregroundStyle(.secondary)
+                Text(item.groupLabel).font(.hub.footnote).foregroundStyle(Color.hub.rowSecondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             GuideLink(doc: item.doc, label: item.label)
@@ -583,7 +583,7 @@ struct FeatureRowLayout<Trailing: View, Actions: View>: View {
             VStack(alignment: .leading, spacing: Spacing.xxs) {
                 Text(title)
                 if let summary {
-                    Text(summary).font(.hub.footnote).foregroundStyle(.secondary)
+                    Text(summary).font(.hub.footnote).foregroundStyle(Color.hub.rowSecondary)
                 }
                 ForEach(details, id: \.self) { line in
                     Text(line)
@@ -690,7 +690,7 @@ struct FeatureRow: View {
         let state = FeaturesList.stateText(feature.kind)
         if feature.hasSwitch {
             HStack(spacing: Spacing.s) {
-                Text(state).font(.hub.footnote).foregroundStyle(.secondary).accessibilityHidden(true)
+                Text(state).font(.hub.footnote).foregroundStyle(Color.hub.rowSecondary).accessibilityHidden(true)
                 Toggle(feature.label, isOn: isOn)
                     .labelsHidden()
                     .toggleStyle(.switch)
@@ -748,7 +748,7 @@ struct ServerJobRow: View {
             HStack(spacing: Spacing.s) {
                 Text(SettingsCopy.string("settings.features.server_add.progress"))
                     .font(.hub.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                 Text(text)
                     .font(.hub.footnote.weight(.semibold))
                     .foregroundStyle(failed ? Color.hub.statusPendingText : .primary)
@@ -758,7 +758,7 @@ struct ServerJobRow: View {
                     .accessibilityLabel(text)
             }
             if failed, let reason = job?.reasonText, !reason.isEmpty {
-                Text(reason).font(.hub.footnote).foregroundStyle(.secondary)
+                Text(reason).font(.hub.footnote).foregroundStyle(Color.hub.rowSecondary)
             }
         }
         .padding(Spacing.m)
@@ -832,7 +832,7 @@ struct FeatureOffView: View {
             if state?.switchable == true {
                 Button(SettingsCopy.string("settings.feature_off.turn_on")) { Task { await turnOn() } }
                     .buttonStyle(.borderedProminent)
-                    .disabled(working)
+                    .showsProgress(working)
             }
             Button(SettingsCopy.string("settings.feature_off.all")) {
                 router.open(.settings(.section(.features)))

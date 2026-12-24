@@ -14,6 +14,7 @@ import { hub } from '../../api/hub';
 import { Icon } from '../../design/Icon';
 import { number } from '../../shared/format';
 import { useToast } from '../../shared/toast';
+import { modLabel } from '../../shell/sessionKeys';
 import { handoffsCopy as copy } from './copy';
 import { machineName, machineOf } from './handoffsModel';
 import { putHandoff, writeFailure } from './useHandoffs';
@@ -25,9 +26,12 @@ export function ReplyComposer({
   handoff,
   readOnly,
   inputRef,
+  asNote = false,
 }: {
   handoff: Handoff;
   readOnly: boolean;
+  /** The note is not signed: what is typed is added to it, it answers no run. */
+  asNote?: boolean;
   inputRef?: React.RefObject<HTMLTextAreaElement | null>;
 }) {
   const queryClient = useQueryClient();
@@ -96,13 +100,15 @@ export function ReplyComposer({
         />
         <button
           type="button"
-          className="button button--primary reply-composer__send"
-          aria-label={copy.reply.send}
-          title={`${copy.reply.send} (${copy.reply.sendKey})`}
+          className={`button button--primary${asNote ? '' : ' reply-composer__send'}`}
+          aria-label={asNote ? undefined : copy.reply.send}
+          title={`${asNote ? copy.reply.add : copy.reply.send} (${modLabel('Enter')})`}
           disabled={!trimmed || sending || readOnly}
+          aria-busy={sending || undefined}
           onClick={() => void send()}
         >
           <Icon name={sending ? 'refresh' : 'paperplane'} size={16} className={sending ? 'is-spinning-icon' : undefined} />
+          {asNote ? copy.reply.add : null}
         </button>
       </div>
       <div className="reply-composer__foot">

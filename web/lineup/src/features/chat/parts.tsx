@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { chatFile, type ChatFile, type ChatMessage, type Chosen, type Decision } from '../../api/chat';
 import { hub } from '../../api/hub';
 import { Icon } from '../../design/Icon';
+import { PendingButton } from '../../design/PendingButton';
 import { clock, parseInstant } from '../../shared/format';
 import { Markdown } from '../handoffs/Markdown';
 import { clockOf, size } from './chatModel';
@@ -180,6 +181,7 @@ function ChoiceView({ message, onAnswer }: { message: ChatMessage; onAnswer: (id
   const [picked, setPicked] = useState<string[]>([]);
   const [sending, setSending] = useState(false);
   const answered = choice.answered;
+  const [sentOption, setSentOption] = useState<string | null>(null);
   const send = async (selected: string[]) => {
     if (!selected.length || sending) return;
     setSending(true);
@@ -202,8 +204,13 @@ function ChoiceView({ message, onAnswer }: { message: ChatMessage; onAnswer: (id
                 type="button"
                 className={`chat-choice__option${chosen ? ' is-chosen' : ''}`}
                 aria-pressed={chosen}
-                onClick={() => void send([option])}
+                aria-busy={(sending && sentOption === option) || undefined}
+                onClick={() => {
+                  setSentOption(option);
+                  void send([option]);
+                }}
               >
+                {sending && sentOption === option ? <span className="pending-button__spinner" aria-hidden="true" /> : null}
                 {option}
               </button>
             );
@@ -223,9 +230,9 @@ function ChoiceView({ message, onAnswer }: { message: ChatMessage; onAnswer: (id
         })}
       </div>
       {choice.multiple && answered === null ? (
-        <button type="button" className="button button--primary" onClick={() => void send(picked)} disabled={!picked.length}>
+        <PendingButton className="button--primary" onClick={() => void send(picked)} pending={sending} expecting="seconds" disabled={!picked.length && !sending}>
           {chatCopy.choice.send}
-        </button>
+        </PendingButton>
       ) : null}
       {answered ? <p className="t-caption t-secondary">{chatCopy.choice.answered(answered.join(', '))}</p> : null}
       {choice.thread ? <p className="t-caption t-secondary">{chatCopy.choice.elsewhere(threadLabel(choice.thread))}</p> : null}

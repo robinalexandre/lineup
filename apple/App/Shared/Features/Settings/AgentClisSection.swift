@@ -84,7 +84,7 @@ struct AgentClisSections: View {
                 log(view)
             } else if let error = store.failure(for: machine) {
                 Section(AgentClisCopy.string("agentclis.title")) {
-                    Text(SessionsRemoteCopy.message(for: error)).font(.hub.rowContext).foregroundStyle(.secondary)
+                    Text(SessionsRemoteCopy.message(for: error)).font(.hub.rowContext).foregroundStyle(Color.hub.rowSecondary)
                 }
             }
         }
@@ -107,9 +107,9 @@ struct AgentClisSections: View {
             }
             if let reported = view.reportedAt {
                 Text(AgentClisCopy.string("agentclis.reported \(ages.ago(reported, now: HubClock.now))"))
-                    .font(.hub.footnote).foregroundStyle(.secondary)
+                    .font(.hub.footnote).foregroundStyle(Color.hub.rowSecondary)
             } else {
-                Text(AgentClisCopy.string("agentclis.never")).font(.hub.footnote).foregroundStyle(.secondary)
+                Text(AgentClisCopy.string("agentclis.never")).font(.hub.footnote).foregroundStyle(Color.hub.rowSecondary)
             }
             ForEach(view.clis) { cli in row(cli, view: view) }
             if let problem {
@@ -158,12 +158,12 @@ struct AgentClisSections: View {
         }
         return VStack(alignment: .leading, spacing: Spacing.xxs) {
             Text(AgentClisCopy.name(cli.id)).font(.hub.rowTitle)
-            Text(facts.joined(separator: " · ")).font(.hub.footnote).foregroundStyle(.secondary)
+            Text(facts.joined(separator: " · ")).font(.hub.footnote).foregroundStyle(Color.hub.rowSecondary)
             if let line = AgentClisCopy.abilityLine(cli.supports) {
-                Text(line).font(.hub.footnote).foregroundStyle(.secondary)
+                Text(line).font(.hub.footnote).foregroundStyle(Color.hub.rowSecondary)
             }
             if cli.installed, !cli.canUpdate {
-                Text(AgentClisCopy.string("agentclis.no_update_command")).font(.hub.footnote).foregroundStyle(.secondary)
+                Text(AgentClisCopy.string("agentclis.no_update_command")).font(.hub.footnote).foregroundStyle(Color.hub.rowSecondary)
             }
             if let request, let failed = AgentClisCopy.failure(request) {
                 Text(failed).font(.hub.footnote).foregroundStyle(Color.hub.statusAttentionText)
@@ -208,13 +208,13 @@ struct AgentClisSections: View {
                         AgentClisCopy.checkLine(check),
                         systemImage: check.status == .ok ? "checkmark.circle" : (check.status == .fail ? "xmark.octagon" : "exclamationmark.triangle"))
                     if let fix = AgentClisCopy.fixLine(check) {
-                        Text(fix).font(.hub.footnote).foregroundStyle(.secondary)
+                        Text(fix).font(.hub.footnote).foregroundStyle(Color.hub.rowSecondary)
                     }
                 }
                 .accessibilityElement(children: .combine)
             }
             if view.checks.allSatisfy({ $0.status == .ok }) {
-                Text(AgentClisCopy.string("agentclis.all_good")).font(.hub.footnote).foregroundStyle(.secondary)
+                Text(AgentClisCopy.string("agentclis.all_good")).font(.hub.footnote).foregroundStyle(Color.hub.rowSecondary)
             }
         } header: {
             Text(AgentClisCopy.string("agentclis.checks.title"))
@@ -237,7 +237,7 @@ struct AgentClisSections: View {
             .frame(minHeight: 44, alignment: .leading)
             if showsLog {
                 Text(view.log.isEmpty ? AgentClisCopy.string("agentclis.log.empty") : view.log.joined(separator: "\n"))
-                    .font(.system(.footnote, design: .monospaced)).foregroundStyle(.secondary)
+                    .font(.system(.footnote, design: .monospaced)).foregroundStyle(Color.hub.rowSecondary)
                     .textSelection(.enabled)
                     .accessibilityLabel(AgentClisCopy.string("agentclis.log.title"))
             }

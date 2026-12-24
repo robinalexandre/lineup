@@ -28,6 +28,8 @@ import { devCopy, formatDuration } from './copy';
 export const READ_AFTER_MS = 1500;
 
 export const ATTENTION_CODES =new Set(['conflict_fix', 'ci_requeue', 'ci_fix', 'changes_from_us']);
+/** Red, on Today as in the list: the CI itself is what to handle. */
+const FAILED_CODES = new Set(['ci_fix', 'ci_requeue']);
 const FINAL = new Set(['merged', 'completed', 'closed', 'abandoned']);
 
 export function isFinal(status: string): boolean {
@@ -64,7 +66,7 @@ function codeTone(code: string): 'attention' | 'pending' | 'ok' | 'quiet' {
 function toneStatus(tone: string, pr: PullRequest): ItemStatus {
   switch (tone) {
     case 'attention':
-      return pr.waiting_code === 'ci_fix' || pr.ci_state === 'failed' ? 'failed' : 'attention';
+      return FAILED_CODES.has(pr.waiting_code) ? 'failed' : 'attention';
     case 'ok':
       return 'ready';
     case 'pending':
@@ -160,7 +162,7 @@ export function prContext(pr: PullRequest, now: Date, { indent = false } = {}): 
   if (ack !== null) {
     parts.push({ text: ack });
   } else if (reason !== null) {
-    parts.push({ text: reason, tone: 'attention' });
+    parts.push(toned(reason, prStatus(pr)));
     const status = waitingStatus(pr);
     parts.push(status === 'quiet' ? { text: waitingPhrase(pr) } : toned(waitingPhrase(pr), status));
   } else if (pr.attention || pr.tone === 'ok' || pr.tone === 'pending') {
@@ -184,6 +186,7 @@ export function prSection(pr: PullRequest): PRSectionId {
   if (isFinal(pr.status)) return 'recent';
   if (pr.parked) return 'parked';
   if (pr.attention) return 'attention';
+  if (pr.waiting_code === 'changes_from_us') return 'others';
   if (pr.reviewed || pr.waiting_code === 'merge') return 'ready';
   return 'others';
 }
@@ -336,6 +339,8 @@ export type ChangeLineKind = 'comment' | 'vote' | 'status' | 'check' | 'conflict
 
 export interface ChangeLine {
   kind: ChangeLineKind;
+  /** A check that failed: its icon says so. */
+  failed?: boolean;
   headline: string;
   /** The line of an unfolded row or a row's context, where no quote follows. */
   rowHeadline: string;
@@ -442,7 +447,7 @@ export function changeLine(change: Change, votes: Vote[] = [], issue = false): C
       line = { ...base, kind: 'status', headline: statusHeadline(change.text, issue) };
       break;
     case 'check':
-      line = { ...base, kind: 'check', headline: checkHeadline(change.text), detail: machineLine(change.text) };
+      line = { ...base, kind: 'check', failed: /-> failed|failed\s*$/i.test(change.text), headline: checkHeadline(change.text), detail: machineLine(change.text) };
       break;
     case 'conflict':
       line = { ...base, kind: 'conflict', headline: devCopy.change.conflict, detail: machineLine(change.text) };

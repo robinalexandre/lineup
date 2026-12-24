@@ -58,7 +58,7 @@ struct PullRequestEditSheet: View {
                     if talk.descriptionLocked {
                         Label(DevCopy.string("dev.manage.description_locked"), systemImage: "lock")
                             .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.hub.rowSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                     } else {
                         TextField(DevCopy.string("dev.manage.field_description"), text: $text, axis: .vertical)
@@ -223,7 +223,7 @@ struct PullRequestReviewersSheet: View {
                 } else {
                     Section {
                         Text(DevCopy.string("dev.manage.reviewers_none"))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.hub.rowSecondary)
                     }
                 }
                 Section {

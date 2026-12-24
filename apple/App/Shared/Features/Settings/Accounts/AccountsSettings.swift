@@ -138,7 +138,7 @@ struct AccountsSettings: View {
         Section {
             Text(AccountsCopy.string("accounts.intro"))
                 .font(.hub.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
                 .listRowBackground(Color.clear)
         }
         if let error = accounts.error {
@@ -153,7 +153,7 @@ struct AccountsSettings: View {
                 if accounts.accounts.isEmpty {
                     Text(AccountsCopy.string("accounts.empty"))
                         .font(.hub.rowContext)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                 }
                 ForEach(accounts.accounts) { account in
                     Button {
@@ -192,7 +192,7 @@ struct AccountRow: View {
                     .foregroundStyle(account.paused ? .secondary : .primary)
                 Text(account.address)
                     .font(.hub.rowContext)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Text(AccountsCopy.summary(account))

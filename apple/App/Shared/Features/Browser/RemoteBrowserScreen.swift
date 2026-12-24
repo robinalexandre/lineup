@@ -82,6 +82,7 @@ struct BrowserRowActions: View {
     @Environment(AppModel.self) private var model
     @State private var noDoor = false
     @State private var opening = false
+    @State private var checkingFill = false
     @State private var page: BrowserPage?
     @State private var filling: FillRequestItem?
     /// What the hub says of the exits; nil on a hub without them.
@@ -99,11 +100,12 @@ struct BrowserRowActions: View {
             VStack(alignment: .leading, spacing: Spacing.s) {
                 if !noDoor {
                     Button(BrowserCopy.string("browser.open")) { Task { await open() } }
-                        .disabled(opening)
+                        .showsProgress(opening)
                         .accessibilityIdentifier("browser.open")
                 }
                 if fills {
                     Button(BrowserCopy.string("browser.fill")) { Task { await startFill() } }
+                        .showsProgress(checkingFill)
                         .accessibilityIdentifier("browser.fill.row")
                 }
             }
@@ -160,6 +162,8 @@ struct BrowserRowActions: View {
     }
 
     private func startFill() async {
+        checkingFill = true
+        defer { checkingFill = false }
         switch await PasswordFillStart.check(model) {
         case .sheet(let field): filling = FillRequestItem(field: field)
         case .message(let text): model.toasts.show(ToastItem(text, symbol: "key"))

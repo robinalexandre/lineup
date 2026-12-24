@@ -8,7 +8,9 @@ import { Link, useNavigate } from 'react-router';
 import { paths } from '../../app/links';
 import { useSession } from '../../auth/session';
 import { Icon } from '../../design/Icon';
+import { PendingButton } from '../../design/PendingButton';
 import { offers } from '../../shared/assistant';
+import { useNarrow } from '../../shared/hooks';
 import { LANGUAGES, LANGUAGE_NAMES, browserLanguage, hubLanguage, languageChoice, supported, useLanguage } from '../../shared/i18n';
 import { accountsCopy } from '../accounts/copy';
 import { bankingCopy } from '../banking/copy';
@@ -22,6 +24,7 @@ import { remoteCopy } from '../sessions/remote/copy';
 import { devicesCopy } from './devices/copy';
 import { remoteOffered } from '../sessions/remote/queries';
 import { usageCopy } from '../usage/copy';
+import { shellCopy } from '../../shell/copy';
 import { settingsCopy as copy } from './copy';
 import { ConfidentialSection } from './ConfidentialSection';
 import { MainChannelsSection } from './MainChannelsSection';
@@ -34,6 +37,7 @@ export function SettingsScreen() {
   const { device, signOut } = useSession();
   const navigate = useNavigate();
   const [working, setWorking] = useState(false);
+  const narrow = useNarrow();
 
   const links = [
     { feature: 'followups' as const, to: paths.followUps(), title: copy.assistant.followUps, footer: copy.assistant.followUpsFooter },
@@ -51,9 +55,12 @@ export function SettingsScreen() {
 
   return (
     <section className="settings" aria-labelledby="settings-title">
-      <h1 className="t-large-title" id="settings-title">
+      <h1 className={narrow ? 'visually-hidden' : 't-large-title screen-title'} id="settings-title">
         {copy.title}
       </h1>
+      <LinkGroup title={shellCopy.place.help} hideTitle>
+        <SettingsLink to={paths.help()} title={shellCopy.place.help} footer={shellCopy.about.help} />
+      </LinkGroup>
       <LinkGroup title={copy.groupFeatures}>
         <SettingsLink to={paths.features()} title={copy.features.title} footer={copy.features.linkFooter} />
         <FollowedReposSettingsLink />
@@ -96,20 +103,20 @@ export function SettingsScreen() {
           <p className="t-subheadline">{copy.version(__APP_VERSION__)}</p>
         </div>
         <LanguagePicker />
-        <button type="button" className="button settings__sign-out" onClick={onSignOut} disabled={working}>
+        <PendingButton className="settings__sign-out" onClick={onSignOut} pending={working}>
           <Icon name="signOut" size={15} />
           {working ? copy.signingOut : copy.signOut}
-        </button>
+        </PendingButton>
         <p className="t-subheadline">{copy.signOutFooter}</p>
       </div>
     </section>
   );
 }
 
-function LinkGroup({ title, children }: { title: string; children: ReactNode }) {
+function LinkGroup({ title, hideTitle = false, children }: { title: string; hideTitle?: boolean; children: ReactNode }) {
   return (
     <div className="settings__group">
-      <h2 className="t-section-header">{title}</h2>
+      {hideTitle ? null : <h2 className="t-section-header">{title}</h2>}
       <nav className="settings__links" aria-label={title}>
         {children}
       </nav>

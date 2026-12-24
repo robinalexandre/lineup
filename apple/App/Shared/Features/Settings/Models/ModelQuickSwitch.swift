@@ -32,7 +32,7 @@ struct ModelQuickSwitch: View {
                             .accessibilityHidden(true)
                     }
                     .font(.hub.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                 }
                 .menuStyle(.borderlessButton)
                 .fixedSize()

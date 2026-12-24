@@ -19,6 +19,7 @@ import {
   type SiteRule,
 } from '../../api/browserExits';
 import { Dialog, FieldProblem } from '../../design/Dialog';
+import { PendingButton } from '../../design/PendingButton';
 import { commonCopy } from '../../shared/copy';
 import { useToast } from '../../shared/toast';
 import { assistantErrorText } from './AssistantParts';
@@ -110,9 +111,9 @@ function BrowserExitsSheet({ data, onClose }: { data: BrowserExits; onClose: () 
           <button type="button" className="button button--plain" onClick={onClose}>
             {commonCopy.cancel}
           </button>
-          <button type="button" className="button" disabled={saving} onClick={() => void save()}>
+          <PendingButton pending={saving} onClick={() => void save()}>
             {saving ? copy.saving : copy.save}
-          </button>
+          </PendingButton>
         </>
       }
     >

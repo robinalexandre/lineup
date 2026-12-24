@@ -62,14 +62,14 @@ final class SettingsLogicTests: XCTestCase {
         let saved = try XCTUnwrap(DeviceSettingsStorage.defaults.data(forKey: DeviceSettingsStorage.settingsKey))
         let read = try JSONDecoder().decode(DeviceSettings.self, from: saved).todaySections
         XCTAssertEqual(read.sections(in: .all).first, .ready)
-        XCTAssertEqual(read.sections(in: .pro).first, .running)
+        XCTAssertEqual(read.sections(in: .pro).first, .attention)
         XCTAssertTrue(read.isHidden(.news, in: .pro))
         XCTAssertTrue(read.isDefault(in: .perso))
 
         let old = Data(#"{"launch_scope": "pro", "today_sections": {"all": {"order": ["widgets", "ready", "running"]}}}"#.utf8)
         let lenient = try JSONDecoder().decode(DeviceSettings.self, from: old)
         XCTAssertEqual(lenient.launchScope, .pro)
-        XCTAssertEqual(lenient.todaySections.sections(in: .all), [.ready, .running, .hero, .attention, .news, .sinceYesterday, .today, .resume])
+        XCTAssertEqual(lenient.todaySections.sections(in: .all), [.attention, .ready, .running, .hero, .news, .sinceYesterday, .today, .resume])
         model.settings.updateDevice { $0.todaySections = TodaySectionOrder() }
     }
 

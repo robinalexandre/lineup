@@ -102,7 +102,7 @@ extension View {
                     .accessibilityAddTraits(.isHeader)
                 Text(place.fallback)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)

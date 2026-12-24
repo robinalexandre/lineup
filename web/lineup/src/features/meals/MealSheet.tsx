@@ -14,6 +14,7 @@ import { Banner } from '../../design/components';
 import { ConfirmDialog, Dialog, FieldProblem } from '../../design/Dialog';
 import { HubImage } from '../../design/HubImage';
 import { Icon } from '../../design/Icon';
+import { PendingButton } from '../../design/PendingButton';
 import { mealsCopy as copy } from './copy';
 import { likelyMoment, localTime, MOMENTS, momentIcon, momentLabel, sheetTitle } from './mealsModel';
 import { imageOf, mealPhoto } from './photo';
@@ -169,9 +170,9 @@ export function MealSheet({
             <button type="button" className="button" onClick={close}>
               {copy.sheet.cancel}
             </button>
-            <button type="submit" form="meal-form" className="button button--primary" disabled={saving || preparing}>
+            <PendingButton type="submit" form="meal-form" className="button--primary" pending={saving} disabled={preparing}>
               {copy.sheet.save}
-            </button>
+            </PendingButton>
           </>
         }
       >

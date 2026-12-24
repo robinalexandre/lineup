@@ -16,22 +16,30 @@ struct SplitFlipsTests {
         #expect(flips.allow(at: start.addingTimeInterval(2.0)))
     }
 
-    @Test("Two panes from 600 pt, back to one under 560 pt, never flipping in between")
+    @Test("Two panes from 700 pt, back to one under 660 pt, never flipping in between")
     func splitsByWidthWithAGap() {
         var split = PaneSplit()
         split = split.measured(402)
         #expect(!split.isWide)
-        split = split.measured(626)
+        split = split.measured(720)
         #expect(split.isWide)
         #expect(split.listWidth == 320)
-        split = split.measured(580)
+        split = split.measured(680)
         #expect(split.isWide)
-        split = split.measured(559)
+        split = split.measured(659)
         #expect(!split.isWide)
-        split = split.measured(590)
+        split = split.measured(690)
         #expect(!split.isWide)
         split = split.measured(890)
         #expect(split.isWide && split.listWidth == 392)
+    }
+
+    @Test("The open Duo splits on its side only, an iPad upright still does")
+    func splitsTheDuoOnItsSideOnly() {
+        #expect(!PaneSplit().measured(626).isWide)
+        #expect(PaneSplit().measured(890).isWide)
+        #expect(!PaneSplit().measured(890).measured(626).isWide)
+        #expect(PaneSplit().measured(744).isWide)
     }
 
     @Test("Folding and unfolding by hand is never held")

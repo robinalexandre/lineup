@@ -281,10 +281,10 @@ struct SearchHitRow: View {
                 Text(label)
             }
             .font(Font.hub.meta.weight(.medium))
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.hub.rowSecondary)
             Text(snippet)
                 .font(.hub.rowContext)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
                 .lineLimit(3)
         }
         .padding(.leading, Spacing.l)
@@ -343,7 +343,7 @@ struct SessionSearchHome: View {
                             Label {
                                 Text(recent).foregroundStyle(.primary)
                             } icon: {
-                                Image(systemName: "clock.arrow.circlepath").foregroundStyle(.secondary)
+                                Image(systemName: "clock.arrow.circlepath").foregroundStyle(Color.hub.rowSecondary)
                             }
                             .frame(maxWidth: .infinity, minHeight: HubSize.touchTarget, alignment: .leading)
                             .contentShape(.rect)

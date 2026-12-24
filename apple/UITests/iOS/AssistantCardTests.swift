@@ -153,7 +153,7 @@ final class AssistantCardTests: XCTestCase {
     /// Two panes wide: the iPhone held on its side, as the open Duo is in both poses. `false`
     /// where the window stays narrow (an iPad runs this iPhone app in a narrow window).
     private func widen(_ app: XCUIApplication) -> Bool {
-        let wide: CGFloat = 600  // PaneSplit.splitWidth
+        let wide: CGFloat = 700  // PaneSplit.splitWidth
         if app.windows.firstMatch.frame.width >= wide { return true }
         XCUIDevice.shared.orientation = .landscapeLeft
         let deadline = Date().addingTimeInterval(10)

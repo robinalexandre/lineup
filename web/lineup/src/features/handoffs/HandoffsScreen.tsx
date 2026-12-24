@@ -13,21 +13,22 @@ import { hub } from '../../api/hub';
 import { paths } from '../../app/links';
 import { ConfirmDialog } from '../../design/Dialog';
 import {
+  CreateButton,
   Banner,
   EmptyState,
   FreshnessChip,
   ItemRow,
   ListDetail,
   ListSection,
+  SectionHeader,
   SkeletonRow,
   statusTone,
   type ContextPart,
 } from '../../design/components';
-import { Icon } from '../../design/Icon';
 import { commonCopy, errorMessage } from '../../shared/copy';
 import { compactAge } from '../../shared/format';
 import { bannerText } from '../../shared/freshness';
-import { useNow } from '../../shared/hooks';
+import { useNarrow, useNow } from '../../shared/hooks';
 import { focusedRowId, useScreenKeys } from '../../shared/keys';
 import { notesErrorMessage } from '../../shared/notesErrors';
 import { useScope } from '../../shared/scope';
@@ -40,6 +41,7 @@ import { handoffsCopy as copy } from './copy';
 import { HandoffDetail } from './HandoffDetail';
 import { HandoffEditor } from './HandoffEditor';
 import {
+  latestStamp,
   caseOf,
   contextParts,
   groupedIn,
@@ -100,6 +102,7 @@ export function HandoffsScreen() {
 
   useEffect(() => {
     if (focusReply && selected && takesReply(selected)) {
+      replyRef.current?.closest('details')?.setAttribute('open', '');
       replyRef.current?.focus();
       setFocusReply(false);
     }
@@ -166,6 +169,7 @@ export function HandoffsScreen() {
   });
 
   useNewParam(Boolean(data) && !readOnly, () => setCreating(true));
+  const narrow = useNarrow();
 
   const notes = data?.sources.notes;
   const freshness = notes ? { source: 'notes' as const, value: notes } : null;
@@ -189,7 +193,7 @@ export function HandoffsScreen() {
               const tone = part.status ? statusTone(part.status) : 'quiet';
               return { text: part.text, mono: part.mono, ...(tone !== 'quiet' ? { tone } : {}) };
             });
-            const at = noteDate(handoff.closed ?? handoff.date);
+            const at = noteDate(latestStamp(handoff));
             return (
               <ItemRow
                 key={handoff.id}
@@ -242,29 +246,22 @@ export function HandoffsScreen() {
           const count = groups.reduce((n, g) => n + g.handoffs.length, 0);
           return (
             <section key={section} className="handoffs-section" aria-labelledby={`handoffs-${section}`}>
-              <h2 className="handoffs-section__title t-section-header" id={`handoffs-${section}`}>
-                <span>{sectionTitle(section)}</span>
-                <span aria-label={copy.count(count)}>{count}</span>
-              </h2>
+              <SectionHeader id={`handoffs-${section}`} title={sectionTitle(section)} count={count} countLabel={copy.count(count)} />
               <ul>{rows(groups)}</ul>
             </section>
           );
         })}
         {closedCount > 0 ? (
           <section className="handoffs-section" aria-labelledby="handoffs-closed">
-            <h2 className="handoffs-section__title t-section-header" id="handoffs-closed">
-              <button
-                type="button"
-                className="handoffs-fold"
-                aria-expanded={showsClosed}
-                aria-controls="handoffs-closed-rows"
-                onClick={() => setShowsClosed((value) => !value)}
-              >
-                <span>{copy.section.closed}</span>
-                <span aria-label={copy.count(closedCount)}>{closedCount}</span>
-                <Icon name={showsClosed ? 'chevronDown' : 'chevronRight'} size={11} />
-              </button>
-            </h2>
+            <SectionHeader
+              id="handoffs-closed"
+              title={copy.section.closed}
+              count={closedCount}
+              countLabel={copy.count(closedCount)}
+              expanded={showsClosed}
+              controls="handoffs-closed-rows"
+              onToggle={() => setShowsClosed((value) => !value)}
+            />
             {showsClosed ? <ul id="handoffs-closed-rows">{rows(closed.groups)}</ul> : null}
           </section>
         ) : null}
@@ -280,17 +277,9 @@ export function HandoffsScreen() {
   const list = (
     <div className="handoffs" data-list>
       <header className="handoffs__header">
-        <h1 className="t-title2">{copy.title}</h1>
-        <button
-          type="button"
-          className="button button--icon"
-          aria-label={copy.new}
-          title={`${copy.new} (N)`}
-          disabled={readOnly || !data}
-          onClick={() => setCreating(true)}
-        >
-          <Icon name="plus" size={18} />
-        </button>
+        <h1 className="visually-hidden">{copy.title}</h1>
+        {/* On a wide screen the toolbar's "New" creates it, N too. */}
+        {narrow ? <CreateButton label={copy.new} disabled={readOnly || !data} onClick={() => setCreating(true)} /> : null}
       </header>
       {failure || stale ? (
         <div className="handoffs__banners">

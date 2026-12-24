@@ -24,6 +24,7 @@ extension SettingsRoute.Section {
         case .data: "externaldrive.fill"
         case .appearance: "circle.lefthalf.filled"
         case .updates: "arrow.down.circle.fill"
+        case .help: "questionmark"
         case .about: "info"
         }
     }
@@ -47,6 +48,7 @@ extension SettingsRoute.Section {
         case .data: .hub.statusPending
         case .appearance: .blue
         case .updates: .mint
+        case .help: .blue
         case .about: .gray
         }
     }
@@ -58,7 +60,7 @@ extension SettingsRoute.Section {
         [
             [.spaces, .features, .notifications, .appearance], [.accounts, .banking, .models], [.workout, .meals, .health, .sessions],
             [.assistant],
-            [.security, .devices, .data, .usage], [.updates, .about],
+            [.security, .devices, .data, .usage], [.updates, .help, .about],
         ]
     }
 
@@ -156,7 +158,7 @@ struct SettingsValueRow: View {
         LabeledContent(title) {
             Text(value)
                 .font(.hub.body)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
                 .multilineTextAlignment(.trailing)
                 .textSelection(.enabled)
         }
@@ -174,7 +176,7 @@ struct SettingsFooter: View {
     var body: some View {
         Text(text)
             .font(.hub.footnote)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.hub.rowSecondary)
     }
 }
 
@@ -216,7 +218,7 @@ struct SettingsErrorRow: View {
             .accessibilityHidden(true)
             Text(ErrorCopy.message(for: errorCase))
                 .font(.hub.rowContext)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if ErrorCopy.isRetryable(errorCase) {
                 Button(CommonCopy.retry, action: retry)

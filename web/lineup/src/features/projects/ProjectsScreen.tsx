@@ -11,8 +11,7 @@ import { hub } from '../../api/hub';
 import { createPlan, isPlan, projectsQuery, type MeasuredProject, type Plan, type PlanForm } from '../../api/projects';
 import type { Space } from '../../api/types';
 import { paths } from '../../app/links';
-import { EmptyState, SkeletonRow } from '../../design/components';
-import { Icon } from '../../design/Icon';
+import { CreateButton, EmptyState, SkeletonRow } from '../../design/components';
 import { number } from '../../shared/format';
 import { useScope } from '../../shared/scope';
 import { useToast } from '../../shared/toast';
@@ -50,24 +49,19 @@ export function ProjectsScreen() {
     <section className="projects" aria-labelledby="projects-title">
       <header className="projects__header">
         <div>
-          <h1 className="t-title2" id="projects-title">
+          <h1 className="t-title2 screen-title" id="projects-title">
             {copy.title}
           </h1>
           <p className="t-footnote t-secondary">{copy.subtitle}</p>
         </div>
-        <button
-          type="button"
-          className="button button--icon"
-          aria-label={copy.new}
-          title={copy.new}
+        <CreateButton
+          label={copy.new}
           disabled={!query.data}
           onClick={() => {
             key.current = null;
             setAdding(true);
           }}
-        >
-          <Icon name="plus" size={18} />
-        </button>
+        />
       </header>
 
       {query.error ? <AssistantProblem text={assistantErrorText(query.error, copy.off)} onRetry={() => void query.refetch()} /> : null}

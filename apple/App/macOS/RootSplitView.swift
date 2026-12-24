@@ -94,7 +94,7 @@ struct RootSplitView: View {
         }
         if focusesSession {
             ToolbarItem(placement: .navigation) {
-                Button(SessionsListFocus.title(hidden: hidesList), systemImage: "sidebar.leading") {
+                Button(SessionsListFocus.title(hidden: hidesList), systemImage: "list.bullet.rectangle") {
                     listHidden.toggle()
                 }
                 .keyboardShortcut("l", modifiers: [.command, .option])
@@ -108,13 +108,16 @@ struct RootSplitView: View {
             .symbolEffect(.rotate, isActive: isRefreshing)
             .disabled(isRefreshing)
             .help(ShellCopy.string("shell.toolbar.refresh"))
-            // In words: a list has a plus of its own beside it.
-            ComposeMenu(space: nil)
-                .labelStyle(.titleAndIcon)
-                .help(ShellCopy.string("shell.compose"))
+            // A list that makes its own items has its own button; File › New keeps every entry.
+            if model.router.sidebar?.createsItems != true {
+                ComposeMenu(space: nil)
+                    .labelStyle(.titleAndIcon)
+                    .help(ShellCopy.string("shell.compose"))
+            }
             Button(ShellCopy.string("shell.toolbar.inspector"), systemImage: "sidebar.trailing") {
                 toggleInspector()
             }
+            .keyboardShortcut("0", modifiers: [.command, .option])
             .disabled(!isInspectorShown && inspectorRoute == nil)
             .help(ShellCopy.string("shell.toolbar.inspector"))
         }
@@ -322,11 +325,22 @@ struct ShellSidebar: View {
 
     private func row(_ place: Place) -> some View { row(place, hiding: []) }
 
+    /// The chat carries the assistant's name, as the iPhone's tab does; its pages under it do not
+    /// repeat it.
+    private func title(of place: Place) -> String {
+        let name = model.capabilities.assistantName
+        switch place {
+        case .chat: return name
+        case .assistant: return model.capabilities.offers(Place.chat) ? ShellCopy.string("shell.place.assistant.pages \(name)") : name
+        default: return place.title
+        }
+    }
+
     /// A folded group's row counts what its hidden places need too.
     private func row(_ place: Place, hiding hidden: [Place]) -> some View {
         let summary = model.summary(of: place)
         return Label {
-            Text(place == .assistant ? model.capabilities.assistantName : place.title)
+            Text(title(of: place))
         } icon: {
             Image(systemName: place.symbol).foregroundStyle(place.tint)
         }

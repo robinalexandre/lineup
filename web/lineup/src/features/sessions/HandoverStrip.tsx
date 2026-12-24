@@ -85,7 +85,8 @@ export function HandoverStrip({ sessionId, canHandOff }: { sessionId: string; ca
           {shownContinuation.state === 'queued' || shownContinuation.state === 'offered' ? (
             <>
               {' '}
-              <button type="button" className="handover__link" disabled={cancel.isPending} onClick={() => cancel.mutate()}>
+              <button type="button" className="handover__link" disabled={cancel.isPending} aria-busy={cancel.isPending || undefined} onClick={() => cancel.mutate()}>
+                {cancel.isPending ? <span className="pending-button__spinner" aria-hidden="true" /> : null}
                 {copy.cancel}
               </button>
             </>
@@ -104,7 +105,8 @@ export function HandoverStrip({ sessionId, canHandOff }: { sessionId: string; ca
               ))}
             </select>
           </label>
-          <button type="button" className="btn" disabled={start.isPending} title={copy.handOffHint} onClick={() => start.mutate()}>
+          <button type="button" className="btn" disabled={start.isPending} aria-busy={start.isPending || undefined} title={copy.handOffHint} onClick={() => start.mutate()}>
+            {start.isPending ? <span className="pending-button__spinner" aria-hidden="true" /> : null}
             {copy.handOffTo(agentName(agent))}
           </button>
         </div>

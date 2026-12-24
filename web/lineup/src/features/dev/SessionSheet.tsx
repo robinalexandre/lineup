@@ -21,6 +21,7 @@ import {
   type SessionDraftRequest,
 } from '../../api/sessionFeedback';
 import { EmptyState, SkeletonRow } from '../../design/components';
+import { PendingButton } from '../../design/PendingButton';
 import { commonCopy } from '../../shared/copy';
 import { Modal } from './components';
 import { devCopy } from './copy';
@@ -176,9 +177,9 @@ export function DraftSheet({
         <button type="button" className="button" onClick={onClose} data-dismiss>
           {commonCopy.cancel}
         </button>
-        <button type="button" className="button button--primary" onClick={() => void send()} disabled={!canSend}>
+        <PendingButton className="button--primary" pending={sending} expecting="seconds" onClick={() => void send()} disabled={!canSend && !sending}>
           {draft && !draft.session && draft.start ? devCopy.toSession.start : devCopy.toSession.send}
-        </button>
+        </PendingButton>
       </>
     );
 

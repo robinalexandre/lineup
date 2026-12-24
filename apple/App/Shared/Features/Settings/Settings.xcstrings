@@ -5529,6 +5529,267 @@
         }
       }
     },
+    "settings.help.intro" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lineup gathers what waits for you, at work and at home, and lets your computers and your assistant carry on for you."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lineup reúne lo que te espera, en el trabajo y en casa, y deja que tus ordenadores y tu asistente sigan por ti."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lineup réunit ce qui t’attend, au travail et à la maison, et laisse tes ordinateurs et ton assistant continuer pour toi."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lineup 汇集工作和生活中等你处理的事，并让你的电脑和助手替你继续。"
+          }
+        }
+      }
+    },
+    "settings.help.places" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What each place is for"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para qué sirve cada lugar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "À quoi sert chaque endroit"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每个位置的用途"
+          }
+        }
+      }
+    },
+    "settings.help.today" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What needs you now, then what runs and what is new."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lo que te necesita ahora, luego lo que está en curso y lo nuevo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce qui t’attend maintenant, puis ce qui tourne et ce qui est nouveau."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "现在需要你处理的事，然后是进行中的和新的内容。"
+          }
+        }
+      }
+    },
+    "settings.help.handoffs" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A task passed from one computer to another, which it can also run by itself."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Una tarea que pasa de un ordenador a otro, que también puede ejecutarla solo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Une tâche passée d’un ordinateur à un autre, qui peut aussi la faire tout seul."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "从一台电脑交给另一台的任务，对方也可以自行完成。"
+          }
+        }
+      }
+    },
+    "settings.help.sessions" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your conversations with a coding agent, on every computer."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tus conversaciones con un agente de código, en todos tus ordenadores."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tes conversations avec un agent de code, sur tous tes ordinateurs."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你在每台电脑上与编程代理的对话。"
+          }
+        }
+      }
+    },
+    "settings.help.pullRequests" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your code changes under review, and what each one waits for."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tus cambios de código en revisión, y lo que espera cada uno."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tes changements de code en relecture, et ce que chacun attend."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你正在审查的代码更改，以及每一项在等什么。"
+          }
+        }
+      }
+    },
+    "settings.help.chat" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ask in your own words. It asks you before anything sensitive."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pide con tus palabras. Te pregunta antes de cualquier acción delicada."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Demande avec tes mots. Il te demande avant toute action sensible."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用你自己的话提问。敏感操作之前它会先问你。"
+          }
+        }
+      }
+    },
+    "settings.help.computer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect a computer"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conectar un ordenador"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connecter un ordinateur"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "连接电脑"
+          }
+        }
+      }
+    },
+    "settings.help.guide" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Read the full guide"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leer la guía completa"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lire le guide complet"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "阅读完整指南"
+          }
+        }
+      }
+    },
     "settings.home.data.failed %lld" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8297,25 +8558,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "To handle, Work and Personal"
+            "value" : "Needs you, Work and Personal"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Por atender, Trabajo y Personal"
+            "value" : "Te necesitan, Trabajo y Personal"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "À traiter, Pro et Perso"
+            "value" : "À toi, Pro et Perso"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "待处理，工作和个人"
+            "value" : "需要你处理，工作和个人"
           }
         }
       }
@@ -8384,25 +8645,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "To handle in Work"
+            "value" : "Needs you in Work"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Por atender en Trabajo"
+            "value" : "Te necesitan en Trabajo"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "À traiter en Pro"
+            "value" : "À toi en Pro"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "“工作”中待处理"
+            "value" : "“工作”中需要你处理"
           }
         }
       }
@@ -9196,25 +9457,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "PRs to handle"
+            "value" : "PRs that need you"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "PR por atender"
+            "value" : "PR que te necesitan"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "PR à traiter"
+            "value" : "PR qui t’attendent"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "待处理的 PR"
+            "value" : "需要你处理的 PR"
           }
         }
       }
@@ -13700,6 +13961,35 @@
         }
       }
     },
+    "settings.section.help" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Help"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ayuda"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aide"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "帮助"
+          }
+        }
+      }
+    },
     "settings.section.about" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -15939,25 +16229,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Anything that names one of these sites, repositories or computers is filed as Work: it stays out of the Personal space, out of notifications on this phone and out of what the assistant sums up elsewhere."
+            "value" : "Anything that names one of these sites, repositories or computers is filed as Work: it stays out of the Personal space, out of notifications on your devices and out of what the assistant sums up elsewhere."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Todo lo que nombre uno de estos sitios, repositorios u ordenadores se clasifica como Trabajo: queda fuera del espacio Personal, de las notificaciones de este teléfono y de lo que el asistente resume en otros sitios."
+            "value" : "Todo lo que nombre uno de estos sitios, repositorios u ordenadores se clasifica como Trabajo: queda fuera del espacio Personal, de las notificaciones de tus dispositivos y de lo que el asistente resume en otros sitios."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tout ce qui nomme l’un de ces sites, dépôts ou ordinateurs est classé Pro : il disparaît de l’espace Perso, des notifications sur ce téléphone et de ce que l’assistant te résume ailleurs."
+            "value" : "Tout ce qui nomme l’un de ces sites, dépôts ou ordinateurs est classé Pro : il disparaît de l’espace Perso, des notifications sur tes appareils et de ce que l’assistant te résume ailleurs."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "凡是提到这些网站、仓库或电脑的内容都会归为“工作”：不会出现在个人空间、这部手机的通知中，也不会出现在助手别处的摘要里。"
+            "value" : "凡是提到这些网站、仓库或电脑的内容都会归为“工作”：不会出现在个人空间、你设备的通知中，也不会出现在助手别处的摘要里。"
           }
         }
       }

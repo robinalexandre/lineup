@@ -38,6 +38,10 @@ const writes = (calls: ReturnType<typeof mockFetch>) => calls.filter((call) => c
 const toastText = () => document.querySelector('.toast-region')?.textContent ?? '';
 const main = () => document.querySelector('main')!;
 
+beforeEach(() => {
+  window.localStorage.setItem('lineup.sidebar.health', 'open');
+});
+
 describe('Veilles', () => {
   it('lists the watches: best price, change, new offers and what needs the user', async () => {
     open();

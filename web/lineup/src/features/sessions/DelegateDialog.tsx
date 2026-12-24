@@ -161,9 +161,9 @@ export function DelegateDialog({
   );
 
   return (
-    <div className="dialog-backdrop" onMouseDown={onClose}>
+    <div className="dialog-backdrop delegate-backdrop" onMouseDown={onClose}>
       <div
-        className="dialog"
+        className="dialog delegate-dialog"
         role="dialog"
         aria-modal="true"
         aria-labelledby="delegate-title"

@@ -17,7 +17,8 @@ import { remoteCopy } from './remote/copy';
 import { agentName } from './remote/model';
 import { useSessionWorkStatus } from './remote/queries';
 import { Glyph } from './Glyph';
-import { agentsLine, displayTitle, lastPromptLine, lastReplyLine, liveWaitLine, prLabel, safeUrl, sessionContext, sessionTitle } from './model';
+import { sessionsGrouped } from './grouping';
+import { agentsLine, displayTitle, lastPromptLine, lastReplyLine, liveWaitLine, answerLine, prLabel, safeUrl, sessionContext, sessionTitle } from './model';
 import { usageCopy } from './usage/copy';
 import { usageLine } from './usage/model';
 import { useTightestWindow } from './usage/queries';
@@ -52,7 +53,9 @@ export function SessionRow({
   const untitled = displayTitle(session) === null;
   const prs = Math.min(session.prs.length, 3);
   const status = useSessionWorkStatus(session);
-  const usage = usageLine(session.usage, useTightestWindow());
+  const line = usageLine(session.usage, useTightestWindow());
+  // Quota, cost and changed lines belong to the grouped view; the flat list leaves them to the session's details.
+  const usage = sessionsGrouped.use() ? line : null;
   return (
     <li className="row session-row">
       <Link
@@ -81,10 +84,12 @@ export function SessionRow({
           </span>
           {/* The PR capsules sit over the end of the first line under the title, whichever it is. */}
           <span className="session-row__lines" style={prs > 0 ? { ['--prs-room' as string]: `${prs * 46}px` } : undefined}>
+            {waits ? <span className="session-row__live tone-text--pending">{waits}</span> : null}
+            {waits ? <span className="session-row__live">{answerLine(session)}</span> : null}
             {context.length > 0 ? (
               <span className="session-row__context">
                 {context.map((part, index) => (
-                  <span key={index}>
+                  <span key={index} className={!grouped && part.text === session.branch ? 'session-row__branch' : undefined}>
                     {index > 0 ? (
                       <span className="row__sep" aria-hidden="true">
                         ·
@@ -95,7 +100,6 @@ export function SessionRow({
                 ))}
               </span>
             ) : null}
-            {waits ? <span className="session-row__live tone-text--pending">{waits}</span> : null}
             {session.status_line || session.phase ? (
               <span className="session-row__prompt" title={manageCopy.statusLabel}>
                 {[session.phase ? (manageCopy.phases[session.phase] ?? null) : null, session.status_line]

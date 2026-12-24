@@ -26,7 +26,7 @@ struct TurnChangesCard: View {
                         .foregroundStyle(Color.hub.tint)
                     Image(systemName: "chevron.forward")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                         .accessibilityHidden(true)
                 }
                 .contentShape(.rect)
@@ -51,7 +51,7 @@ struct TurnChangesCard: View {
                 if files.count > Self.shown {
                     Text(verbatim: "+\(files.count - Self.shown)")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                         .padding(.vertical, Spacing.xxs)
                 }
             }

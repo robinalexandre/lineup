@@ -75,7 +75,7 @@ struct RemotePromptCard: View {
             if let expires = prompt.expiresAt {
                 Text(SessionsRemoteCopy.string("sessions.remote.prompt.expires \(ages.clock(expires))"))
                     .font(.hub.meta)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
             }
         }
         .hubCard()
@@ -151,14 +151,14 @@ struct RemotePromptCard: View {
             if let header = question.header, !header.isEmpty {
                 Text(header.uppercased())
                     .font(.hub.sectionHeader)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
             }
             Text(SessionsCopy.redacted(question.question))
                 .font(.hub.rowTitle.weight(.semibold))
             if question.multiSelect {
                 Text(SessionsRemoteCopy.string("sessions.remote.prompt.multi"))
                     .font(.hub.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
             }
             ForEach(question.options) { option in
                 optionButton(option, of: question)
@@ -188,7 +188,7 @@ struct RemotePromptCard: View {
                     if let description = option.description, !description.isEmpty {
                         Text(description)
                             .font(.hub.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.hub.rowSecondary)
                     }
                 }
                 Spacer(minLength: 0)
@@ -275,7 +275,7 @@ struct RemotePromptCard: View {
         VStack(alignment: .leading, spacing: Spacing.xxs) {
             Text(SessionsRemoteCopy.string("sessions.remote.prompt.always.rules"))
                 .font(.hub.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
             ForEach(prompt.sessionRules, id: \.self) { rule in
                 Text(SessionsCopy.redacted(rule))
                     .font(.hub.footnote.monospaced())

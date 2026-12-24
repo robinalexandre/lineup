@@ -18,7 +18,7 @@ struct SessionsRemoteSettingsSection: View {
                     if overview.machines.isEmpty {
                         Text(SessionsRemoteCopy.string("sessions.remote.settings.empty"))
                             .font(.hub.rowContext)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.hub.rowSecondary)
                     }
                     ForEach(overview.machines) { machine in
                         row(machine)
@@ -26,7 +26,7 @@ struct SessionsRemoteSettingsSection: View {
                 } else if let error = remote.overviewError {
                     Text(SessionsRemoteCopy.message(for: error))
                         .font(.hub.rowContext)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                 } else {
                     ProgressView()
                 }
@@ -41,7 +41,7 @@ struct SessionsRemoteSettingsSection: View {
             } footer: {
                 Text(SessionsRemoteCopy.markdown(SessionsRemoteCopy.string("sessions.remote.settings.footer")))
                     .font(.hub.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
             }
             .task { await remote.refreshOverview() }
             if let overview = remote.overview {
@@ -62,14 +62,14 @@ struct SessionsRemoteSettingsSection: View {
             VStack(alignment: .leading, spacing: Spacing.xxs) {
                 HStack(spacing: Spacing.s) {
                     Image(systemName: SessionsCopy.machineSymbol(machine.machine))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                         .accessibilityHidden(true)
                     Text(machine.machine).font(.hub.rowTitle)
                     StatusGlyph(SessionsRemoteCopy.statusTone(of: machine))
                 }
                 Text(SessionsRemoteCopy.markdown(SessionsRemoteCopy.status(of: machine, now: HubClock.now)))
                     .font(.hub.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                 if machine.runnerNeedsUpdate {
                     Label(SessionsRemoteCopy.string("sessions.remote.settings.runner_update"), systemImage: "arrow.triangle.2.circlepath")

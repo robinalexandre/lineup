@@ -35,7 +35,7 @@ struct MealsSettings: View {
         LabeledContent {
             Text(value ?? SettingsCopy.string("settings.meals.unset"))
                 .font(.hub.body.monospacedDigit())
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
         } label: {
             Label {
                 Text(title)
@@ -63,7 +63,7 @@ struct SessionsSettings: View {
                         Text(SettingsCopy.string("settings.sessions.automations"))
                         Text(SettingsCopy.string("settings.sessions.automations.detail"))
                             .font(.hub.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.hub.rowSecondary)
                     }
                 }
             } footer: {
@@ -76,7 +76,7 @@ struct SessionsSettings: View {
                     if machines.isEmpty {
                         Text(SettingsCopy.string("settings.sessions.uploads.empty"))
                             .font(.hub.rowContext)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.hub.rowSecondary)
                     }
                     ForEach(machines) { machine in
                         SettingsUploadRow(machine: machine)
@@ -84,7 +84,7 @@ struct SessionsSettings: View {
                 } else if settings.overview.value != nil {
                     Text(SettingsCopy.string("settings.sessions.uploads.empty"))
                         .font(.hub.rowContext)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                 }
             } header: {
                 Text(SettingsCopy.string("settings.sessions.uploads"))
@@ -109,7 +109,7 @@ struct SettingsUploadRow: View {
         HStack(spacing: Spacing.m) {
             SettingsGlyphColumn {
                 Image(systemName: machine.machine == "windows" ? "pc" : "laptopcomputer")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
             }
             .accessibilityHidden(true)
             Text(SettingsCopy.machine(machine.machine))
@@ -121,7 +121,7 @@ struct SettingsUploadRow: View {
                 .accessibilityHidden(true)
             Text(text(now: now))
                 .font(.hub.rowContext)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
         }
         .accessibilityElement(children: .combine)
     }

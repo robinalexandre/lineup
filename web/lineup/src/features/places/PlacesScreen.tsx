@@ -169,7 +169,7 @@ export function PlacesScreen() {
 
   return (
     <section className="settings assistant places" aria-labelledby={titleId}>
-      <h1 className="t-large-title" id={titleId}>
+      <h1 className="t-large-title screen-title" id={titleId}>
         {copy.title}
       </h1>
 

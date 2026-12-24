@@ -43,13 +43,13 @@ const stateCard = () => document.querySelector('.state-card') as HTMLElement;
 describe('Handoffs in English', () => {
   it('lists what waits for you, what is open, and the closed ones', async () => {
     open('/handoff');
-    const forYou = await screen.findByRole('region', { name: /For you/ });
-    expect(within(forYou).getByRole('link', { name: /Fix the statement importer/ })).toHaveTextContent('waiting for your answer');
-    expect(within(forYou).getByRole('link', { name: /Fix the statement importer/ })).toHaveTextContent('to approve on a computer');
+    const forYou = await screen.findByRole('region', { name: /Needs you/ });
+    expect(within(forYou).getByRole('link', { name: /Fix the statement importer/ })).toHaveTextContent('Waiting for your answer');
+    expect(within(forYou).getByRole('link', { name: /Fix the statement importer/ })).toHaveTextContent('To approve on windows');
     const opened = screen.getByRole('region', { name: /^Open/ });
     expect(within(opened).getByRole('link', { name: /Idées pour le salon/ })).toHaveTextContent('from the iPhone');
     await userEvent.click(screen.getByRole('button', { name: /Closed/ }));
-    expect(screen.getByRole('link', { name: /Essai du nouveau cache/ })).toHaveTextContent('cancelled');
+    expect(screen.getByRole('link', { name: /Essai du nouveau cache/ })).toHaveTextContent('Cancelled');
     expect(frenchLeft(main(), data())).toEqual([]);
   });
 
@@ -77,10 +77,11 @@ describe('Handoffs in English', () => {
   it('shows a run waiting for an answer, its report and the reply composer', async () => {
     await openNote(IMPORTER);
     const article = screen.getByRole('article');
-    expect(stateCard()).toHaveTextContent('windows is waiting for your answer');
+    expect(stateCard()).toHaveTextContent('Approve this on windows first');
+    expect(stateCard()).toHaveTextContent('Lineup only runs notes you approved on that computer.');
     expect(within(article).getByRole('region', { name: 'Report from windows' })).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: 'Answer for windows' })).toHaveAttribute('placeholder', 'Answer…');
-    expect(screen.getByRole('button', { name: 'Send the answer' })).toHaveAttribute('title', 'Send the answer (Ctrl Enter)');
+    expect(screen.getByRole('button', { name: 'Add to the note' })).toHaveAttribute('title', 'Add to the note (Ctrl ↩)');
     expect(frenchLeft(main(), data())).toEqual([]);
   });
 
@@ -94,8 +95,9 @@ describe('Handoffs in English', () => {
 
   it('shows the new handoff dialog and its checks', async () => {
     open('/handoff');
-    await screen.findByRole('region', { name: /For you/ });
-    await userEvent.click(screen.getByRole('button', { name: 'New handoff' }));
+    await screen.findByRole('region', { name: /Needs you/ });
+    await userEvent.click(screen.getByRole('button', { name: 'New' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: /handoff/i }));
     const dialog = screen.getByRole('dialog', { name: 'New handoff' });
     expect(dialog).toHaveTextContent('Written from the app, not signed: it never runs by itself.');
     await userEvent.type(within(dialog).getByLabelText('Repo'), 'shop-api');

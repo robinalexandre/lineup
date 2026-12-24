@@ -152,6 +152,7 @@ export const PAGES = {
   /** Portrait's long lists in full: what is remembered, the guesses checked. */
   portraitFacts: 'portrait/facts',
   portraitGuesses: 'portrait/guesses',
+  help: 'help',
 } as const;
 
 const enc = encodeURIComponent;
@@ -257,6 +258,7 @@ export const paths = {
   tools: () => '/settings/tools',
   portraitFacts: () => '/portrait/facts',
   portraitGuesses: () => '/portrait/guesses',
+  help: () => '/help',
 } as const;
 
 /**

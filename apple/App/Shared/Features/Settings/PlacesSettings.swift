@@ -90,7 +90,7 @@ struct PlacesSettings: View {
                         } label: {
                             VStack(alignment: .leading, spacing: 2) {
                                 Label(spot.name, systemImage: Self.symbol(spot))
-                                Text(Self.origin(spot)).font(.footnote).foregroundStyle(.secondary)
+                                Text(Self.origin(spot)).font(.footnote).foregroundStyle(Color.hub.rowSecondary)
                             }
                         }
                         .accessibilityHint(CommonCopy.edit)
@@ -247,11 +247,11 @@ struct PlacesSettings: View {
                 .foregroundStyle(.primary)
             Text(Self.when(item.kind, place: item.placeNames.formatted(.list(type: .or).locale(.hub))))
                 .font(.hub.rowContext)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
             if item.isBuiltin {
                 Text(item.request)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                 Text(SettingsCopy.string("settings.places.builtin"))
                     .font(.footnote)
                     .foregroundStyle(.tertiary)
@@ -600,6 +600,7 @@ struct PlaceEditor: View {
     @State private var busy = false
     @State private var error: APIError?
     @State private var confirming = false
+    @State private var deleting = false
 
     init(draft: PlaceDraft, save: @escaping (PlaceDraft) async -> APIError?, delete: (() async -> APIError?)?) {
         _draft = State(initialValue: draft)
@@ -651,6 +652,8 @@ struct PlaceEditor: View {
             if delete != nil {
                 Section {
                     Button(deleteLabel, role: .destructive) { confirming = true }
+                        .disabled(busy && !deleting)
+                        .showsProgress(deleting, expecting: .quick)
                 }
             }
         }
@@ -666,14 +669,19 @@ struct PlaceEditor: View {
             ToolbarItem(placement: .confirmationAction) {
                 Button(CommonCopy.save) { perform { await save(draft) } }
                     .disabled(
-                        busy || draft.name.trimmingCharacters(in: .whitespaces).isEmpty || draft.spot?.isValid == false)
+                        (!busy || deleting)
+                            && (busy || draft.name.trimmingCharacters(in: .whitespaces).isEmpty || draft.spot?.isValid == false))
+                    .showsProgress(busy && !deleting, expecting: .quick)
             }
         }
         .confirmationDialog(
             SettingsCopy.string("settings.places.delete.title \(draft.name)"), isPresented: $confirming, titleVisibility: .visible
         ) {
             Button(deleteLabel, role: .destructive) {
-                if let delete { perform(delete) }
+                if let delete {
+                    deleting = true
+                    perform(delete)
+                }
             }
             Button(CommonCopy.cancel, role: .cancel) {}
         } message: {
@@ -699,6 +707,7 @@ struct PlaceEditor: View {
         Task {
             let failed = await action()
             busy = false
+            deleting = false
             if let failed { withAnimation { error = failed } } else { dismiss() }
         }
     }
@@ -807,6 +816,8 @@ struct ZoneTaskEditor: View {
     @State private var busy = false
     @State private var error: APIError?
     @State private var started = false
+    @State private var pressed: Pressed?
+    private enum Pressed { case save, run, delete }
 
     init(
         draft: ZoneTaskDraft, zones: [LocationZone], save: @escaping (ZoneTaskDraft) async -> APIError?,
@@ -881,8 +892,10 @@ struct ZoneTaskEditor: View {
                     Button {
                         Task {
                             busy = true
+                            pressed = .run
                             let failed = await run()
                             busy = false
+                            pressed = nil
                             withAnimation {
                                 error = failed
                                 started = failed == nil
@@ -892,7 +905,8 @@ struct ZoneTaskEditor: View {
                         Label(SettingsCopy.string("settings.places.run"), systemImage: "play.fill")
                             .foregroundStyle(Color.hub.tint)
                     }
-                    .disabled(busy)
+                    .disabled(busy && pressed != .run)
+                    .showsProgress(pressed == .run)
                 } footer: {
                     SettingsFooter(
                         started ? SettingsCopy.string("settings.places.run.started") : SettingsCopy.string("settings.places.run.footer"))
@@ -900,8 +914,12 @@ struct ZoneTaskEditor: View {
             }
             if let delete {
                 Section {
-                    Button(SettingsCopy.string("settings.places.task.delete"), role: .destructive) { perform(delete) }
-                        .disabled(busy)
+                    Button(SettingsCopy.string("settings.places.task.delete"), role: .destructive) {
+                        pressed = .delete
+                        perform(delete)
+                    }
+                    .disabled(busy && pressed != .delete)
+                    .showsProgress(pressed == .delete, expecting: .quick)
                 }
             }
         }
@@ -916,8 +934,12 @@ struct ZoneTaskEditor: View {
                 Button(CommonCopy.cancel) { dismiss() }
             }
             ToolbarItem(placement: .confirmationAction) {
-                Button(CommonCopy.save) { perform { await save(draft) } }
-                    .disabled(busy || !complete)
+                Button(CommonCopy.save) {
+                    pressed = .save
+                    perform { await save(draft) }
+                }
+                .disabled(pressed != .save && (busy || !complete))
+                .showsProgress(pressed == .save, expecting: .quick)
             }
         }
     }
@@ -934,6 +956,7 @@ struct ZoneTaskEditor: View {
         Task {
             let failed = await action()
             busy = false
+            pressed = nil
             if let failed { withAnimation { error = failed } } else { dismiss() }
         }
     }

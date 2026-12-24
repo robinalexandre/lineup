@@ -106,7 +106,7 @@ const fr = {
   },
 
   status: {
-    acknowledged: 'Acquitté',
+    acknowledged: 'Masqué',
     parked: 'De côté',
     asLastSeen: 'état vu pour la dernière fois',
   },
@@ -249,7 +249,7 @@ const en: typeof fr = {
   },
 
   status: {
-    acknowledged: 'Acknowledged',
+    acknowledged: 'Hidden',
     parked: 'Set aside',
     asLastSeen: 'state last seen',
   },
@@ -391,7 +391,7 @@ const es: typeof fr = {
   },
 
   status: {
-    acknowledged: 'Confirmado',
+    acknowledged: 'Oculto',
     parked: 'Aparcado',
     asLastSeen: 'estado visto por última vez',
   },
@@ -531,7 +531,7 @@ const zh: typeof fr = {
   },
 
   status: {
-    acknowledged: '已确认',
+    acknowledged: '已隐藏',
     parked: '已搁置',
     asLastSeen: '最后看到的状态',
   },

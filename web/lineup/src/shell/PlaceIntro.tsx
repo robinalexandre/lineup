@@ -6,7 +6,10 @@
 import { useLocation } from 'react-router';
 import { Icon } from '../design/Icon';
 import { commonCopy } from '../shared/copy';
-import { currentPlace } from './places';
+import { shellCopy } from './copy';
+import { currentPlace, type PlaceId } from './places';
+
+const CREATES_WITH_N: PlaceId[] = ['proReminders', 'persoReminders', 'handoffs'];
 
 export function PlaceIntro() {
   const { pathname, search, state } = useLocation();
@@ -22,6 +25,10 @@ export function PlaceIntro() {
         </>
       ) : null}
       <p className="t-secondary">{commonCopy.nothingSelected}</p>
+      <p className="t-secondary t-footnote">
+        {shellCopy.introKeys}
+        {place && CREATES_WITH_N.includes(place.id) ? ` ${shellCopy.introNew}` : null}
+      </p>
     </div>
   );
 }

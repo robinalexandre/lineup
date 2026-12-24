@@ -104,7 +104,7 @@ struct NotificationActionPlanTests {
     @Test func pullRequestButtons() {
         let ack = write(planner.plan(.acknowledge, payload: payload(.prAttention), title: "widgets #412"))
         #expect(ack?.route == "PUT /dev/prs/item-1/ack")
-        #expect(ack?.label == "Acquitter · widgets #412")
+        #expect(ack?.label == "Masquer pour l’instant · widgets #412")
         let later = write(planner.plan(.acknowledgeUntilTomorrow, payload: payload(.prAttention)))
         #expect(body(later)["until"] as? String == "2026-11-27")
         #expect(write(planner.plan(.markRead, payload: payload(.prComment)))?.route == "POST /dev/prs/item-1/read")

@@ -112,7 +112,7 @@ struct HandoffLaunchFields: View {
                 if let task = DelegateTask(scope: choice.scope) {
                     Text(DelegateTaskCopy.detail(task, pushesToPullRequest: false))
                         .font(.hub.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                 }
             }
         } header: {
@@ -120,7 +120,7 @@ struct HandoffLaunchFields: View {
         } footer: {
             Label(footnote, systemImage: choice.runs ? "signature" : "lock.shield")
                 .font(.hub.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
         }
         .animation(.default, value: choice.computer)
         .animation(.default, value: choice.when)
@@ -197,7 +197,8 @@ struct HandoffLaunchSheet: View {
                 Button(action: save) {
                     Label(CommonCopy.save, systemImage: "checkmark")
                 }
-                .disabled(!canSave)
+                .disabled(!canSave && !isSaving)
+                .showsProgress(isSaving, expecting: .quick)
             }
         }
         .onAppear {

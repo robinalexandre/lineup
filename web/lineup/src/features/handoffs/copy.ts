@@ -34,18 +34,19 @@ const fr = {
     for: (machine: string) => `pour ${machine}`,
     runsOn: (machine: string) => `s’exécute seul sur ${machine}`,
     runsAlone: 's’exécute seul',
-    toSign: 'à approuver sur un ordinateur',
+    toSign: (machine: string) => `À approuver sur ${machine}`,
   },
 
   status: {
-    queued: 'en attente',
-    running: 'en cours',
-    done: 'terminé',
-    needsYou: 'attend ta réponse',
-    failed: 'échoué',
-    scheduled: (when: string) => `prévu ${when}`,
-    closedDone: 'terminé',
-    canceled: 'annulé',
+    queued: 'En attente',
+    running: 'En cours',
+    done: 'Terminé',
+    needsYou: 'Attend ta réponse',
+    failed: 'Échoué',
+    scheduled: (when: string) => `Prévu ${when}`,
+    closedDone: 'Terminé',
+    canceled: 'Annulé',
+    pickUp: 'À reprendre',
   },
 
   state: {
@@ -55,11 +56,14 @@ const fr = {
     fromElsewhereDetail: `Reprends-le dans une session sur un ordinateur${NNBSP}:`,
     running: (machine: string) => `En cours sur ${machine}`,
     since: (when: string) => `Lancé ${when}`,
-    needsYou: (machine: string) => `${machine} attend ta réponse`,
+    needsYou: (machine: string) => `Sur ${machine}, attend ta réponse`,
     needsYouDetail: `Le run s’est arrêté sur une question. Réponds en bas${NNBSP}: ta réponse est ajoutée à la note.`,
     failed: (machine: string) => `Échoué sur ${machine}`,
     failedDetail: `Lis le rapport, puis réponds en bas${NNBSP}: ta réponse est ajoutée à la note.`,
-    unsignedDetail: `Pour repartir, il doit d’abord être approuvé sur un ordinateur. Relis la note, puis lance-y cette commande${NNBSP}:`,
+    approveFirst: (machine: string) => `Approuve d’abord ce handoff sur ${machine}`,
+    approveWhy: 'Lineup ne lance que les notes que tu as approuvées sur cet ordinateur.',
+    approveSteps: (machine: string) => ['Relis la note ci-dessous.', `Sur ${machine}, lance cette commande${NNBSP}:`],
+    approveThen: 'Réponds depuis cet ordinateur\u202f: le run repart.',
     done: (machine: string) => `Terminé sur ${machine}`,
     ended: (when: string) => `Rapport rendu ${when}`,
     queued: (machine: string) => `En attente de ${machine}`,
@@ -80,16 +84,15 @@ const fr = {
     repo: (repo: string) => `Dépôt ${repo}`,
     branch: (branch: string) => `Branche ${branch}`,
     runsOn: (machine: string) => `S’exécute sur ${machine}`,
-    scope: (scope: string) => `Portée ${scope}`,
     for: (machine: string) => `Pour ${machine}`,
     signed: 'Signé',
   },
 
   scope: {
-    read: 'lecture',
-    review: 'revue postée',
-    edit: 'édition',
-    push: 'push',
+    read: 'Lit seulement, ne change rien',
+    review: 'Lit et publie une revue',
+    edit: 'Peut modifier les fichiers',
+    push: 'Peut modifier et pousser le code',
   },
 
   detail: {
@@ -99,6 +102,7 @@ const fr = {
     reportEmpty: 'Rapport vide.',
     reply: 'Ta réponse',
     replies: 'Réponses',
+    actions: 'Actions du handoff',
   },
 
   action: {
@@ -112,7 +116,7 @@ const fr = {
     reply: 'Répondre',
     readReport: 'Lire le rapport',
     copyCommand: 'Copier la commande de reprise',
-    copyApproval: 'Copier la commande d’approbation',
+    copyApproval: 'Copier la commande',
     get sendToAssistant() {
       return `Envoyer à ${assistantName()}`;
     },
@@ -134,9 +138,10 @@ const fr = {
     placeholder: 'Répondre…',
     label: (machine: string) => `Réponse pour ${machine}`,
     send: 'Envoyer la réponse',
-    sendKey: 'Ctrl Entrée',
     footnote: `Ta réponse est ajoutée à la note, mais ne relance pas le run${NNBSP}: approuve la note sur un ordinateur, puis réponds de là-bas.`,
     oneLine: 'La réponse est envoyée sur une seule ligne.',
+    add: 'Ajouter à la note',
+    addAnyway: 'Ajouter un mot quand même',
   },
 
   assistant: {
@@ -204,7 +209,7 @@ const en: typeof fr = {
   iphone: 'the iPhone',
 
   section: {
-    forYou: 'For you',
+    forYou: 'Needs you',
     open: 'Open',
     closed: 'Closed',
   },
@@ -225,18 +230,19 @@ const en: typeof fr = {
     for: (machine: string) => `for ${machine}`,
     runsOn: (machine: string) => `runs by itself on ${machine}`,
     runsAlone: 'runs by itself',
-    toSign: 'to approve on a computer',
+    toSign: (machine: string) => `To approve on ${machine}`,
   },
 
   status: {
-    queued: 'waiting',
-    running: 'running',
-    done: 'done',
-    needsYou: 'waiting for your answer',
-    failed: 'failed',
-    scheduled: (when: string) => `scheduled ${when}`,
-    closedDone: 'done',
-    canceled: 'cancelled',
+    queued: 'Waiting',
+    running: 'Running',
+    done: 'Done',
+    needsYou: 'Waiting for your answer',
+    failed: 'Failed',
+    scheduled: (when: string) => `Scheduled ${when}`,
+    closedDone: 'Done',
+    canceled: 'Cancelled',
+    pickUp: 'To pick up',
   },
 
   state: {
@@ -246,11 +252,14 @@ const en: typeof fr = {
     fromElsewhereDetail: 'Pick it up in a session on a computer:',
     running: (machine: string) => `Running on ${machine}`,
     since: (when: string) => `Started ${when}`,
-    needsYou: (machine: string) => `${machine} is waiting for your answer`,
+    needsYou: (machine: string) => `On ${machine}, waiting for your answer`,
     needsYouDetail: 'The run stopped on a question. Answer below: your answer is added to the note.',
     failed: (machine: string) => `Failed on ${machine}`,
     failedDetail: 'Read the report, then answer below: your answer is added to the note.',
-    unsignedDetail: 'To start again, it must first be approved on a computer. Read the note, then run this command there:',
+    approveFirst: (machine: string) => `Approve this on ${machine} first`,
+    approveWhy: 'Lineup only runs notes you approved on that computer.',
+    approveSteps: (machine: string) => ['Read the note below.', `On ${machine}, run this command:`],
+    approveThen: 'Answer from that computer: the run starts again.',
     done: (machine: string) => `Done on ${machine}`,
     ended: (when: string) => `Reported ${when}`,
     queued: (machine: string) => `Waiting for ${machine}`,
@@ -271,16 +280,15 @@ const en: typeof fr = {
     repo: (repo: string) => `Repo ${repo}`,
     branch: (branch: string) => `Branch ${branch}`,
     runsOn: (machine: string) => `Runs on ${machine}`,
-    scope: (scope: string) => `Scope ${scope}`,
     for: (machine: string) => `For ${machine}`,
     signed: 'Signed',
   },
 
   scope: {
-    read: 'read',
-    review: 'posted review',
-    edit: 'edit',
-    push: 'push',
+    read: 'Only reads, changes nothing',
+    review: 'Reads and posts a review',
+    edit: 'Can change files',
+    push: 'Can change and push code',
   },
 
   detail: {
@@ -290,10 +298,11 @@ const en: typeof fr = {
     reportEmpty: 'Empty report.',
     reply: 'Your answer',
     replies: 'Answers',
+    actions: 'Handoff actions',
   },
 
   action: {
-    done: 'Close',
+    done: 'Mark as done',
     cancel: 'Cancel handoff',
     cancelShort: 'Cancel',
     restore: 'Restore',
@@ -303,7 +312,7 @@ const en: typeof fr = {
     reply: 'Answer',
     readReport: 'Read the report',
     copyCommand: 'Copy the pick-up command',
-    copyApproval: 'Copy the approval command',
+    copyApproval: 'Copy command',
     get sendToAssistant() {
       return `Send to ${assistantName()}`;
     },
@@ -325,9 +334,10 @@ const en: typeof fr = {
     placeholder: 'Answer…',
     label: (machine: string) => `Answer for ${machine}`,
     send: 'Send the answer',
-    sendKey: 'Ctrl Enter',
     footnote: 'Your answer is added to the note, but does not start the run again: approve the note on a computer, then answer from there.',
     oneLine: 'The answer is sent on a single line.',
+    add: 'Add to the note',
+    addAnyway: 'Add a note anyway',
   },
 
   assistant: {
@@ -373,7 +383,7 @@ const en: typeof fr = {
   },
 
   toast: {
-    done: 'Handoff closed',
+    done: 'Handoff done',
     canceled: 'Handoff cancelled',
     restored: 'Handoff restored',
     deleted: 'Handoff deleted',
@@ -395,7 +405,7 @@ const es: typeof fr = {
   iphone: 'el iPhone',
 
   section: {
-    forYou: 'Para ti',
+    forYou: 'Te necesitan',
     open: 'Abiertos',
     closed: 'Terminados',
   },
@@ -416,18 +426,19 @@ const es: typeof fr = {
     for: (machine: string) => `para ${machine}`,
     runsOn: (machine: string) => `se ejecuta solo en ${machine}`,
     runsAlone: 'se ejecuta solo',
-    toSign: 'por aprobar en un ordenador',
+    toSign: (machine: string) => `Por aprobar en ${machine}`,
   },
 
   status: {
-    queued: 'en espera',
-    running: 'en curso',
-    done: 'terminado',
-    needsYou: 'espera tu respuesta',
-    failed: 'fallido',
-    scheduled: (when: string) => `programado ${when}`,
-    closedDone: 'terminado',
-    canceled: 'cancelado',
+    queued: 'En espera',
+    running: 'En curso',
+    done: 'Terminado',
+    needsYou: 'Espera tu respuesta',
+    failed: 'Fallido',
+    scheduled: (when: string) => `Programado ${when}`,
+    closedDone: 'Terminado',
+    canceled: 'Cancelado',
+    pickUp: 'Por retomar',
   },
 
   state: {
@@ -437,11 +448,14 @@ const es: typeof fr = {
     fromElsewhereDetail: 'Retómalo en una sesión en un ordenador:',
     running: (machine: string) => `En curso en ${machine}`,
     since: (when: string) => `Iniciado ${when}`,
-    needsYou: (machine: string) => `${machine} espera tu respuesta`,
+    needsYou: (machine: string) => `En ${machine}, espera tu respuesta`,
     needsYouDetail: 'La ejecución se detuvo en una pregunta. Responde abajo: tu respuesta se añade a la nota.',
     failed: (machine: string) => `Falló en ${machine}`,
     failedDetail: 'Lee el informe y luego responde abajo: tu respuesta se añade a la nota.',
-    unsignedDetail: 'Para volver a arrancar, primero hay que aprobarlo en un ordenador. Relee la nota y ejecuta allí este comando:',
+    approveFirst: (machine: string) => `Apruébalo primero en ${machine}`,
+    approveWhy: 'Lineup solo ejecuta las notas que aprobaste en ese ordenador.',
+    approveSteps: (machine: string) => ['Relee la nota de abajo.', `En ${machine}, ejecuta este comando:`],
+    approveThen: 'Responde desde ese ordenador: la ejecución vuelve a arrancar.',
     done: (machine: string) => `Terminado en ${machine}`,
     ended: (when: string) => `Informe entregado ${when}`,
     queued: (machine: string) => `Esperando a ${machine}`,
@@ -462,16 +476,15 @@ const es: typeof fr = {
     repo: (repo: string) => `Repositorio ${repo}`,
     branch: (branch: string) => `Rama ${branch}`,
     runsOn: (machine: string) => `Se ejecuta en ${machine}`,
-    scope: (scope: string) => `Alcance ${scope}`,
     for: (machine: string) => `Para ${machine}`,
     signed: 'Firmado',
   },
 
   scope: {
-    read: 'lectura',
-    review: 'revisión publicada',
-    edit: 'edición',
-    push: 'push',
+    read: 'Solo lee, no cambia nada',
+    review: 'Lee y publica una revisión',
+    edit: 'Puede cambiar archivos',
+    push: 'Puede cambiar y subir el código',
   },
 
   detail: {
@@ -481,6 +494,7 @@ const es: typeof fr = {
     reportEmpty: 'Informe vacío.',
     reply: 'Tu respuesta',
     replies: 'Respuestas',
+    actions: 'Acciones del handoff',
   },
 
   action: {
@@ -494,7 +508,7 @@ const es: typeof fr = {
     reply: 'Responder',
     readReport: 'Leer el informe',
     copyCommand: 'Copiar el comando para retomar',
-    copyApproval: 'Copiar el comando de aprobación',
+    copyApproval: 'Copiar el comando',
     get sendToAssistant() {
       return `Enviar a ${assistantName()}`;
     },
@@ -516,9 +530,10 @@ const es: typeof fr = {
     placeholder: 'Responder…',
     label: (machine: string) => `Respuesta para ${machine}`,
     send: 'Enviar la respuesta',
-    sendKey: 'Ctrl Intro',
     footnote: 'Tu respuesta se añade a la nota, pero no relanza la ejecución: aprueba la nota en un ordenador y luego responde desde allí.',
     oneLine: 'La respuesta se envía en una sola línea.',
+    add: 'Añadir a la nota',
+    addAnyway: 'Añadir algo de todos modos',
   },
 
   assistant: {
@@ -586,7 +601,7 @@ const zh: typeof fr = {
   iphone: 'iPhone',
 
   section: {
-    forYou: '给你的',
+    forYou: '需要你处理',
     open: '未完成',
     closed: '已完成',
   },
@@ -607,7 +622,7 @@ const zh: typeof fr = {
     for: (machine: string) => `给 ${machine}`,
     runsOn: (machine: string) => `在 ${machine} 上自动运行`,
     runsAlone: '自动运行',
-    toSign: '待在电脑上批准',
+    toSign: (machine: string) => `待在 ${machine} 上批准`,
   },
 
   status: {
@@ -619,6 +634,7 @@ const zh: typeof fr = {
     scheduled: (when: string) => `计划于 ${when}`,
     closedDone: '已完成',
     canceled: '已取消',
+    pickUp: '待接手',
   },
 
   state: {
@@ -628,11 +644,14 @@ const zh: typeof fr = {
     fromElsewhereDetail: '在电脑上的会话中接手：',
     running: (machine: string) => `正在 ${machine} 上运行`,
     since: (when: string) => `开始于 ${when}`,
-    needsYou: (machine: string) => `${machine} 在等你回复`,
+    needsYou: (machine: string) => `在 ${machine} 上等你回复`,
     needsYouDetail: '运行因一个问题而停下。在下方回复：你的回复会添加到笔记中。',
     failed: (machine: string) => `在 ${machine} 上失败`,
     failedDetail: '阅读报告，然后在下方回复：你的回复会添加到笔记中。',
-    unsignedDetail: '要重新开始，必须先在电脑上批准。请先阅读笔记，再在电脑上运行此命令：',
+    approveFirst: (machine: string) => `请先在 ${machine} 上批准`,
+    approveWhy: 'Lineup 只运行你在那台电脑上批准过的笔记。',
+    approveSteps: (machine: string) => ['阅读下方的笔记。', `在 ${machine} 上运行此命令：`],
+    approveThen: '在那台电脑上回复：任务会重新开始。',
     done: (machine: string) => `已在 ${machine} 上完成`,
     ended: (when: string) => `报告提交于 ${when}`,
     queued: (machine: string) => `等待 ${machine}`,
@@ -653,16 +672,15 @@ const zh: typeof fr = {
     repo: (repo: string) => `仓库 ${repo}`,
     branch: (branch: string) => `分支 ${branch}`,
     runsOn: (machine: string) => `在 ${machine} 上运行`,
-    scope: (scope: string) => `范围：${scope}`,
     for: (machine: string) => `给 ${machine}`,
     signed: '已签名',
   },
 
   scope: {
-    read: '只读',
-    review: '发布审查',
-    edit: '编辑',
-    push: '推送',
+    read: '只读取，不做任何改动',
+    review: '阅读并发布评审',
+    edit: '可以修改文件',
+    push: '可以修改并推送代码',
   },
 
   detail: {
@@ -672,6 +690,7 @@ const zh: typeof fr = {
     reportEmpty: '报告为空。',
     reply: '你的回复',
     replies: '回复',
+    actions: '交接操作',
   },
 
   action: {
@@ -685,7 +704,7 @@ const zh: typeof fr = {
     reply: '回复',
     readReport: '阅读报告',
     copyCommand: '复制接续命令',
-    copyApproval: '复制批准命令',
+    copyApproval: '复制命令',
     get sendToAssistant() {
       return `发送给 ${assistantName()}`;
     },
@@ -707,9 +726,10 @@ const zh: typeof fr = {
     placeholder: '回复…',
     label: (machine: string) => `给 ${machine} 的回复`,
     send: '发送回复',
-    sendKey: 'Ctrl Enter',
     footnote: '你的回复会添加到笔记中，但不会重新运行：请先在电脑上批准这条笔记，再从那里回复。',
     oneLine: '回复会以单行发送。',
+    add: '添加到笔记',
+    addAnyway: '仍要添加一句',
   },
 
   assistant: {

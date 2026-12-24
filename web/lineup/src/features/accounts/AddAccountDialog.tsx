@@ -28,6 +28,7 @@ import { isHubError } from '../../api/errors';
 import { hub } from '../../api/hub';
 import { newIdempotencyKey } from '../../api/client';
 import { Dialog, FieldProblem } from '../../design/Dialog';
+import { PendingButton } from '../../design/PendingButton';
 import { commonCopy } from '../../shared/copy';
 import { locale } from '../../shared/i18n';
 import { useToast } from '../../shared/toast';
@@ -153,9 +154,9 @@ export function AddAccountDialog({
         title={copy.sheet.servicesTitle(provider.name)}
         onClose={leave}
         footer={footer(
-          <button type="button" className="button button--primary" onClick={() => void next()} disabled={busy || !anyTicked}>
+          <PendingButton className="button--primary" onClick={() => void next()} pending={busy} expecting="seconds" disabled={!anyTicked && !busy}>
             {busy ? copy.sheet.connecting : way === 'password' ? copy.sheet.next : copy.sheet.ways[way]}
-          </button>,
+          </PendingButton>,
           () => setStep('provider'),
         )}
       >
@@ -272,6 +273,7 @@ function PasswordForm({
   };
 
   const submit = async () => {
+    if (busy) return;
     const found = check();
     setProblems(found);
     if (Object.keys(found).length > 0) return;
@@ -306,9 +308,9 @@ function PasswordForm({
           <button type="button" className="button" onClick={onBack}>
             {copy.sheet.back}
           </button>
-          <button type="submit" form={formId} className="button button--primary" disabled={busy}>
+          <PendingButton type="submit" form={formId} className="button--primary" pending={busy} expecting="seconds">
             {busy ? copy.sheet.connecting : copy.sheet.connect}
-          </button>
+          </PendingButton>
         </>
       }
     >

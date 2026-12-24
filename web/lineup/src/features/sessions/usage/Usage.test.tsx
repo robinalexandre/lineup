@@ -62,6 +62,7 @@ const shared = {
 };
 
 beforeEach(() => {
+  window.localStorage.setItem('lineup.sessions.overview', 'open');
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW);
   inEnglish();
@@ -140,6 +141,18 @@ describe('the model', () => {
 });
 
 describe('the plan above Sessions', () => {
+  it('stays behind one row that says what warns, and remembers it was opened', async () => {
+    window.localStorage.removeItem('lineup.sessions.overview');
+    open('/sessions');
+    const row = await screen.findByRole('button', { name: /Usage and computers/ });
+    await waitFor(() => expect(row).toHaveTextContent('Claude plan · Near limit'));
+    expect(row).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('region', { name: 'Claude plan' })).toBeNull();
+    await userEvent.click(row);
+    expect(screen.getByRole('region', { name: 'Claude plan' })).toBeInTheDocument();
+    expect(window.localStorage.getItem('lineup.sessions.overview')).toBe('open');
+  });
+
   it('shows the tightest window first, its reset and the chip from 80 %', async () => {
     open('/sessions');
     const strip = await screen.findByRole('region', { name: 'Claude plan' });
@@ -243,6 +256,7 @@ describe('a session’s share and API equivalent', () => {
   });
 
   it('leads the row with the weekly share, the API equivalent after it', async () => {
+    window.localStorage.setItem('lineup.sessions.grouped', '1');
     open('/sessions', {}, shared);
     const share = await screen.findByText('≈ 4.2% of weekly quota');
     expect(share).toHaveAttribute('title', expect.stringMatching(/^Estimate: /));
@@ -254,6 +268,7 @@ describe('a session’s share and API equivalent', () => {
   });
 
   it('adds the 5-hour share while that window is the tightest', async () => {
+    window.localStorage.setItem('lineup.sessions.grouped', '1');
     const tight: PlanUsage = {
       ...usage,
       overall: { windows: [{ kind: 'five_hour', used_percentage: 92, resets_at: at(2), machine: 'mac' }] },

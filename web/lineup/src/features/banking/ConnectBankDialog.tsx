@@ -23,6 +23,7 @@ import {
 } from '../../api/banking';
 import { hub } from '../../api/hub';
 import { Dialog, FieldProblem } from '../../design/Dialog';
+import { PendingButton } from '../../design/PendingButton';
 import { commonCopy } from '../../shared/copy';
 import { locale } from '../../shared/i18n';
 import { FormSection } from '../settings/AssistantParts';
@@ -105,9 +106,9 @@ export function ConnectBankDialog({
       <button type="button" className="button" onClick={onClose} disabled={busy}>
         {commonCopy.cancel}
       </button>
-      <button type="button" className="button button--primary banking__go" onClick={() => void start()} disabled={busy || !chosenBank}>
+      <PendingButton className="button--primary banking__go" onClick={() => void start()} pending={busy} expecting="seconds" disabled={!chosenBank && !busy}>
         {busy ? copy.sheet.connecting : copy.sheet.connect}
-      </button>
+      </PendingButton>
     </>
   );
 
@@ -305,9 +306,9 @@ export function BankFlowDialog({ flowId, onClose, onDone }: { flowId: string; on
       onClose={onClose}
       footer={
         waiting ? (
-          <button type="button" className="button button--destructive" onClick={() => void giveUp()} disabled={givingUp}>
+          <PendingButton className="button--destructive" onClick={() => void giveUp()} pending={givingUp} expecting="seconds">
             {copy.flow.giveUp}
-          </button>
+          </PendingButton>
         ) : (
           <button type="button" className="button" onClick={onClose}>
             {copy.flow.close}

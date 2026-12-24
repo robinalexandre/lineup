@@ -172,7 +172,7 @@ export function TasksScreen() {
   return (
     <div className="tasks" data-list>
       <header className="tasks__header">
-        <h1 className="t-title2">{title}</h1>
+        <h1 className="t-title2 screen-title">{title}</h1>
       </header>
       {stale ? (
         <div className="tasks__banners">

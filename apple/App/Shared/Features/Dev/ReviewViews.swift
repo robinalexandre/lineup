@@ -163,7 +163,7 @@ struct ReviewDetailView: View {
                     .frame(width: HubSize.statusGlyph)
                 VStack(alignment: .leading, spacing: Spacing.xxs) {
                     Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Color.hub.tint)
-                    Text(detail).font(.footnote).foregroundStyle(.secondary)
+                    Text(detail).font(.footnote).foregroundStyle(Color.hub.rowSecondary)
                 }
                 Spacer(minLength: 0)
             }

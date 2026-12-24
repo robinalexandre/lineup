@@ -7,10 +7,45 @@
   align-content: start;
   gap: var(--space-s);
 }
-.sessions-field {
+.sessions-search-line {
   position: sticky;
   top: 0;
-  z-index: 2;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: var(--space-s);
+  background: var(--bg);
+  box-shadow: 0 0 0 var(--space-s) var(--bg);
+}
+.sessions-filter-menu {
+  position: relative;
+  flex: none;
+}
+.sessions-filter-menu__panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 35;
+  display: grid;
+  gap: var(--space-s);
+  width: 280px;
+  max-width: calc(100vw - 32px);
+  padding: var(--space-m);
+  border: 1px solid var(--separator);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-float);
+}
+.sessions-filter-menu__group {
+  display: flex;
+  align-items: center;
+  gap: var(--space-s);
+  min-height: var(--touch-target);
+  font-size: var(--text-subheadline);
+}
+.sessions-field {
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: var(--space-s);
@@ -19,7 +54,6 @@
   border-radius: var(--radius-sm);
   background: var(--fill-tertiary);
   color: var(--label-secondary);
-  box-shadow: 0 0 0 var(--space-s) var(--bg);
 }
 .sessions-field input {
   flex: 1;
@@ -99,17 +133,6 @@
   gap: var(--space-xs);
   padding-bottom: var(--space-m);
 }
-.place-computer__head {
-  display: flex;
-  align-items: center;
-  gap: var(--space-s);
-  min-height: 32px;
-  padding: 0 var(--space-m);
-  border-radius: var(--radius-sm);
-  background: var(--fill-quaternary);
-  font-size: var(--text-subheadline);
-  font-weight: 600;
-}
 .place-fold {
   display: flex;
   flex: 1;
@@ -131,9 +154,6 @@
   margin-inline-start: auto;
   color: var(--label-secondary);
 }
-.place-computer__count + .icon:last-child {
-  margin-inline-start: 0;
-}
 .place-fold__count {
   flex: none;
   padding: 1px var(--space-s);
@@ -141,19 +161,6 @@
   background: var(--fill-quaternary);
   color: var(--label-secondary);
   font-size: var(--text-caption);
-  font-variant-numeric: tabular-nums;
-}
-.place-computer__name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.place-computer__count {
-  flex: none;
-  margin-inline-start: auto;
-  color: var(--label-secondary);
-  font-weight: 400;
   font-variant-numeric: tabular-nums;
 }
 .place-repo {
@@ -249,11 +256,25 @@
   margin-left: var(--space-s);
 }
 .session-row__context {
+  flex-wrap: wrap;
+  display: flex;
   overflow: hidden;
   font-size: var(--text-subheadline);
   color: var(--label-secondary);
+  white-space: pre;
+}
+/* A long branch is what gets cut first, never the repository, the computer or the state: what
+ * doesn't fit goes to a second line. */
+.session-row__context > span {
+  flex: none;
+  max-width: 100%;
+  overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+}
+.session-row__context > .session-row__branch {
+  flex: 1 1 0;
+  min-width: 8ch;
+  max-width: max-content;
 }
 .session-row__prompt {
   overflow: hidden;
@@ -263,10 +284,8 @@
   white-space: nowrap;
 }
 .session-row__live {
-  overflow: hidden;
   font-size: var(--text-subheadline);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .session-row__prs {
   position: absolute;
@@ -525,7 +544,19 @@ a.capsule--tint:hover,
     display: inline-flex;
   }
 }
+/* A phone: the transcript's toolbar is the only title bar. */
+.shell--narrow .shell__main:has(.list-detail__detail > .transcript) > .toolbar {
+  display: none;
+}
+.shell--narrow .transcript__toolbar {
+  padding-top: calc(var(--space-xs) + env(safe-area-inset-top));
+}
 @media (max-width: 760px) {
+  .chip-toggle,
+  .chip-menu,
+  .place-branch__head {
+    min-height: var(--touch-target);
+  }
   .prompt-chevrons {
     display: none;
   }
@@ -1413,7 +1444,7 @@ a.meta-chip--tint:hover {
 }
 
 /* « Confier à Claude » */
-.dialog-backdrop {
+.dialog-backdrop.delegate-backdrop {
   position: fixed;
   inset: 0;
   z-index: 45;
@@ -1422,7 +1453,7 @@ a.meta-chip--tint:hover {
   padding: var(--space-l);
   background: rgba(0, 0, 0, 0.25);
 }
-.dialog {
+.dialog.delegate-dialog {
   display: flex;
   flex-direction: column;
   width: min(640px, 100%);
@@ -1444,9 +1475,10 @@ a.meta-chip--tint:hover {
   align-items: center;
   gap: var(--space-s);
 }
-.dialog__body {
+.delegate-dialog .dialog__body {
   display: grid;
   gap: var(--space-l);
+  min-height: 0;
   overflow: auto;
   padding: var(--space-l);
 }

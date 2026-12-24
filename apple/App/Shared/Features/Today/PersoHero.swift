@@ -159,7 +159,7 @@ struct PersoHeroCard: View {
             VStack(alignment: .leading, spacing: Spacing.xxs) {
                 Text(content.kicker)
                     .font(.hub.kicker)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                 Text(content.title)
                     .font(.hub.number(.title2))
                     .foregroundStyle(.primary)
@@ -207,7 +207,7 @@ struct PersoHeroCard: View {
         case .text(let text):
             Text(text)
                 .font(.hub.rowContext)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
         case .countdown(let end, let label):
             HStack(alignment: .firstTextBaseline, spacing: Spacing.s) {
                 TimelineView(.periodic(from: .now, by: 1)) { context in
@@ -217,7 +217,7 @@ struct PersoHeroCard: View {
                 }
                 Text(label)
                     .font(.hub.rowContext)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
             }
         }
     }

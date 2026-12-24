@@ -20,6 +20,7 @@ import {
   type Provider,
 } from '../../api/repos';
 import { Dialog, FieldProblem } from '../../design/Dialog';
+import { PendingButton } from '../../design/PendingButton';
 import { commonCopy } from '../../shared/copy';
 import { useToast } from '../../shared/toast';
 import { reposCopy as copy } from './copy';
@@ -225,9 +226,9 @@ export function AddAccountSheet({
           <button type="button" className="button" onClick={onClose}>
             {commonCopy.cancel}
           </button>
-          <button type="submit" form="repos-add" className="button button--primary" disabled={working || !provider}>
+          <PendingButton type="submit" form="repos-add" className="button--primary" pending={working} expecting="seconds" disabled={!provider}>
             {working ? copy.add.working : copy.add.submit}
-          </button>
+          </PendingButton>
         </>
       }
     >
@@ -469,9 +470,9 @@ export function DeviceSheet({
             {copy.device.later}
           </button>
           {phase !== 'waiting' ? (
-            <button type="button" className="button button--primary" onClick={() => void again()} disabled={restarting}>
+            <PendingButton className="button--primary" onClick={() => void again()} pending={restarting} expecting="seconds">
               {copy.device.again}
-            </button>
+            </PendingButton>
           ) : null}
         </>
       }
@@ -544,9 +545,9 @@ export function TokenSheet({
           <button type="button" className="button" onClick={onClose}>
             {commonCopy.cancel}
           </button>
-          <button type="submit" form="repos-token" className="button button--primary" disabled={working}>
+          <PendingButton type="submit" form="repos-token" className="button--primary" pending={working} expecting="seconds">
             {working ? copy.tokenSheet.saving : copy.tokenSheet.save}
-          </button>
+          </PendingButton>
         </>
       }
     >

@@ -27,6 +27,7 @@ import { fromIssueCopy } from './fromIssueCopy';
 import { IssueTemplateDialog } from './IssueTemplateDialog';
 import { baseInput, findFollowed, fromIssue, fromPullRequest, hostOf, parseSource, proposeBranch, type BaseKind } from './startSource';
 import { Dialog, FieldProblem } from '../../../design/Dialog';
+import { PendingButton } from '../../../design/PendingButton';
 import { commonCopy } from '../../../shared/copy';
 import { useToast } from '../../../shared/toast';
 import { raceCopy } from '../race/copy';
@@ -279,9 +280,9 @@ export function NewSessionDialog({
       <button type="button" className="button" onClick={onClose}>
         {commonCopy.cancel}
       </button>
-      <button type="button" className="button button--primary" disabled={!canStart} onClick={() => void start()}>
+      <PendingButton className="button--primary" pending={working} expecting="seconds" disabled={!canStart && !working} onClick={() => void start()}>
         {race ? (working ? raceCopy.starting : raceCopy.start) : working ? copy.starting : copy.start}
-      </button>
+      </PendingButton>
     </>
   );
 

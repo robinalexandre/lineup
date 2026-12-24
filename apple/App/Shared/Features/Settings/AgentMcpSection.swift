@@ -103,7 +103,7 @@ struct AgentMcpSections: View {
                 }
             } else if let error = store.failure(for: machine) {
                 Section(AgentMcpCopy.string("agentmcp.title")) {
-                    Text(SessionsRemoteCopy.message(for: error)).font(.hub.rowContext).foregroundStyle(.secondary)
+                    Text(SessionsRemoteCopy.message(for: error)).font(.hub.rowContext).foregroundStyle(Color.hub.rowSecondary)
                 }
             }
         }
@@ -127,12 +127,12 @@ struct AgentMcpSections: View {
             }
             if let reported = view.reportedAt {
                 Text(AgentMcpCopy.string("agentmcp.reported \(ages.ago(reported, now: HubClock.now))"))
-                    .font(.hub.footnote).foregroundStyle(.secondary)
+                    .font(.hub.footnote).foregroundStyle(Color.hub.rowSecondary)
                 if view.agents.isEmpty {
-                    Text(AgentMcpCopy.string("agentmcp.none_found")).foregroundStyle(.secondary)
+                    Text(AgentMcpCopy.string("agentmcp.none_found")).foregroundStyle(Color.hub.rowSecondary)
                 }
             } else {
-                Text(AgentMcpCopy.string("agentmcp.never")).font(.hub.footnote).foregroundStyle(.secondary)
+                Text(AgentMcpCopy.string("agentmcp.never")).font(.hub.footnote).foregroundStyle(Color.hub.rowSecondary)
             }
             if let problem {
                 Text(problem).font(.hub.footnote).foregroundStyle(Color.hub.statusAttentionText)
@@ -173,14 +173,14 @@ struct AgentMcpSections: View {
         let skills = view.skillGroups(agent: agent)
         return Section {
             if !servers.isEmpty {
-                Text(AgentMcpCopy.string("agentmcp.servers")).font(.hub.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                Text(AgentMcpCopy.string("agentmcp.servers")).font(.hub.footnote.weight(.semibold)).foregroundStyle(Color.hub.rowSecondary)
             }
             ForEach(servers) { group in
-                Text(AgentMcpCopy.scope(group.key)).font(.hub.footnote).foregroundStyle(.secondary)
+                Text(AgentMcpCopy.scope(group.key)).font(.hub.footnote).foregroundStyle(Color.hub.rowSecondary)
                 ForEach(group.items) { server in row(server, view: view) }
             }
             if !skills.isEmpty {
-                Text(AgentMcpCopy.string("agentmcp.skills")).font(.hub.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                Text(AgentMcpCopy.string("agentmcp.skills")).font(.hub.footnote.weight(.semibold)).foregroundStyle(Color.hub.rowSecondary)
             }
             ForEach(skills) { group in
                 Text(AgentMcpCopy.string("agentmcp.skills.line \(AgentMcpCopy.scope(group.key)) \(group.items.map(\.name).joined(separator: ", "))"))
@@ -200,7 +200,7 @@ struct AgentMcpSections: View {
         let checking = probe?.state.isWaiting == true
         return VStack(alignment: .leading, spacing: Spacing.xxs) {
             Text(server.name).font(.hub.rowTitle)
-            Text(AgentMcpCopy.facts(server)).font(.hub.footnote).foregroundStyle(.secondary)
+            Text(AgentMcpCopy.facts(server)).font(.hub.footnote).foregroundStyle(Color.hub.rowSecondary)
             if server.off {
                 Text(AgentMcpCopy.string("agentmcp.off")).font(.hub.footnote.weight(.semibold))
             }
@@ -225,7 +225,7 @@ struct AgentMcpSections: View {
             if checking {
                 HStack(spacing: Spacing.s) {
                     ProgressView().controlSize(.small)
-                    Text(AgentMcpCopy.string("agentmcp.checking")).font(.hub.footnote).foregroundStyle(.secondary)
+                    Text(AgentMcpCopy.string("agentmcp.checking")).font(.hub.footnote).foregroundStyle(Color.hub.rowSecondary)
                 }
             } else {
                 Button(AgentMcpCopy.string("agentmcp.check")) {

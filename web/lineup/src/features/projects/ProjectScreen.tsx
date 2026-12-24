@@ -25,6 +25,7 @@ import { paths } from '../../app/links';
 import { SkeletonRow } from '../../design/components';
 import { ConfirmDialog, Dialog } from '../../design/Dialog';
 import { Icon } from '../../design/Icon';
+import { PendingButton } from '../../design/PendingButton';
 import { commonCopy } from '../../shared/copy';
 import { inResponse, useOptimistic } from '../../shared/optimistic';
 import { useToast } from '../../shared/toast';
@@ -43,7 +44,8 @@ export function ProjectScreen() {
   const [confirming, setConfirming] = useState(false);
   const [adding, setAdding] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [running, setRunning] = useState<'validate' | 'delete' | null>(null);
+  const busy = running !== null;
   const validation = useRef<string | null>(null);
   /** The drafts the user took out of the validation; every draft is in unless unticked. */
   const [unticked, setUnticked] = useState<ReadonlySet<string>>(new Set());
@@ -52,8 +54,8 @@ export function ProjectScreen() {
   const plan = found && isPlan(found) ? found : null;
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: projectsQuery(hub).queryKey });
-  const run = async (action: () => Promise<void>) => {
-    setBusy(true);
+  const run = async (name: 'validate' | 'delete', action: () => Promise<void>) => {
+    setRunning(name);
     setProblem(null);
     try {
       await action();
@@ -62,7 +64,7 @@ export function ProjectScreen() {
       setProblem(error instanceof HubError && error.status === 409 ? copy.detail.changed : assistantErrorText(error, copy.off));
       await refresh();
     } finally {
-      setBusy(false);
+      setRunning(null);
     }
   };
 
@@ -105,7 +107,7 @@ export function ProjectScreen() {
     });
 
   const validate = () =>
-    run(async () => {
+    run('validate', async () => {
       validation.current ??= newIdempotencyKey();
       await validateSteps(hub, plan.id, picked, plan.digest, validation.current);
       validation.current = null;
@@ -167,9 +169,9 @@ export function ProjectScreen() {
           </h1>
           <p className="t-footnote t-secondary">{copy.stepsCount(plan.progress.steps)}</p>
         </div>
-        <button type="button" className="button button--icon" aria-label={copy.detail.delete} title={copy.detail.delete} onClick={() => setConfirming(true)}>
+        <PendingButton className="button--icon" aria-label={copy.detail.delete} title={copy.detail.delete} pending={running === 'delete'} onClick={() => setConfirming(true)}>
           <Icon name="trash" size={16} />
-        </button>
+        </PendingButton>
       </header>
 
       {problem ? <AssistantProblem text={problem} /> : null}
@@ -207,9 +209,14 @@ export function ProjectScreen() {
 
       {drafts.length > 0 ? (
         <section className="projects__section">
-          <button type="button" className="button button--primary" disabled={busy || !canRemind || picked.length === 0} onClick={() => void validate()}>
+          <PendingButton
+            className="button--primary"
+            pending={running === 'validate'}
+            disabled={running === 'delete' || (running === null && (!canRemind || picked.length === 0))}
+            onClick={() => void validate()}
+          >
             {copy.detail.validate(picked.length)}
-          </button>
+          </PendingButton>
           <p className="t-footnote t-secondary">{canRemind ? copy.detail.validateHint : copy.noReminders}</p>
         </section>
       ) : null}
@@ -225,7 +232,7 @@ export function ProjectScreen() {
           onCancel={() => setConfirming(false)}
           onConfirm={() => {
             setConfirming(false);
-            void run(async () => {
+            void run('delete', async () => {
               await deleteProject(hub, plan.id);
               toast.show({ text: copy.toast.deleted });
               void navigate(paths.projects(plan.space ?? 'perso'));
@@ -301,16 +308,20 @@ function AddStepDialog({ onClose, onAdd }: { onClose: () => void; onAdd: (title:
   const [title, setTitle] = useState('');
   const [on, setOn] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const submit = async () => {
+    if (busy) return;
     if (title.trim() === '' || on === '') {
       setProblem(copy.form.fieldMissing);
       return;
     }
+    setBusy(true);
     try {
       await onAdd(title.trim(), on);
       onClose();
     } catch (error) {
       setProblem(assistantErrorText(error, copy.off));
+      setBusy(false);
     }
   };
   return (
@@ -322,9 +333,9 @@ function AddStepDialog({ onClose, onAdd }: { onClose: () => void; onAdd: (title:
           <button type="button" className="button" onClick={onClose}>
             {commonCopy.cancel}
           </button>
-          <button type="button" className="button button--primary" onClick={() => void submit()}>
+          <PendingButton className="button--primary" pending={busy} onClick={() => void submit()}>
             {copy.form.create}
-          </button>
+          </PendingButton>
         </>
       }
     >

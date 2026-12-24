@@ -244,7 +244,7 @@ struct ReminderListView: View {
                 Label(group.name, systemImage: group.symbol)
                     .font(.hub.footnote.weight(.semibold))
                     .textCase(nil)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                     .padding(.top, isFirst ? Spacing.xs : 0)
             }
         }

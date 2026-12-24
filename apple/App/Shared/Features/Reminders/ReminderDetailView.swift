@@ -143,7 +143,7 @@ struct ReminderDetailView: View {
                 Section {
                     Label(RemindersCopy.string("reminders.detail.read_only"), systemImage: "lock")
                         .font(.hub.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                 }
             }
 
@@ -417,7 +417,7 @@ struct ReminderDetailHeader: View {
             if let summary {
                 Text(summary)
                     .font(.hub.rowContext)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

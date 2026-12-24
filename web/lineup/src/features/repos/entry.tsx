@@ -14,6 +14,7 @@ import { REPOS_LEVEL } from '../../api/repos';
 import { paths } from '../../app/links';
 import { Dialog } from '../../design/Dialog';
 import { Icon } from '../../design/Icon';
+import { PendingButton } from '../../design/PendingButton';
 import { ABOUT_KEY, refreshAbout } from '../../shared/AboutProvider';
 import { aboutStore, apiLevel, offers } from '../../shared/assistant';
 import { localValue } from '../../shared/localValue';
@@ -119,9 +120,9 @@ function Prompt() {
           <button type="button" className="button" onClick={skip} disabled={working}>
             {copy.firstRun.skip}
           </button>
-          <button type="button" className="button button--primary" onClick={() => void yes()} disabled={working} data-autofocus>
+          <PendingButton className="button--primary" onClick={() => void yes()} pending={working} data-autofocus>
             {working ? copy.firstRun.turningOn : copy.firstRun.yes}
-          </button>
+          </PendingButton>
         </>
       }
     >

@@ -29,7 +29,7 @@ struct BankConnectSheet: View {
                                     ProgressView()
                                     Text(BankingCopy.string("banking.flow.renewing \(start.bank)"))
                                         .font(.hub.rowContext)
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(Color.hub.rowSecondary)
                                 }
                             }
                         }
@@ -145,7 +145,7 @@ struct BankSearchView: View {
                 } else if banks.isEmpty, error == nil {
                     Text(BankingCopy.string("banking.connect.none"))
                         .font(.hub.rowContext)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                 }
                 ForEach(banks) { bank in
                     Button {
@@ -214,7 +214,7 @@ private struct BankRow: View {
                 if let line {
                     Text(line)
                         .font(.hub.rowContext)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                 }
             }
             Spacer(minLength: 0)
@@ -267,7 +267,7 @@ struct BankConsentView: View {
                         ProgressView()
                         Text(waitingLine)
                             .font(.hub.rowContext)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.hub.rowSecondary)
                     }
                     if opened, flow.authorizeURL != nil {
                         Button(BankingCopy.string("banking.flow.open"), systemImage: "safari") { open() }

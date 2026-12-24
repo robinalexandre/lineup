@@ -14,6 +14,7 @@ import type { Space } from '../../api/types';
 import { Banner } from '../../design/components';
 import { ConfirmDialog, Dialog, FieldProblem as Problem } from '../../design/Dialog';
 import { Icon } from '../../design/Icon';
+import { PendingButton } from '../../design/PendingButton';
 import { commonCopy, errorMessage } from '../../shared/copy';
 import { number } from '../../shared/format';
 import { useToast } from '../../shared/toast';
@@ -142,9 +143,9 @@ export function NewHandoffDialog({
             <button type="button" className="button" onClick={close}>
               {commonCopy.cancel}
             </button>
-            <button type="submit" form="new-handoff" className="button button--primary" disabled={saving}>
+            <PendingButton type="submit" form="new-handoff" className="button--primary" pending={saving}>
               {copy.form.create}
-            </button>
+            </PendingButton>
           </>
         }
       >

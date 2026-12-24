@@ -25,7 +25,7 @@ struct TodayItemRow: View {
             row
             if let handle {
                 Button(action: handle.perform) {
-                    Image(systemName: "checkmark.circle")
+                    Image(systemName: "archivebox")
                 }
                 .buttonStyle(.borderless)
                 .help(handle.title)
@@ -53,22 +53,34 @@ struct TodayItemRow: View {
             accessibilityLabel: spokenLabel(status: status),
             mark: item.muted ? "bell.slash" : nil
         )
+        .wrappingContext(item.answersInTerminal)
     }
 
+    /// What it is, then what it waits for, then where, so a long place is what gets cut. A pull
+    /// request's short number says what it is.
     private func context(status: ItemStatus) -> [ItemRow<EmptyView>.Part] {
-        var parts: [ItemRow<EmptyView>.Part] = []
-        if let ref = item.ref, !ref.isEmpty {
-            switch item.kind {
-            case .pr, .review, .build, .issue: parts.append(.ref(ref))
-            default: parts.append(.text(ref))
-            }
+        let states = item.phrases.map { item.tone == .quiet ? ItemRow<EmptyView>.Part.text($0) : .status($0, status) }
+        // Never answered from the app (hub-api.md §5.1): where it is, which its ref repeats.
+        if item.answersInTerminal { return kindPart + states + [.text(item.answerThere)] }
+        guard let ref = item.ref, !ref.isEmpty else { return kindPart + states }
+        switch item.kind {
+        case .pr, .review, .build, .issue: return [.ref(ref)] + states
+        default: return kindPart + states + (ref == item.title ? [] : [.text(ref)])
         }
-        for phrase in item.phrases {
-            parts.append(item.tone == .quiet ? .text(phrase) : .status(phrase, status))
+    }
+
+    private var kindPart: [ItemRow<EmptyView>.Part] {
+        let word: String? = switch item.kind {
+        case .handoff: TodayCopy.string("today.row.kind.handoff")
+        case .prompt, .terminal: TodayCopy.string("today.row.kind.session")
+        case .reminder: TodayCopy.string("today.row.kind.reminder")
+        case .task: TodayCopy.string("today.row.kind.task")
+        case .deployment: TodayCopy.string("today.row.kind.deployment")
+        case .channel: TodayCopy.string("today.row.kind.channel")
+        case .tool: TodayCopy.string("today.row.kind.tool")
+        case .pr, .review, .build, .issue, .unknown: nil
         }
-        // Never answered from the app (hub-api.md §5.1): say where it is.
-        if item.answersInTerminal { parts.append(.text(AttentionItem.answerInTerminal)) }
-        return parts
+        return word.map { [.text($0)] } ?? []
     }
 
     /// "À traiter, pull request, fix(deps): bump foo, widgets #412, CI à réparer, il y a 2 heures, non lue".
@@ -76,7 +88,7 @@ struct TodayItemRow: View {
         var parts = [status.word, item.kind.noun, item.title]
         if let ref = item.ref, !ref.isEmpty { parts.append(ref) }
         parts += item.phrases
-        if item.answersInTerminal { parts.append(AttentionItem.answerInTerminal) }
+        if item.answersInTerminal { parts.append(item.answerThere) }
         if let at = item.at { parts.append(RelativeAge().spoken(at)) }
         if item.host == .ado { parts.append(FreshnessSource.work.name) }
         if showsSpace { parts.append(TodayMapping.space(item.space).name) }
@@ -133,7 +145,7 @@ struct TodayRunningRow: View {
                 let shifted = start.addingTimeInterval(Date.now.timeIntervalSince(HubClock.now))
                 Text(timerInterval: min(shifted, .now)...Date.distantFuture, countsDown: false)
                     .font(.hub.meta)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                     .contentTransition(.numericText())
             }
         }
@@ -145,7 +157,7 @@ struct TodayRunningRow: View {
         guard let ref = item.ref, !ref.isEmpty else { return title }
         let refText = Text(ref)
             .font(TodayMapping.isRef(item) ? .hub.ref(.subheadline) : .hub.rowContext)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.hub.rowSecondary)
         return Text("\(title)  \(refText)")
     }
 
@@ -169,17 +181,17 @@ struct TodayFailureRow: View {
         HStack(alignment: .center, spacing: Spacing.m) {
             Image(systemName: "exclamationmark.triangle")
                 .font(TodayMetrics.glyphFont)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
                 .frame(width: slot)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: Spacing.xxs) {
                 Text(failure.message)
                     .font(.hub.rowTitle)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                 if !failure.canRetry {
                     Text(CommonCopy.string("freshness.work_note"))
                         .font(.hub.rowContext)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -270,7 +282,7 @@ struct TodayMealsRow: View {
         VStack(alignment: .leading, spacing: Spacing.xs) {
             Text(label)
                 .font(.hub.meta)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.hub.rowSecondary)
             BandGauge(gauge, style: .mini)
                 .frame(maxWidth: TodayMetrics.miniGaugeWidth)
         }
@@ -324,9 +336,11 @@ struct TodayMealsCameraButton: View {
 struct TodayReadAllButton: View {
     let items: [AttentionItem]
     let actions: TodayActions
+    @Environment(AppLock.self) private var lock
 
     var body: some View {
-        let readable = TodayActions.readableNews(items)
+        // Never what the Pro lock hides.
+        let readable = TodayActions.readableNews(lock.isLocked ? items.filter { $0.space != .pro } : items)
         if !readable.isEmpty {
             Button(TodayCopy.string("today.action.read_all")) {
                 actions.markAllNewsRead(readable)
@@ -374,7 +388,7 @@ struct TodayLiveRow: View {
                 if let subtitle {
                     Text(subtitle)
                         .font(.hub.rowContext)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -410,5 +424,17 @@ struct TodaySeeAllLabel: View {
             .foregroundStyle(Color.hub.tint)
             .frame(maxWidth: .infinity, minHeight: TodayMetrics.compactRowHeight, alignment: .leading)
             .contentShape(.rect)
+    }
+}
+
+extension View {
+    /// On a wide Mac window the times stay near their titles, on one right edge.
+    @ViewBuilder
+    func todayColumn() -> some View {
+        #if os(macOS)
+        frame(maxWidth: 860).frame(maxWidth: .infinity, alignment: .leading)
+        #else
+        self
+        #endif
     }
 }

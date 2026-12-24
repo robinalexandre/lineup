@@ -26,7 +26,7 @@ struct NotesSectionHeader: View {
                     Spacer(minLength: Spacing.s)
                     Image(systemName: "chevron.forward")
                         .font(.footnote.weight(.semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                         .rotationEffect(.degrees(isExpanded.wrappedValue ? 90 : 0))
                 }
                 .contentShape(.rect)

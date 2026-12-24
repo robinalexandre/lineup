@@ -9,6 +9,7 @@ import { healthProfileQuery, saveHealthProfile, type Band, type HealthProfile, t
 import { hub } from '../../api/hub';
 import { isHubError } from '../../api/errors';
 import { Banner, EmptyState } from '../../design/components';
+import { PendingButton } from '../../design/PendingButton';
 import { commonCopy, errorMessage } from '../../shared/copy';
 import { clock, number } from '../../shared/format';
 import { useOnline } from '../../shared/hooks';
@@ -96,7 +97,7 @@ export function HealthProfileScreen() {
 
   return (
     <section className="settings health" aria-labelledby={titleId}>
-      <h1 className="t-large-title" id={titleId}>
+      <h1 className="t-large-title screen-title" id={titleId}>
         {copy.title}
       </h1>
       {query.data?.offline ? (
@@ -115,7 +116,8 @@ function ProfileForm({ data, readOnly }: { data: HealthProfile; readOnly: boolea
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState<Draft>({});
   const [problem, setProblem] = useState<Problem | null>(null);
-  const [saving, setSaving] = useState(false);
+  const [sending, setSending] = useState<'save' | 'suggestion' | 'toggle' | null>(null);
+  const saving = sending !== null;
 
   const value = (key: keyof Draft) => draft[key] ?? held(data, key);
   const set = (key: keyof Draft, text: string) => {
@@ -125,8 +127,8 @@ function ProfileForm({ data, readOnly }: { data: HealthProfile; readOnly: boolea
   const { change, problem: unreadable } = changeOf(data, draft);
   const dirty = unreadable !== null || Object.keys(change).length > 0;
 
-  const send = async (sent: ProfileChange, clears: (key: keyof Draft) => boolean) => {
-    setSaving(true);
+  const send = async (source: 'save' | 'suggestion' | 'toggle', sent: ProfileChange, clears: (key: keyof Draft) => boolean) => {
+    setSending(source);
     setProblem(null);
     try {
       const answer = await saveHealthProfile(hub, sent);
@@ -143,7 +145,7 @@ function ProfileForm({ data, readOnly }: { data: HealthProfile; readOnly: boolea
         setProblem({ field: error.field, text: copy.problem[error.field] ?? copy.problem.other! });
       } else toast.show({ text: `${commonCopy.state.sendFailed} · ${errorMessage(error)}` });
     } finally {
-      setSaving(false);
+      setSending(null);
     }
   };
 
@@ -151,13 +153,13 @@ function ProfileForm({ data, readOnly }: { data: HealthProfile; readOnly: boolea
     event.preventDefault();
     if (readOnly || saving || !dirty) return;
     if (unreadable) setProblem(unreadable);
-    else void send(change, () => true);
+    else void send('save', change, () => true);
   };
 
   const useSuggestion = () => {
     const { kcal, protein_g } = data.suggested;
     const sent: ProfileChange = { ...(kcal ? { kcal } : {}), ...(protein_g ? { protein_g } : {}) };
-    void send(sent, (key) => Object.keys(sent).some((name) => key.startsWith(`${name}_`)));
+    void send('suggestion', sent, (key) => Object.keys(sent).some((name) => key.startsWith(`${name}_`)));
   };
 
   const problemOf = (field: string) =>
@@ -305,9 +307,9 @@ function ProfileForm({ data, readOnly }: { data: HealthProfile; readOnly: boolea
             {problem.text}
           </p>
         ) : null}
-        <button type="submit" className="button button--primary health__save" disabled={!dirty || saving}>
+        <PendingButton type="submit" className="button--primary health__save" pending={sending === 'save'} disabled={sending === null ? !dirty : sending !== 'save'}>
           {copy.save}
-        </button>
+        </PendingButton>
 
         <FormSection title={copy.suggestion.title} footer={copy.suggestion.disclaimer}>
           {suggestions.map((item) => (
@@ -323,9 +325,9 @@ function ProfileForm({ data, readOnly }: { data: HealthProfile; readOnly: boolea
           ) : null}
           {suggestions.length > 0 ? (
             <div className="form-row">
-              <button type="button" className="button button--plain" disabled={saving || taken} onClick={useSuggestion}>
+              <PendingButton className="button--plain" pending={sending === 'suggestion'} disabled={sending === null ? taken : sending !== 'suggestion'} onClick={useSuggestion}>
                 {copy.suggestion.use}
-              </button>
+              </PendingButton>
             </div>
           ) : null}
         </FormSection>
@@ -334,7 +336,7 @@ function ProfileForm({ data, readOnly }: { data: HealthProfile; readOnly: boolea
           <SwitchRow
             label={copy.unasked.label}
             checked={data.weight_unasked}
-            onChange={(on) => void send({ weight_unasked: on }, () => false)}
+            onChange={(on) => void send('toggle', { weight_unasked: on },() => false)}
           />
         </FormSection>
       </fieldset>

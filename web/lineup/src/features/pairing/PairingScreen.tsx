@@ -16,6 +16,7 @@ import { paths } from '../../app/links';
 import { passkeysSupported } from '../../auth/passkey';
 import { useSession } from '../../auth/session';
 import { Banner } from '../../design/components';
+import { PendingButton } from '../../design/PendingButton';
 import { commonCopy } from '../../shared/copy';
 import { PasskeyEnrollment } from '../passkeys/PasskeyEnrollment';
 import { offerFollowedRepos } from '../repos/entry';
@@ -86,6 +87,7 @@ export function PairingScreen() {
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
+    if (working) return;
     setError(null);
     const parsed = parsePairingInput(input);
     if ('error' in parsed) {
@@ -205,9 +207,9 @@ export function PairingScreen() {
             <br />
             <span className="t-mono">{copy.server(host)}</span>
           </p>
-          <button type="submit" className="button button--primary pairing__submit" disabled={working}>
+          <PendingButton type="submit" className="button--primary pairing__submit" pending={working} expecting="seconds">
             {working ? copy.working : copy.action}
-          </button>
+          </PendingButton>
           <p className="field__help">{copy.storage}</p>
         </form>
       </div>

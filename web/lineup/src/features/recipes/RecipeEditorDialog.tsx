@@ -14,6 +14,7 @@ import { hub } from '../../api/hub';
 import { Banner } from '../../design/components';
 import { ConfirmDialog, Dialog, FieldProblem } from '../../design/Dialog';
 import { Icon } from '../../design/Icon';
+import { PendingButton } from '../../design/PendingButton';
 import { commonCopy, errorMessage } from '../../shared/copy';
 import { useToast } from '../../shared/toast';
 import { recipesCopy as copy } from './copy';
@@ -168,9 +169,9 @@ export function RecipeEditorDialog({ guide: opened, onClose }: { guide: StepsGui
             <button type="button" className="button" onClick={close}>
               {copy.edit.cancel}
             </button>
-            <button type="submit" form={`${ids}-form`} className="button button--primary" disabled={saving}>
+            <PendingButton type="submit" form={`${ids}-form`} className="button--primary" pending={saving}>
               {copy.edit.save}
-            </button>
+            </PendingButton>
           </>
         }
       >

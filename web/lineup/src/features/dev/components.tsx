@@ -13,7 +13,7 @@ import {
 } from 'react';
 import { Link } from 'react-router';
 import type { Host } from '../../api/types';
-import { SkeletonRow, StatusGlyph, statusTone, type ItemStatus } from '../../design/components';
+import { BottomBar, SkeletonRow, StatusGlyph, statusTone, useDetailTitle, type ItemStatus } from '../../design/components';
 import { PendingButton } from '../../design/PendingButton';
 import { commonCopy } from '../../shared/copy';
 import { devCopy } from './copy';
@@ -201,7 +201,7 @@ export function ChangeRows({
       {lines.map((line, index) => (
         <li key={index} className="dev-change">
           <span className="dev-change__icon">
-            <DevIcon name={CHANGE_ICON[line.kind]} size={15} />
+            <DevIcon name={line.failed ? 'failed' : CHANGE_ICON[line.kind]} size={15} />
           </span>
           <div className="dev-change__body">
             <p className="dev-change__headline">
@@ -378,13 +378,36 @@ export function ActionBar({
   primary,
   entries,
   extra,
+  phone,
 }: {
   title: string;
   primary?: BarButton | null;
   entries: MenuEntry[];
   /** A second button, before the primary one ("Start a session"). */
   extra?: BarButton | null;
+  /** On a phone: the title goes to the screen's title bar, the actions above the tabs. */
+  phone?: boolean;
 }) {
+  useDetailTitle(phone ? title : null);
+  if (phone) {
+    const phoneEntries: MenuEntry[] = extra ? [{ label: extra.label, onSelect: extra.onClick, disabled: extra.disabled }, 'separator', ...entries] : entries;
+    return (
+      <BottomBar label={devCopy.detail.actions}>
+        {primary ? (
+          <button
+            type="button"
+            className={`button${primary.prominent ? ' button--primary' : ''}`}
+            onClick={primary.onClick}
+            disabled={primary.disabled}
+            title={primary.title}
+          >
+            {primary.label}
+          </button>
+        ) : null}
+        {phoneEntries.length > 0 ? <Menu label={devCopy.more} entries={tidy(phoneEntries)} /> : null}
+      </BottomBar>
+    );
+  }
   return (
     <div className="dev-bar" role="toolbar" aria-label={devCopy.detail.actions}>
       <span className="dev-bar__title t-mono">{title}</span>

@@ -23,6 +23,7 @@ import { isHubError } from '../../api/errors';
 import { hub } from '../../api/hub';
 import { Dialog, FieldProblem } from '../../design/Dialog';
 import { EmptyState } from '../../design/components';
+import { PendingButton } from '../../design/PendingButton';
 import { commonCopy, errorMessage } from '../../shared/copy';
 import { sendOrQueue } from '../../shared/optimistic';
 import { useToast } from '../../shared/toast';
@@ -450,9 +451,9 @@ export function LogFormDialog({
             <button type="button" className="button" onClick={onClose}>
               {commonCopy.cancel}
             </button>
-            <button type="button" className="button button--primary" disabled={!form || saving} onClick={() => void save()}>
+            <PendingButton className="button--primary" pending={saving} disabled={!form} onClick={() => void save()}>
               {copy.form.save}
-            </button>
+            </PendingButton>
           </>
         }
       >

@@ -19,6 +19,7 @@ import {
 } from '../../api/followups';
 import { hub } from '../../api/hub';
 import { ConfirmDialog, Dialog } from '../../design/Dialog';
+import { PendingButton } from '../../design/PendingButton';
 import { commonCopy } from '../../shared/copy';
 import { useOptimistic } from '../../shared/optimistic';
 import { useToast } from '../../shared/toast';
@@ -106,6 +107,7 @@ export function FollowUpsScreen() {
     }
   };
 
+  const [droppingId, setDroppingId] = useState<FollowUp['id'] | null>(null);
   const error = settings.error ?? list.error;
   const followUps = list.data?.followups ?? [];
   const open = followUps.filter((item) => !CLOSED_STATUSES.includes(item.status));
@@ -141,7 +143,7 @@ export function FollowUpsScreen() {
           <FormSection title={copy.open}>
             {open.length === 0 ? <p className="assistant-row t-secondary">{copy.empty}</p> : null}
             {open.map((item) => (
-              <FollowUpRow key={item.id} item={item} onMove={() => setMoving(item)} onDrop={() => setDropping(item)} />
+              <FollowUpRow key={item.id} item={item} dropping={droppingId === item.id} onMove={() => setMoving(item)} onDrop={() => setDropping(item)} />
             ))}
           </FormSection>
           {closed.length > 0 ? (
@@ -174,7 +176,8 @@ export function FollowUpsScreen() {
           onConfirm={() => {
             const item = dropping;
             setDropping(null);
-            void change(item, { status: 'dropped' }, copy.dropped);
+            setDroppingId(item.id);
+            void change(item, { status: 'dropped' }, copy.dropped).finally(() => setDroppingId(null));
           }}
         />
       ) : null}
@@ -182,7 +185,7 @@ export function FollowUpsScreen() {
   );
 }
 
-function FollowUpRow({ item, onMove, onDrop }: { item: FollowUp; onMove?: () => void; onDrop?: () => void }) {
+function FollowUpRow({ item, dropping = false, onMove, onDrop }: { item: FollowUp; dropping?: boolean; onMove?: () => void; onDrop?: () => void }) {
   return (
     <div className="assistant-row" data-testid={`followup-${item.id}`}>
       <div className="assistant-row__text">
@@ -195,9 +198,9 @@ function FollowUpRow({ item, onMove, onDrop }: { item: FollowUp; onMove?: () => 
           <button type="button" className="button button--plain" onClick={onMove}>
             {copy.move}
           </button>
-          <button type="button" className="button button--plain assistant-row__destructive" onClick={onDrop}>
+          <PendingButton className="button--plain assistant-row__destructive" pending={dropping} onClick={onDrop}>
             {copy.drop}
-          </button>
+          </PendingButton>
         </div>
       ) : null}
     </div>

@@ -38,7 +38,7 @@ struct ScreenshotMarkupSheet: View {
                 controls
                 Text(SessionsRemoteCopy.string("sessions.remote.markup.hint"))
                     .font(.hub.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                 stage
                 if !marks.isEmpty { notes }
@@ -161,7 +161,7 @@ struct ScreenshotMarkupSheet: View {
                             marks.removeAll { $0.id == mark.id }
                         } label: {
                             Image(systemName: "xmark.circle.fill")
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Color.hub.rowSecondary)
                                 .frame(minWidth: HubSize.touchTarget, minHeight: HubSize.touchTarget)
                         }
                         .buttonStyle(.plain)

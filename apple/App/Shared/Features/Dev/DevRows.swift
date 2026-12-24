@@ -250,12 +250,12 @@ struct DevRowUnfold: View {
                 HStack(alignment: .firstTextBaseline, spacing: Spacing.s) {
                     Image(systemName: line.symbol)
                         .font(.hub.rowContext)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(line.rowHeadline)
                             .font(.hub.rowContext)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.hub.rowSecondary)
                             .lineLimit(2)
                         if let excerpt = line.rowExcerpt {
                             Text(verbatim: excerpt)
@@ -271,7 +271,7 @@ struct DevRowUnfold: View {
             if lines.isEmpty {
                 Text(DevCopy.string("dev.unfold.no_news"))
                     .font(.hub.rowContext)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
             }
             if !buttons.isEmpty {
                 RowActionButtons(buttons)

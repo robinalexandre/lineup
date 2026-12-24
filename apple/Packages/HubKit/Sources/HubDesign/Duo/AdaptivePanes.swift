@@ -262,6 +262,20 @@ struct SinglePane<Value: Hashable & Sendable, Root: View, Destination: View>: Vi
     }
 }
 
+/// Cuts the list pane at the detail's edge only: a plain `clipped()` also cuts what the stack
+/// draws under the status bar and the home indicator (its background, a floating bottom bar).
+struct PaneClip: Shape {
+    var bleed: CGFloat
+    var trailing: Bool
+
+    func path(in rect: CGRect) -> Path {
+        Path(CGRect(
+            x: rect.minX - bleed, y: rect.minY - bleed,
+            width: rect.width + bleed + (trailing ? bleed : 0), height: rect.height + 2 * bleed
+        ))
+    }
+}
+
 #if os(iOS)
 @available(iOS 27.1, *)
 struct ArrangedPanes<Value: Hashable & Sendable, Root: View, Destination: View>: View {
@@ -305,7 +319,7 @@ struct ArrangedPanes<Value: Hashable & Sendable, Root: View, Destination: View>:
                     }
             }
             .frame(width: listIsHidden ? 0 : isSplit ? width.listWidth : nil)
-            .clipped()
+            .clipShape(PaneClip(bleed: listIsHidden ? 0 : 200, trailing: !isSplit))
             .allowsHitTesting(!listIsHidden)
             .accessibilityHidden(listIsHidden)
             if isSplit {
@@ -404,11 +418,11 @@ public struct SplitProbe: View {
 ///
 /// Decided from the container's width only, with a gap between the widths that split and
 /// unsplit, so neither what the panes hold nor a width hovering at the edge can make it flip.
-/// The unfolded Duo (626 pt upright, 890 pt on its side) splits; its cover display, a plain
-/// iPhone upright and any pane already beside another do not.
+/// The unfolded Duo on its side (890 pt) splits; upright (626 pt), its panes would be too narrow
+/// to read, as on its cover display and a plain iPhone.
 public struct PaneSplit: Equatable, Sendable {
-    public static let splitWidth: CGFloat = 600
-    public static let unsplitWidth: CGFloat = 560
+    public static let splitWidth: CGFloat = 700
+    public static let unsplitWidth: CGFloat = 660
     public static let listRatio: CGFloat = 0.44
     public static let listMinimum: CGFloat = 320
 
@@ -425,7 +439,7 @@ public struct PaneSplit: Equatable, Sendable {
     public func measured(_ width: CGFloat) -> PaneSplit {
         var next = self
         next.containerWidth = width
-        next.isWide = isWide ? width >= Self.unsplitWidth : width >= Self.splitWidth
+        next.isWide = width >= (isWide ? Self.unsplitWidth : Self.splitWidth)
         return next
     }
 }

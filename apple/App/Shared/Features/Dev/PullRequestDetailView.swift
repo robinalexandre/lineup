@@ -58,12 +58,14 @@ struct PullRequestDetailView: View {
             if pr.isWork { workCaption }
             if width.isWide {
                 HStack(alignment: .top, spacing: Spacing.xxl) {
+                    if canDiagnose(pr) { ci(pr).frame(maxWidth: .infinity) }
                     if !changes.isEmpty { news(changes, pr: pr).frame(maxWidth: .infinity) }
-                    ci(pr).frame(maxWidth: .infinity)
+                    if !canDiagnose(pr) { ci(pr).frame(maxWidth: .infinity) }
                 }
             } else {
+                if canDiagnose(pr) { ci(pr) }
                 if !changes.isEmpty { news(changes, pr: pr) }
-                ci(pr)
+                if !canDiagnose(pr) { ci(pr) }
             }
             if PullRequestBatchSection.offers(pr, news: changes) { PullRequestBatchSection(pr: pr, news: changes) }
             if showsFiles(pr) { filesRow(pr) }
@@ -178,6 +180,11 @@ struct PullRequestDetailView: View {
             if pr.isReviewAsked && !pr.reviewed {
                 StateLine(symbol: "eye", text: DevCopy.string("dev.review.sentence"))
             }
+            // Rerunning it is in the checks, right under this card.
+            if canDiagnose(pr), !pr.failedChecks.isEmpty {
+                let names = pr.failedChecks.map(\.name).formatted(.list(type: .and).locale(.hub))
+                StateLine(symbol: "xmark.circle", text: DevCopy.string("dev.state.failed_checks \(names)"))
+            }
             if pr.conflicts {
                 StateLine(symbol: "arrow.triangle.merge", text: DevCopy.string("dev.state.conflict \(pr.target)"),
                     actionTitle: sendsToSession(pr) ? DevCopy.string("dev.action.send_to_session") : nil
@@ -200,9 +207,9 @@ struct PullRequestDetailView: View {
             }
             if pr.ack != nil {
                 StateLine(
-                    symbol: "bell.slash.fill", text: ackSentence(pr), actionTitle: DevCopy.string("dev.action.reactivate")
+                    symbol: "eye.slash.fill", text: ackSentence(pr), actionTitle: DevCopy.string("dev.action.reactivate")
                 ) {
-                    actions.undoable(DevCopy.string("dev.toast.reactivated \(pr.ref)"), symbol: "bell.fill") {
+                    actions.undoable(DevCopy.string("dev.toast.reactivated \(pr.ref)"), symbol: "eye.fill") {
                         store.unacknowledge(pr: pr.id)
                     }
                 }
@@ -214,12 +221,21 @@ struct PullRequestDetailView: View {
                     }
                 }
             }
+            #if os(macOS)
             nextStep(pr)
+            #else
+            if #available(iOS 27.1, *) {
+                ToolbarEdgeReader { edge in
+                    if edge != nil { nextStep(pr) }
+                }
+            }
+            #endif
         }
     }
 
     /// What moves this PR on, right under the sentence that says what it waits for. Putting it
-    /// aside is not a next step: "Acquitter" stays in the bar.
+    /// aside is not a next step. On iPhone it is the bar's prominent button instead, and
+    /// both on the folded Duo, whose strip shows symbols only.
     @ViewBuilder
     private func nextStep(_ pr: PullRequest) -> some View {
         switch primary(pr) {
@@ -313,7 +329,7 @@ struct PullRequestDetailView: View {
             if pr.checks.isEmpty {
                 Text(DevCopy.string("dev.ci.no_checks"))
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                     .padding(Spacing.cardPadding)
             } else {
                 VStack(alignment: .leading, spacing: 0) {
@@ -321,8 +337,11 @@ struct PullRequestDetailView: View {
                         checkRow(check, pr: pr, canRerun: canRerun)
                     }
                     if canDiagnose(pr) {
-                        Divider()
-                        diagnoseRow(pr)
+                        // Otherwise the state card has it.
+                        if [.merge, .approve].contains(primary(pr)) {
+                            Divider()
+                            diagnoseRow(pr)
+                        }
                         if sendsToSession(pr) {
                             Divider()
                             sendRow(pr)
@@ -350,7 +369,7 @@ struct PullRequestDetailView: View {
                     .frame(width: HubSize.statusGlyph)
                 VStack(alignment: .leading, spacing: Spacing.xxs) {
                     Text(DevCopy.string("dev.action.diagnose")).font(.subheadline.weight(.semibold)).foregroundStyle(Color.hub.tint)
-                    Text(DevCopy.string("dev.ci.diagnose.detail")).font(.footnote).foregroundStyle(.secondary)
+                    Text(DevCopy.string("dev.ci.diagnose.detail")).font(.footnote).foregroundStyle(Color.hub.rowSecondary)
                 }
                 Spacer(minLength: 0)
             }
@@ -372,7 +391,7 @@ struct PullRequestDetailView: View {
                     .frame(width: HubSize.statusGlyph)
                 VStack(alignment: .leading, spacing: Spacing.xxs) {
                     Text(DevCopy.string("dev.action.send_to_session")).font(.subheadline.weight(.semibold)).foregroundStyle(Color.hub.tint)
-                    Text(DevCopy.string("dev.ci.send.detail")).font(.footnote).foregroundStyle(.secondary)
+                    Text(DevCopy.string("dev.ci.send.detail")).font(.footnote).foregroundStyle(Color.hub.rowSecondary)
                 }
                 Spacer(minLength: 0)
             }
@@ -400,18 +419,18 @@ struct PullRequestDetailView: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: Spacing.xxs) {
                     Text(DevCopy.string("dev.files.title")).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
-                    Text(detail).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Text(detail).font(.footnote).foregroundStyle(Color.hub.rowSecondary).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: Spacing.s)
                 if let count {
                     Text(count, format: .number)
                         .font(.subheadline.monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                         .accessibilityLabel(DevCopy.string("dev.files.count \(count)"))
                 }
                 Image(systemName: "chevron.forward")
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
                     .accessibilityHidden(true)
             }
             .padding(.horizontal, Spacing.cardPadding)
@@ -458,7 +477,7 @@ struct PullRequestDetailView: View {
                     Spacer(minLength: Spacing.s)
                     Text(DevCopy.vote(vote.vote))
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                         .multilineTextAlignment(.trailing)
                 }
                 .accessibilityElement(children: .combine)
@@ -493,7 +512,7 @@ struct PullRequestDetailView: View {
                 if pr.description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     Text(DevCopy.string("dev.detail.no_description"))
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                 } else {
                     let shown = showsFullDescription ? lines : Array(lines.prefix(40))
                     Text(verbatim: shown.joined(separator: "\n"))
@@ -534,11 +553,11 @@ struct PullRequestDetailView: View {
     private var workCaption: some View {
         Label(DevCopy.string("dev.work.host_only"), systemImage: "building.2")
             .font(.footnote)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.hub.rowSecondary)
             .padding(.horizontal, Spacing.xs)
     }
 
-    // MARK: Action bar (DESIGN §6.3, §19.4). The state card holds the one prominent button.
+    // MARK: Action bar (DESIGN §6.3, §19.4)
 
     private enum Primary {
         case merge, approve, acknowledge, open
@@ -554,19 +573,56 @@ struct PullRequestDetailView: View {
 
     @ToolbarContentBuilder
     private func toolbar(_ pr: PullRequest) -> some ToolbarContent {
-        if capabilities.startsFromIssue, pr.status == .open || pr.status == .active, let source = StartSource(pullRequest: pr) {
+        #if os(macOS)
+        // Beside "Diagnostiquer avec Claude" it would be a second way to do the same: in the menu then.
+        if !canDiagnose(pr), let start = startSession(pr) {
             ToolbarItem(placement: barPlacement) {
-                DevBarButton(SessionsRemoteCopy.string("sessions.remote.new.from"), systemImage: "play.circle") {
-                    router.open(.sessions(.newSessionFrom(StartPrefill(source: source, repo: pr.repo))))
-                }
+                DevBarButton(SessionsRemoteCopy.string("sessions.remote.new.from"), systemImage: "play.circle", action: start)
             }
         }
-        ToolbarItem(placement: barPlacement) {
-            primaryButton(pr)
+        // The card already offers the merge and the approval.
+        if primary(pr) != .merge && primary(pr) != .approve {
+            ToolbarItem(placement: barPlacement) { primaryButton(pr) }
         }
+        #else
+        ToolbarItem(placement: barPlacement) {
+            if barDiagnoses(pr) {
+                DevBarButton(DevCopy.string("dev.action.diagnose"), systemImage: "sparkles") { diagnose(pr) }
+                    .devProminent()
+                    .accessibilityIdentifier("PullRequestNextStep")
+            } else if primary(pr) == .merge || primary(pr) == .approve {
+                primaryButton(pr)
+                    .devProminent()
+                    .accessibilityIdentifier("PullRequestNextStep")
+            } else {
+                primaryButton(pr)
+            }
+        }
+        #endif
         ToolbarItem(placement: barPlacement) {
             moreMenu(pr)
         }
+    }
+
+    private func barDiagnoses(_ pr: PullRequest) -> Bool {
+        #if os(macOS)
+        false
+        #else
+        canDiagnose(pr) && primary(pr) != .merge && primary(pr) != .approve
+        #endif
+    }
+
+    private var startsFromMenu: Bool {
+        #if os(macOS)
+        false
+        #else
+        true
+        #endif
+    }
+
+    private func startSession(_ pr: PullRequest) -> (() -> Void)? {
+        guard capabilities.startsFromIssue, pr.status == .open || pr.status == .active, let source = StartSource(pullRequest: pr) else { return nil }
+        return { router.open(.sessions(.newSessionFrom(StartPrefill(source: source, repo: pr.repo)))) }
     }
 
     private var barPlacement: ToolbarItemPlacement {
@@ -593,7 +649,7 @@ struct PullRequestDetailView: View {
             .disabled(isOffline)
             .pendingFeedback(isWorking, expecting: .seconds)
         case .acknowledge:
-            DevBarButton(DevCopy.string("dev.action.ack"), systemImage: "bell.slash") {
+            DevBarButton(DevCopy.string("dev.action.ack"), systemImage: "eye.slash") {
                 PRActions.acknowledgeNow(pr, actions)
             }
         case .open:
@@ -606,6 +662,9 @@ struct PullRequestDetailView: View {
     private func moreMenu(_ pr: PullRequest) -> some View {
         Menu {
             let host = pr.hostActions && !pr.isWork && !pr.status.isFinal
+            if startsFromMenu || canDiagnose(pr), let start = startSession(pr) {
+                Button(SessionsRemoteCopy.string("sessions.remote.new.from"), systemImage: "play.circle", action: start)
+            }
             if host {
                 Section {
                     if !pr.reviewed && pr.auto != .opened && primary(pr) != .approve {
@@ -673,14 +732,14 @@ struct PullRequestDetailView: View {
                 }
             }
             Section {
-                if primary(pr) != .acknowledge && pr.attention {
-                    Button(DevCopy.string("dev.action.ack"), systemImage: "bell.slash") { PRActions.acknowledgeNow(pr, actions) }
+                if primary(pr) != .acknowledge || barDiagnoses(pr), pr.attention {
+                    Button(DevCopy.string("dev.action.ack"), systemImage: "eye.slash") { PRActions.acknowledgeNow(pr, actions) }
                 }
-                Button(DevCopy.string("dev.action.ack_options"), systemImage: "bell.badge.slash") {
+                Button(DevCopy.string("dev.action.ack_options"), systemImage: "calendar.badge.clock") {
                     router.open(.dev(.ackPullRequest(id: pr.id)))
                 }
                 if pr.ack != nil {
-                    Button(DevCopy.string("dev.action.reactivate"), systemImage: "bell") { PRActions.reactivateNow(pr, actions) }
+                    Button(DevCopy.string("dev.action.reactivate"), systemImage: "eye") { PRActions.reactivateNow(pr, actions) }
                 }
                 if pr.parked == nil {
                     Button(DevCopy.string("dev.action.park_options"), systemImage: "moon") { router.open(.dev(.park(pullRequest: pr.id))) }
@@ -689,7 +748,9 @@ struct PullRequestDetailView: View {
                 }
             }
             Section {
-                if canDiagnose(pr) {
+                if barDiagnoses(pr) {
+                    EmptyView()
+                } else if canDiagnose(pr) {
                     Button(DevCopy.string("dev.action.diagnose"), systemImage: "sparkles") { diagnose(pr) }
                 } else {
                     Button(DevCopy.string("dev.action.delegate"), systemImage: "sparkles") {
@@ -712,12 +773,12 @@ struct PullRequestDetailView: View {
                 }
             }
             Section {
-                Button(DevCopy.string("dev.action.ack_repo"), systemImage: "bell.slash.circle") {
-                    actions.undoable(DevCopy.string("dev.toast.acked_repo \(pr.repo)"), symbol: "bell.slash.fill") {
+                Button(DevCopy.string("dev.action.ack_repo"), systemImage: "eye.slash.circle") {
+                    actions.undoable(DevCopy.string("dev.toast.acked_repo \(pr.repo)"), symbol: "eye.slash.fill") {
                         store.acknowledgeAll(repo: pr.repo, host: pr.host)
                     }
                 }
-                Button(DevCopy.string("dev.action.stop_watching"), systemImage: "eye.slash", role: .destructive) {
+                Button(DevCopy.string("dev.action.stop_watching"), systemImage: "minus.circle", role: .destructive) {
                     stopWatching(pr)
                 }
             }

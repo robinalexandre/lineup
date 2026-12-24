@@ -50,7 +50,7 @@ struct MailSendSettings: View {
             if page.accounts.isEmpty {
                 Text(SettingsCopy.string("settings.mailsend.accounts.empty"))
                     .font(.hub.rowContext)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
             }
             ForEach(page.accounts) { account in
                 MailSendAccountRow(account: account) { on in Task { await setSend(account, on) } }
@@ -68,7 +68,7 @@ struct MailSendSettings: View {
             if activity.sends.isEmpty {
                 Text(SettingsCopy.string("settings.mailsend.activity.empty"))
                     .font(.hub.rowContext)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.hub.rowSecondary)
             }
             ForEach(activity.sends) { send in
                 MailSendRow(send: send)
@@ -118,12 +118,12 @@ private struct MailSendAccountRow: View {
                 if !account.address.isEmpty {
                     Text(account.address)
                         .font(.hub.rowContext)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                 }
                 if !account.canSend {
                     Text(account.why ?? SettingsCopy.string("settings.mailsend.cannot_send"))
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -157,13 +157,13 @@ private struct MailSendRow: View {
                 if let error = send.error, !error.isEmpty, send.status == .failed {
                     Text(error)
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if let copies {
                     Text(copies)
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.hub.rowSecondary)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -175,7 +175,7 @@ private struct MailSendRow: View {
     private func recipients(_ text: String) -> some View {
         Text(text)
             .font(.hub.rowContext)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.hub.rowSecondary)
             .fixedSize(horizontal: false, vertical: true)
     }
 
