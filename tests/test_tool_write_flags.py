@@ -139,6 +139,7 @@ READ_ONLY = {
     "show_waiting_proposals",
     # Logins: a link or a code for the user's own account, no text of the request.
     "icloud_login",
+    "claude_login",
     "request_login",
     "trade_republic_login",
     "withings_login",

@@ -47,7 +47,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
 
-from coder import cleanup, codex, pairing, remote_control
+from coder import claude_login, cleanup, codex, pairing, remote_control
 from coder import sessions as claude_sessions
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -704,6 +704,36 @@ async def cleanup_job(job_id: str, request: Request) -> dict[str, Any]:
 async def disk() -> dict[str, Any]:
     """What the coder holds on the server's disk (coder/cleanup.py, report)."""
     return await asyncio.to_thread(cleanup.report)
+
+
+_claude_login = claude_login.ClaudeLogin()
+
+
+class LoginCode(BaseModel):
+    code: str = Field(min_length=1, max_length=2048)
+
+
+@app.get("/claude-login", dependencies=[Depends(require_token)])
+async def claude_login_state() -> dict[str, Any]:
+    """The full Claude login: whether it works and when it ends, never its tokens."""
+    return await asyncio.to_thread(remote_control.login_state)
+
+
+@app.post("/claude-login", dependencies=[Depends(require_token)])
+async def start_claude_login() -> dict[str, str]:
+    """Starts a sign-in: the address the user opens (coder/claude_login.py)."""
+    try:
+        return {"url": await _claude_login.start()}
+    except claude_login.LoginError as exc:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(exc)) from exc
+
+
+@app.post("/claude-login/code", dependencies=[Depends(require_token)])
+async def finish_claude_login(body: LoginCode) -> dict[str, bool]:
+    try:
+        return {"signed_in": await _claude_login.finish(body.code)}
+    except claude_login.LoginError as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
 
 
 class PairingRequest(BaseModel):

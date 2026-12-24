@@ -442,6 +442,9 @@ Les tests couvrent le code sans le réseau, face à des services simulés. Ce qu
 encore été essayé avec le vrai service**, repris des pages des fonctions :
 
 - **Les images gardées dans les notes** : testées avec des réponses simulées du modèle seulement.
+- **La connexion à Claude du coder renouvelée depuis le téléphone** : l'adresse, un code refusé
+  et la date de fin ont tourné avec le vrai Claude Code ; un code accepté, seulement face à un
+  faux ([jobs.md](../jobs.md#remote-control-the-coder-as-your-own-claude-code)).
 - **Les fichiers gardés avant chaque message** : testés sur de vrais dépôts git, sous Linux
   seulement ; jamais sur une vraie session, et rien dans les apps ne s'en sert encore.
 - **Les serveurs de dev d'une session** : testés face à un faux hub et à un faux `lsof` ;

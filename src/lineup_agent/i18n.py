@@ -205,6 +205,20 @@ class Strings:
     icloud_login_failed: str
     icloud_connected: str
     icloud_code_sent: str
+    # The coder's Claude login (claude_login.py): the watch's two messages, each followed by
+    # how to renew it, and the one-time page. {day} is a day as when.say_day writes it.
+    claude_login_title: str
+    claude_login_soon: str
+    claude_login_ended: str
+    claude_login_how_chat: str
+    claude_login_how_server: str
+    claude_page_open: str
+    claude_page_code: str
+    claude_page_button: str
+    claude_page_refused: str
+    claude_link_expired: str
+    claude_login_unavailable: str
+    claude_connected: str
     # File drives (tools/drives.py): how a write reads in the list of what waits. A place
     # is a drive's label and a path; an item of the local trash is where it was.
     drive_place: str
@@ -990,6 +1004,24 @@ LANGUAGES: dict[str, Strings] = {
             "Apple sent a 6-digit code to your devices: give it to {assistant} in the chat "
             "(valid 10 minutes). You can close this page."
         ),
+        claude_login_title="Claude login",
+        claude_login_soon="🔑 Your server's Claude login ends {day}.",
+        claude_login_ended=(
+            "🔑 Your server's Claude login has ended: Remote Control is off, and so are the "
+            "Claude commands a coding job runs."
+        ),
+        claude_login_how_chat='Tell me "reconnect Claude" and I\'ll send you a link to renew it.',
+        claude_login_how_server="To renew it, on the server: {command}",
+        claude_page_open="Sign in to Claude",
+        claude_page_code="Paste the code Claude shows you",
+        claude_page_button="Connect",
+        claude_page_refused="It did not work: sign in again to get a new code.",
+        claude_link_expired="This link is unknown or expired: ask {assistant} for a new one.",
+        claude_login_unavailable=(
+            "The coder is not answering: try this link again in a minute, or ask {assistant} "
+            "for a new one."
+        ),
+        claude_connected="Claude is connected again: you can close this page.",
         drive_place="{drive}: {path}",
         drive_renamed=' as "{name}"',
         drive_create_folder="Create the folder {place}",
@@ -2228,6 +2260,26 @@ LANGUAGES: dict[str, Strings] = {
             "Apple a envoyé un code à 6 chiffres sur tes appareils : donne-le à {assistant} "
             "dans le chat (valable 10 minutes). Tu peux fermer cette page."
         ),
+        claude_login_title="Connexion à Claude",
+        claude_login_soon="🔑 La connexion à Claude de ton serveur se termine {day}.",
+        claude_login_ended=(
+            "🔑 La connexion à Claude de ton serveur est terminée : Remote Control est coupé, et "
+            "les commandes Claude lancées par une tâche de code aussi."
+        ),
+        claude_login_how_chat=(
+            "Dis-moi « reconnecte Claude » et je t'envoie un lien pour la renouveler."
+        ),
+        claude_login_how_server="Pour la renouveler, sur le serveur : {command}",
+        claude_page_open="Se connecter à Claude",
+        claude_page_code="Colle le code que Claude affiche",
+        claude_page_button="Connecter",
+        claude_page_refused="Ça n'a pas marché : reconnecte-toi pour avoir un nouveau code.",
+        claude_link_expired="Ce lien est inconnu ou expiré : redemandes-en un à {assistant}.",
+        claude_login_unavailable=(
+            "Le coder ne répond pas : rouvre ce lien dans une minute, ou redemandes-en un à "
+            "{assistant}."
+        ),
+        claude_connected="Claude est reconnecté, tu peux fermer cette page.",
         drive_place="{drive} : {path}",
         drive_renamed=" sous le nom « {name} »",
         drive_create_folder="Créer le dossier {place}",
@@ -3523,6 +3575,30 @@ LANGUAGES: dict[str, Strings] = {
             "Apple ha enviado un código de 6 cifras a tus dispositivos: dáselo a {assistant} en "
             "el chat (válido 10 minutos). Puedes cerrar esta página."
         ),
+        claude_login_title="Conexión a Claude",
+        claude_login_soon="🔑 La conexión a Claude de tu servidor termina {day}.",
+        claude_login_ended=(
+            "🔑 La conexión a Claude de tu servidor ha terminado: Remote Control está apagado, y "
+            "también los comandos de Claude que lanza una tarea de código."
+        ),
+        claude_login_how_chat=(
+            "Dime «vuelve a conectar Claude» y te envío un enlace para renovarla."
+        ),
+        claude_login_how_server="Para renovarla, en el servidor: {command}",
+        claude_page_open="Iniciar sesión en Claude",
+        claude_page_code="Pega el código que muestra Claude",
+        claude_page_button="Conectar",
+        claude_page_refused=(
+            "No ha funcionado: vuelve a iniciar sesión para obtener un código nuevo."
+        ),
+        claude_link_expired=(
+            "Este enlace es desconocido o ha caducado: pide uno nuevo a {assistant}."
+        ),
+        claude_login_unavailable=(
+            "El coder no responde: vuelve a abrir este enlace en un minuto, o pide uno nuevo a "
+            "{assistant}."
+        ),
+        claude_connected="Claude vuelve a estar conectado: puedes cerrar esta página.",
         drive_place="{drive}: {path}",
         drive_renamed=" como «{name}»",
         drive_create_folder="Crear la carpeta {place}",
@@ -4773,6 +4849,23 @@ LANGUAGES: dict[str, Strings] = {
             "Apple 已向你的设备发送了 6 位验证码：在聊天中把它告诉 {assistant}"
             "（10 分钟内有效）。你可以关闭此页面。"
         ),
+        claude_login_title="Claude 登录",
+        claude_login_soon="🔑 你服务器上的 Claude 登录将于{day}到期。",
+        claude_login_ended=(
+            "🔑 你服务器上的 Claude 登录已到期：Remote Control 已停用，"
+            "编程任务运行的 Claude 命令也无法使用。"
+        ),
+        claude_login_how_chat="对我说“重新连接 Claude”，我会发给你一个续期链接。",
+        claude_login_how_server="要续期，请在服务器上运行：{command}",
+        claude_page_open="登录 Claude",
+        claude_page_code="粘贴 Claude 显示的代码",
+        claude_page_button="连接",
+        claude_page_refused="没有成功：请重新登录以获取新代码。",
+        claude_link_expired="这个链接无效或已过期：请向 {assistant} 要一个新的。",
+        claude_login_unavailable=(
+            "coder 没有响应：请一分钟后重新打开此链接，或向 {assistant} 要一个新的。"
+        ),
+        claude_connected="Claude 已重新连接：你可以关闭此页面。",
         drive_place="{drive}：{path}",
         drive_renamed="，命名为“{name}”",
         drive_create_folder="创建文件夹 {place}",
