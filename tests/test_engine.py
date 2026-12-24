@@ -229,6 +229,18 @@ async def test_a_turn_runs_the_tools_through_the_bridge_and_comes_back_as_api_me
     ]
 
 
+async def test_a_relative_data_folder_is_the_same_one_for_claude_code(tmp_path, monkeypatch):
+    """DATA_DIR is "data" by default, and Claude Code starts in another folder."""
+    monkeypatch.chdir(tmp_path)
+    sdk = FakeSdk([init(), AssistantMessage([TextBlock("Read.")]), ResultMessage()])
+    eng = ClaudeCodeEngine(model="m", token="t", config_dir=Path("data/claude"), sdk=sdk)
+    await eng.complete("s", "Read it.", builtin=("Read",), files={"scan.pdf": b"%PDF"})
+    home = tmp_path / "data" / "claude"
+    assert sdk.options.env["CLAUDE_CONFIG_DIR"] == str(home)
+    assert Path(sdk.options.cwd).parent == home
+    assert f"- {sdk.options.cwd}/scan.pdf" in sdk.prompts[0]
+
+
 async def test_text_with_a_tool_call_is_a_progress_update_and_errors_pass_through():
     sdk = FakeSdk(
         [
