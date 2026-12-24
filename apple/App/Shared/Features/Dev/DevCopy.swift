@@ -18,6 +18,24 @@ enum DevCopy {
         queue.position.map { string("dev.queue.is_at \($0)") } ?? string("dev.queue.is")
     }
 
+    /// What a merge without waiting skips: "contrôles en échec (build), une revue".
+    static func unmet(_ force: PullRequestForceMerge) -> String {
+        force.unmet.map { item in
+            let more = item.unnamed > 0 ? [string("dev.force.more \(item.unnamed)")] : []
+            let names = (item.names + more).joined(separator: ", ")
+            return switch item.code {
+            case "checks_failed": string("dev.force.unmet.checks_failed \(names)")
+            case "checks_running": string("dev.force.unmet.checks_running \(names)")
+            case "changes_requested": string("dev.force.unmet.changes_requested \(names)")
+            case "review_missing": string("dev.force.unmet.review_missing")
+            case "behind": string("dev.force.unmet.behind")
+            case "base_first": string("dev.force.unmet.base_first \(names)")
+            default: string("dev.force.unmet.rules")
+            }
+        }
+        .joined(separator: ", ")
+    }
+
     // MARK: Waiting phrases (DESIGN §6.2)
 
     /// "CI à réparer", "Attend la fusion de #398"; the server's English words for a code this

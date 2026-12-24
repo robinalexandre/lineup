@@ -7,6 +7,11 @@ confirmation in the app, and the run's head commit sent back so a push in betwee
 server refuse. Only the reviewers an environment names may review it: GitHub says which ones
 the token's user is (``current_user_can_approve``), and the server refuses the others before
 asking GitHub. Azure DevOps approvals are not read: GitHub only.
+
+The same list names the runs GitHub holds until someone with write access approves them (the
+workflows of an outside contributor's pull request, ``action_required``), approved from the app
+the same way (feature ``dev_run_approvals``). A held run keeps that state for ever once its PR
+moved on, so only one at the head of an open PR is listed. No push is sent for those.
 """
 
 from __future__ import annotations
@@ -19,6 +24,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any
+from urllib.parse import quote
 
 from fastapi import APIRouter, FastAPI, Request, Response
 
@@ -95,20 +101,13 @@ def environment_of(item: Any) -> dict[str, Any] | None:
     }
 
 
-def deployment_of(run: Any, pending: Any) -> dict[str, Any] | None:
-    """A waiting run and its environments, as the app shows it (without its space)."""
+def _run_of(run: Any) -> dict[str, Any] | None:
+    """What the app shows of a waiting run, whatever it waits for (without its space)."""
     if not isinstance(run, dict) or not isinstance(run.get("html_url"), str):
         return None
     link = _RUN_LINK.fullmatch(run["html_url"])
     head = run.get("head_sha")
     if link is None or not isinstance(head, str) or not HEAD.fullmatch(head):
-        return None
-    envs = [
-        env
-        for item in (pending if isinstance(pending, list) else [])
-        if (env := environment_of(item))
-    ]
-    if not envs:
         return None
     owner, _, repo = link["repo"].partition("/")
     commit = (run.get("head_commit") or {}).get("message") or run.get("display_title") or ""
@@ -127,9 +126,58 @@ def deployment_of(run: Any, pending: Any) -> dict[str, Any] | None:
         "actor": hub_prs.plain(actor.get("login"), NAME_CHARS) or None,
         "event": hub_prs.plain(run.get("event"), 40) or None,
         "created": instant(host_stamp(run.get("created_at"))),
+    }
+
+
+def deployment_of(run: Any, pending: Any) -> dict[str, Any] | None:
+    """A waiting run and its environments, as the app shows it (without its space)."""
+    shown = _run_of(run)
+    envs = [
+        env
+        for item in (pending if isinstance(pending, list) else [])
+        if (env := environment_of(item))
+    ]
+    if shown is None or not envs:
+        return None
+    return {
+        **shown,
         "environments": envs,
         "can_approve": any(env["can_approve"] for env in envs),
     }
+
+
+def _head_label(run: Any) -> str | None:
+    """``owner:branch`` of a run's head, as GitHub filters the pull requests by."""
+    repo = run.get("head_repository") if isinstance(run, dict) else None
+    owner = repo.get("owner") if isinstance(repo, dict) else None
+    login = owner.get("login") if isinstance(owner, dict) else None
+    branch = run.get("head_branch") if isinstance(run, dict) else None
+    if not isinstance(login, str) or not isinstance(branch, str) or not login or not branch:
+        return None
+    return f"{login}:{branch}"
+
+
+async def held_pr(github: HubGitHub, repo: str, run: Any) -> dict[str, Any] | None:
+    """The open pull request whose head commit a held run is about; None once it was closed,
+    or pushed to (its newer runs wait in its place)."""
+    label = _head_label(run)
+    if label is None:
+        return None
+    found = await github.host.call(
+        "GET", f"repos/{repo}/pulls?state=open&head={quote(label, safe='')}&per_page=10"
+    )
+    for pr in found if isinstance(found, list) else []:
+        head = pr.get("head") if isinstance(pr, dict) else None
+        number = _int(pr.get("number")) if isinstance(pr, dict) else None
+        if isinstance(head, dict) and head.get("sha") == run.get("head_sha") and number:
+            user = pr.get("user") if isinstance(pr.get("user"), dict) else {}
+            return {
+                "number": number,
+                "title": hub_prs.plain(pr.get("title"), 200),
+                "author": hub_prs.plain(user.get("login"), NAME_CHARS) or None,
+                "url": f"https://github.com/{repo}/pull/{number}",
+            }
+    return None
 
 
 @dataclass
@@ -139,6 +187,8 @@ class Listing:
     errors: list[str]
     fetched: str
     by_id: dict[str, dict[str, Any]] = field(default_factory=dict)
+    # The runs held until someone approves them (``held_pr``).
+    runs: list[dict[str, Any]] = field(default_factory=list)
 
 
 class Deployments:
@@ -197,6 +247,7 @@ class Deployments:
                 *(self._repo(r, gate) for r in repos), return_exceptions=True
             )
             items: list[dict[str, Any]] = []
+            held: list[dict[str, Any]] = []
             errors: list[str] = []
             for repo, result in zip(repos, found, strict=True):
                 if isinstance(result, HostDown | HostRefused):
@@ -204,13 +255,48 @@ class Deployments:
                 elif isinstance(result, BaseException):
                     raise result
                 else:
-                    items += result
-            items.sort(key=lambda d: d["created"] or "", reverse=True)
-            listing = Listing(items, len(repos), errors, iso(now), {d["id"]: d for d in items})
+                    items += result[0]
+                    held += result[1]
+            for rows in (items, held):
+                rows.sort(key=lambda d: d["created"] or "", reverse=True)
+            by_id = {d["id"]: d for d in items}
+            listing = Listing(items, len(repos), errors, iso(now), by_id, held)
             self._kept = (now + KEPT, listing)
             return listing
 
-    async def _repo(self, repo: str, gate: asyncio.Semaphore) -> list[dict[str, Any]]:
+    async def _repo(
+        self, repo: str, gate: asyncio.Semaphore
+    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        return await self._waiting(repo, gate), await self._held(repo, gate)
+
+    async def _held(self, repo: str, gate: asyncio.Semaphore) -> list[dict[str, Any]]:
+        """The runs held for an approval at the head of an open pull request."""
+        async with gate:
+            found = await self.github.host.call(
+                "GET", f"repos/{repo}/actions/runs?status=action_required&per_page={RUNS_PER_REPO}"
+            )
+        runs = found.get("workflow_runs") if isinstance(found, dict) else None
+        prs: dict[tuple[str | None, Any], dict[str, Any] | None] = {}
+        rows = []
+        for run in runs if isinstance(runs, list) else []:
+            shown = _run_of(run)
+            if shown is None:
+                continue
+            key = (_head_label(run), run.get("head_sha"))
+            if key not in prs:
+                async with gate:
+                    prs[key] = await held_pr(self.github, repo, run)
+            if (pr := prs[key]) is not None:
+                rows.append({**shown, "pr": pr})
+        if not rows:
+            return []
+        async with gate:
+            about = await self.github.host.call("GET", f"repos/{repo}")
+        rights = about.get("permissions") if isinstance(about, dict) else None
+        may = isinstance(rights, dict) and rights.get("push") is True
+        return [{**row, "can_approve": may} for row in rows]
+
+    async def _waiting(self, repo: str, gate: asyncio.Semaphore) -> list[dict[str, Any]]:
         async with gate:
             found = await self.github.host.call(
                 "GET", f"repos/{repo}/actions/runs?status=waiting&per_page={RUNS_PER_REPO}"
@@ -311,6 +397,7 @@ async def get_deployments(request: Request, me: AppDevice) -> Response:
     ctx = hub_dev.context_of(request)
     content = {
         "deployments": [_with_space(d, ctx) for d in listing.deployments],
+        "runs": [_with_space(r, ctx) for r in listing.runs],
         "can_act": deployments.github.actions,
         "repos": listing.repos,
         "errors": listing.errors,
@@ -377,6 +464,52 @@ async def review_deployment(deployment_id: str, request: Request, me: AppDevice)
         me.id,
     )
     return respond(request, {"state": state, "environments": [env["id"] for env in chosen]})
+
+
+@router.post("/dev/deployments/{run_id}/approve-run")
+async def approve_run(run_id: str, request: Request, me: AppDevice) -> Response:
+    """Let a held run start: the workflows of an outside contributor's PR, at the commit shown."""
+    body = await read_json(request)
+    deployments = deployments_of(request)
+    github = github_of(request)
+    if not _ID.fullmatch(run_id):
+        raise not_found("No such waiting run.")
+
+    def held(listing: Listing) -> dict[str, Any] | None:
+        return next((r for r in listing.runs if r["id"] == run_id), None)
+
+    try:
+        item = held(await deployments.listing()) or held(await deployments.listing(fresh=True))
+    except (HostDown, HostRefused) as exc:
+        raise _host_error(exc) from exc
+    if item is None:
+        raise not_found("No such waiting run: it may have been approved, or its PR moved on.")
+    if not github.actions:
+        raise HubError(503, "disabled", "Host actions are off (HUB_GITHUB_ACTIONS).")
+    head = body.get("head")
+    if not isinstance(head, str) or not HEAD.fullmatch(head):
+        raise invalid("head", "head is the run's head commit the app showed.")
+    repo = f"{item['owner']}/{item['repo']}"
+    place = f"repos/{repo}/actions/runs/{item['run']}"
+    try:
+        run = await github.host.call("GET", place)
+        if not isinstance(run, dict) or run.get("head_sha") != head:
+            raise HubError(
+                409, "head_moved", "The run is not at the commit the app showed: nothing was done."
+            )
+        if run.get("conclusion") != "action_required":
+            raise HubError(409, "not_waiting", "The run no longer waits for an approval.")
+        if await held_pr(github, repo, run) is None:
+            deployments.forget()
+            raise HubError(
+                409, "head_moved", "The PR got new commits or was closed: nothing was done."
+            )
+        await github.host.call("POST", f"{place}/approve")
+    except (HostDown, HostRefused) as exc:
+        raise _host_error(exc) from exc
+    deployments.forget()
+    log.info("Hub: run %s of %s approved to run from device %s", item["run"], repo, me.id)
+    return respond(request, {"approved": True})
 
 
 def _review_body(body: dict[str, Any]) -> tuple[str, str, str, list[int] | None]:

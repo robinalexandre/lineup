@@ -127,7 +127,10 @@ Files viewed (`dev_pr_viewed`), the merge queue (`dev_merge_queue`), stacked PRs
 (`dev_pr_stacks`) and review threads resolved after a push (`dev_thread_resolve`), all listed
 with `dev`, add only new routes, none changes an existing answer: an older app never asks, an
 older server lists no name and the app shows no viewed box, no queue entry, no stack and no
-thread choice.
+thread choice. A merge before the branch rules are met (`dev_force_merge`) is two new routes,
+the plain merge unchanged; the runs GitHub holds for an approval (`dev_run_approvals`) are the
+optional `runs` of the deployments and one new route: an older app skips the field and shows
+such a run as failed, as before, an older server lists neither name and the app offers neither.
 
 A watch's radius in metres (`watches_radius_m`, listed with `watches`,
 [hub-api.md §26](hub-api.md#26-watches)) is one new field, `radius_m`, beside `radius_km`.

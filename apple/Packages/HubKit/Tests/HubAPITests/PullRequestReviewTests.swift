@@ -110,6 +110,27 @@ struct PullRequestReviewTests {
         #expect(answer.pending.map(\.comment) == ["review/7"])
     }
 
+    @Test("A merge before the rules are met: what is missing, sent back at the head shown")
+    func forceMerge() throws {
+        let body = #"""
+            {"head": "h", "base": "main", "available": true, "reason": null, "bypass": true,
+             "unmet": [{"code": "checks_failed", "names": ["build"], "count": 3}, {"code": "a_new_rule"}]}
+            """#
+        let force = try HubJSON.decode(PullRequestForceMerge.self, from: Data(body.utf8))
+        #expect(force.available && force.bypass && force.base == "main" && force.reason == nil)
+        #expect(force.unmet.map(\.code) == ["checks_failed", "a_new_rule"] && force.unmet.map(\.unnamed) == [2, 0])
+        #expect(try !HubJSON.decode(PullRequestForceMerge.self, from: Data(#"{"available": true}"#.utf8)).available)
+
+        #expect(Routes.Dev.forceMerge(pr: "p").routeDescription == "GET /dev/prs/p/force-merge")
+        let write = Routes.Dev.forceMerge(pr: "p", PullRequestForceMergeRequest(force))
+        #expect(write.routeDescription == "POST /dev/prs/p/force-merge" && write.idempotencyKey?.isEmpty == false)
+        #expect(json(write.body) == ["head": "h", "unmet": ["checks_failed", "a_new_rule"], "confirmed": true])
+
+        #expect(HubAbout(features: ["dev", "dev_pr_actions", "dev_force_merge"]).forcesMerges)
+        #expect(!HubAbout(features: ["dev", "dev_pr_actions"]).forcesMerges)
+        #expect(HubFeature(rawValue: "dev_force_merge") == .devForceMerge)
+    }
+
     @Test("Each feature is a name on top of the PR actions; an older hub lists none of them")
     func gating() {
         let all = ["dev", "dev_pr_actions", "dev_pr_viewed", "dev_merge_queue", "dev_pr_stacks", "dev_thread_resolve"]

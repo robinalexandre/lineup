@@ -127,6 +127,11 @@ export function offersMergeQueue(): boolean {
   return offersPrActions() && aboutStore.get().features?.includes('dev_merge_queue') === true;
 }
 
+/** Merging a PR before its branch rules are met, when GitHub allows it (`dev_force_merge`). */
+export function offersForceMerge(): boolean {
+  return offersPrActions() && aboutStore.get().features?.includes('dev_force_merge') === true;
+}
+
 /** The stack a PR is in, and opening a PR on top of it (`dev_pr_stacks`). */
 export function offersPrStacks(): boolean {
   return offersPrActions() && aboutStore.get().features?.includes('dev_pr_stacks') === true;

@@ -8,6 +8,8 @@ import { useMemo } from 'react';
 import { useNavigate } from 'react-router';
 import {
   approvePullRequest,
+  approveRun,
+  forceMerge,
   mergePullRequest,
   postReaction,
   rerunBuild,
@@ -19,6 +21,8 @@ import {
   type CommentBody,
   type Reaction,
   type Build,
+  type ForceMerge,
+  type HeldRun,
   type Issue,
   type PullRequest,
   type RecentPR,
@@ -27,12 +31,41 @@ import {
 import { draftHandoff } from '../../api/delegate';
 import type { BatchItem, HunkRef } from '../../api/sessionFeedback';
 import { hub } from '../../api/hub';
+import { isHubError } from '../../api/errors';
 import { paths } from '../../app/links';
+import { unlockWithPasskey } from '../../auth/passkey';
 import { devCopy, prExtrasCopy } from './copy';
 import { useDevUi } from './DevUi';
 import { issueRef, prRef, rerunnableChecks, runTitle } from './model';
 import { useDevActions } from './useDev';
 import { devWrites, putBuild, putPr } from './writes';
+
+/** What a merge without waiting skips, in words: "failed checks (build), a review". */
+export function unmetWords(shown: ForceMerge): string {
+  const copy = prExtrasCopy.force;
+  return shown.unmet
+    .map((rule) => {
+      const rest = rule.count - rule.names.length;
+      const names = [...rule.names, ...(rest > 0 ? [copy.more(rest)] : [])].join(', ');
+      return (copy.unmet[rule.code] ?? copy.unmet.rules!)(names);
+    })
+    .join(', ');
+}
+
+/** A call only a trusted device makes: in a browser, after its passkey check. */
+async function trusted<T>(call: () => Promise<T>): Promise<T> {
+  try {
+    return await call();
+  } catch (error) {
+    if (!isHubError(error, 'passkey_required')) throw error;
+    try {
+      await unlockWithPasskey(hub);
+    } catch {
+      throw error;
+    }
+    return call();
+  }
+}
 
 export function useDevCommands() {
   const actions = useDevActions();
@@ -187,6 +220,18 @@ export function useDevCommands() {
                 putPr(data, answer.pr),
               ),
           }),
+        forceMerge: (shown: ForceMerge) =>
+          ui.open({
+            kind: 'confirm',
+            title: prExtrasCopy.force.confirm(ref, shown.base),
+            message: prExtrasCopy.force.message(unmetWords(shown), shown.head.slice(0, 7), shown.bypass),
+            button: prExtrasCopy.force.button,
+            destructive: true,
+            onConfirm: () =>
+              actions.host(devCopy.toast.merged(ref), () => trusted(() => forceMerge(hub, item.id, shown)), (data, answer) =>
+                putPr(data, answer.pr),
+              ),
+          }),
         rerunCheck: (name: string) =>
           ui.open({
             kind: 'confirm',
@@ -317,7 +362,27 @@ export function useDevCommands() {
       };
     };
 
-    return { pr, review, run, issue, recent, actions, ui };
+    /** The runs GitHub holds for one PR, all at the head shown: one confirmation for them. */
+    const held = (runs: HeldRun[]) => {
+      const first = runs[0]!;
+      const ref = `${first.repo} #${first.pr.number}`;
+      const copy = prExtrasCopy.held;
+      return {
+        approve: () =>
+          ui.open({
+            kind: 'confirm',
+            title: copy.confirm(runs.length > 1 ? copy.several(runs.length) : first.workflow, ref, first.head.slice(0, 7)),
+            message: copy.warning,
+            button: copy.approve,
+            onConfirm: () =>
+              actions.host(copy.approved(ref), async () => {
+                for (const run of runs) await approveRun(hub, run.id, run.head);
+              }),
+          }),
+      };
+    };
+
+    return { pr, review, run, issue, recent, held, actions, ui };
   }, [actions, navigate, ui]);
 }
 

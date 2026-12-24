@@ -802,7 +802,8 @@ FEATURES: tuple[Feature, ...] = (
         # actions taken in it (hub_pr_actions.py), and the deployments waiting for the
         # user's review (hub_deployments.py), and GitHub's auto-merge turned on or off
         # (hub_pr_actions.py), reviewers asked and taken off, a title and a description
-        # edited, and only a run's failed jobs run again (dev_pr_manage).
+        # edited, and only a run's failed jobs run again (dev_pr_manage), a PR merged before its
+        # branch rules are met (hub_pr_force.py), and a held run approved (hub_deployments.py).
         also=(
             "dev_pr_files",
             "dev_pr_notes",
@@ -814,6 +815,8 @@ FEATURES: tuple[Feature, ...] = (
             "dev_pr_stacks",
             "dev_thread_resolve",
             "dev_deployments",
+            "dev_force_merge",
+            "dev_run_approvals",
         ),
     ),
     Feature(

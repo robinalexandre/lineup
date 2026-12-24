@@ -17,6 +17,10 @@ HEAD = "e" * 40
 RUN = 4242
 RUN_URL = f"https://github.com/acme/widgets/actions/runs/{RUN}"
 DEPLOY = hub_deployments.deployment_id(RUN_URL)
+HELD = 5151
+HELD_URL = f"https://github.com/acme/widgets/actions/runs/{HELD}"
+HELD_ID = hub_deployments.deployment_id(HELD_URL)
+FORK_HEAD = "f" * 40
 
 
 def waiting_run(**over) -> dict:
@@ -61,11 +65,28 @@ class GitHubActions:
         self.reviews: list[dict] = []
         self.refusal: tuple[int, str] | None = None
         self.down = False
+        self.held: list[dict] = []
+        self.open_prs: list[dict] = []
+        self.heads: list[str] = []
+        self.approved: list[str] = []
         handle = wired.host.handle
 
         async def actions(request: httpx.Request) -> httpx.Response:
             path = request.url.path.strip("/")
             base = "repos/acme/widgets/actions/runs"
+            if path == base and request.url.params.get("status") == "action_required":
+                return httpx.Response(200, json={"workflow_runs": self.held})
+            if path == "repos/acme/widgets/pulls":
+                self.heads.append(request.url.params["head"])
+                return httpx.Response(200, json=self.open_prs)
+            if path == f"{base}/{HELD}" and request.method == "GET":
+                return httpx.Response(200, json=self.held[0])
+            if path == f"{base}/{HELD}/approve":
+                if self.refusal:
+                    return httpx.Response(self.refusal[0], json={"message": self.refusal[1]})
+                self.approved.append(path)
+                self.held = []
+                return httpx.Response(201)
             if path == base and request.url.params.get("status") == "waiting":
                 if self.down:
                     return httpx.Response(503)
@@ -267,3 +288,113 @@ def test_the_push_kind_is_known_to_the_relay_and_the_feature_comes_with_dev():
     ):
         scope = {"type": "http", "method": method, "path": f"{BASE}{path}"}
         assert any(r.matches(scope)[0].name == "FULL" for r in app.routes), path
+
+
+# --- Runs held until someone approves them --------------------------------------------------
+
+
+def held_run(**over) -> dict:
+    return waiting_run(
+        id=HELD,
+        html_url=HELD_URL,
+        name="tests",
+        head_branch="fix-typo",
+        head_sha=FORK_HEAD,
+        head_repository={"owner": {"login": "newcomer"}},
+        status="completed",
+        conclusion="action_required",
+        event="pull_request",
+        actor={"login": "newcomer"},
+        **over,
+    )
+
+
+def fork_pr(sha: str = FORK_HEAD) -> dict:
+    return {
+        "number": 12,
+        "title": "Fix a typo",
+        "user": {"login": "newcomer"},
+        "head": {"sha": sha},
+    }
+
+
+@pytest.fixture
+def held(routes):
+    routes.gh.held = [held_run()]
+    routes.gh.open_prs = [fork_pr()]
+    routes.w.host.repo["permissions"] = {"push": True}
+    return routes
+
+
+APPROVE = f"/dev/deployments/{HELD_ID}/approve-run"
+
+
+async def test_a_held_run_is_listed_with_its_pr_and_approved(held):
+    body = (await call(held, "GET", "/dev/deployments")).json()
+    # Beside the deployments, never among them: an app that knows only those shows no run.
+    assert [d["id"] for d in body["deployments"]] == [DEPLOY]
+    (run,) = body["runs"]
+    assert run["id"] == HELD_ID and run["workflow"] == "tests" and run["can_approve"] is True
+    assert run["pr"] == {
+        "number": 12,
+        "title": "Fix a typo",
+        "author": "newcomer",
+        "url": "https://github.com/acme/widgets/pull/12",
+    }
+    assert held.gh.heads == ["newcomer:fix-typo"]
+    answer = await call(held, "POST", APPROVE, {"head": FORK_HEAD})
+    assert answer.status_code == 200 and answer.json() == {"approved": True}, answer.text
+    assert len(held.gh.approved) == 1
+    assert (await call(held, "GET", "/dev/deployments")).json()["runs"] == []
+
+
+async def test_a_held_run_of_a_closed_or_pushed_pr_is_not_listed(held):
+    for prs in ([], [fork_pr("a" * 40)]):
+        held.gh.open_prs = prs
+        held.app.state.hub_deployments.forget()
+        assert (await call(held, "GET", "/dev/deployments")).json()["runs"] == []
+
+
+async def test_a_held_run_that_moved_on_is_refused(held):
+    await call(held, "GET", "/dev/deployments")
+    assert_error(await call(held, "POST", APPROVE, {"head": HEAD}), 409, "head_moved")
+    held.gh.open_prs = [fork_pr("a" * 40)]
+    assert_error(await call(held, "POST", APPROVE, {"head": FORK_HEAD}), 409, "head_moved")
+    held.gh.open_prs = [fork_pr()]
+    await call(held, "GET", "/dev/deployments")
+    held.gh.held = [held_run() | {"conclusion": "success"}]
+    assert_error(await call(held, "POST", APPROVE, {"head": FORK_HEAD}), 409, "not_waiting")
+    assert held.gh.approved == []
+
+
+async def test_approving_a_run_refuses_what_it_cannot_do(held):
+    assert_error(await call(held, "POST", APPROVE, {"head": "x"}), 422, "invalid", field="head")
+    other = "/dev/deployments/d_00000000/approve-run"
+    assert_error(await call(held, "POST", other, {"head": FORK_HEAD}), 404, "not_found")
+    assert (await call(held, "POST", APPROVE, {}, held.uploader)).status_code == 403
+    held.gh.refusal = (403, "Must have admin rights to Repository.")
+    refused = await call(held, "POST", APPROVE, {"head": FORK_HEAD})
+    assert_error(refused, 409, "host_refused")
+    held.w.github.actions = False
+    assert_error(await call(held, "POST", APPROVE, {"head": FORK_HEAD}), 503, "disabled")
+
+
+async def test_who_only_reads_the_repository_cannot_approve(held):
+    held.w.host.repo["permissions"] = {"push": False}
+    (run,) = (await call(held, "GET", "/dev/deployments")).json()["runs"]
+    assert run["can_approve"] is False
+
+
+async def test_held_runs_are_not_pushed(held):
+    held.gh.runs = []
+    pushes = Pushes()
+    assert await held.app.state.hub_deployments.announce(pushes, "en") == 0
+
+
+def test_the_held_runs_come_with_dev():
+    from lineup_agent.main import app
+
+    dev = next(f for f in hub_features.FEATURES if f.name == "dev")
+    assert "dev_run_approvals" in dev.names
+    scope = {"type": "http", "method": "POST", "path": f"{BASE}{APPROVE}"}
+    assert any(r.matches(scope)[0].name == "FULL" for r in app.routes)

@@ -51,6 +51,8 @@ final class DevStore {
     private(set) var savingViewed: Set<String> = []
     /// `GET /dev/prs/{id}/merge-queue`, by PR.
     private(set) var mergeQueues: [String: Loadable<PullRequestMergeQueue>] = [:]
+    /// `GET /dev/prs/{id}/force-merge`, by PR.
+    private(set) var forceMerges: [String: Loadable<PullRequestForceMerge>] = [:]
     /// `GET /dev/prs/{id}/stack`, by PR.
     private(set) var stacks: [String: Loadable<PullRequestStack>] = [:]
     /// `GET /dev/prs/{id}/threads`, by PR.
@@ -209,6 +211,34 @@ final class DevStore {
             let path = "/actions/runs/\(deployment.run)"
             return deployment.url == run.url || run.url.hasSuffix(path) || run.url.contains(path + "/")
         }
+    }
+
+    func heldRun(_ id: String) -> HeldRun? { deployments.value?.runs.first { $0.id == id } }
+
+    /// The held run a GitHub run is, matched by its link.
+    func heldRun(of run: Build) -> HeldRun? {
+        guard run.host == .github else { return nil }
+        return deployments.value?.runs.first { $0.run.url == run.url }
+    }
+
+    /// The held runs of a PR the user may let start; none while the hub's actions are off.
+    func heldRuns(pr: PullRequest) -> [HeldRun] {
+        guard let listed = deployments.value, listed.canAct else { return [] }
+        return listed.runs.filter { $0.canApprove && $0.pr.url.lowercased() == pr.url.lowercased() }
+    }
+
+    /// Let held runs start, each at the head shown, never queued. Whatever the answer, the list
+    /// is read again: a refusal means it changed on GitHub.
+    func approve(runs: [HeldRun]) async throws(APIError) {
+        do throws(APIError) {
+            for held in runs {
+                _ = try await repository.client.send(Routes.Dev.approveRun(held.id, head: held.run.head))
+            }
+        } catch {
+            await loadDeployments()
+            throw error
+        }
+        await refresh()
     }
 
     /// Approve or reject at the head shown, never queued. `key` is the sheet's own, so a second
@@ -547,6 +577,34 @@ final class DevStore {
         }
         edit { $0.replace(answer.pr) }
         if let queue = answer.mergeQueue { mergeQueues[id] = .fresh(queue, at: HubClock.now) }
+        await reloadAfterAction(pr: id)
+    }
+
+    /// Whether GitHub lets the user merge the PR before its branch rules are met (feature
+    /// `dev_force_merge`).
+    func loadForceMerge(pr id: String) async {
+        await repository.load(Routes.Dev.forceMerge(pr: id), current: forceMerges[id] ?? .empty) {
+            self.forceMerges[id] = $0
+        }
+    }
+
+    /// What such a merge would skip; nil where it is not offered.
+    func forceMerge(pr id: String) -> PullRequestForceMerge? {
+        guard let force = forceMerges[id]?.value, force.available else { return nil }
+        return force
+    }
+
+    /// Merge at the head shown, skipping what the confirmation named and nothing more.
+    func forceMerge(pr id: String, _ shown: PullRequestForceMerge) async throws(APIError) {
+        do throws(APIError) {
+            let answer = try await repository.client.send(Routes.Dev.forceMerge(pr: id, PullRequestForceMergeRequest(shown)))
+            edit { $0.replace(answer.pr) }
+        } catch {
+            await reloadAfterRefusal(pr: id, error)
+            await loadForceMerge(pr: id)
+            throw error
+        }
+        forceMerges[id] = nil
         await reloadAfterAction(pr: id)
     }
 

@@ -1043,6 +1043,16 @@ head shown with its own key; GitHub's refusal shows as it says it. On an unresol
 après le prochain push" is a box the user ticks per thread: only those are resolved on GitHub, once, after
 a new head commit, and a thread someone answers meanwhile stays open; the footnote says so.
 
+**Fusionner sans attendre** (with the hub's `dev_force_merge`, API §7.4). On an open GitHub PR the
+plain "Fusionner" is not offered for, the hub asks GitHub whether the user may merge it all the
+same; when yes the `…` menu ends its host section with "Fusionner sans attendre…"
+(`arrow.triangle.merge`, destructive), and shows nothing otherwise. It is never the next step nor
+in a swipe. The dialog's title names the PR and the base ("Fusionner widgets #412 dans main sans
+attendre ?"), its message what is missing ("Il manque encore : contrôles en échec (build), une
+revue. Le commit 3f9c012 sera fusionné quand même, à ton nom, en passant outre les règles de la
+branche."), its button "Fusionner quand même". What was shown goes with it: anything new since is
+refused and said as a push in between is. A device the hub does not trust gets the hub's reason.
+
 **Plusieurs points à envoyer** (with the hub's `dev_batch_send`, API §8.5; an open PR with at
 least two things to send). A section above "Fichiers modifiés" lists the PR's failed checks,
 the comments people wrote and its conflict as rows with a tick (`circle` / `checkmark.circle.fill`,
@@ -1133,6 +1143,15 @@ the sync repo). Under the header: "Azure DevOps · vu par le PC il y a 3 h."
   "demandé par", then steps grouped by job with a state mark; failed steps unfold their
   error lines. Actions: Relancer (dialog), Acquitter, Acquitter avec une note… (§6.3),
   Diagnostiquer avec Claude…, Ouvrir. Empty: "Aucun pipeline récent."
+- **Runs à approuver** (with the hub's `dev_run_approvals`, API §7.5): under the deployments, the
+  runs GitHub holds for an outside contributor's PR. Row: attention glyph when the user may
+  approve (else waiting), "tests #8", context "`widgets #412` · Attend ton accord pour démarrer ·
+  Fix a typo", age. Detail (`hub://deployment/<id>`): "GitHub retient ce run : la PR vient d’un
+  contributeur externe.", the facts, and the warning "Le code de cette PR s’exécutera dans tes
+  GitHub Actions : lis ses changements avant, surtout ceux des workflows."; "Approuver et lancer"
+  (prominent, `play.circle`) asks first, with the PR, the commit and that warning. The PR's state
+  card says "Un run de cette PR attend ton accord pour démarrer." with the same action for all of
+  them, and a held run's own page (it reads as failed) says what it waits for with it too.
 - **Déploiements en attente** (with the hub's `dev_deployments`, API §7.5; GitHub only): a
   section at the top of Pipelines while some run waits on a protected environment. Row:
   attention glyph when the user may review it (else waiting), "deploy #31", context

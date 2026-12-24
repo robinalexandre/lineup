@@ -303,6 +303,13 @@ final class HubCapabilities {
         (about?.resolvesThreadsAfterPush ?? false) && actsOnPullRequests
     }
 
+    /// A PR merged before its branch rules are met, where GitHub lets the user (hub-api.md §7.4,
+    /// `dev_force_merge`).
+    var forcesMerges: Bool {
+        (about?.forcesMerges ?? false) && actsOnPullRequests
+    }
+
+    static var forcingMerges: Bool { current?.forcesMerges ?? false }
     static var markingFilesViewed: Bool { current?.marksFilesViewed ?? false }
     static var queueingPullRequests: Bool { current?.queuesPullRequests ?? false }
     static var stackingPullRequests: Bool { current?.stacksPullRequests ?? false }
@@ -316,6 +323,14 @@ final class HubCapabilities {
     var reviewsDeployments: Bool {
         (about?.reviewsDeployments ?? false) && offers(HubFeature.dev)
     }
+
+    /// The runs GitHub holds until someone approves them, listed with the deployments: the hub
+    /// lists `dev_run_approvals` (hub-api.md §7.5).
+    var approvesRuns: Bool {
+        (about?.approvesRuns ?? false) && reviewsDeployments
+    }
+
+    static var approvingRuns: Bool { current?.approvesRuns ?? false }
 
     /// A watch's radius under a kilometre, sent in metres (hub-api.md §26, `watches_radius_m`).
     var keepsWatchRadiusMetres: Bool {

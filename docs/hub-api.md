@@ -249,8 +249,10 @@ Device = {
   `HUB_SESSIONS` and the dev activity, `dev` (§7) with `HUB_DEV` and a notes repository,
   `dev_pr_files` (a GitHub PR's changed files, §7.1), `dev_pr_notes` (review notes pinned
   on them, §7.6), `dev_pr_actions` (its conversation
-  and its actions, §7.4), `dev_auto_merge` (GitHub's auto-merge turned on or off, §7.4) and
-  `dev_deployments` (deployments waiting for a review, §7.5) with
+  and its actions, §7.4), `dev_auto_merge` (GitHub's auto-merge turned on or off, §7.4),
+  `dev_force_merge` (a PR merged before its branch rules are met, §7.4),
+  `dev_deployments` (deployments waiting for a review, §7.5) and `dev_run_approvals` (runs
+  GitHub holds until someone approves them, §7.5) with
   `dev` and the server's GitHub token, `chat` (§20) with
   `HUB_CHAT` (on by default), `portrait` (§21) with a memory or foresight, `dreams`
   (§22) while the night dreams run, `autonomy` (§17), `followups` (§18) and
@@ -1944,7 +1946,8 @@ The app shows a confirmation dialog before calling one of these.
   written then.
 - **merge** first reads the PR as GitHub shows it now: unless it waits for the merge
   (`waiting_code == "merge"`, no conflict), the answer is `409 host_refused`, even with a
-  token that may bypass branch protection. The merge names the head commit read then, so
+  token that may bypass branch protection: merging before that is another route, for a trusted
+  device only (`force-merge`, §7.4). The merge names the head commit read then, so
   commits pushed since make GitHub refuse it.
 - **checks/rerun** re-runs the failed jobs of an Actions run only when it is the linked
   run and the job ran on the PR's head commit; any other check run is re-requested; a
@@ -2005,6 +2008,7 @@ needs no `HUB_GITHUB_ACTIONS`:
 | `POST /dev/prs/{id}/edit` (feature `dev_pr_manage`) | `{"head", "title"?: string (1-256, one line), "description"?: string (≤ 60000)}` | `{"pr": PR, "title": string, "description": string \| null}` |
 | `GET` / `POST /dev/prs/{id}/viewed` (feature `dev_pr_viewed`) | `{"head", "paths": [path], "viewed": bool}` | `{"head", "viewed": [path], "changed": n}` |
 | `GET` / `POST /dev/prs/{id}/merge-queue` (feature `dev_merge_queue`) | `{"head", "enqueued": bool}` | `{"pr": PR, "merge_queue": {…}}` |
+| `GET` / `POST /dev/prs/{id}/force-merge` (feature `dev_force_merge`) | `{"head", "unmet": [code], "confirmed": true, "method"?}` | `{"pr": PR}` |
 | `GET` / `POST /dev/prs/{id}/stack` (feature `dev_pr_stacks`) | `{"head", "branch", "title", "description"?, "draft"?}` | `201 {"pull": {…}}` |
 | `GET /dev/prs/{id}/threads`, `POST /dev/prs/{id}/threads/resolve-after-push` (feature `dev_thread_resolve`) | `{"head", "comments": ["review/<n>"], "enabled"?: bool}` | `{"pending": […]}` |
 
@@ -2041,6 +2045,27 @@ needs no `HUB_GITHUB_ACTIONS`:
   refusal in its words); already as asked, nothing is asked of GitHub. The commit shown goes
   to GitHub as `expectedHeadOid`; when GitHub refuses, the PR is read again and a head other
   than `head` answers `409 head_moved`, whatever GitHub's wording.
+- **Merging without waiting** (feature `dev_force_merge`, listed with `dev`; an older server
+  answers `404`). For a PR §7.3's merge refuses because it still waits for something, when
+  GitHub lets the token's user merge it all the same. `GET /dev/prs/{id}/force-merge` →
+  `{"head", "base", "available": bool, "reason": "ended" | "draft" | "conflicts" | "ready" |
+  "no_right" | null, "bypass": bool, "unmet": [{"code", "names": [string], "count": n}]}`
+  (needs no actions switch). `code` is `checks_failed`, `checks_running` (`names`: up to 8 of
+  the checks, `count` of them), `changes_requested` (who asked), `review_missing`, `behind`,
+  `base_first` (a stacked PR: the branch to merge first) or `rules` (GitHub blocks it without
+  saying more); an app shows a code it does not know as `rules`. A draft, a PR with conflicts
+  and one that is ready (use §7.3's) are never offered.
+  Who may is GitHub's answer: a PR its rules let through (`bypass: false`; only checks that are
+  not required failed) needs write access; one they block (`bypass: true`) needs
+  `current_user_can_bypass` on every ruleset of the base branch (one `never` is a no), or, when
+  the rulesets do not say (classic branch protection), the PR's `viewerCanMergeAsAdmin`.
+  `POST` with the `head` and the codes shown, `confirmed: true` and an optional `method` (as
+  §7.3) merges at that head. **A trusted device only**, whatever the token may do: a paired
+  app, or a browser after a passkey check (`403 no_passkey`, `passkey_required`,
+  `untrusted_pairing`). Everything is read from GitHub again first: another head, or something
+  missing that `unmet` does not name (a check that failed since), answers `409 head_moved` and
+  nothing is merged; no longer allowed, or GitHub's own refusal, `409 host_refused`. No tool of
+  the assistant, automation or batch reaches this route, and the log names what was skipped.
 - **Stacked PRs** (feature `dev_pr_stacks`). `GET /dev/prs/{id}/stack` → `{"stack": [{"number",
   "title", "state": "open" | "merged" | "closed", "draft", "url", "head", "base", "id": hub id
   | null, "current": bool, "parent": number | null, "depth": n}], "forks": bool, "cycle": bool,
@@ -2123,6 +2148,13 @@ seconds.
     "environments": [{"id": 7, "name": "production", "url": "https://…" | null, "can_approve": true,
                       "wait_timer": 0, "reviewers": ["jane", "team:ops"]}]
   }],
+  "runs": [{
+    "id": "d_5e6f7a8b", "space": "perso", "url": "https://github.com/acme/widgets/actions/runs/5151",
+    "owner": "acme", "repo": "widgets", "run": 5151, "workflow": "tests", "number": 8,
+    "branch": "fix-typo", "commit": "Fix a typo", "head": "ffff…40 hex", "actor": "newcomer" | null,
+    "event": "pull_request" | null, "created": instant | null, "can_approve": true,
+    "pr": {"number": 12, "title": "Fix a typo", "author": "newcomer" | null, "url": "https://…"}
+  }],
   "can_act": true, "repos": 12, "errors": ["acme/other: GitHub HTTP 403: …"], "fetched": instant
 }
 ```
@@ -2134,6 +2166,10 @@ seconds.
   it. `reviewers` lists them (`team:<slug>` for a team). A run is listed even when the user may
   not review it, with `can_approve: false`.
 - A repository GitHub refused or did not answer is in `errors`, and its runs are left out.
+- `runs` (feature `dev_run_approvals`; an older server sends none) are the runs GitHub holds
+  until someone approves them, `action_required`: the workflows of an outside contributor's PR.
+  Only those at the head commit of an open PR, which `pr` names; elsewhere such a run reads as
+  failed. `can_approve` is the token user's write access to the repository.
 
 `POST /dev/deployments/{id}/review` (needs `HUB_GITHUB_ACTIONS`):
 `{"head": "<the run's head sha shown>", "state": "approved" | "rejected", "comment"?: string
@@ -2148,6 +2184,13 @@ seconds.
   environment asked, or any; then GitHub's own `409 host_refused` or `502 upstream`.
 - The review is GitHub's `POST /repos/{o}/{r}/actions/runs/{run}/pending_deployments` with the
   environments, the state and the comment; GitHub records it in the user's name.
+- **Letting a held run start** (feature `dev_run_approvals`; an older server answers `404`).
+  `POST /dev/deployments/{id}/approve-run` (needs `HUB_GITHUB_ACTIONS`) `{"head": "<the run's
+  head sha shown>"}` → `{"approved": true}`, through GitHub's `POST
+  /repos/{o}/{r}/actions/runs/{run}/approve`. It runs the PR's code in the repository's Actions:
+  the app says so before it asks. Same order of answers: `404`, `503 disabled`, `422` (`head`),
+  `409 head_moved` (a push since), `409 not_waiting` (approved or gone since), then GitHub's
+  `409 host_refused` or `502 upstream`. No push is sent for a held run.
 - **The push.** With `HUB_PUSH` and the GitHub poll on (`HUB_GITHUB_POLL_SECONDS`), the server
   reads the list at each poll interval and pushes `deploy.waiting` (§11.3) for each run with an
   environment the user may review, once per run and set of environments. Through the relay
@@ -5455,8 +5498,8 @@ hub should never put a title or a body in a relayed push: the generic alert abov
 | `GET /dev/prs/{id}/files` (feature `dev_pr_files`) | `app` | §7.1 |
 | `POST /dev/prs/{id}/read`, `PUT`/`DELETE /dev/prs/{id}/ack`, `POST /dev/prs/ack-all`, `PUT`/`DELETE /dev/prs/{id}/park`, `DELETE /dev/prs/{id}`, `POST /dev/reviews/{id}/track`, `PUT`/`DELETE /dev/builds/{id}/ack`, `POST /dev/issues/{id}/read`, `DELETE /dev/issues/{id}`, `DELETE /dev/issues`, `POST /dev/news/read` | `app` | §7.2 |
 | `POST /dev/prs/{id}/approve`, `/merge`, `/checks/rerun`, `POST /dev/builds/{id}/rerun` | `app` | §7.3 |
-| `GET /dev/prs/{id}/conversation`, `POST /dev/prs/{id}/comments`, `/reactions`, `/ready`, `/state` (feature `dev_pr_actions`), `/auto-merge` (feature `dev_auto_merge`), `/reviewers`, `/edit` (feature `dev_pr_manage`), `/viewed` (`dev_pr_viewed`), `/merge-queue` (`dev_merge_queue`), `/stack` (`dev_pr_stacks`), `/threads`, `/threads/resolve-after-push` (`dev_thread_resolve`) | `app` | §7.4 |
-| `GET /dev/deployments`, `POST /dev/deployments/{id}/review` (feature `dev_deployments`) | `app` | §7.5 |
+| `GET /dev/prs/{id}/conversation`, `POST /dev/prs/{id}/comments`, `/reactions`, `/ready`, `/state` (feature `dev_pr_actions`), `/auto-merge` (feature `dev_auto_merge`), `/reviewers`, `/edit` (feature `dev_pr_manage`), `/viewed` (`dev_pr_viewed`), `/merge-queue` (`dev_merge_queue`), `/force-merge` (`dev_force_merge`; the merge needs a trusted device), `/stack` (`dev_pr_stacks`), `/threads`, `/threads/resolve-after-push` (`dev_thread_resolve`) | `app` | §7.4 |
+| `GET /dev/deployments`, `POST /dev/deployments/{id}/review` (feature `dev_deployments`), `POST /dev/deployments/{id}/approve-run` (feature `dev_run_approvals`) | `app` | §7.5 |
 | `GET`/`POST /dev/prs/{id}/notes`, `PUT`/`DELETE /dev/prs/{id}/notes/{note_id}`, `POST /dev/prs/{id}/notes/sent` (feature `dev_pr_notes`) | `app` | §7.6 |
 | `GET`/`POST /dev/accounts`, `PUT`/`DELETE /dev/accounts/{id}`, `POST /dev/accounts/{id}/device`, `POST /dev/accounts/{id}/device/poll`, `GET /dev/accounts/{id}/repos`, `GET`/`PUT /dev/repos`, `PUT`/`DELETE /dev/repos/{id}` | `app` | §29 |
 | `GET`/`POST /dev/trackers`, `PUT`/`DELETE /dev/trackers/{id}`, `GET /dev/trackers/{id}/scopes`, `PUT /dev/trackers/{id}/follow`, `GET /dev/trackers/issues`, `GET /dev/trackers/{id}/issues/{ref}/states`, `PUT /dev/trackers/{id}/issues/{ref}/status`, `GET /dev/trackers/{id}/issues/{ref}/start` | `app` | §37 |

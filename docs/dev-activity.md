@@ -128,6 +128,15 @@ merge is refused unless the PR waits for the merge, whatever the token could byp
 names the commit it read so a push in between makes GitHub refuse it. GitLab and Azure
 DevOps actions are not built yet: their switch is kept for when they are.
 
+**Merging without waiting.** When GitHub lets you merge a PR that still waits for something (a
+check, a review, a rule of the branch you may bypass), its menu shows "Merge without
+waiting…". It names what is missing before you confirm, and merges the commit you saw: a push,
+or a check that fails in between, and the server refuses. Only a trusted device can do it: the
+iPhone or Mac app, or a browser with a passkey. The assistant and the automations never can. A
+draft and a PR with conflicts are never merged this way
+([hub-api.md §7.4](hub-api.md#74-a-pull-requests-conversation-and-its-actions-github-only)).
+Verified against a fake GitHub only.
+
 A GitHub PR also shows its conversation: the comments and review threads as GitHub has them
 now. With actions allowed you can reply in a review thread, add a comment to the
 conversation or to a line of its files, add a reaction, mark it ready for review or back to
@@ -173,6 +182,13 @@ after a confirmation; the run's head commit goes with it, so a push in between i
 Others' runs show who may review them. With pushes on, a deployment you may review is pushed
 once ([hub-api.md §7.5](hub-api.md#75-deployments-waiting-for-a-review-github-only)). GitHub
 only; verified against recorded GitHub answers only.
+
+**Runs to approve.** GitHub holds the workflows of an outside contributor's PR until someone who
+can write to the repository approves them. Lineup lists those runs above the pipelines, on the
+PR and on the run's own page; "Approve and run" lets them start, after a confirmation that names
+the PR and its commit. It runs that PR's code in your GitHub Actions: read its changes first,
+above all to the workflows. A push in between is refused, and no push notification is sent for
+these runs. GitHub only; verified against a fake GitHub only.
 
 ## Related items
 
@@ -332,6 +348,8 @@ Routes: [hub-api.md §38](hub-api.md#38-github-projects). Verified against recor
 
 - No host action without the account's "Allow actions", and none on GitLab or Azure
   DevOps yet.
+- No merge before the PR's rules are met but the one you confirm on a trusted device, where
+  GitHub gives you that right.
 - Nothing is asked of a host for a repository that is not followed or is paused, for a
   paused account, or while the dev activity is off.
 - No token is ever sent back to an app, written in the notes repository or logged.

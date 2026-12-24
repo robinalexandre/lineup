@@ -14,7 +14,7 @@ import { hub } from '../../api/hub';
 import { useSession } from '../../auth/session';
 import { commonCopy, errorMessage } from '../../shared/copy';
 import { useToast } from '../../shared/toast';
-import { devCopy } from './copy';
+import { devCopy, prExtrasCopy } from './copy';
 import { safeUrl } from './model';
 import type { DevWrite } from './writes';
 
@@ -46,6 +46,10 @@ export function failureMessage(error: unknown): string {
   if (!isHubError(error)) return commonCopy.state.sendFailed;
   if (error.body?.code === 'head_moved') return devCopy.conversation.headMoved;
   switch (error.code) {
+    case 'no_passkey':
+    case 'passkey_required':
+    case 'untrusted_pairing':
+      return prExtrasCopy.trusted;
     case 'offline':
     case 'timeout':
       return commonCopy.state.unavailableOffline;
@@ -185,6 +189,8 @@ export function useDevActions() {
         return answer;
       } catch (error) {
         failed(error);
+        // What was shown may be why it refused (a push, a run approved elsewhere).
+        void queryClient.invalidateQueries({ queryKey: DEV_KEY });
         return null;
       }
     }

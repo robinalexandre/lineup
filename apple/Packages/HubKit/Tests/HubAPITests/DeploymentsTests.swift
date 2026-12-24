@@ -93,6 +93,29 @@ struct DeploymentsTests {
         #expect(try HubJSON.decode(DeploymentReviewResponse.self, from: Data("{}".utf8)) == DeploymentReviewResponse())
     }
 
+    @Test("The runs GitHub holds come beside the deployments, and are approved at the head shown")
+    func heldRuns() throws {
+        let body = #"""
+            {"deployments": [], "can_act": true, "runs": [
+              {"id": "d_5e6f7a8b", "space": "perso", "url": "https://github.com/acme/widgets/actions/runs/5151", "owner": "acme",
+               "repo": "widgets", "run": 5151, "workflow": "tests", "number": 8, "branch": "fix-typo", "head": "ffff", "can_approve": true,
+               "pr": {"number": 12, "title": "Fix a typo", "author": "newcomer", "url": "https://github.com/acme/widgets/pull/12"}},
+              {"id": "d_00000000", "head": "f", "can_approve": true}]}
+            """#
+        let answer = try HubJSON.decode(DeploymentsResponse.self, from: Data(body.utf8))
+        #expect(answer.runs.map(\.id) == ["d_5e6f7a8b"] && answer.deployments.isEmpty)
+        let held = try #require(answer.runs.first)
+        #expect(held.canApprove && held.ref == "widgets #12" && held.run.title == "tests #8" && held.pr.author == "newcomer")
+        #expect(try HubJSON.decode(DeploymentsResponse.self, from: Data("{}".utf8)).runs.isEmpty)
+
+        let write = Routes.Dev.approveRun(held.id, head: held.run.head)
+        #expect(write.routeDescription == "POST /dev/deployments/d_5e6f7a8b/approve-run")
+        #expect(json(write.body) == ["head": "ffff"])
+        #expect(HubAbout(features: ["dev", "dev_deployments", "dev_run_approvals"]).approvesRuns)
+        #expect(!HubAbout(features: ["dev", "dev_deployments"]).approvesRuns)
+        #expect(HubFeature(rawValue: "dev_run_approvals") == .devRunApprovals)
+    }
+
     @Test("Only a hub that lists dev_deployments, with dev, shows them; an older one shows nothing of them")
     func gating() {
         #expect(HubAbout(features: ["dev", "dev_deployments"]).reviewsDeployments)

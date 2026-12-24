@@ -1,5 +1,6 @@
 /**
- * The words of a PR's files viewed, merge queue, stack and threads resolved after a push
+ * The words of a PR's files viewed, merge queue, stack, threads resolved after a push, the merge
+ * without waiting and the runs held until approved
  * (docs/hub-api.md §7.4), as the native PR screens.
  */
 
@@ -20,6 +21,43 @@ const fr = {
     added: (ref: string) => `${ref} ajoutée à la file de fusion`,
     removed: (ref: string) => `${ref} retirée de la file de fusion`,
     is: (position: number | null) => (position ? `Dans la file de fusion, position ${position}` : 'Dans la file de fusion'),
+  },
+  force: {
+    action: 'Fusionner sans attendre…',
+    confirm: (ref: string, base: string) => `Fusionner ${ref} dans ${base} sans attendre\u202f?`,
+    message: (unmet: string, head: string, bypass: boolean) =>
+      `Il manque encore\u202f: ${unmet}. Le commit ${head} sera fusionné quand même, à ton nom${
+        bypass ? ', en passant outre les règles de la branche' : ''
+      }.`,
+    button: 'Fusionner quand même',
+    unmet: {
+      checks_failed: (names: string) => `contrôles en échec (${names})`,
+      checks_running: (names: string) => `contrôles pas encore finis (${names})`,
+      changes_requested: (names: string) => `des changements demandés par ${names}`,
+      review_missing: () => 'une revue',
+      behind: () => 'la mise à jour avec la branche de base',
+      base_first: (names: string) => `la fusion de la PR de ${names} d’abord`,
+      rules: () => 'des règles de la branche',
+    } as Record<string, (names: string) => string>,
+    more: (count: number) => `et ${count} de plus`,
+  },
+  trusted: 'Il faut un appareil de confiance\u202f: l’app iPhone ou Mac, ou ce navigateur avec une clé d’accès.',
+  held: {
+    title: 'Runs à approuver',
+    waitsForYou: 'Attend ton accord pour démarrer',
+    waitsForSomeone: 'Attend l’accord de quelqu’un qui peut écrire dans le dépôt',
+    sentence: 'GitHub retient ce run\u202f: la PR vient d’un contributeur externe.',
+    onPr: (count: number) =>
+      count > 1 ? `${count} runs de cette PR attendent ton accord pour démarrer.` : 'Un run de cette PR attend ton accord pour démarrer.',
+    onRun: 'Ce run attend ton accord pour démarrer.',
+    deployment: 'Ce run attend la revue d’un déploiement.',
+    seeDeployment: 'Voir',
+    approve: 'Approuver et lancer',
+    confirm: (what: string, ref: string, head: string) => `Lancer ${what} pour ${ref}, au commit ${head}\u202f?`,
+    several: (count: number) => `${count} runs`,
+    warning: 'Le code de cette PR s’exécutera dans tes GitHub Actions\u202f: lis ses changements avant, surtout ceux des workflows.',
+    approved: (ref: string) => `Runs de ${ref} lancés`,
+    pr: 'PR',
   },
   stack: {
     title: 'Pile de PR',
@@ -67,6 +105,40 @@ const en: typeof fr = {
     removed: (ref) => `${ref} removed from the merge queue`,
     is: (position) => (position ? `In the merge queue, position ${position}` : 'In the merge queue'),
   },
+  force: {
+    action: 'Merge without waiting…',
+    confirm: (ref, base) => `Merge ${ref} into ${base} without waiting?`,
+    message: (unmet, head, bypass) =>
+      `Still missing: ${unmet}. Commit ${head} will be merged all the same, as you${bypass ? ', bypassing the branch’s rules' : ''}.`,
+    button: 'Merge anyway',
+    unmet: {
+      checks_failed: (names) => `failed checks (${names})`,
+      checks_running: (names) => `checks not finished (${names})`,
+      changes_requested: (names) => `changes requested by ${names}`,
+      review_missing: () => 'a review',
+      behind: () => 'an update from the base branch',
+      base_first: (names) => `the PR of ${names} to merge first`,
+      rules: () => 'rules of the branch',
+    },
+    more: (count) => `and ${count} more`,
+  },
+  trusted: 'This needs a trusted device: the iPhone or Mac app, or this browser with a passkey.',
+  held: {
+    title: 'Runs to approve',
+    waitsForYou: 'Waiting for your go-ahead',
+    waitsForSomeone: 'Waiting for someone who can write to the repository',
+    sentence: 'GitHub holds this run: the PR comes from an outside contributor.',
+    onPr: (count) => (count > 1 ? `${count} runs of this PR wait for your go-ahead.` : 'A run of this PR waits for your go-ahead.'),
+    onRun: 'This run waits for your go-ahead.',
+    deployment: 'This run waits for a deployment review.',
+    seeDeployment: 'View',
+    approve: 'Approve and run',
+    confirm: (what, ref, head) => `Run ${what} for ${ref}, at commit ${head}?`,
+    several: (count) => `${count} runs`,
+    warning: 'This PR’s code will run in your GitHub Actions: read its changes first, above all to the workflows.',
+    approved: (ref) => `Runs of ${ref} started`,
+    pr: 'PR',
+  },
   stack: {
     title: 'PR stack',
     here: 'this PR',
@@ -111,6 +183,41 @@ const es: typeof fr = {
     removed: (ref) => `${ref} quitada de la cola de fusión`,
     is: (position) => (position ? `En la cola de fusión, posición ${position}` : 'En la cola de fusión'),
   },
+  force: {
+    action: 'Fusionar sin esperar…',
+    confirm: (ref, base) => `¿Fusionar ${ref} en ${base} sin esperar?`,
+    message: (unmet, head, bypass) =>
+      `Todavía falta: ${unmet}. El commit ${head} se fusionará igualmente, a tu nombre${bypass ? ', saltándose las reglas de la rama' : ''}.`,
+    button: 'Fusionar igualmente',
+    unmet: {
+      checks_failed: (names) => `checks fallidos (${names})`,
+      checks_running: (names) => `checks sin terminar (${names})`,
+      changes_requested: (names) => `cambios pedidos por ${names}`,
+      review_missing: () => 'una revisión',
+      behind: () => 'la actualización con la rama base',
+      base_first: (names) => `que se fusione antes la PR de ${names}`,
+      rules: () => 'reglas de la rama',
+    },
+    more: (count) => `y ${count} más`,
+  },
+  trusted: 'Hace falta un dispositivo de confianza: la app de iPhone o Mac, o este navegador con una llave de acceso.',
+  held: {
+    title: 'Ejecuciones por aprobar',
+    waitsForYou: 'Espera tu visto bueno',
+    waitsForSomeone: 'Espera a alguien que pueda escribir en el repositorio',
+    sentence: 'GitHub retiene esta ejecución: la PR viene de un colaborador externo.',
+    onPr: (count) =>
+      count > 1 ? `${count} ejecuciones de esta PR esperan tu visto bueno.` : 'Una ejecución de esta PR espera tu visto bueno.',
+    onRun: 'Esta ejecución espera tu visto bueno.',
+    deployment: 'Esta ejecución espera la revisión de un despliegue.',
+    seeDeployment: 'Ver',
+    approve: 'Aprobar y ejecutar',
+    confirm: (what, ref, head) => `¿Ejecutar ${what} para ${ref}, en el commit ${head}?`,
+    several: (count) => `${count} ejecuciones`,
+    warning: 'El código de esta PR se ejecutará en tus GitHub Actions: lee antes sus cambios, sobre todo los de los workflows.',
+    approved: (ref) => `Ejecuciones de ${ref} iniciadas`,
+    pr: 'PR',
+  },
   stack: {
     title: 'Pila de PR',
     here: 'esta PR',
@@ -154,6 +261,40 @@ const zh: typeof fr = {
     added: (ref) => `${ref} 已加入合并队列`,
     removed: (ref) => `${ref} 已移出合并队列`,
     is: (position) => (position ? `在合并队列中，第 ${position} 位` : '在合并队列中'),
+  },
+  force: {
+    action: '不等待，直接合并…',
+    confirm: (ref, base) => `不等待，直接将 ${ref} 合并到 ${base}？`,
+    message: (unmet, head, bypass) =>
+      `仍缺少：${unmet}。提交 ${head} 仍会以你的名义合并${bypass ? '，并绕过该分支的规则' : ''}。`,
+    button: '仍然合并',
+    unmet: {
+      checks_failed: (names) => `失败的检查（${names}）`,
+      checks_running: (names) => `尚未完成的检查（${names}）`,
+      changes_requested: (names) => `${names} 要求的修改`,
+      review_missing: () => '一次审查',
+      behind: () => '与基础分支同步',
+      base_first: (names) => `先合并 ${names} 的 PR`,
+      rules: () => '分支规则',
+    },
+    more: (count) => `另有 ${count} 项`,
+  },
+  trusted: '需要受信任的设备：iPhone 或 Mac 应用，或已设置通行密钥的此浏览器。',
+  held: {
+    title: '待批准的运行',
+    waitsForYou: '等待你同意后开始',
+    waitsForSomeone: '等待有仓库写入权限的人同意',
+    sentence: 'GitHub 暂停了此运行：该 PR 来自外部贡献者。',
+    onPr: (count) => `此 PR 有 ${count} 个运行等待你同意后开始。`,
+    onRun: '此运行等待你同意后开始。',
+    deployment: '此运行正在等待部署审查。',
+    seeDeployment: '查看',
+    approve: '批准并运行',
+    confirm: (what, ref, head) => `为 ${ref} 运行 ${what}（提交 ${head}）？`,
+    several: (count) => `${count} 个运行`,
+    warning: '此 PR 的代码将在你的 GitHub Actions 中运行：请先阅读其更改，尤其是工作流的更改。',
+    approved: (ref) => `${ref} 的运行已开始`,
+    pr: 'PR',
   },
   stack: {
     title: 'PR 堆叠',

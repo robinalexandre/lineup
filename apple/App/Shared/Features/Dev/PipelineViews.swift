@@ -20,17 +20,23 @@ struct PipelineListView: View {
         capabilities.reviewsDeployments ? store.deployments.value?.deployments ?? [] : []
     }
 
+    private var held: [HeldRun] {
+        capabilities.approvesRuns ? store.deployments.value?.runs ?? [] : []
+    }
+
     var body: some View {
         let waiting = self.waiting
+        let held = self.held
         DevListScreen(
             title: DevCopy.string("dev.title.pipelines"),
             hosts: { $0.hosts(of: $0.builds.map(\.host)) },
-            isEmpty: { $0.builds.isEmpty && waiting.isEmpty },
+            isEmpty: { $0.builds.isEmpty && waiting.isEmpty && held.isEmpty },
             empty: EmptyState(DevCopy.string("dev.empty.pipelines"), symbol: "bolt.horizontal"),
             keyActions: keyActions
         ) { activity in
             let actions = self.actions
             WaitingDeploymentsSection(deployments: waiting)
+            HeldRunsSection(runs: held)
             ForEach(RepoGroup.group(activity.builds, by: \.repo)) { group in
                 let folded = GroupFolds.binding($collapsedGroups, key: GroupFolds.key("pipelines", repo: group.repo))
                 Section {
@@ -93,6 +99,7 @@ struct RunDetailView: View {
     @State private var confirmsRerunFailed = false
     @State private var unfolded: Set<String> = []
     @State private var isWorking = false
+    @State private var approval: HostConfirmation?
 
     private var actions: DevActions { DevActions(store: store, toasts: toasts, router: router, openURL: openURL) }
     private var isOffline: Bool { store.state.error?.isConnectivity == true }
@@ -113,7 +120,7 @@ struct RunDetailView: View {
         #endif
         .task(id: id) {
             await store.loadRun(id)
-            if let run = store.run(id), waitsForReview(run) { await store.loadDeployments() }
+            if let run = store.run(id), waitsForReview(run) || mayBeHeld(run) { await store.loadDeployments() }
             while !Task.isCancelled, store.runStepsMove(id) {
                 try? await Task.sleep(for: DevStore.liveRunPoll)
                 guard !Task.isCancelled else { return }
@@ -140,6 +147,15 @@ struct RunDetailView: View {
                             actionTitle: DevCopy.string("dev.action.open")
                         ) {
                             router.open(.dev(.deployment(id: deployment.id)))
+                        }
+                    }
+                    if mayBeHeld(run), let held = store.heldRun(of: run) {
+                        let mayApprove = held.canApprove && store.deployments.value?.canAct == true && !isOffline
+                        StateLine(
+                            symbol: "hand.raised", text: DeploymentCopy.waiting(held),
+                            actionTitle: mayApprove && !isWorking ? DevCopy.string("dev.held.approve") : nil
+                        ) {
+                            approval = .approveRuns([held])
                         }
                     }
                     if isOffline && run.host == .github && !run.status.isRunning {
@@ -171,6 +187,7 @@ struct RunDetailView: View {
             }
         }
         .navigationTitle(run.runTitle)
+        .heldRunConfirmation($approval, actions: actions, isWorking: $isWorking)
         .toolbar { toolbar(run) }
         .devBarRoom(besideList: paneContext.isDetailPane)
         .confirmationDialog(DevCopy.string("dev.confirm.rerun_run \(run.runTitle)"), isPresented: $confirmsRerun, titleVisibility: .visible) {
@@ -187,6 +204,11 @@ struct RunDetailView: View {
         .sensoryFeedback(.warning, trigger: confirmsRerunFailed) { _, new in new }
         .refreshable { await store.loadRun(run.id) }
         .menuBarActions(\.itemActions, itemActions(run))
+    }
+
+    /// GitHub ends a run it holds for an approval at once, so it reads as failed here.
+    private func mayBeHeld(_ run: Build) -> Bool {
+        capabilities.approvesRuns && run.host == .github && !run.status.isRunning
     }
 
     /// A GitHub run not started yet may be held by a protected environment (hub-api.md §7.5).
