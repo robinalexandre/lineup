@@ -434,7 +434,7 @@ wasn't verified against the real service.
 | Feature | Gives you | Needs | Page |
 |---|---|---|---|
 | File drives | browse, search (by name and by content), read and file your documents | an rclone sidecar (`compose/drive.yml`) and a login per drive: Google Drive, iCloud Drive, OneDrive, Dropbox, a NAS, S3... | [drives.md](drives.md) |
-| Documents and pictures | PDFs written, forms filled, pages extracted, drawings; on by default with Docker | nothing; a Google or OpenAI key for generated pictures; Anthropic's API for the code sandbox | [documents.md](documents.md) |
+| Documents and pictures | PDFs written, forms filled, pages extracted, zips, drawings; on by default with Docker | nothing; a Google or OpenAI key for generated pictures; Anthropic's API for the code sandbox | [documents.md](documents.md) |
 
 ### The web
 

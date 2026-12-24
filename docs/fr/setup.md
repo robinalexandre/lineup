@@ -1,6 +1,6 @@
 ---
 source: docs/setup.md
-source-sha256: 3f83be1ebfa761eb0a95b4b15cba125a47a0a8fe4826375641a1f880f8811a9b
+source-sha256: 9b8d7c90b5331d5514d6ab3d00fe848e789a9f88c0936f28adac90a51e2ca833
 ---
 
 # L'installation, pas à pas
@@ -464,7 +464,7 @@ comment vérifier que ça marche, et ce qui a été vérifié ou non avec le vra
 | Fonction | Ce que ça vous donne | Ce qu'il faut | Page |
 |---|---|---|---|
 | Espaces de stockage | parcourir, chercher (par nom et par contenu), lire et ranger vos documents | un conteneur rclone d'appoint (`compose/drive.yml`) et une connexion par espace : Google Drive, iCloud Drive, OneDrive, Dropbox, un NAS, S3… | [drives.md](drives.md) |
-| Documents et images | des PDF écrits, des formulaires remplis, des pages extraites, des dessins ; allumé par défaut avec Docker | rien ; une clé Google ou OpenAI pour les images générées ; l'API d'Anthropic pour la boîte à calcul | [documents.md](documents.md) |
+| Documents et images | des PDF écrits, des formulaires remplis, des pages extraites, des zips, des dessins ; allumé par défaut avec Docker | rien ; une clé Google ou OpenAI pour les images générées ; l'API d'Anthropic pour la boîte à calcul | [documents.md](documents.md) |
 
 ### Le web
 

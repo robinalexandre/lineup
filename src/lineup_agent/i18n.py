@@ -1624,7 +1624,10 @@ LANGUAGES: dict[str, Strings] = {
             "reminders": ("Apple Reminders", "read, create, change, tick"),
             "notes": ("Apple Notes", "search and read your notes"),
             "drives": ("File drives", "browse, search (inside files too), read, file, trash"),
-            "documents": ("Documents and PDFs", "write a PDF, fill a form, extract pages"),
+            "documents": (
+                "Documents and PDFs",
+                "write a PDF, fill a form, extract pages, make a zip",
+            ),
             "mail": (
                 "Mail",
                 "read, search, drafts (sent only on your tap), folders, whether someone answered",
@@ -2968,7 +2971,7 @@ LANGUAGES: dict[str, Strings] = {
             ),
             "documents": (
                 "Documents et PDF",
-                "créer un PDF, remplir un formulaire, extraire des pages",
+                "créer un PDF, remplir un formulaire, extraire des pages, faire un zip",
             ),
             "mail": (
                 "Mails",
@@ -4302,7 +4305,7 @@ LANGUAGES: dict[str, Strings] = {
             ),
             "documents": (
                 "Documentos y PDF",
-                "escribir un PDF, rellenar un formulario, extraer páginas",
+                "escribir un PDF, rellenar un formulario, extraer páginas, hacer un zip",
             ),
             "mail": (
                 "Correo",
@@ -5541,7 +5544,7 @@ LANGUAGES: dict[str, Strings] = {
             "reminders": ("Apple 提醒事项", "读取、创建、修改、勾选"),
             "notes": ("Apple 备忘录", "搜索和阅读你的备忘录"),
             "drives": ("网盘", "浏览、搜索（包括文件内容）、读取、归档、移到废纸篓"),
-            "documents": ("文档和 PDF", "生成 PDF、填写表单、提取页面"),
+            "documents": ("文档和 PDF", "生成 PDF、填写表单、提取页面、打包 zip"),
             "mail": ("邮件", "阅读、搜索、草稿（只在你点按后发送）、文件夹、是否有人回复"),
             "follow_ups": (
                 "邮件跟进",

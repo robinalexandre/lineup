@@ -124,6 +124,7 @@ ALL_TOOLS = {
     "read_pdf_layout",
     "fill_pdf",
     "copy_pdf_pages",
+    "create_zip",
     "draw_image",
     "make_animation",
     "find_exercise_photos",
@@ -482,6 +483,8 @@ def test_documents_and_pictures_are_mentioned_only_when_their_tools_exist():
         "Generated pictures (generate_image / generate_video)",
         "read_pdf_layout, then fill_pdf",
         "copy_pdf_pages makes a new PDF",
+        "create_zip makes a .zip of kept files",
+        "A folder of a drive goes in whole",
         "run_code computes exactly",
         "look at list_saved_files",
     ):

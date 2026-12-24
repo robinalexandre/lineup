@@ -2,11 +2,11 @@
 
 | | |
 |---|---|
-| **What it does** | Makes files and hands them to you: a letter as a PDF, a form filled, pages taken out of a PDF, a diagram, an animation; with a key of your own, pictures and clips from an image model, and calculations in a sandbox. |
+| **What it does** | Makes files and hands them to you: a letter as a PDF, a form filled, pages taken out of a PDF, several documents in a zip, a diagram, an animation; with a key of your own, pictures and clips from an image model, and calculations in a sandbox. |
 | **What you need** | Nothing with Docker (the `documents` extra and Pango are in the image). Without Docker, Pango for the PDFs written from HTML. A Google or OpenAI key for generated pictures; Anthropic's API for the code sandbox. |
 | **Settings** | `DOCUMENTS_ENABLED`, `PAPER_SIZE`, `PDF_FONT_DIR`, `GENERATION_*`, `CODE_EXECUTION_ENABLED`; the wizard's `documents` item. All of them: [settings.md](settings.md#files-and-documents). |
 | **Check it works** | `create_pdf` is in the startup log's tools; ask "write me a one-line test letter as a PDF" and download it from the reply's `files`. |
-| **Verified** | The PDFs written from HTML (WeasyPrint) are used daily in a private deployment of this code; from this repository, the test suite lays real PDFs out when Pango is there. Not run against the real service yet, an OpenAI-compatible image server (`GENERATION_OPENAI_BASE_URL`) included: the test suite only, against simulated services. |
+| **Verified** | The PDFs written from HTML (WeasyPrint) are used daily in a private deployment of this code; from this repository, the test suite lays real PDFs out when Pango is there. Not run against the real service yet, an OpenAI-compatible image server (`GENERATION_OPENAI_BASE_URL`) included: the test suite only, against simulated services. A drive's folder was zipped and saved back through a real rclone on a local folder, not yet from an online drive; no zip was opened on a Mac or on Windows yet. |
 
 The agent can make files and hand them to you: a letter as a PDF, a form filled in, a few
 pages taken out of a long PDF, a diagram, a short animation. With a key of your own it can
@@ -16,7 +16,8 @@ also ask an image model for a picture or a clip, and run calculations in a sandb
 |---|---|---|---|
 | The conversation's files | `list_saved_files`, `read_saved_file` | `DOCUMENTS_ENABLED` (default) | no |
 | PDF pages | `copy_pdf_pages` | same | no |
-| PDFs it writes | `create_pdf` | same, with the `documents` extra | no |
+| Zip files | `create_zip` | same; folders of a drive when [drives](drives.md) are set up | no |
+| PDFs it writes | `create_pdf` | `DOCUMENTS_ENABLED`, with the `documents` extra | no |
 | PDF forms | `read_pdf_layout`, `fill_pdf` | same | no |
 | Drawings and animations | `draw_image`, `make_animation` | same | no |
 | Exercise photos | `find_exercise_photos`, `save_exercise_photos` | `EXERCISE_PHOTOS_ENABLED=true` | a download from GitHub |
@@ -31,7 +32,7 @@ memory for its few minutes only. See [memory.md](memory.md).
 
 ## Installing
 
-The Docker image has everything for the first five rows: the `documents` extra, Pango
+The Docker image has everything for the first six rows: the `documents` extra, Pango
 and the DejaVu fonts. Without Docker:
 
 ```bash
@@ -43,8 +44,8 @@ WeasyPrint, which lays the PDFs out, needs Pango on the system: `apt install
 libpango-1.0-0 libpangoft2-1.0-0` on Debian and Ubuntu, `brew install pango` on a Mac
 (see [WeasyPrint's installation page](https://doc.courtbouillon.org/weasyprint/stable/first_steps.html)
 for the others). Without the extra the agent starts as usual and those tools are simply
-not there (listing, opening and copying pages need nothing more than the agent itself);
-without Pango only `create_pdf` is missing, and the startup log says why.
+not there (listing, opening, copying pages and making zips need nothing more than the
+agent itself); without Pango only `create_pdf` is missing, and the startup log says why.
 Without `video`, animations are GIFs. To change what the image holds:
 
 ```bash
@@ -104,6 +105,23 @@ are refused: ask for the pages you need first.
 want, in the order you want, up to 200 pages. A PDF protected by a password it would have
 to type is refused.
 
+## Zip files
+
+"Put my ID, the payslips and the lease in a zip for the agency", "zip the Rental folder of
+my drive": `create_zip` makes one file of several, under the name you choose. It takes files
+of the conversation, by name, and whole folders of your [drives](drives.md), subfolders
+included, each under its own name in the zip. The zip is kept like any file the agent
+made: it can be sent in the chat, attached to an email draft or saved to a drive.
+
+- **Names**: accents are written so that Macs and Windows both show them, and a character
+  Windows refuses (`:`, `?`...) becomes `_`. Two files of the same name both go in, the
+  second with a number (`Quote_2.pdf`).
+- **Size**: 200 files and 50 MB at most, counted before compression. Past that nothing is
+  made, and the agent says how big it is and which files weigh the most. A folder is
+  measured before anything is downloaded.
+- **By email**: mailboxes take emails of 20 to 25 MB and a file grows by a third in one, so
+  the agent warns you when a zip is over 14 MB.
+
 ## Drawings, animations and exercise photos
 
 When a picture says it better, the agent writes SVG and the server renders it to PNG: a
@@ -156,6 +174,8 @@ by someone else taints the request like reading it.
 
 - Reading a kept file or a form taints the request, like an email: nothing acts on the
   home or leaves it afterwards without your go.
+- Zipping a drive's folder counts as reading it, so saving that zip to a drive waits for
+  your go. A zip of others' files counts as theirs when it is listed or opened later.
 - The PDF and SVG renderers load nothing: no address, no path on the server.
 - Originals are never changed; a filled form or a copy is a new file.
 - It never signs for you, and never writes a vendor's invoice or receipt.

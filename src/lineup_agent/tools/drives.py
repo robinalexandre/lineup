@@ -564,7 +564,7 @@ class RcloneDrive:
         )
         return target
 
-    async def _download_to(self, remote_path: str, target: Path, budget: int) -> int:
+    async def download(self, remote_path: str, target: Path, budget: int) -> int:
         """Streams a drive file to the agent's disk, never whole in memory, and stops past
         the bytes the room was checked for: a size announced too small can't fill the disk."""
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -604,7 +604,7 @@ class RcloneDrive:
                     target = (content / relative).resolve()
                     if not target.is_relative_to(content):
                         raise ToolError(f"Odd file name in {path}: nothing deleted.")
-                    left -= await self._download_to(remote, target, left)
+                    left -= await self.download(remote, target, left)
                     targets.append(target)
                 if not all(t.is_file() for t in targets) or len(set(targets)) != len(files):
                     raise ToolError(f"The copy of {path} is incomplete: nothing deleted.")
@@ -634,6 +634,20 @@ class RcloneDrive:
             timeout=900,
         )
         return [e["Path"] for e in data.get("list", [])]
+
+    async def tree(self, path: str) -> tuple[str, list[dict[str, Any]]]:
+        """A folder's path as the drive spells it, and all it holds, subfolders included."""
+        source = await self._folder_at(path)
+        data = await self._rc(
+            "operations/list",
+            {"remote": source, "opt": {"recurse": True, "noMimeType": True}},
+            timeout=900,
+        )
+        entries = data.get("list", [])
+        # A bucket's key can hold one: the address to read it from would leave the folder.
+        if any(".." in e["Path"].split("/") for e in entries):
+            raise ToolError(f"Odd file name in {source}: it can't be read whole.")
+        return source, entries
 
     async def restore(self, item_id: str) -> str:
         """Puts a local copy back where it was, under a free name: nothing is replaced."""
@@ -962,6 +976,26 @@ def _file_row(f: dict[str, Any], minutes: bool = False) -> dict[str, Any]:
     }
 
 
+def drives_listed(drives: list[RcloneDrive]) -> str:
+    return ", ".join(f"{d.name} ({d.label}{', read-only' if d.read_only else ''})" for d in drives)
+
+
+def find_drive(drives: list[RcloneDrive], name: object) -> RcloneDrive | None:
+    key = str(name or "").strip().casefold()
+    return next((d for d in drives if key in (d.name.casefold(), d.label.casefold())), None)
+
+
+def pick_drive(drives: list[RcloneDrive], asked: object, key: str = "drive") -> RcloneDrive:
+    """The drive a tool's argument names; the only one there is when it names none."""
+    if not asked and len(drives) == 1:
+        return drives[0]
+    if not asked:
+        raise ToolError(f"Say which drive ({key}): {drives_listed(drives)}.")
+    if (drive := find_drive(drives, asked)) is None:
+        raise ToolError(f"No drive named {asked}. Drives: {drives_listed(drives)}.")
+    return drive
+
+
 def build_drive_tools(drives: list[RcloneDrive], *, language: str = "en") -> list[Tool]:
     """The tools for the configured drives; ``[]`` without any. Tools that write only
     exist when at least one drive is not read-only."""
@@ -971,23 +1005,10 @@ def build_drive_tools(drives: list[RcloneDrive], *, language: str = "en") -> lis
     by_name = {d.name: d for d in drives}
     several = len(drives) > 1
     writable = [d for d in drives if not d.read_only]
-    listed = ", ".join(
-        f"{d.name} ({d.label}{', read-only' if d.read_only else ''})" for d in drives
-    )
-
-    def find(name: object) -> RcloneDrive | None:
-        key = str(name or "").strip().casefold()
-        return next((d for d in drives if key in (d.name.casefold(), d.label.casefold())), None)
+    listed = drives_listed(drives)
 
     def pick(args: dict[str, Any], key: str = "drive") -> RcloneDrive:
-        asked = args.get(key)
-        if not asked and not several:
-            return drives[0]
-        if not asked:
-            raise ToolError(f"Say which drive ({key}): {listed}.")
-        if (drive := find(asked)) is None:
-            raise ToolError(f"No drive named {asked}. Drives: {listed}.")
-        return drive
+        return pick_drive(drives, args.get(key), key)
 
     def pick_writable(args: dict[str, Any], key: str = "drive") -> RcloneDrive:
         drive = pick(args, key)
@@ -1255,7 +1276,7 @@ def build_drive_tools(drives: list[RcloneDrive], *, language: str = "en") -> lis
     # --- What the user is shown before a write (i18n) ---------------------------------
 
     def place(drive_name: object, path: str) -> str:
-        drive = find(drive_name) if drive_name else (None if several else drives[0])
+        drive = find_drive(drives, drive_name) if drive_name else (None if several else drives[0])
         label = drive.label if drive else str(drive_name or "?")
         return s.drive_place.format(drive=label, path=_shown_path(path))
 

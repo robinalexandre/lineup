@@ -36,9 +36,10 @@ to the agent. Several drives can be set up at once; each has a short name the ag
   when you ask for exactly that.
 - **Work with mail and documents**, when those are set up: a file read from a drive can
   be attached to an email draft, and documents received by email or made by the agent
-  (`create_pdf`) can be filed into a drive. A drive file attached after the request read
-  an email or a page is flagged under the reply, so you check the recipients before
-  sending ([mail-calendar.md](mail-calendar.md)).
+  (`create_pdf`) can be filed into a drive. A whole folder can go into a zip, subfolders
+  included, to send it as one file ([documents.md](documents.md#zip-files)). A drive file
+  attached after the request read an email or a page is flagged under the reply, so you
+  check the recipients before sending ([mail-calendar.md](mail-calendar.md)).
 - **It never replaces a file.** When a name is taken, the copy gets a number
   (`Quote_2.pdf`). rclone itself would overwrite in place, so the agent checks the name
   in the destination's listing right before each write. A folder is always copied or moved

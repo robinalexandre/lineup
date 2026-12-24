@@ -1,4 +1,5 @@
 from lineup_agent.tools.apple_notes import ICloudNotes, build_note_tools
+from lineup_agent.tools.archives import build_archive_tools
 from lineup_agent.tools.assistant_reminders import (
     ReminderRepo,
     build_assistant_reminder_tools,
@@ -171,6 +172,7 @@ __all__ = [
     "live_wind_reporter",
     "build_outdoor_tools",
     "build_pdf_form_tools",
+    "build_archive_tools",
     "build_pdf_page_tools",
     "build_past_conversation_tools",
     "build_procedure_tools",

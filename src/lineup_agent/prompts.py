@@ -1199,6 +1199,19 @@ def _documents(t: set[str]) -> list[str]:
             "PDF; the originals stay as they are. read_saved_file opens a kept file to find "
             "the right pages and to check the copy."
         )
+    if "create_zip" in t:
+        folder = (
+            " A folder of a drive goes in whole, by its path: no need to read its files one "
+            "by one first."
+            if "read_drive_file" in t
+            else ""
+        )
+        lines.append(
+            "- To hand over several documents as one file (a folder of papers to send to "
+            "someone), create_zip makes a .zip of kept files, under the name you choose."
+            f"{folder} Say what is in it. When its result says it is too big for an email, "
+            "tell the user before attaching it."
+        )
     if "run_code" in t:
         lines.append(
             "- Calculations and charts: run_code computes exactly in a sandbox (a loan, "
