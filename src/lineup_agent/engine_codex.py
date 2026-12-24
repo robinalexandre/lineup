@@ -338,7 +338,9 @@ class CodexEngine:
         # Empty: Codex's own default model for the plan.
         self._model = model
         # CODEX_HOME: Codex's login (auth.json) and its own files, on the data volume.
-        self._home = home
+        # Absolute: Codex starts in a run's own folder, where a relative DATA_DIR ("data")
+        # points nowhere, and it stops at once when its home does not exist.
+        self._home = home.absolute()
         self._program = program
         # The app-server's command line, given by the tests; the installed Codex otherwise.
         self._command = command
