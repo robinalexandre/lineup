@@ -674,13 +674,13 @@ struct TodayInbox: View {
 
     private var actions: TodayActions {
         TodayActions(
-            router: router, overview: overview, toasts: toasts, open: openDetail,
+            router: router, overview: overview, toasts: toasts, isProLocked: { lock.isLocked }, open: openDetail,
             repeats: { item in reminders.todayRepeats(item, in: overview.state.value) },
             reminderTime: { item in reminders.todayTime(item, in: overview.state.value) },
             confirm: { confirmation = $0 },
             willClear: { item in moveSelection(awayFrom: [item]) },
             willClearAll: { items in moveSelection(awayFrom: items) },
-            onWrite: { writes += 1 }, isProLocked: lock.isLocked)
+            onWrite: { writes += 1 })
     }
 
     private var resolver: PersoHeroResolver {

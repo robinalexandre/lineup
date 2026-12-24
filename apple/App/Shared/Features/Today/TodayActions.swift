@@ -63,6 +63,9 @@ struct TodayActions {
     let router: Router
     let overview: OverviewStore
     let toasts: ToastCenter
+    /// Pro is locked: its rows offer nothing, and nothing runs on them. Read as an action runs, so
+    /// a dialog or a "Réessayer" from before the lock does nothing after it.
+    let isProLocked: @MainActor () -> Bool
     /// Opens a pushed route in the detail (the pane beside the list, or pushed on its stack);
     /// sheets and covers go through the router.
     var open: @MainActor (Route) -> Void
@@ -78,10 +81,8 @@ struct TodayActions {
     var willClearAll: @MainActor ([AttentionItem]) -> Void = { _ in }
     /// Bumped after each write, for the light haptic.
     var onWrite: @MainActor () -> Void = {}
-    /// Pro is locked: its rows offer nothing, and nothing runs on them.
-    var isProLocked = false
 
-    private func isHidden(_ item: AttentionItem) -> Bool { isProLocked && item.space == .pro }
+    private func isHidden(_ item: AttentionItem) -> Bool { item.space == .pro && isProLocked() }
 
     func leading(for item: AttentionItem) -> [ItemAction] {
         actions(for: item).leading.map(\.item)

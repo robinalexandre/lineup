@@ -124,7 +124,7 @@ struct TodaySectionScreen: View {
 
     private var actions: TodayActions {
         TodayActions(
-            router: router, overview: overview, toasts: toasts,
+            router: router, overview: overview, toasts: toasts, isProLocked: { lock.isLocked },
             open: { route in
                 guard route.presentation == .push else {
                     router.open(route)
@@ -142,7 +142,7 @@ struct TodaySectionScreen: View {
             confirm: { confirmation = $0 },
             willClear: { item in moveSelection(awayFrom: [item]) },
             willClearAll: { items in moveSelection(awayFrom: items) },
-            onWrite: { writes += 1 }, isProLocked: lock.isLocked)
+            onWrite: { writes += 1 })
     }
 
     private func moveSelection(awayFrom leaving: [AttentionItem]) {

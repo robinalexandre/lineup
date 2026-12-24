@@ -153,7 +153,7 @@ final class OverviewStoreTests: XCTestCase {
     func testReadThenUnfollowOnTheSameRowSendsBothWrites() async throws {
         let (store, model, client) = await makeStore()
         let pr = try XCTUnwrap(store.state.value?.news.first { $0.kind == .pr })
-        let actions = TodayActions(router: model.router, overview: store, toasts: model.toasts, open: { _ in })
+        let actions = TodayActions(router: model.router, overview: store, toasts: model.toasts, isProLocked: { false }, open: { _ in })
         actions.run(.markRead, on: pr)
         // "Ne plus suivre" within the first toast: showing its toast sends "Lu".
         actions.run(.unfollow, on: pr)
