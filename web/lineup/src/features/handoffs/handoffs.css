@@ -126,6 +126,7 @@
   font-weight: 600;
 }
 .state-card__steps {
+  list-style: decimal;
   display: grid;
   gap: var(--space-s);
   width: 100%;

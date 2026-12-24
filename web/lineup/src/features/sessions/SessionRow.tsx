@@ -81,6 +81,7 @@ export function SessionRow({
           </span>
           {/* The PR capsules sit over the end of the first line under the title, whichever it is. */}
           <span className="session-row__lines" style={prs > 0 ? { ['--prs-room' as string]: `${prs * 46}px` } : undefined}>
+            {waits ? <span className="session-row__live tone-text--pending">{waits}</span> : null}
             {context.length > 0 ? (
               <span className="session-row__context">
                 {context.map((part, index) => (
@@ -95,7 +96,6 @@ export function SessionRow({
                 ))}
               </span>
             ) : null}
-            {waits ? <span className="session-row__live tone-text--pending">{waits}</span> : null}
             {session.status_line || session.phase ? (
               <span className="session-row__prompt" title={manageCopy.statusLabel}>
                 {[session.phase ? (manageCopy.phases[session.phase] ?? null) : null, session.status_line]
