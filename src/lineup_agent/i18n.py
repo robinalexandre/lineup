@@ -205,6 +205,33 @@ class Strings:
     icloud_login_failed: str
     icloud_connected: str
     icloud_code_sent: str
+    # The coder's Claude login (claude_login.py): the watch's two messages, each followed by
+    # how to renew it, and the one-time page. {day} is a day as when.say_day writes it.
+    claude_login_title: str
+    claude_login_summary: str
+    claude_login_soon: str
+    claude_login_ended: str
+    claude_login_how_chat: str
+    claude_login_how_server: str
+    claude_page_open: str
+    claude_page_code: str
+    claude_page_button: str
+    claude_page_refused: str
+    claude_link_expired: str
+    claude_login_unavailable: str
+    claude_connected: str
+    # The models' sign-ins (sign_in_watch.py): {model} is a model as the app names it.
+    claude_plan_summary: str
+    claude_signed_out: str
+    claude_plan_soon: str
+    claude_plan_old: str
+    claude_plan_refused: str
+    claude_plan_how_chat: str
+    claude_plan_how_server: str
+    model_key_refused_app: str
+    model_key_refused_server: str
+    chatgpt_signed_out: str
+    account_signed_out: str
     # File drives (tools/drives.py): how a write reads in the list of what waits. A place
     # is a drive's label and a path; an item of the local trash is where it was.
     drive_place: str
@@ -990,6 +1017,58 @@ LANGUAGES: dict[str, Strings] = {
             "Apple sent a 6-digit code to your devices: give it to {assistant} in the chat "
             "(valid 10 minutes). You can close this page."
         ),
+        claude_login_title="Claude login",
+        claude_login_summary="Create a link to renew your server's Claude login",
+        claude_login_soon="🔑 Your server's Claude login ends {day}.",
+        claude_login_ended=(
+            "🔑 Your server's Claude login has ended: Remote Control is off, and so are the "
+            "Claude commands a coding job runs."
+        ),
+        claude_login_how_chat='Tell me "reconnect Claude" and I\'ll send you a link to renew it.',
+        claude_login_how_server="To renew it, on the server: {command}",
+        claude_page_open="Sign in to Claude",
+        claude_page_code="Paste the code Claude shows you",
+        claude_page_button="Connect",
+        claude_page_refused="It did not work: sign in again to get a new code.",
+        claude_link_expired="This link is unknown or expired: ask {assistant} for a new one.",
+        claude_login_unavailable=(
+            "The coder is not answering: try this link again in a minute, or ask {assistant} "
+            "for a new one."
+        ),
+        claude_connected="Claude is connected again: you can close this page.",
+        claude_plan_summary="Create a link to renew the Claude sign-in I answer with",
+        claude_signed_out=(
+            "🔑 Claude no longer accepts my sign-in, so I can't answer. Renew it here (valid 10 "
+            "minutes), then ask me again: {link}"
+        ),
+        claude_plan_soon=(
+            "🔑 The Claude sign-in {model} answers with ends {day}. After that, it can't answer."
+        ),
+        claude_plan_old=(
+            "🔑 The Claude sign-in {model} answers with is close to a year old: it ends {day} at "
+            "the latest, maybe weeks before."
+        ),
+        claude_plan_refused="🔑 Claude no longer accepts the sign-in {model} answers with.",
+        claude_plan_how_chat='Tell me "renew your Claude sign-in" and I\'ll send you a link.',
+        claude_plan_how_server=(
+            "To renew it: run `claude setup-token` on a computer, then put the token in the "
+            "server's settings (CLAUDE_CODE_OAUTH_TOKEN)."
+        ),
+        model_key_refused_app=(
+            "🔑 The provider refuses the API key of {model}: in Settings, Models, remove it and "
+            "add it again with a new key."
+        ),
+        model_key_refused_server=(
+            "🔑 The provider refuses the API key of {model}: put a new one in the server's "
+            "settings (LLM_API_KEY)."
+        ),
+        chatgpt_signed_out=(
+            "🔑 The server is signed out of ChatGPT: sign in again in Settings, Models."
+        ),
+        account_signed_out=(
+            "🔑 The account {account} is signed out, so I can't read it any more: sign in again in "
+            "Settings, Accounts."
+        ),
         drive_place="{drive}: {path}",
         drive_renamed=' as "{name}"',
         drive_create_folder="Create the folder {place}",
@@ -1545,7 +1624,10 @@ LANGUAGES: dict[str, Strings] = {
             "reminders": ("Apple Reminders", "read, create, change, tick"),
             "notes": ("Apple Notes", "search and read your notes"),
             "drives": ("File drives", "browse, search (inside files too), read, file, trash"),
-            "documents": ("Documents and PDFs", "write a PDF, fill a form, extract pages"),
+            "documents": (
+                "Documents and PDFs",
+                "write a PDF, fill a form, extract pages, make a zip",
+            ),
             "mail": (
                 "Mail",
                 "read, search, drafts (sent only on your tap), folders, whether someone answered",
@@ -2228,6 +2310,65 @@ LANGUAGES: dict[str, Strings] = {
             "Apple a envoyé un code à 6 chiffres sur tes appareils : donne-le à {assistant} "
             "dans le chat (valable 10 minutes). Tu peux fermer cette page."
         ),
+        claude_login_title="Connexion à Claude",
+        claude_login_summary="Créer un lien pour renouveler la connexion à Claude de ton serveur",
+        claude_login_soon="🔑 La connexion à Claude de ton serveur se termine {day}.",
+        claude_login_ended=(
+            "🔑 La connexion à Claude de ton serveur est terminée : Remote Control est coupé, et "
+            "les commandes Claude lancées par une tâche de code aussi."
+        ),
+        claude_login_how_chat=(
+            "Dis-moi « reconnecte Claude » et je t'envoie un lien pour la renouveler."
+        ),
+        claude_login_how_server="Pour la renouveler, sur le serveur : {command}",
+        claude_page_open="Se connecter à Claude",
+        claude_page_code="Colle le code que Claude affiche",
+        claude_page_button="Connecter",
+        claude_page_refused="Ça n'a pas marché : reconnecte-toi pour avoir un nouveau code.",
+        claude_link_expired="Ce lien est inconnu ou expiré : redemandes-en un à {assistant}.",
+        claude_login_unavailable=(
+            "Le coder ne répond pas : rouvre ce lien dans une minute, ou redemandes-en un à "
+            "{assistant}."
+        ),
+        claude_connected="Claude est reconnecté, tu peux fermer cette page.",
+        claude_plan_summary=(
+            "Créer un lien pour renouveler la connexion à Claude avec laquelle je réponds"
+        ),
+        claude_signed_out=(
+            "🔑 Claude n'accepte plus ma connexion, je ne peux donc pas répondre. Renouvelle-la "
+            "ici (lien valable 10 minutes), puis redemande-moi : {link}"
+        ),
+        claude_plan_soon=(
+            "🔑 La connexion à Claude de {model} se termine {day}. Après, ce modèle ne pourra "
+            "plus répondre."
+        ),
+        claude_plan_old=(
+            "🔑 La connexion à Claude de {model} a bientôt un an : elle se termine {day} au plus "
+            "tard, peut-être des semaines avant."
+        ),
+        claude_plan_refused="🔑 Claude n'accepte plus la connexion de {model}.",
+        claude_plan_how_chat=(
+            "Dis-moi « renouvelle ta connexion à Claude » et je t'envoie un lien."
+        ),
+        claude_plan_how_server=(
+            "Pour la renouveler : lance `claude setup-token` sur un ordinateur, puis mets le "
+            "jeton dans les réglages du serveur (CLAUDE_CODE_OAUTH_TOKEN)."
+        ),
+        model_key_refused_app=(
+            "🔑 Le fournisseur refuse la clé API de {model} : dans Réglages, Modèles, retire-le "
+            "et ajoute-le de nouveau avec une autre clé."
+        ),
+        model_key_refused_server=(
+            "🔑 Le fournisseur refuse la clé API de {model} : mets-en une autre dans les réglages "
+            "du serveur (LLM_API_KEY)."
+        ),
+        chatgpt_signed_out=(
+            "🔑 Le serveur est déconnecté de ChatGPT : reconnecte-toi dans Réglages, Modèles."
+        ),
+        account_signed_out=(
+            "🔑 Le compte {account} est déconnecté, je ne peux plus le lire : reconnecte-toi dans "
+            "Réglages, Comptes."
+        ),
         drive_place="{drive} : {path}",
         drive_renamed=" sous le nom « {name} »",
         drive_create_folder="Créer le dossier {place}",
@@ -2830,7 +2971,7 @@ LANGUAGES: dict[str, Strings] = {
             ),
             "documents": (
                 "Documents et PDF",
-                "créer un PDF, remplir un formulaire, extraire des pages",
+                "créer un PDF, remplir un formulaire, extraire des pages, faire un zip",
             ),
             "mail": (
                 "Mails",
@@ -3523,6 +3664,66 @@ LANGUAGES: dict[str, Strings] = {
             "Apple ha enviado un código de 6 cifras a tus dispositivos: dáselo a {assistant} en "
             "el chat (válido 10 minutos). Puedes cerrar esta página."
         ),
+        claude_login_title="Conexión a Claude",
+        claude_login_summary="Crear un enlace para renovar la conexión a Claude de tu servidor",
+        claude_login_soon="🔑 La conexión a Claude de tu servidor termina {day}.",
+        claude_login_ended=(
+            "🔑 La conexión a Claude de tu servidor ha terminado: Remote Control está apagado, y "
+            "también los comandos de Claude que lanza una tarea de código."
+        ),
+        claude_login_how_chat=(
+            "Dime «vuelve a conectar Claude» y te envío un enlace para renovarla."
+        ),
+        claude_login_how_server="Para renovarla, en el servidor: {command}",
+        claude_page_open="Iniciar sesión en Claude",
+        claude_page_code="Pega el código que muestra Claude",
+        claude_page_button="Conectar",
+        claude_page_refused=(
+            "No ha funcionado: vuelve a iniciar sesión para obtener un código nuevo."
+        ),
+        claude_link_expired=(
+            "Este enlace es desconocido o ha caducado: pide uno nuevo a {assistant}."
+        ),
+        claude_login_unavailable=(
+            "El coder no responde: vuelve a abrir este enlace en un minuto, o pide uno nuevo a "
+            "{assistant}."
+        ),
+        claude_connected="Claude vuelve a estar conectado: puedes cerrar esta página.",
+        claude_plan_summary="Crear un enlace para renovar mi conexión a Claude",
+        claude_signed_out=(
+            "🔑 Claude ya no acepta mi conexión, así que no puedo responder. Renuévala aquí "
+            "(enlace válido 10 minutos) y vuelve a preguntarme: {link}"
+        ),
+        claude_plan_soon=(
+            "🔑 La conexión a Claude de {model} termina {day}. Después, ese modelo no podrá "
+            "responder."
+        ),
+        claude_plan_old=(
+            "🔑 La conexión a Claude de {model} tiene casi un año: termina {day} como muy tarde, "
+            "quizá semanas antes."
+        ),
+        claude_plan_refused="🔑 Claude ya no acepta la conexión de {model}.",
+        claude_plan_how_chat="Dime «renueva tu conexión a Claude» y te envío un enlace.",
+        claude_plan_how_server=(
+            "Para renovarla: ejecuta `claude setup-token` en un ordenador y pon el token en los "
+            "ajustes del servidor (CLAUDE_CODE_OAUTH_TOKEN)."
+        ),
+        model_key_refused_app=(
+            "🔑 El proveedor rechaza la clave de API de {model}: en Ajustes, Modelos, quítalo y "
+            "añádelo de nuevo con otra clave."
+        ),
+        model_key_refused_server=(
+            "🔑 El proveedor rechaza la clave de API de {model}: pon otra en los ajustes del "
+            "servidor (LLM_API_KEY)."
+        ),
+        chatgpt_signed_out=(
+            "🔑 El servidor está desconectado de ChatGPT: vuelve a iniciar sesión en Ajustes, "
+            "Modelos."
+        ),
+        account_signed_out=(
+            "🔑 La cuenta {account} está desconectada y ya no puedo leerla: vuelve a iniciar "
+            "sesión en Ajustes, Cuentas."
+        ),
         drive_place="{drive}: {path}",
         drive_renamed=" como «{name}»",
         drive_create_folder="Crear la carpeta {place}",
@@ -4104,7 +4305,7 @@ LANGUAGES: dict[str, Strings] = {
             ),
             "documents": (
                 "Documentos y PDF",
-                "escribir un PDF, rellenar un formulario, extraer páginas",
+                "escribir un PDF, rellenar un formulario, extraer páginas, hacer un zip",
             ),
             "mail": (
                 "Correo",
@@ -4773,6 +4974,49 @@ LANGUAGES: dict[str, Strings] = {
             "Apple 已向你的设备发送了 6 位验证码：在聊天中把它告诉 {assistant}"
             "（10 分钟内有效）。你可以关闭此页面。"
         ),
+        claude_login_title="Claude 登录",
+        claude_login_summary="创建一个链接，为你服务器上的 Claude 登录续期",
+        claude_login_soon="🔑 你服务器上的 Claude 登录将于{day}到期。",
+        claude_login_ended=(
+            "🔑 你服务器上的 Claude 登录已到期：Remote Control 已停用，"
+            "编程任务运行的 Claude 命令也无法使用。"
+        ),
+        claude_login_how_chat="对我说“重新连接 Claude”，我会发给你一个续期链接。",
+        claude_login_how_server="要续期，请在服务器上运行：{command}",
+        claude_page_open="登录 Claude",
+        claude_page_code="粘贴 Claude 显示的代码",
+        claude_page_button="连接",
+        claude_page_refused="没有成功：请重新登录以获取新代码。",
+        claude_link_expired="这个链接无效或已过期：请向 {assistant} 要一个新的。",
+        claude_login_unavailable=(
+            "coder 没有响应：请一分钟后重新打开此链接，或向 {assistant} 要一个新的。"
+        ),
+        claude_connected="Claude 已重新连接：你可以关闭此页面。",
+        claude_plan_summary="创建一个链接，为我回答所用的 Claude 登录续期",
+        claude_signed_out=(
+            "🔑 Claude 不再接受我的登录，所以我无法回答。请在这里续期（链接 10 分钟内有效），"
+            "然后再问我一次：{link}"
+        ),
+        claude_plan_soon="🔑 {model} 所用的 Claude 登录将于{day}到期，之后它将无法回答。",
+        claude_plan_old=(
+            "🔑 {model} 所用的 Claude 登录已接近一年：最迟于{day}到期，也可能提前数周。"
+        ),
+        claude_plan_refused="🔑 Claude 不再接受 {model} 所用的登录。",
+        claude_plan_how_chat="对我说“续期你的 Claude 登录”，我会发给你一个链接。",
+        claude_plan_how_server=(
+            "要续期：在电脑上运行 `claude setup-token`，再把令牌填入服务器设置"
+            "（CLAUDE_CODE_OAUTH_TOKEN）。"
+        ),
+        model_key_refused_app=(
+            "🔑 提供商拒绝了 {model} 的 API 密钥：请在“设置”的“模型”中移除它，再用新密钥重新添加。"
+        ),
+        model_key_refused_server=(
+            "🔑 提供商拒绝了 {model} 的 API 密钥：请在服务器设置中换一个新的（LLM_API_KEY）。"
+        ),
+        chatgpt_signed_out="🔑 服务器已退出 ChatGPT 登录：请在“设置”的“模型”中重新登录。",
+        account_signed_out=(
+            "🔑 账户 {account} 已退出登录，我无法再读取它：请在“设置”的“账户”中重新登录。"
+        ),
         drive_place="{drive}：{path}",
         drive_renamed="，命名为“{name}”",
         drive_create_folder="创建文件夹 {place}",
@@ -5300,7 +5544,7 @@ LANGUAGES: dict[str, Strings] = {
             "reminders": ("Apple 提醒事项", "读取、创建、修改、勾选"),
             "notes": ("Apple 备忘录", "搜索和阅读你的备忘录"),
             "drives": ("网盘", "浏览、搜索（包括文件内容）、读取、归档、移到废纸篓"),
-            "documents": ("文档和 PDF", "生成 PDF、填写表单、提取页面"),
+            "documents": ("文档和 PDF", "生成 PDF、填写表单、提取页面、打包 zip"),
             "mail": ("邮件", "阅读、搜索、草稿（只在你点按后发送）、文件夹、是否有人回复"),
             "follow_ups": (
                 "邮件跟进",

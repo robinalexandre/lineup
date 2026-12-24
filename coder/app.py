@@ -47,7 +47,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
 
-from coder import cleanup, codex, pairing, remote_control
+from coder import claude_login, cleanup, codex, pairing, remote_control, setup_token
 from coder import sessions as claude_sessions
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -704,6 +704,56 @@ async def cleanup_job(job_id: str, request: Request) -> dict[str, Any]:
 async def disk() -> dict[str, Any]:
     """What the coder holds on the server's disk (coder/cleanup.py, report)."""
     return await asyncio.to_thread(cleanup.report)
+
+
+_claude_login = claude_login.ClaudeLogin()
+
+
+class LoginCode(BaseModel):
+    code: str = Field(min_length=1, max_length=2048)
+
+
+@app.get("/claude-login", dependencies=[Depends(require_token)])
+async def claude_login_state() -> dict[str, Any]:
+    """The full Claude login: whether it works and when it ends, never its tokens."""
+    return await asyncio.to_thread(remote_control.login_state)
+
+
+@app.post("/claude-login", dependencies=[Depends(require_token)])
+async def start_claude_login() -> dict[str, str]:
+    """Starts a sign-in: the address the user opens (coder/claude_login.py)."""
+    try:
+        return {"url": await _claude_login.start()}
+    except claude_login.LoginError as exc:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(exc)) from exc
+
+
+@app.post("/claude-login/code", dependencies=[Depends(require_token)])
+async def finish_claude_login(body: LoginCode) -> dict[str, bool]:
+    try:
+        return {"signed_in": await _claude_login.finish(body.code)}
+    except claude_login.LoginError as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+
+
+class SetupToken(BaseModel):
+    token: str = Field(pattern=r"^sk-ant-oat01-[A-Za-z0-9_-]{20,500}$")
+    replaces: str = Field(pattern=r"^[0-9a-f]{16}$")
+
+
+@app.get("/setup-token", dependencies=[Depends(require_token)])
+async def setup_token_state() -> dict[str, str | None]:
+    """The fingerprint of the jobs' token, for the agent to know which one runs here."""
+    token = os.environ.get(setup_token.VARIABLE)
+    return {"fingerprint": setup_token.fingerprint(token) if token else None}
+
+
+@app.put("/setup-token", dependencies=[Depends(require_token)])
+async def renew_setup_token(body: SetupToken) -> dict[str, str]:
+    """The token the agent renewed, used from the next turn on (coder/setup_token.py)."""
+    await asyncio.to_thread(setup_token.keep, body.token, body.replaces)
+    log.info("The jobs' Claude token was renewed")
+    return {"fingerprint": setup_token.fingerprint(body.token)}
 
 
 class PairingRequest(BaseModel):

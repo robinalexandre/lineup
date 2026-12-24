@@ -1,6 +1,6 @@
 ---
 source: docs/drives.md
-source-sha256: c335f7fc2eb7e60edee17a7924397ac93091088332a59c39bd4f587f22faa9cd
+source-sha256: 2e909692a1ab4b80fa3a25a7de1365827ee73183474ce00aa51c536f71f9a984
 ---
 
 # Espaces de stockage
@@ -44,9 +44,10 @@ configurer plusieurs espaces à la fois ; chacun a un nom court dont l'assistant
 - **Travailler avec les mails et les documents**, quand ils sont configurés : un fichier
   lu dans un espace de stockage peut être joint à un brouillon de mail, et les documents
   reçus par mail ou faits par l'assistant (`create_pdf`) peuvent être rangés dans un
-  espace. Un fichier de stockage joint après que la demande a lu un mail ou une page est
-  signalé sous la réponse, pour que vous vérifiiez les destinataires avant l'envoi
-  ([mail-calendar.md](mail-calendar.md)).
+  espace. Un dossier entier peut aller dans un zip, sous-dossiers compris, pour l'envoyer en
+  un seul fichier ([documents.md](documents.md#fichiers-zip)). Un fichier de stockage
+  joint après que la demande a lu un mail ou une page est signalé sous la réponse, pour que
+  vous vérifiiez les destinataires avant l'envoi ([mail-calendar.md](mail-calendar.md)).
 - **Il ne remplace jamais un fichier.** Quand un nom est déjà pris, la copie reçoit un
   numéro (`Quote_2.pdf`). rclone, lui, écraserait le fichier : l'assistant vérifie donc
   le nom dans la liste de la destination juste avant chaque écriture. Un dossier est

@@ -384,8 +384,28 @@ scripts/dc exec -it coder sh /app/coder/setup-remote-control.sh
 
 It runs `claude auth login` (open the link, sign in, paste the code), then Remote Control
 once in the terminal to answer its first questions; stop it with Ctrl-C once it shows its
-link, and the coder keeps it running (`/work/remote-control.log`). The login expires:
-Claude Code warns days before, and the same script logs in again.
+link, and the coder keeps it running (`/work/remote-control.log`).
+
+**The login ends after about a month**, and Claude Code can't renew it past that. The
+`claude` commands a job runs in its shell use it too: Claude Code keeps the setup-token out
+of the commands it runs, so a job still works without the login but a `claude -p` inside it
+does not.
+
+- The agent checks once an hour and tells you, between 9:00 and 21:00: once in the last four
+  days, once when it has ended. A coder that never had this login says nothing.
+- With `PUBLIC_URL`, tell it "reconnect Claude". It sends a link to a page of its own
+  (`PUBLIC_URL/v1/claude/login`), valid ten minutes: sign in to Claude from there, then
+  paste the code Claude shows on that page. Remote Control starts again within a minute.
+- The code goes from the page to the coder, never through the chat or the model, and only
+  works for the sign-in that page started. The page only leads to Claude's own addresses,
+  whatever the coder answers. Whoever holds the link chooses the account the coder works
+  for: once the agent has read someone else's words (a page, an email), the link waits for
+  your go.
+- Without `PUBLIC_URL`, the message gives the command instead:
+  `scripts/dc exec -it coder env -u CLAUDE_CODE_OAUTH_TOKEN claude auth login`.
+- Verified with Claude Code 2.1.355: the address it gives, a refused code, a new address
+  after it, and the end date read from a real login. A whole renewal from the page, down to
+  an accepted code, has only run against a stand-in.
 
 **The jobs in the Claude app too** (`CODER_JOBS_REMOTE_CONTROL=true`, off by default). A
 job runs through the Agent SDK, not through the Remote Control server, so on its own it

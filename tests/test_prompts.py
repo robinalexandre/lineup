@@ -49,6 +49,7 @@ ALL_TOOLS = {
     "list_jobs",
     "stop_job",
     "allow_coder_permission",
+    "claude_login",
     "refuse_coder_permission",
     "list_coder_sessions",
     "ask_coder_session",
@@ -123,6 +124,7 @@ ALL_TOOLS = {
     "read_pdf_layout",
     "fill_pdf",
     "copy_pdf_pages",
+    "create_zip",
     "draw_image",
     "make_animation",
     "find_exercise_photos",
@@ -481,6 +483,8 @@ def test_documents_and_pictures_are_mentioned_only_when_their_tools_exist():
         "Generated pictures (generate_image / generate_video)",
         "read_pdf_layout, then fill_pdf",
         "copy_pdf_pages makes a new PDF",
+        "create_zip makes a .zip of kept files",
+        "A folder of a drive goes in whole",
         "run_code computes exactly",
         "look at list_saved_files",
     ):
@@ -636,7 +640,7 @@ def test_coding_jobs_are_only_named_when_their_tools_exist():
     assert "the coding jobs' reports" in text
     assert "ask_coder_session passes" in text and "the coder's sessions" in text
     gone = {"start_job", "list_jobs", "allow_coder_permission", "list_coder_sessions"}
-    without = prompt(tools=ALL_TOOLS - gone)
+    without = prompt(tools=ALL_TOOLS - gone - {"claude_login"})
     assert "start_job" not in without and "coder" not in without
 
 

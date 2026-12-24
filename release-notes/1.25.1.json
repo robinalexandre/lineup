@@ -1,0 +1,37 @@
+{
+  "version": "1.25.1",
+  "notes": {
+    "en": [
+      "Signing in to your ChatGPT plan from the Models screen works again.",
+      "Your assistant tells you a month before its Claude sign-in ends, and a few days before the one of your coding sessions does.",
+      "Renew either from your phone: ask for it in the chat, open the link, sign in. Nothing to type on the server.",
+      "You are also told when a model's key is refused, or when a Google, Microsoft or ChatGPT account is signed out.",
+      "Accept a code change on GitHub without waiting for its checks, when GitHub lets you.",
+      "Approve the checks GitHub holds back on a change sent by someone outside your project."
+    ],
+    "fr": [
+      "La connexion à ton abonnement ChatGPT depuis l’écran Modèles fonctionne de nouveau.",
+      "Ton assistant te prévient un mois avant la fin de sa connexion à Claude, et quelques jours avant la fin de celle de tes sessions de code.",
+      "Renouvelle l’une ou l’autre depuis ton téléphone : demande-le dans le chat, ouvre le lien, connecte-toi. Rien à taper sur le serveur.",
+      "Tu es aussi prévenu quand la clé d’un modèle est refusée, ou quand un compte Google, Microsoft ou ChatGPT est déconnecté.",
+      "Accepte un changement de code sur GitHub sans attendre ses vérifications, quand GitHub te le permet.",
+      "Approuve les vérifications que GitHub retient sur un changement envoyé par quelqu’un d’extérieur à ton projet."
+    ],
+    "es": [
+      "Iniciar sesión en tu plan de ChatGPT desde la pantalla Modelos vuelve a funcionar.",
+      "Tu asistente te avisa un mes antes de que termine su conexión a Claude, y unos días antes de que termine la de tus sesiones de código.",
+      "Renueva cualquiera de las dos desde tu teléfono: pídelo en el chat, abre el enlace e inicia sesión. Nada que escribir en el servidor.",
+      "También te avisa cuando se rechaza la clave de un modelo, o cuando una cuenta de Google, Microsoft o ChatGPT está desconectada.",
+      "Acepta un cambio de código en GitHub sin esperar sus comprobaciones, cuando GitHub te lo permite.",
+      "Aprueba las comprobaciones que GitHub retiene en un cambio enviado por alguien ajeno a tu proyecto."
+    ],
+    "zh-Hans": [
+      "在“模型”页面登录你的 ChatGPT 套餐，现在又能正常使用了。",
+      "助手会在自己的 Claude 登录到期前一个月提醒你，并在编程会话的登录到期前几天提醒你。",
+      "两者都能用手机续期：在聊天中提出，打开链接，登录即可，无需在服务器上输入任何内容。",
+      "当某个模型的密钥被拒绝，或 Google、Microsoft、ChatGPT 账户退出登录时，你也会收到提醒。",
+      "在 GitHub 允许时，无需等待检查完成即可接受代码更改。",
+      "批准 GitHub 对项目外人员提交的更改所暂停的检查。"
+    ]
+  }
+}

@@ -89,6 +89,11 @@ src/lineup_agent/
   bot_walls.py      DataDome, Cloudflare, HUMAN and Akamai told from a site's own refusal: a
                     walled page read hands over to the remote browser and its exits
   coder_approvals.py  Claude Code's permission prompts in the coder, asked to the user
+  claude_login.py   the coder's full Claude login: the user told before it ends, and the
+                    one-time page that renews it (coder/claude_login.py runs the sign-in)
+  sign_ins.py       the year-long Claude tokens as they age and are replaced, and what a
+                    provider refuses; setup_token.py makes a new token, sign_in_watch.py
+                    tells the user in time (docs/models.md, "When a sign-in ends")
   coder_sessions.py   every Claude Code session of the coder (coder/sessions.py reads
                     their transcripts): listed, answered, their news told to the user
   review.py         the nightly review: a quiet coding job over the day's journal

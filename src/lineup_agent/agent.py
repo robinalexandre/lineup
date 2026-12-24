@@ -485,6 +485,11 @@ class Agent:
                 text = said.format(engine=exc.label)
             elif isinstance(exc, FileInMessage):
                 text = words.subscription_no_file.format(plan=plan)
+            elif not ctx.scheduled and (link := getattr(engine, "renewal_link", lambda: None)()):
+                # Signed out: no model can answer "reconnect", so the code gives the link.
+                # Kept out of the history, which the next models read.
+                conv.messages.append(_assistant(words.claude_signed_out.format(link="…")))
+                return words.claude_signed_out.format(link=link)
             else:
                 text = words.subscription_unavailable.format(plan=plan)
             conv.messages.append(_assistant(text))

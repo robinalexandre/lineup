@@ -158,6 +158,7 @@ Google Drive, iCloud Drive, OneDrive, Dropbox, tu NAS, S3 y muchos más a travé
 - **Archivos que le envías**: PDF, fotos, texto, Word, Excel, PowerPoint, OpenDocument y archivos de iWork leídos en la conversación. _Integrado._ [Más información](documents.md)
 - **PDF escritos**: una carta, un resumen o una tabla en PDF, que te entrega y guarda para volver a enviarlo. _Integrado (con Docker)._ [Más información](documents.md) <!-- tools: documents -->
 - **Formularios rellenados, páginas sacadas, PDF unidos**: un formulario PDF rellenado, páginas extraídas, varios PDF juntados en uno. _Integrado (con Docker)._ [Más información](documents.md#pages) <!-- tools: pdf_forms, pdf_pages -->
+- **Varios documentos en un zip**: archivos de la conversación y carpetas enteras de una unidad reunidos en un zip, para enviarlo, adjuntarlo a un correo o archivarlo. _Integrado._ [Más información](documents.md#zip-files) <!-- tools: archives -->
 - **Diagramas, dibujos y animaciones**: un plano o un diagrama dibujado, una animación en vídeo o en GIF. _Integrado (con Docker)._ [Más información](documents.md) <!-- tools: illustrations -->
 - **Imágenes y vídeos hechos para ti**: dibujados por una IA a partir de lo que describes. _Opcional: una clave de Google o de OpenAI._ [Más información](documents.md) <!-- tools: generation; hub: pictures -->
 - **Cuentas y tablas resueltas**: el cálculo se hace en una caja sellada del proveedor de la IA, nunca en tu ordenador. _Opcional: la API de Anthropic._ [Más información](documents.md) <!-- tools: code_runner -->

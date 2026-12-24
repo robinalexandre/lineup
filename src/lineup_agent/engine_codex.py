@@ -55,6 +55,7 @@ from lineup_agent.engine import (
     wire_schema,
 )
 from lineup_agent.engine_cli import Program
+from lineup_agent.sign_ins import CHATGPT, REFUSED
 
 log = logging.getLogger(__name__)
 
@@ -338,7 +339,9 @@ class CodexEngine:
         # Empty: Codex's own default model for the plan.
         self._model = model
         # CODEX_HOME: Codex's login (auth.json) and its own files, on the data volume.
-        self._home = home
+        # Absolute: Codex starts in a run's own folder, where a relative DATA_DIR ("data")
+        # points nowhere, and it stops at once when its home does not exist.
+        self._home = home.absolute()
         self._program = program
         # The app-server's command line, given by the tests; the installed Codex otherwise.
         self._command = command
@@ -562,6 +565,7 @@ class CodexEngine:
         account = read.get("account")
         if not isinstance(account, dict):
             (self._home / "auth.json").unlink(missing_ok=True)
+            REFUSED.refused(CHATGPT)
             raise await self.sign_in()
         if account.get("type") != "chatgpt":
             self._broken = True
@@ -681,6 +685,7 @@ class CodexEngine:
         info = error.get("codexErrorInfo")
         if info == "unauthorized":
             (self._home / "auth.json").unlink(missing_ok=True)
+            REFUSED.refused(CHATGPT)
             raise SubscriptionUnavailable(f"the ChatGPT sign-in no longer works: {why}")
         if info in {"usageLimitExceeded", "rateLimitExceeded"} or LIMIT.search(why):
             self.pause(LIMIT_PAUSE_SECONDS, why)
@@ -731,6 +736,7 @@ class CodexEngine:
                             auth = self._home / "auth.json"
                             if auth.exists():
                                 os.chmod(auth, 0o600)
+                            REFUSED.worked(CHATGPT)
                             log.info("ChatGPT sign-in done")
                         else:
                             log.warning("ChatGPT sign-in failed: %s", params.get("error"))

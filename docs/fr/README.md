@@ -1,6 +1,6 @@
 ---
 source: README.md
-source-sha256: 2873f23f9dd496ac4b87f5eb7d28260a41af3e4230b36554c3fc78153eba5ec3
+source-sha256: 94e1c114f5658f3614835678b4add6125819f898f214de71a839f5c687ee5810
 ---
 
 # Lineup
@@ -156,7 +156,7 @@ qui est allumé.
 - **Lui parler** (23) : Une discussion dans l'app, Siri, WhatsApp, Telegram, Home Assistant Assist, Google Home et Alexa, des messages vocaux compris et répondus à voix haute, des notifications push, un point du matin, votre propre client.<br><img src="../images/features/talk.webp" width="420" alt="Lui parler">
 - **L'app Lineup** (31) : Sur l'App Store pour iPhone, iPad et Mac, et sur le web : Aujourd'hui et sa boîte unique « À toi », rappels, passations, tâches de l'assistant, espaces Pro et Perso, widgets, activités en direct, Raccourcis, recherche, notifications, une démo sans serveur, en anglais, français, espagnol et chinois simplifié.<br><img src="../images/features/app.webp" width="420" alt="L&#x27;app Lineup">
 - **Mails et agenda** (14) : Toute boîte IMAP lue, fouillée, en brouillons et rangée, un brouillon envoyé seulement sur votre geste, agendas CalDAV, anniversaires, relances, colis, l'heure de partir.<br><img src="../images/features/mail.webp" width="420" alt="Mails et agenda">
-- **Fichiers et espaces de stockage** (18) : Google Drive, iCloud Drive, OneDrive, Dropbox, votre NAS, S3 et bien d'autres via rclone, fouillés par nom et par contenu ; des PDF écrits, des formulaires remplis, des dessins et des images générées.
+- **Fichiers et espaces de stockage** (19) : Google Drive, iCloud Drive, OneDrive, Dropbox, votre NAS, S3 et bien d'autres via rclone, fouillés par nom et par contenu ; des PDF écrits, des formulaires remplis, des dessins et des images générées.
 - **Maison et appareils** (18) : Deux voies, seules ou ensemble : Hue, Nuki, Netatmo, PetKit, Devialet, Google TV, Apple TV, caméras Aqara et RTSP, votre box, chacun piloté directement sans box domotique à installer, ou tout ce que pilote votre Home Assistant ; une vérification quand vous partez, et une sentinelle qui alerte et n'agit jamais.<br><img src="../images/features/home.webp" width="420" alt="Maison et appareils">
 - **Voiture** (5) : Son état et sa position, verrouillée ou chauffée sur votre oui, déverrouillée seulement sur preuve, et ce que vous avez laissé ouvert (une Audi pour l'instant).
 - **Lieux et trajets** (7) : Où vous êtes et où vous étiez, des tâches à l'arrivée ou au départ, le temps de trajet, une maison qui bouge, Localiser.<br><img src="../images/features/places.webp" width="420" alt="Lieux et trajets">
@@ -442,6 +442,14 @@ Les tests couvrent le code sans le réseau, face à des services simulés. Ce qu
 encore été essayé avec le vrai service**, repris des pages des fonctions :
 
 - **Les images gardées dans les notes** : testées avec des réponses simulées du modèle seulement.
+- **Les fichiers zip** : un dossier de stockage essayé à travers un vrai rclone sur un dossier
+  local seulement, pas depuis un espace en ligne ; aucun zip n'a encore été ouvert sur un Mac ou
+  sous Windows
+  ([documents.md](documents.md#fichiers-zip)).
+- **Les connexions à Claude renouvelées depuis le téléphone** (celle du coder, et celle d'un an
+  qu'utilisent les modèles) : l'adresse, un code refusé et la date de fin ont tourné avec le vrai
+  Claude Code ; un code accepté, seulement face à un faux
+  ([models.md](../models.md#when-a-sign-in-ends)).
 - **Les fichiers gardés avant chaque message** : testés sur de vrais dépôts git, sous Linux
   seulement ; jamais sur une vraie session, et rien dans les apps ne s'en sert encore.
 - **Les serveurs de dev d'une session** : testés face à un faux hub et à un faux `lsof` ;

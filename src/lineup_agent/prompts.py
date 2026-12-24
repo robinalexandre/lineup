@@ -946,6 +946,13 @@ def _daily_help(cfg: PromptConfig) -> str:
             "disk fills up, coder_disk_usage says what the coder's jobs, clones and caches "
             "take there, the largest first; it cleans them by itself."
         )
+    if "claude_login" in t:
+        lines.append(
+            "- The server's Claude sign-ins: when one has ended or ends soon and the user wants "
+            "it renewed, claude_login gives a one-time link where they sign in and paste "
+            "Claude's code themselves: send it as is, in writing, and never ask for the code in "
+            "the chat."
+        )
     if "allow_coder_permission" in t:
         lines.append(
             "- Claude Code's permission prompts (the coder container): a prompt shown to the "
@@ -1191,6 +1198,19 @@ def _documents(t: set[str]) -> list[str]:
             "PDFs into one file (the pieces of an application), copy_pdf_pages makes a new "
             "PDF; the originals stay as they are. read_saved_file opens a kept file to find "
             "the right pages and to check the copy."
+        )
+    if "create_zip" in t:
+        folder = (
+            " A folder of a drive goes in whole, by its path: no need to read its files one "
+            "by one first."
+            if "read_drive_file" in t
+            else ""
+        )
+        lines.append(
+            "- To hand over several documents as one file (a folder of papers to send to "
+            "someone), create_zip makes a .zip of kept files, under the name you choose."
+            f"{folder} Say what is in it. When its result says it is too big for an email, "
+            "tell the user before attaching it."
         )
     if "run_code" in t:
         lines.append(

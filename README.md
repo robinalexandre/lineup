@@ -138,7 +138,7 @@ Everything is off until you configure it, and the assistant only knows about wha
 - **Talk to it** (23): A chat in the app, Siri, WhatsApp, Telegram, Home Assistant Assist, Google Home and Alexa, voice notes understood and answered aloud, push notifications, a morning briefing, your own client.<br><img src="docs/images/features/talk.webp" width="420" alt="Talk to it">
 - **The Lineup app** (31): On the App Store for iPhone, iPad and Mac, and on the web: Today and its one "Needs you" inbox, reminders, handoffs, the assistant's tasks, Work and Personal spaces, widgets, Live Activities, Shortcuts, search, notifications, a demo with no server, in English, French, Spanish and Simplified Chinese.<br><img src="docs/images/features/app.webp" width="420" alt="The Lineup app">
 - **Mail & calendar** (14): Any IMAP mailbox read, searched, drafted and filed, a draft sent only on your tap on it, CalDAV calendars, birthdays, follow-ups, parcels, when to leave.<br><img src="docs/images/features/mail.webp" width="420" alt="Mail &amp; calendar">
-- **Files & drives** (18): Google Drive, iCloud Drive, OneDrive, Dropbox, your NAS, S3 and many more through rclone, searched by name and content; PDFs written, forms filled, drawings and generated pictures.
+- **Files & drives** (19): Google Drive, iCloud Drive, OneDrive, Dropbox, your NAS, S3 and many more through rclone, searched by name and content; PDFs written, forms filled, drawings and generated pictures.
 - **Home & devices** (18): Two ways, alone or together: Hue, Nuki, Netatmo, PetKit, Devialet, Google TV, Apple TV, Aqara and RTSP cameras, your router, each driven directly with no hub to install, or whatever your Home Assistant controls; a check when you leave, and a sentinel that alerts and never acts.<br><img src="docs/images/features/home.webp" width="420" alt="Home &amp; devices">
 - **Car** (5): Its state and position, locked or warmed up on your yes, unlocked only with proof, and what you left open (an Audi so far).
 - **Places & travel** (7): Where you are and where you were, tasks when you arrive or leave, travel time, a home that moves, Find My.<br><img src="docs/images/features/places.webp" width="420" alt="Places &amp; travel">
@@ -405,6 +405,9 @@ The test suite covers the code without the network, against simulated services. 
 was **not run against the real service** yet, collected from the feature pages:
 
 - **Pictures kept in the notes**: tested with simulated answers of the model only.
+- **Zip files**: a drive's folder ran through a real rclone on a local folder only, not from
+  an online drive; no zip was opened on a Mac or on Windows yet
+  ([documents.md](docs/documents.md#zip-files)).
 - **Files kept before each message**: tested against real git repositories on Linux only;
   never on a real session, and nothing in the apps uses them yet.
 - **A session's files**: tested against a fake hub and a temporary git folder; never run
@@ -416,6 +419,9 @@ was **not run against the real service** yet, collected from the feature pages:
 - **A computer's MCP servers and skills**: the places Claude Code and Codex read were written
   from their documentation and tested against invented files; never run against real installs,
   and Codex's own files are read only on a runner with Python 3.11 or later.
+- **The Claude sign-ins renewed from the phone** (the coder's, and the year-long one the models
+  use): the address, a refused code and the end date ran against the real Claude Code; an
+  accepted code only against a stand-in ([models.md](docs/models.md#when-a-sign-in-ends)).
 - **Telegram**: written from the Bot API's documentation, tested against a fake only.
 - **Another exit when a site is blocked**: tested against fake exits and a fake blocking site
   only ([browser.md](docs/browser.md#when-a-site-is-blocked)).

@@ -313,6 +313,28 @@ async def test_once_signed_in_the_login_is_kept_on_the_server_only(tmp_path):
     assert await engine.complete("s", "Hi") == "Signed in."
 
 
+async def test_a_relative_data_folder_signs_in_and_answers(tmp_path, monkeypatch):
+    """DATA_DIR is "data" by default: Codex starts in another folder and must still find
+    its home."""
+    make(
+        tmp_path,
+        {
+            "account": CHATGPT,
+            "login": {"url": "https://auth.example.com/device", "code": "WXYZ", "success": True},
+            "turn": [{"say": "Signed in."}],
+        },
+        signed_in=False,
+    )
+    monkeypatch.chdir(tmp_path)
+    engine = CodexEngine(
+        model="", home=Path("codex"), program=None, command=lambda: [sys.executable, str(FAKE)]
+    )
+    login = await engine.sign_in()
+    assert login.code == "WXYZ", login.error
+    await next(iter(engine_codex._LOGINS.values())).task
+    assert await engine.complete("s", "Hi") == "Signed in."
+
+
 async def test_a_sign_in_that_cannot_start_says_why(tmp_path):
     engine = make(
         tmp_path,

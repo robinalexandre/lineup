@@ -15,6 +15,11 @@ git config --global user.name "${GIT_AUTHOR_NAME:-coder}"
 git config --global user.email "${GIT_AUTHOR_EMAIL:-coder@invalid}"
 git config --global init.defaultBranch main
 python -s -m coder.setup || echo "coder setup failed" >&2
+# The token the agent renewed since the settings were written (coder/setup_token.py).
+if [ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}" ] && renewed=$(python -s -m coder.setup_token); then
+  export CLAUDE_CODE_OAUTH_TOKEN="$renewed"
+fi
+unset renewed
 if [ -n "${GH_TOKEN:-}" ] && [ "${CODER_SYNC_REPOS:-false}" = "true" ]; then
   python -s -m coder.sync_repos --loop &
 fi

@@ -158,6 +158,7 @@ Google Drive, iCloud Drive, OneDrive, Dropbox, your NAS, S3 and many more throug
 - **Files you send**: PDFs, photos, text, Word, Excel, PowerPoint, OpenDocument and iWork files read in the conversation. _Built in._ [More](documents.md)
 - **PDFs written**: a letter, a summary or a table as a PDF, handed to you and kept to send again. _Built in (with Docker)._ [More](documents.md) <!-- tools: documents -->
 - **Forms filled, pages taken out, PDFs merged**: a PDF form filled in, pages extracted, several PDFs put together. _Built in (with Docker)._ [More](documents.md#pages) <!-- tools: pdf_forms, pdf_pages -->
+- **Several documents in one zip**: files of the conversation and whole folders of a drive put in a zip, to send, attach to an email or file away. _Built in._ [More](documents.md#zip-files) <!-- tools: archives -->
 - **Diagrams, drawings and animations**: a plan or a diagram drawn, an animation as a video or a GIF. _Built in (with Docker)._ [More](documents.md) <!-- tools: illustrations -->
 - **Pictures and clips made for you**: drawn by an AI from what you describe. _Optional: a Google or OpenAI key._ [More](documents.md) <!-- tools: generation; hub: pictures -->
 - **Sums and tables worked out**: the calculation runs in a sealed box at the AI's provider, never on your computer. _Optional: Anthropic's API._ [More](documents.md) <!-- tools: code_runner -->

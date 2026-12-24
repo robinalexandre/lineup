@@ -321,6 +321,7 @@ def test_registry_only_has_configured_tools(monkeypatch, tmp_path):
         "list_jobs",
         "stop_job",
         "allow_coder_permission",
+        "claude_login",
         "list_coder_sessions",
         "ask_coder_session",
         "coder_disk_usage",
@@ -453,7 +454,8 @@ def test_registry_only_has_configured_tools(monkeypatch, tmp_path):
     # PDFs written from HTML, Pango on the system).
     assert {"list_saved_files", "read_saved_file", "fill_pdf"} <= names
     assert ("create_pdf" in names) is can_write_pdfs()
-    assert {"read_pdf_layout", "copy_pdf_pages", "draw_image", "make_animation"} <= names
+    assert {"read_pdf_layout", "copy_pdf_pages", "create_zip"} <= names
+    assert {"draw_image", "make_animation"} <= names
     # The core's own tools are always there: what waits for a go, long results, and what
     # the agent can do.
     assert {
@@ -510,6 +512,7 @@ def test_documents_pictures_and_the_sandbox_follow_their_settings(monkeypatch):
     names = registry.names()
     assert "run_code" not in names and {"generate_image", "generate_video"} <= names
     assert not names & {"create_pdf", "list_saved_files", "draw_image", "find_exercise_photos"}
+    assert "create_zip" not in names
     schema = {d["name"]: d["input_schema"] for d in registry.definitions()}
     assert schema["generate_image"]["properties"]["provider"]["enum"] == ["gemini", "openai"]
     assert schema["generate_video"]["properties"]["provider"]["enum"] == ["gemini"]

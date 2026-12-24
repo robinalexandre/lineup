@@ -67,6 +67,12 @@ from lineup_agent.chat_session import (
     ChatSession,
     too_long_for_option,
 )
+from lineup_agent.claude_login import (
+    ClaudeLogin,
+    LoginWatch,
+    SignInLinks,
+    build_claude_login_tools,
+)
 from lineup_agent.coder_approvals import Approvals, build_coder_permission_tools
 from lineup_agent.coder_pairing import CoderPairing, hub_address
 from lineup_agent.coder_sessions import (
@@ -98,7 +104,13 @@ from lineup_agent.drive_content import (
     model_ocr,
 )
 from lineup_agent.engine import ClaudeCodeEngine, NoApi, SubscriptionFirst
-from lineup_agent.engines import check_subscription, engine_program, subscription_engine
+from lineup_agent.engine_cli import CLAUDE_CODE
+from lineup_agent.engines import (
+    check_subscription,
+    engine_program,
+    program_for,
+    subscription_engine,
+)
 from lineup_agent.feature_settings import (
     client_for,
     transport_for,
@@ -288,8 +300,8 @@ from lineup_agent.llm import (
     LLMError,
     build_llm_client,
 )
+from lineup_agent.llm_models import CLAUDE_PLAN, ModelSpec, env_spec, open_models
 from lineup_agent.llm_models import off_note as models_off_note
-from lineup_agent.llm_models import open_models
 from lineup_agent.loop_watchdog import LoopWatchdog
 from lineup_agent.mail_automations import MailAutomations
 from lineup_agent.mail_folders import FolderSuggestions
@@ -339,7 +351,11 @@ from lineup_agent.sentinel import Outbox as SentinelOutbox
 from lineup_agent.server_bricks import open_supervisor
 from lineup_agent.server_bricks import router as server_bricks_router
 from lineup_agent.service_switches import open_switches, watch_settings
+from lineup_agent.setup_token import SetupToken
 from lineup_agent.shared_links import LINKS
+from lineup_agent.sign_in_watch import CoderToken, Secret, SignInWatch, TokenLogin
+from lineup_agent.sign_ins import FILE as CLAUDE_TOKENS_FILE
+from lineup_agent.sign_ins import RENEWAL_LINKS, TOKENS
 from lineup_agent.speech import APP_OUTPUT_FORMAT, OUTPUT_FORMAT, ElevenLabs
 from lineup_agent.tasks import (
     TaskReports,
@@ -362,6 +378,7 @@ from lineup_agent.tools import (
     LocalTrash,
     Memory,
     OpenMeteo,
+    RcloneDrive,
     ReminderRepo,
     RemoteBrowser,
     Router,
@@ -411,6 +428,7 @@ from lineup_agent.tools import (
     live_wind_reporter,
     trusted_domains,
 )
+from lineup_agent.tools.archives import build_archive_tools
 from lineup_agent.tools.assistant_notes import (
     LocalFolder,
     NoteFolder,
@@ -558,6 +576,7 @@ class _NoLoginQuery(logging.Filter):
 
     PATHS = (
         ICloudLogin.PAGE_PATH,
+        ClaudeLogin.PAGE_PATH,
         WithingsLogin.CALLBACK_PATH,
         WEB_CALLBACK,
         BANKING_CALLBACK_PATH,
@@ -1146,8 +1165,7 @@ def build_registry(
     if registry.pictures is not None:
         registry.extend(build_picture_tools(registry.pictures))
         registry.jobs.append(registry.pictures.run)
-    if settings.drives_enabled:
-        add_drives(registry, settings, http, llm)
+    drives = add_drives(registry, settings, http, llm) if settings.drives_enabled else []
     if settings.web_search_enabled and settings.web_search_backend == "native":
         registry.extend(
             build_web_tools(
@@ -1185,7 +1203,7 @@ def build_registry(
                 language=settings.language,
             )
         )
-    registry.extend(build_document_side_tools(settings, http, llm))
+    registry.extend(build_document_side_tools(settings, http, llm, drives))
     registry.extend_group("pictures", picture_tools(settings, http))
     # What the agent keeps: facts about the user, how-tos, alerts turned down, the journal.
     kept = kept or build_kept(settings, http)
@@ -1263,7 +1281,14 @@ def build_registry(
     # (coder_sessions.py): with the jobs, and only where the coder runs them.
     registry.coder_sessions = None
     registry.session_watcher = None
+    registry.claude_login = None
     if registry.job_runner is not None and settings.jobs_runner == "claude_code":
+        registry.claude_login = ClaudeLogin(
+            http,
+            settings.coder_url,
+            settings.coder_token.get_secret_value(),
+            settings.public_url,
+        )
         registry.coder_sessions = CoderSessions(
             http, settings.coder_url, settings.coder_token.get_secret_value()
         )
@@ -1614,9 +1639,9 @@ def build_meals(
 
 
 def build_document_side_tools(
-    settings: Settings, http: httpx.AsyncClient, llm: LLMClient
+    settings: Settings, http: httpx.AsyncClient, llm: LLMClient, drives: list[RcloneDrive]
 ) -> list[Tool]:
-    """Documents, PDFs, drawings and the code sandbox (docs/documents.md), each only when
+    """Documents, PDFs, zips, drawings and the code sandbox (docs/documents.md), each only when
     it is switched on and can work here; the generated pictures are picture_tools."""
     language = settings.language
     tools: list[Tool] = []
@@ -1628,6 +1653,7 @@ def build_document_side_tools(
         )
         tools += build_pdf_form_tools(fonts, language=language)
         tools += build_pdf_page_tools()
+        tools += build_archive_tools(drives)
         bank = http if settings.exercise_photos_enabled else None
         tools += build_illustration_tools(bank, fonts, language=language)
     if settings.code_execution_enabled:
@@ -1714,7 +1740,7 @@ def _model(name: str) -> str:
 
 def add_drives(
     registry: ToolRegistry, settings: Settings, http: httpx.AsyncClient, llm: LLMClient
-) -> None:
+) -> list[RcloneDrive]:
     """The file drives of the rclone sidecar: their tools, and the jobs that keep the
     index of names and the index of contents fresh."""
     data = Path(settings.data_dir)
@@ -1738,7 +1764,7 @@ def add_drives(
     registry.extend(build_drive_tools(drives, language=settings.language))
     registry.jobs += [drive.keep_index_fresh for drive in drives]
     if not settings.drive_content:
-        return
+        return drives
     if settings.drive_ocr == "model" and not settings.drive_ocr_enabled:
         log.warning(
             "DRIVE_OCR=model needs a provider that reads PDFs, not %s: scanned PDFs stay "
@@ -1756,6 +1782,7 @@ def add_drives(
             registry.jobs.append(
                 lambda d=drive: contents[d.name].keep_fresh(lambda: d.index)  # type: ignore[misc]
             )
+    return drives
 
 
 def build_browser(
@@ -3117,6 +3144,16 @@ def start_jobs(app: FastAPI, http: httpx.AsyncClient, background: list) -> JobRu
         if channel is not None and channel.conversation_id is not None:
             # The user can answer: their yes or no reaches the waiting prompt.
             registry.extend(build_coder_permission_tools(approvals, settings.language))
+        claude_login: ClaudeLogin | None = getattr(registry, "claude_login", None)
+        if claude_login is not None:
+            watch = LoginWatch(
+                claude_login,
+                Path(settings.data_dir) / "claude-login.json",
+                settings.timezone,
+                settings.language,
+                lambda text: tell_user(app, s.claude_login_title, text),
+            )
+            background.append(watch.run)
         sessions: CoderSessions | None = getattr(registry, "coder_sessions", None)
         if sessions is not None and settings.coder_sessions_watch:
             watcher = SessionWatcher(
@@ -3610,6 +3647,85 @@ def build_hub_push(settings: Settings, app: FastAPI) -> PushCenter:
 def mail_can_send(outbox: MailOutbox | None) -> bool:
     """A mailbox may send whatever its switch says: write access and an SMTP server."""
     return outbox is not None and any(outbox.why_not(m) is None for m in outbox.mailboxes)
+
+
+def start_sign_in_watch(
+    app: FastAPI,
+    settings: Settings,
+    http: httpx.AsyncClient,
+    background: list[Callable[[], Awaitable[None]]],
+) -> None:
+    """The models' sign-ins (sign_in_watch.py): the user told before one ends or once it is
+    refused, and claude_login, which renews the Claude ones from their phone."""
+    registry = getattr(app.state.agent, "tools", None)
+    if not isinstance(registry, ToolRegistry):
+        return
+    coder = settings.jobs_runner == "claude_code" and settings.coder_url and settings.coder_token
+    env_token = settings.claude_code_oauth_token
+
+    def models() -> list[ModelSpec]:
+        runtime = getattr(app.state, "models", None)
+        return runtime.models if runtime is not None else [env_spec(settings)]
+
+    def tokens() -> list[Secret]:
+        found = {
+            m.token.get_secret_value(): Secret(
+                m.shown_label if m.engine == CLAUDE_PLAN else "Claude",
+                m.token.get_secret_value(),
+                m.source == "app",
+            )
+            for m in reversed(models())
+            if m.token is not None
+        }
+        return list(found.values())
+
+    def keys() -> list[Secret]:
+        return [
+            Secret(m.shown_label, m.api_key.get_secret_value(), m.source == "app")
+            for m in models()
+            if m.api_key is not None
+        ]
+
+    login = TokenLogin(
+        SetupToken(program_for(settings, CLAUDE_CODE).ensure), settings.public_url, tokens
+    )
+    registry.token_login = login
+    follow = None
+    if coder and env_token is not None:
+        copy = CoderToken(http, settings.coder_url, settings.coder_token.get_secret_value())
+        configured = env_token.get_secret_value()
+
+        async def follow() -> None:
+            await copy.follow(configured, TOKENS.current(configured))
+
+        login.renewed = follow
+
+    def link() -> str | None:
+        target = login.neediest()
+        return login.link(target) if target is not None else None
+
+    coder_login: ClaudeLogin | None = getattr(registry, "claude_login", None)
+    RENEWAL_LINKS[:] = [login.link] if settings.public_url else []
+    if settings.public_url:
+        mine = link if tokens() else None
+        if coder_login is not None or mine is not None:
+            registry.extend(build_claude_login_tools(coder_login, settings.language, mine))
+    s = strings(settings.language)
+    watch = SignInWatch(
+        login,
+        keys,
+        Path(settings.data_dir) / "sign-ins.json",
+        settings.timezone,
+        settings.language,
+        lambda text: tell_user(app, s.claude_login_title, text),
+        coder=follow,
+        accounts=lambda: {
+            a["id"]: a["label"]
+            for a in app.state.accounts.accounts
+            if a.get("problem") == "needs_sign_in" and not a.get("paused")
+        },
+    )
+    background.append(watch.run)
 
 
 def start_coder_pairing(
@@ -5212,6 +5328,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             transport=transport_for(settings, "HA_URL", proxy=settings.ha_proxy_url),
         )
     http = httpx.AsyncClient(timeout=settings.open_meteo_timeout_seconds)
+    # The Claude tokens renewed from the user's phone, before anything answers (sign_ins.py).
+    TOKENS.open(Path(settings.data_dir) / CLAUDE_TOKENS_FILE)
     # Every personal account (.env's and the app's), and the mailboxes they give: what the
     # features that need one are set up from (accounts.py).
     accounts = open_accounts(settings, http)
@@ -5363,6 +5481,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.coder_approvals = None
     app.state.progress_tracker = None
     job_runner = start_jobs(app, http, background)
+    start_sign_in_watch(app, settings, http, background)
     # Startup reviews: their verdicts and memos in the chat (docs/startup-reviews.md).
     startup_reviews = start_startup_reviews(app, background)
     # Long navigations in a tab of their own: their reports in the chat (docs/browser.md).
@@ -5815,6 +5934,101 @@ async def icloud_login_submit(request: Request) -> Response:
     if outcome == "connected":
         return _icloud_answer(request, s.icloud_connected)
     return _icloud_answer(request, s.icloud_code_sent)
+
+
+CLAUDE_PAGE = """<!doctype html>
+<html lang="{lang}"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>{title}</title>
+<style>body{{font-family:-apple-system,system-ui,sans-serif;max-width:26rem;margin:3rem auto;
+padding:0 1rem;line-height:1.4}}input,button{{font-size:1.1rem;width:100%;padding:.6rem;
+margin:.4rem 0;box-sizing:border-box}}</style></head><body>
+<h1>{title}</h1>
+{refused}<p>1. <a href="{address}" target="_blank" rel="noopener noreferrer">{open}</a></p>
+<form method="post" action="{action}" autocomplete="off">
+<input type="hidden" name="state" value="{state}">
+<label for="code">2. {code}</label>
+<input type="text" id="code" name="code" autocapitalize="off" autocorrect="off"
+ spellcheck="false" required>
+<button type="submit">{button}</button>
+</form></body></html>
+"""
+
+
+def _claude_login_of(request: Request, state: str) -> SignInLinks:
+    """The sign-in this link renews: the coder's login or a model's token. Any of them for a
+    link neither knows: the page then says it is expired."""
+    tools = getattr(request.app.state.agent, "tools", None)
+    logins = [
+        login
+        for name in ("claude_login", "token_login")
+        if isinstance(login := getattr(tools, name, None), SignInLinks) and login.page_url
+    ]
+    if not logins:
+        raise HTTPException(status.HTTP_404_NOT_FOUND)
+    return next((login for login in logins if login.link_valid(state)), logins[0])
+
+
+async def _claude_page(
+    request: Request, login: SignInLinks, state: str, refused: bool = False
+) -> Response:
+    language = request.app.state.settings.language
+    s = strings(language)
+    if not login.link_valid(state):
+        return _icloud_answer(request, s.claude_link_expired, status.HTTP_400_BAD_REQUEST)
+    try:
+        address = await login.address()
+    except ToolError as exc:
+        log.warning("Claude login page: %s", exc)
+        return _icloud_answer(request, s.claude_login_unavailable, status.HTTP_502_BAD_GATEWAY)
+    page = CLAUDE_PAGE.format(
+        lang=html.escape(language),
+        title=html.escape(s.claude_login_title),
+        refused=f"<p><b>{html.escape(s.claude_page_refused)}</b></p>\n" if refused else "",
+        address=html.escape(address),
+        open=html.escape(s.claude_page_open),
+        action=html.escape(ClaudeLogin.PAGE_PATH),
+        state=html.escape(state),
+        code=html.escape(s.claude_page_code),
+        button=html.escape(s.claude_page_button),
+    )
+    return Response(
+        page,
+        status_code=status.HTTP_400_BAD_REQUEST if refused else status.HTTP_200_OK,
+        media_type="text/html; charset=utf-8",
+        headers=ICLOUD_PAGE_HEADERS,
+    )
+
+
+@app.get(ClaudeLogin.PAGE_PATH, include_in_schema=False)
+async def claude_login_page(request: Request, state: str = "") -> Response:
+    """The page of claude_login's link: Claude's sign-in, then the code it shows. No bearer
+    token: the one-time link is the secret."""
+    return await _claude_page(request, _claude_login_of(request, state), state)
+
+
+@app.post(ClaudeLogin.PAGE_PATH, include_in_schema=False)
+async def claude_login_submit(request: Request) -> Response:
+    """The code, posted from the page: it goes to the coder, and is neither kept nor logged."""
+    _claude_login_of(request, "")
+    s = strings(request.app.state.settings.language)
+    body = await body_within(request, ICLOUD_PAGE_MAX_BYTES)
+    if body is None:
+        return _icloud_answer(request, s.icloud_page_too_long, status.HTTP_413_CONTENT_TOO_LARGE)
+    form = parse_qs(body.decode("utf-8", "replace"), keep_blank_values=True)
+    state = (form.get("state") or [""])[0]
+    login = _claude_login_of(request, state)
+    if not login.link_valid(state):
+        return _icloud_answer(request, s.claude_link_expired, status.HTTP_400_BAD_REQUEST)
+    try:
+        accepted = await login.submit(state, (form.get("code") or [""])[0])
+    except ToolError as exc:
+        log.warning("Claude login page: %s", exc)
+        accepted = False
+    if accepted:
+        return _icloud_answer(request, s.claude_connected)
+    return await _claude_page(request, login, state, refused=True)
 
 
 @app.get(WithingsLogin.CALLBACK_PATH, include_in_schema=False)
