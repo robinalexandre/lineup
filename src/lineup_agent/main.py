@@ -1274,7 +1274,7 @@ def build_registry(
             settings.public_url,
         )
         if settings.public_url:
-            registry.extend(build_claude_login_tools(registry.claude_login))
+            registry.extend(build_claude_login_tools(registry.claude_login, settings.language))
         registry.coder_sessions = CoderSessions(
             http, settings.coder_url, settings.coder_token.get_secret_value()
         )

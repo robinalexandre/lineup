@@ -25,7 +25,7 @@ from lineup_agent.claude_login import (
 )
 from lineup_agent.config import get_settings
 from lineup_agent.conversations import Conversation
-from lineup_agent.tools import ToolContext, ToolError
+from lineup_agent.tools import ToolContext, ToolError, ToolRegistry
 
 ADDRESS = "https://claude.ai/oauth/authorize?code=true&state=s1"
 GOOD = "good-code#s1"
@@ -207,6 +207,14 @@ def state_of(link: str) -> str:
         "https://user@claude.ai/oauth",
         "javascript:alert(1)",
         "https://[claude.ai",
+        "https://evil.example\\.claude.ai/",
+        "https://evil.example\\@claude.ai/",
+        "https://evil.example#.claude.ai/",
+        "https://evil.example?.claude.ai/",
+        "https://evil.example\t.claude.ai/",
+        "https://claude.ai:8443/oauth",
+        "https://claude.ai/oauth\n",
+        "https://claude.ai",
         "",
         None,
     ],
@@ -252,6 +260,23 @@ async def test_the_tool_gives_a_link_and_waits_for_the_user_in_a_task(ctx):
     task = ToolContext(conversation=Conversation(id="t", turn=1), scheduled=True)
     with pytest.raises(ToolError, match="not from a task"):
         await tool.handler({}, task)
+
+
+async def test_the_link_waits_for_the_user_once_others_words_were_read():
+    login = login_with(Coder())
+    registry = ToolRegistry(build_claude_login_tools(login))
+    conversation = Conversation(id="t", turn=1)
+    parked = await registry.run(
+        "claude_login", {}, ToolContext(conversation=conversation, tainted=True)
+    )
+    assert parked["status"] == "waiting_for_the_user"
+    assert login._links == {}
+    assert conversation.proposals[0].summary == "Create a link to renew your server's Claude login"
+
+    clean = ToolContext(conversation=Conversation(id="c", turn=1))
+    assert (await registry.run("claude_login", {}, clean))["link"]
+    # Nothing it opens afterwards can carry the link away.
+    assert clean.account_read
 
 
 class Watched:

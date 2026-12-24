@@ -208,6 +208,7 @@ class Strings:
     # The coder's Claude login (claude_login.py): the watch's two messages, each followed by
     # how to renew it, and the one-time page. {day} is a day as when.say_day writes it.
     claude_login_title: str
+    claude_login_summary: str
     claude_login_soon: str
     claude_login_ended: str
     claude_login_how_chat: str
@@ -1005,6 +1006,7 @@ LANGUAGES: dict[str, Strings] = {
             "(valid 10 minutes). You can close this page."
         ),
         claude_login_title="Claude login",
+        claude_login_summary="Create a link to renew your server's Claude login",
         claude_login_soon="🔑 Your server's Claude login ends {day}.",
         claude_login_ended=(
             "🔑 Your server's Claude login has ended: Remote Control is off, and so are the "
@@ -2261,6 +2263,7 @@ LANGUAGES: dict[str, Strings] = {
             "dans le chat (valable 10 minutes). Tu peux fermer cette page."
         ),
         claude_login_title="Connexion à Claude",
+        claude_login_summary="Créer un lien pour renouveler la connexion à Claude de ton serveur",
         claude_login_soon="🔑 La connexion à Claude de ton serveur se termine {day}.",
         claude_login_ended=(
             "🔑 La connexion à Claude de ton serveur est terminée : Remote Control est coupé, et "
@@ -3576,6 +3579,7 @@ LANGUAGES: dict[str, Strings] = {
             "el chat (válido 10 minutos). Puedes cerrar esta página."
         ),
         claude_login_title="Conexión a Claude",
+        claude_login_summary="Crear un enlace para renovar la conexión a Claude de tu servidor",
         claude_login_soon="🔑 La conexión a Claude de tu servidor termina {day}.",
         claude_login_ended=(
             "🔑 La conexión a Claude de tu servidor ha terminado: Remote Control está apagado, y "
@@ -4850,6 +4854,7 @@ LANGUAGES: dict[str, Strings] = {
             "（10 分钟内有效）。你可以关闭此页面。"
         ),
         claude_login_title="Claude 登录",
+        claude_login_summary="创建一个链接，为你服务器上的 Claude 登录续期",
         claude_login_soon="🔑 你服务器上的 Claude 登录将于{day}到期。",
         claude_login_ended=(
             "🔑 你服务器上的 Claude 登录已到期：Remote Control 已停用，"

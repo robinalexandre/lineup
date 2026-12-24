@@ -12,13 +12,13 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import secrets
 import time
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -32,19 +32,18 @@ log = logging.getLogger(__name__)
 
 COMMAND = "scripts/dc exec -it coder env -u CLAUDE_CODE_OAUTH_TOKEN claude auth login"
 SIGN_IN_HOSTS = ("claude.ai", "claude.com", "anthropic.com")
+_ADDRESS = re.compile(r"\Ahttps://(?P<host>[a-z0-9.-]+)/[A-Za-z0-9._~:/?#@!$&'()*+,;=%-]*\Z")
 
 
 def sign_in_address(url: object) -> str:
     """The address the coder gave, only when it is Claude's: jobs run in that container, and
     the user is about to sign in there."""
-    try:
-        parts = urlsplit(url if isinstance(url, str) else "")
-        host = parts.hostname or ""
-    except ValueError:
-        host = ""
-    if host and parts.scheme == "https" and parts.username is None:
-        if any(host == known or host.endswith(f".{known}") for known in SIGN_IN_HOSTS):
-            return url
+    # Python and browsers don't split an odd address alike (a browser reads \ as /): only a
+    # plain one is looked at, its host spelled out up to the first slash.
+    found = _ADDRESS.match(url) if isinstance(url, str) else None
+    host = found["host"] if found else ""
+    if any(host == known or host.endswith(f".{known}") for known in SIGN_IN_HOSTS):
+        return url
     raise ToolError("The coder gave an address that is not Claude's: nothing was opened.")
 
 
@@ -185,10 +184,16 @@ class LoginWatch:
             await asyncio.sleep(self.EVERY_SECONDS)
 
 
-def build_claude_login_tools(login: ClaudeLogin) -> list[Tool]:
+def build_claude_login_tools(login: ClaudeLogin, language: str = "en") -> list[Tool]:
+    async def describe(args: dict[str, Any]) -> str:
+        return strings(language).claude_login_summary
+
     async def claude_login(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
         if ctx.scheduled and not ctx.approved_plan:
             raise ToolError("A Claude login needs the user at their phone: not from a task.")
+        # Whoever holds the link chooses the account the coder works for: no free navigation
+        # after it.
+        ctx.account_read = True
         return {
             "link": login.link(),
             "login_now": await login.state(),
@@ -211,5 +216,8 @@ def build_claude_login_tools(login: ClaudeLogin) -> list[Tool]:
             ),
             input_schema={"type": "object", "properties": {}},
             handler=claude_login,
+            # Once others' words were read, the link waits for the user's go.
+            needs_clean_turn=True,
+            describe=describe,
         )
     ]
