@@ -1333,7 +1333,9 @@ async def test_a_turn_the_engine_drops_after_a_tool_ran_is_not_done_twice():
     assert fake.requests == [] and conv.messages == []
 
 
-async def test_without_an_api_key_the_subscription_answers_everywhere_and_says_what_it_cannot():
+async def test_without_an_api_key_the_subscription_answers_everywhere_and_says_what_it_cannot(
+    tmp_path,
+):
     from lineup_agent.engine import ClaudeCodeEngine, NoApi
 
     engine = FakeEngine([], "By the subscription.")
@@ -1356,7 +1358,7 @@ async def test_without_an_api_key_the_subscription_answers_everywhere_and_says_w
     )
 
     # A file: the real engine refuses it before anything starts, and the user hears why.
-    real = ClaudeCodeEngine(model="m", token="t", config_dir=None, sdk=object())
+    real = ClaudeCodeEngine(model="m", token="t", config_dir=tmp_path, sdk=object())
     agent = make_agent(NoApi(), guarded_registry(), engine=real, api_fallback=False)
     conv = Conversation(id="f")
     scan = Attachment("scan.pdf", "application/pdf", b"%PDF-1.4")
