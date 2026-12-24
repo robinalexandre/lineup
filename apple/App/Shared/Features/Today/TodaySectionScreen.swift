@@ -75,6 +75,7 @@ struct TodaySectionScreen: View {
                 label(item, value: value)
                     .tag(item.id)
                     .itemActions(leading: actions.leading(for: item), trailing: actions.trailing(for: item))
+                    .proLockRedacted(space: item.space)
             }
         }
         .itemKeyboard(focused: selection) { id in
@@ -99,6 +100,7 @@ struct TodaySectionScreen: View {
                     }
                 }
                 .itemActions(leading: actions.leading(for: item), trailing: actions.trailing(for: item))
+                .proLockRedacted(space: item.space)
                 .listRowSeparator(item.id == items.first?.id ? .hidden : .automatic, edges: .top)
             }
         }

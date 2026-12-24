@@ -336,9 +336,11 @@ struct TodayMealsCameraButton: View {
 struct TodayReadAllButton: View {
     let items: [AttentionItem]
     let actions: TodayActions
+    @Environment(AppLock.self) private var lock
 
     var body: some View {
-        let readable = TodayActions.readableNews(items)
+        // Never what the Pro lock hides.
+        let readable = TodayActions.readableNews(lock.isLocked ? items.filter { $0.space != .pro } : items)
         if !readable.isEmpty {
             Button(TodayCopy.string("today.action.read_all")) {
                 actions.markAllNewsRead(readable)
