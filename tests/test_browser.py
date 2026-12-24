@@ -25,6 +25,9 @@ class Field:
         self.page, self.element = page, element
         self.first = self
 
+    async def count(self):
+        return self.page.shown.get(self.element, 1)
+
     async def get_attribute(self, name):
         return self.page.types.get(self.element) if name == "type" else None
 
@@ -161,6 +164,7 @@ class FakePage:
         self.context = SimpleNamespace(new_cdp_session=self._cdp)
         self.listeners = {}
         self.file_inputs = {}  # element -> the upload field it is, holds or sits beside
+        self.shown = {}  # "text=..." -> how many elements show it, one by default
         self.page_inputs = ["upload"]  # every <input type=file> of the page
         self.uploads, self.drops = [], []
 
@@ -194,6 +198,8 @@ class FakePage:
     async def evaluate(self, script, arg=None):
         if script == CLEAN_JS:
             return "clean" if self.clean else "shown"
+        if script == browser_module._SEALED_JS:
+            return 0
         if script == browser_module._SWEEP_JS:
             if self.sweep_fails:
                 raise RuntimeError("Execution context was destroyed")
@@ -2423,3 +2429,145 @@ async def test_what_the_memory_held_never_goes_in_a_sites_address(browser, ctx):
         await browser_tools["browser_open"].handler(
             {"url": "https://shop.example/orders/12345678", "reload": True}, public
         )
+
+
+class FakeFrame:
+    """A frame of the page, as the tools see it: its box, its place, what it shows."""
+
+    def __init__(self, url, where=None, *, text="", size=(800, 500), children=()):
+        self.url, self.where, self.text = url, where, text
+        self.size, self.child_frames = size, list(children)
+        self.ran = []  # the scripts run in it
+
+    async def frame_element(self):
+        async def evaluate(_script):
+            return {"width": self.size[0], "height": self.size[1], "rank": 1}
+
+        return SimpleNamespace(evaluate=evaluate)
+
+    async def evaluate(self, script, arg=None):
+        self.ran.append(script)
+        if script == browser_module._WHERE_JS:
+            if self.where is None:
+                raise RuntimeError("Execution context was destroyed")
+            return self.where
+        if script in (browser_module._TOP_JS, browser_module._SEALED_JS):
+            return 0
+        if arg.get("where") != self.where:
+            return None
+        button = {"id": str(arg.get("start", 0) + 1), "tag": "button", "type": "", "href": ""}
+        return {"text": self.text, "elements": [{**button, "text": "Archive"}], "ranks": [2]}
+
+    def locator(self, selector):
+        async def count():
+            return 0
+
+        return SimpleNamespace(count=count)
+
+
+def with_frames(browser, monkeypatch, *frames):
+    """The fake page with these frames; its own numbers go up to 7."""
+    page = browser.fake
+    page.main_frame = SimpleNamespace(child_frames=list(frames))
+    evaluate = page.evaluate
+
+    async def numbered(script, arg=None):
+        return 7 if script == browser_module._TOP_JS else await evaluate(script, arg)
+
+    monkeypatch.setattr(page, "evaluate", numbered)
+    monkeypatch.setattr(browser_module, "LOAD_SECONDS", 0)
+
+
+async def test_a_frame_of_the_same_site_is_read_with_the_page(browser, ctx, monkeypatch):
+    site = "https://my.bank.example"
+    frame = FakeFrame(f"{site}/list", f"{site} {site}", text="Statement July 2026")
+    with_frames(browser, monkeypatch, frame)
+
+    snap = await tools(browser)["browser_open"].handler({"url": f"{site}/documents"}, ctx)
+
+    assert snap["text"] == "Hello Sam Statement July 2026"
+    # The frame's numbers go on from the page's own, and its place there ranks them.
+    assert [(e["id"], e["text"]) for e in snap["elements"]] == [
+        ("8", "Archive"),
+        ("1", "Certificates"),
+    ]
+    assert "unread" not in snap
+
+
+@pytest.mark.parametrize(
+    ("url", "where", "said"),
+    [
+        ("https://ads.example/x", "https://ads.example https://ads.example", "ads.example"),
+        # Another host of the same domain is another site until the user logged into it.
+        ("https://docs.bank.example/", "https://docs.bank.example -", "docs.bank.example"),
+        # The document tells where it really is, whatever the frame's address said before.
+        ("https://my.bank.example/x", "https://evil.example -", "evil.example"),
+        ("https://my.bank.example/x", "null https://evil.example", "evil.example"),
+        ("about:blank", "null about:blank", "no known site"),
+        ("https://my.bank.example/x", None, "didn't answer"),
+    ],
+)
+async def test_any_other_frame_stays_unread_and_is_said(
+    browser, ctx, monkeypatch, url, where, said
+):
+    inside = FakeFrame("https://my.bank.example/in", "https://my.bank.example -", text="Inside")
+    frame = FakeFrame(url, where, text="Secret of the frame", children=[inside])
+    with_frames(browser, monkeypatch, frame)
+
+    snap = await tools(browser)["browser_open"].handler({"url": "https://my.bank.example/"}, ctx)
+
+    assert snap["text"] == "Hello Sam" and said in snap["unread"]
+    assert browser_module._SNAPSHOT_JS not in frame.ran and not inside.ran
+
+
+async def test_a_text_nowhere_on_the_page_is_said_with_what_is_unread(browser, ctx, monkeypatch):
+    monkeypatch.setattr(browser_module, "TEXT_SECONDS", 0.05)
+    act = tools(browser)
+    await act["browser_open"].handler({"url": "https://my.bank.example/"}, ctx)
+    browser.fake.shown["text=July 2026"] = 0
+
+    with pytest.raises(ToolError, match="Nothing on this page shows «July 2026».$"):
+        await act["browser_click"].handler({"text": "July 2026"}, ctx)
+
+    with_frames(browser, monkeypatch, FakeFrame("https://ads.example/x"))
+    with pytest.raises(ToolError, match=r"shows «July 2026»\. Part of this page can't be read"):
+        await act["browser_click"].handler({"text": "July 2026"}, ctx)
+    with pytest.raises(ToolError, match="No row shows that.$"):  # the page's own answer first
+        await act["browser_click"].handler({"row": "July 2026"}, ctx)
+    assert browser.fake.clicked == []
+
+
+async def test_a_thin_page_is_read_again_until_its_content_shows(browser, ctx, monkeypatch):
+    monkeypatch.setattr(browser_module, "LOAD_SECONDS", 5)
+    monkeypatch.setattr(browser_module, "LOAD_POLL_SECONDS", 0)
+    evaluate, reads = browser.fake.evaluate, []
+
+    async def loading(script, arg=None):
+        data = await evaluate(script, arg)
+        if script == browser_module._SNAPSHOT_JS:
+            reads.append(1)
+            data["thin"] = len(reads) < 3
+        return data
+
+    monkeypatch.setattr(browser.fake, "evaluate", loading)
+    await tools(browser)["browser_open"].handler({"url": "https://my.bank.example/"}, ctx)
+
+    assert len(reads) == 3
+
+
+def test_only_the_tagged_elements_closed_roots_are_opened():
+    def closed(node_id, *children):
+        return {"nodeId": node_id, "shadowRootType": "closed", "children": list(children)}
+
+    nested = {"nodeId": 3, "shadowRoots": [closed(4)]}
+    frame = {"nodeId": 5, "contentDocument": {"children": [{"shadowRoots": [closed(6)]}]}}
+    tree = {
+        "children": [
+            {"attributes": ["class", "x", "tag", ""], "shadowRoots": [closed(2, nested, frame)]},
+            {"attributes": ["title", "tag"], "shadowRoots": [closed(7)]},
+            {"attributes": ["tag", ""], "shadowRoots": [{"shadowRootType": "user-agent"}]},
+        ]
+    }
+
+    # The nested one goes with the root it sits in; a frame tags its own elements.
+    assert {root["nodeId"] for root in browser_module._sealed_roots(tree, "tag")} == {2, 4}
