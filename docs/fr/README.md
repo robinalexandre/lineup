@@ -1,6 +1,6 @@
 ---
 source: README.md
-source-sha256: 65cb1a3739e9c8901c8a0677ebcfed58c55e9473b4cc02b3827d5c70e29ac3fa
+source-sha256: 4392fe73709d33cc394e16554507e1aeb46bfd3cc024421b5bd6ba9470ab91ba
 ---
 
 # Lineup
@@ -442,9 +442,10 @@ Les tests couvrent le code sans le réseau, face à des services simulés. Ce qu
 encore été essayé avec le vrai service**, repris des pages des fonctions :
 
 - **Les images gardées dans les notes** : testées avec des réponses simulées du modèle seulement.
-- **La connexion à Claude du coder renouvelée depuis le téléphone** : l'adresse, un code refusé
-  et la date de fin ont tourné avec le vrai Claude Code ; un code accepté, seulement face à un
-  faux ([jobs.md](../jobs.md#remote-control-the-coder-as-your-own-claude-code)).
+- **Les connexions à Claude renouvelées depuis le téléphone** (celle du coder, et celle d'un an
+  qu'utilisent les modèles) : l'adresse, un code refusé et la date de fin ont tourné avec le vrai
+  Claude Code ; un code accepté, seulement face à un faux
+  ([models.md](../models.md#when-a-sign-in-ends)).
 - **Les fichiers gardés avant chaque message** : testés sur de vrais dépôts git, sous Linux
   seulement ; jamais sur une vraie session, et rien dans les apps ne s'en sert encore.
 - **Les serveurs de dev d'une session** : testés face à un faux hub et à un faux `lsof` ;

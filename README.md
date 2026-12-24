@@ -416,9 +416,9 @@ was **not run against the real service** yet, collected from the feature pages:
 - **A computer's MCP servers and skills**: the places Claude Code and Codex read were written
   from their documentation and tested against invented files; never run against real installs,
   and Codex's own files are read only on a runner with Python 3.11 or later.
-- **The coder's Claude login renewed from the phone**: the address, a refused code and the end
-  date ran against the real Claude Code; an accepted code only against a stand-in
-  ([jobs.md](docs/jobs.md#remote-control-the-coder-as-your-own-claude-code)).
+- **The Claude sign-ins renewed from the phone** (the coder's, and the year-long one the models
+  use): the address, a refused code and the end date ran against the real Claude Code; an
+  accepted code only against a stand-in ([models.md](docs/models.md#when-a-sign-in-ends)).
 - **Telegram**: written from the Bot API's documentation, tested against a fake only.
 - **Another exit when a site is blocked**: tested against fake exits and a fake blocking site
   only ([browser.md](docs/browser.md#when-a-site-is-blocked)).

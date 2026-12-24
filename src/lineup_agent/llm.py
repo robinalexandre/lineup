@@ -30,6 +30,8 @@ from typing import Any, Protocol
 
 import httpx
 
+from lineup_agent.sign_ins import REFUSED, fingerprint
+
 ANTHROPIC = "anthropic"
 DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-5-6"
 DEFAULT_ANTHROPIC_SEARCH_MODEL = "claude-haiku-5-5"
@@ -93,6 +95,7 @@ class AnthropicClient:
         from anthropic import AsyncAnthropic
 
         sdk = AsyncAnthropic(api_key=api_key)
+        self._key = fingerprint(api_key)
         self._messages = sdk.messages
         # The Files API, for the code execution sandbox (tools/code_runner.py); None with
         # an SDK too old to have it, and run_code is then off.
@@ -104,10 +107,13 @@ class AnthropicClient:
         try:
             response = await self._messages.create(**kwargs)
         except APIStatusError as exc:
+            if exc.status_code == 401:
+                REFUSED.refused(self._key)
             # The API says why (a wrong key, an unknown model, no credit), never the key.
             raise LLMError(f"Anthropic's API answered {exc.status_code}: {exc.message}") from exc
         except APIError as exc:
             raise LLMError(f"Anthropic's API can't be reached: {type(exc).__name__}") from exc
+        REFUSED.worked(self._key)
         return LLMResponse(
             stop_reason=response.stop_reason or "end_turn",
             content=[block.model_dump(exclude_none=True) for block in response.content],
@@ -128,6 +134,7 @@ class OpenAICompatibleClient:
     ) -> None:
         self._url = base_url.rstrip("/") + "/chat/completions"
         self._headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
+        self._key = fingerprint(api_key) if api_key else None
         self._http = http or httpx.AsyncClient(timeout=timeout)
         # A server typed in the app: its error bodies are never repeated, so the address
         # can't be used to read what another server on the network answers.
@@ -150,6 +157,10 @@ class OpenAICompatibleClient:
             response = await self._http.post(self._url, json=body, headers=self._headers)
         except httpx.HTTPError as exc:
             raise LLMError(f"The model server can't be reached: {type(exc).__name__}") from exc
+        if self._key is not None and response.status_code == 401:
+            REFUSED.refused(self._key)
+        elif self._key is not None and response.is_success:
+            REFUSED.worked(self._key)
         if response.status_code >= 400:
             if self._quiet:
                 raise LLMError(f"The model server answered {response.status_code}.")

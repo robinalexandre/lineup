@@ -55,6 +55,7 @@ from lineup_agent.engine import (
     wire_schema,
 )
 from lineup_agent.engine_cli import Program
+from lineup_agent.sign_ins import CHATGPT, REFUSED
 
 log = logging.getLogger(__name__)
 
@@ -562,6 +563,7 @@ class CodexEngine:
         account = read.get("account")
         if not isinstance(account, dict):
             (self._home / "auth.json").unlink(missing_ok=True)
+            REFUSED.refused(CHATGPT)
             raise await self.sign_in()
         if account.get("type") != "chatgpt":
             self._broken = True
@@ -681,6 +683,7 @@ class CodexEngine:
         info = error.get("codexErrorInfo")
         if info == "unauthorized":
             (self._home / "auth.json").unlink(missing_ok=True)
+            REFUSED.refused(CHATGPT)
             raise SubscriptionUnavailable(f"the ChatGPT sign-in no longer works: {why}")
         if info in {"usageLimitExceeded", "rateLimitExceeded"} or LIMIT.search(why):
             self.pause(LIMIT_PAUSE_SECONDS, why)
@@ -731,6 +734,7 @@ class CodexEngine:
                             auth = self._home / "auth.json"
                             if auth.exists():
                                 os.chmod(auth, 0o600)
+                            REFUSED.worked(CHATGPT)
                             log.info("ChatGPT sign-in done")
                         else:
                             log.warning("ChatGPT sign-in failed: %s", params.get("error"))

@@ -1,6 +1,6 @@
 ---
 source: docs/subscription.md
-source-sha256: cb35c84a70733990c41e749b8f06ce708ec2417d3b33126af90858f155d229b5
+source-sha256: b05ecf5a2a80b38a33a8b174cdd6c0a7ed725b25e4f7ae8eafa0c4b016782934
 ---
 
 # Claude avec votre abonnement Claude
@@ -58,7 +58,8 @@ d'autres personnes. Avec un abonnement ChatGPT à la place :
 
    La commande ouvre le navigateur pour vous connecter à votre compte Claude et affiche un
    jeton de longue durée (valable un an). Ce jeton est un accès à votre abonnement :
-   gardez-le comme un mot de passe.
+   gardez-le comme un mot de passe. Votre assistant vous prévient avant sa fin et le
+   renouvelle depuis votre téléphone ([models.md](../models.md#when-a-sign-in-ends)).
 
 2. Dans `.env` :
 
