@@ -94,6 +94,10 @@ extension HubAbout {
     /// The hub resolves review threads after a push: it lists `dev_thread_resolve` besides the PR actions.
     public var resolvesThreadsAfterPush: Bool { listsWithPullRequestActions(.devThreadResolve) }
 
+    /// The hub merges a PR before its branch rules are met, where GitHub lets the user: it lists
+    /// `dev_force_merge` besides the PR actions.
+    public var forcesMerges: Bool { listsWithPullRequestActions(.devForceMerge) }
+
     private func listsWithPullRequestActions(_ feature: HubFeature) -> Bool {
         guard let features else { return false }
         return actsOnPullRequests && features.contains(feature.rawValue)

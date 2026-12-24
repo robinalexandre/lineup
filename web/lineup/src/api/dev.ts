@@ -684,6 +684,41 @@ export function setMergeQueue(client: HubClient, id: string, head: string, enque
   });
 }
 
+/** What a PR still waits for, which merging it now would skip (`dev_force_merge`). */
+export interface UnmetRule {
+  code: 'checks_failed' | 'checks_running' | 'changes_requested' | 'review_missing' | 'behind' | 'base_first' | 'rules';
+  /** The first checks or people concerned; `count` says how many there are. */
+  names: string[];
+  count: number;
+}
+
+/** Whether GitHub lets this user merge the PR before its branch rules are met. */
+export interface ForceMerge {
+  head: string;
+  base: string;
+  available: boolean;
+  reason: string | null;
+  bypass: boolean;
+  unmet: UnmetRule[];
+}
+
+export function forceMergeQuery(client: HubClient, prId: string) {
+  return queryOptions({
+    queryKey: ['dev', 'force-merge', prId] as const,
+    queryFn: () => client.request<ForceMerge>(`/dev/prs/${enc(prId)}/force-merge`),
+    staleTime: 15_000,
+  });
+}
+
+/** Merges at the head shown, skipping what the confirmation named and nothing more. */
+export function forceMerge(client: HubClient, id: string, shown: ForceMerge, key = newIdempotencyKey()) {
+  return client.request<PRAnswer>(`/dev/prs/${enc(id)}/force-merge`, {
+    method: 'POST',
+    body: { head: shown.head, unmet: shown.unmet.map((rule) => rule.code), confirmed: true },
+    idempotencyKey: key,
+  });
+}
+
 /** A PR of a stack (`dev_pr_stacks`); `id` is set when the hub follows it. */
 export interface StackMember {
   number: number;
@@ -786,8 +821,16 @@ export interface Deployment {
   environments: DeploymentEnvironment[];
 }
 
+/** A run GitHub holds until someone with write access approves it (`dev_run_approvals`): the
+ * workflows of an outside contributor's PR. */
+export interface HeldRun extends Omit<Deployment, 'environments'> {
+  pr: { number: number; title: string; author: string | null; url: string };
+}
+
 export interface Deployments {
   deployments: Deployment[];
+  /** Absent on an older server. */
+  runs?: HeldRun[];
   can_act: boolean;
   repos: number;
   errors: string[];
@@ -811,6 +854,14 @@ export function reviewDeployment(
   return client.request<{ state: string; environments: number[] }>(`/dev/deployments/${enc(id)}/review`, {
     method: 'POST',
     body,
+    idempotencyKey: key,
+  });
+}
+
+export function approveRun(client: HubClient, id: string, head: string, key = newIdempotencyKey()) {
+  return client.request<{ approved: boolean }>(`/dev/deployments/${enc(id)}/approve-run`, {
+    method: 'POST',
+    body: { head },
     idempotencyKey: key,
   });
 }

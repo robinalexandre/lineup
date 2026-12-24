@@ -194,6 +194,7 @@ from lineup_agent.hub_password_fill import router as hub_password_fill_router
 from lineup_agent.hub_portrait import router as hub_portrait_router
 from lineup_agent.hub_pr_actions import router as hub_pr_actions_router
 from lineup_agent.hub_pr_files import router as hub_pr_files_router
+from lineup_agent.hub_pr_force import router as hub_pr_force_router
 from lineup_agent.hub_pr_notes import NOTES_FILE as PR_NOTES_FILE
 from lineup_agent.hub_pr_notes import PrNotes
 from lineup_agent.hub_pr_notes import router as hub_pr_notes_router
@@ -5611,6 +5612,7 @@ app.include_router(hub_github_router)
 app.include_router(hub_pr_files_router)
 app.include_router(hub_pr_notes_router)
 app.include_router(hub_pr_actions_router)
+app.include_router(hub_pr_force_router)
 app.include_router(hub_pr_stacks_router)
 app.include_router(hub_pr_threads_router)
 app.include_router(hub_deployments_router)

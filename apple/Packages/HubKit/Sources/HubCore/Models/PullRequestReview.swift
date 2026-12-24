@@ -141,6 +141,85 @@ public struct PullRequestMergeQueueResponse: Decodable, Hashable, Sendable {
     }
 }
 
+// MARK: - Merging before the branch rules are met
+
+/// `GET /dev/prs/{id}/force-merge`: whether GitHub lets the user merge the PR as it is, and what
+/// it still waits for.
+public struct PullRequestForceMerge: Codable, Hashable, Sendable {
+    /// Something the merge would skip.
+    public struct Unmet: Codable, Hashable, Sendable {
+        /// `checks_failed`, `checks_running`, `changes_requested`, `review_missing`, `behind`,
+        /// `base_first`, `rules`; sent back as it came, known to this build or not.
+        public var code: String
+        /// The first checks or people concerned.
+        public var names: [String]
+        /// How many there are.
+        public var count: Int
+
+        public init(code: String, names: [String] = [], count: Int = 0) {
+            self.code = code
+            self.names = names
+            self.count = count
+        }
+
+        public init(from decoder: Decoder) throws {
+            let values = try decoder.container(keyedBy: CodingKeys.self)
+            code = try values.decode(String.self, forKey: .code)
+            names = (try? values.decodeIfPresent([String].self, forKey: .names)) ?? []
+            count = max(names.count, (try? values.decodeIfPresent(Int.self, forKey: .count)) ?? 0)
+        }
+
+        /// How many are not named.
+        public var unnamed: Int { max(0, count - names.count) }
+    }
+
+    public var head: String
+    public var base: String
+    public var available: Bool
+    /// Why it is not offered (`ended`, `draft`, `conflicts`, `ready`, `no_right`).
+    public var reason: String?
+    /// A rule of the branch is bypassed; false when GitHub's own rules let the PR through.
+    public var bypass: Bool
+    public var unmet: [Unmet]
+
+    public init(
+        head: String = "", base: String = "", available: Bool = false, reason: String? = nil, bypass: Bool = false,
+        unmet: [Unmet] = []
+    ) {
+        self.head = head
+        self.base = base
+        self.available = available
+        self.reason = reason
+        self.bypass = bypass
+        self.unmet = unmet
+    }
+
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        head = (try? values.decodeIfPresent(String.self, forKey: .head)) ?? ""
+        base = (try? values.decodeIfPresent(String.self, forKey: .base)) ?? ""
+        reason = try? values.decodeIfPresent(String.self, forKey: .reason)
+        bypass = (try? values.decodeIfPresent(Bool.self, forKey: .bypass)) ?? false
+        // Read strictly: what the merge skips is never shown in part.
+        unmet = (try values.decodeIfPresent([Unmet].self, forKey: .unmet)) ?? []
+        // Without a head nothing can be sent back.
+        available = ((try? values.decodeIfPresent(Bool.self, forKey: .available)) ?? false) && !head.isEmpty
+    }
+}
+
+/// `POST /dev/prs/{id}/force-merge`: the head and the missing things the confirmation showed.
+public struct PullRequestForceMergeRequest: Codable, Hashable, Sendable {
+    public var head: String
+    public var unmet: [String]
+    public var confirmed: Bool
+
+    public init(_ shown: PullRequestForceMerge) {
+        head = shown.head
+        unmet = shown.unmet.map(\.code)
+        confirmed = true
+    }
+}
+
 // MARK: - Stacked PRs
 
 /// A PR of a stack, as the hub reads it on GitHub.

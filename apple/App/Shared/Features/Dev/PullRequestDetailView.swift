@@ -85,6 +85,8 @@ struct PullRequestDetailView: View {
         ) { confirmation in
             Button(confirmation.button, role: confirmation.isDestructive ? .destructive : nil) { run(confirmation, pr: pr) }
             Button(CommonCopy.cancel, role: .cancel) {}
+        } message: { confirmation in
+            if let message = confirmation.message { Text(message) }
         }
         .sensoryFeedback(.warning, trigger: confirmation) { _, new in new != nil }
         .sheet(item: $managing) { draft in
@@ -102,6 +104,12 @@ struct PullRequestDetailView: View {
         .menuBarActions(\.itemActions, itemActions(pr))
         .task(id: QueueKey(pr: pr.id, updated: pr.updated)) {
             if mergeQueueOffered(pr) { await store.loadMergeQueue(pr: pr.id) }
+        }
+        .task(id: QueueKey(pr: pr.id, updated: pr.updated)) {
+            if forceMergeOffered(pr) { await store.loadForceMerge(pr: pr.id) }
+        }
+        .task(id: pr.id) {
+            if HubCapabilities.approvingRuns, pr.host == .github, !pr.status.isFinal { await store.loadDeployments() }
         }
         .task(id: pr.id) {
             if shownChanges == nil, pr.isUnread { shownChanges = pr.changes }
@@ -121,6 +129,11 @@ struct PullRequestDetailView: View {
     /// "Ajouter à la file de fusion": where the hub reads it, on an open GitHub PR.
     private func mergeQueueOffered(_ pr: PullRequest) -> Bool {
         HubCapabilities.queueingPullRequests && pr.host == .github && !pr.status.isFinal
+    }
+
+    /// "Fusionner sans attendre…": asked of GitHub only for an open PR the plain merge refuses.
+    private func forceMergeOffered(_ pr: PullRequest) -> Bool {
+        HubCapabilities.forcingMerges && pr.host == .github && pr.hostActions && !pr.status.isFinal && !pr.canMerge
     }
 
     private func header(_ pr: PullRequest) -> some View {
@@ -170,6 +183,16 @@ struct PullRequestDetailView: View {
                     actionTitle: sendsToSession(pr) ? DevCopy.string("dev.action.send_to_session") : nil
                 ) {
                     router.open(.dev(.sendToSession(.conflict(pr: pr.id))))
+                }
+            }
+            let held = HubCapabilities.approvingRuns && !pr.status.isFinal ? store.heldRuns(pr: pr) : []
+            if !held.isEmpty {
+                StateLine(
+                    symbol: "hand.raised",
+                    text: held.count > 1 ? DevCopy.string("dev.held.on_pr.many \(held.count)") : DevCopy.string("dev.held.on_pr.one"),
+                    actionTitle: isOffline ? nil : DevCopy.string("dev.held.approve")
+                ) {
+                    confirmation = .approveRuns(held)
                 }
             }
             if mergeQueueOffered(pr), let queue = store.mergeQueue(pr: pr.id).value, queue.inQueue {
@@ -641,6 +664,14 @@ struct PullRequestDetailView: View {
                 }
                 .disabled(isOffline)
             }
+            if forceMergeOffered(pr), let force = store.forceMerge(pr: pr.id) {
+                Section {
+                    Button(DevCopy.string("dev.force.action"), systemImage: "arrow.triangle.merge", role: .destructive) {
+                        confirmation = .forceMerge(pr.ref, force)
+                    }
+                    .disabled(isOffline)
+                }
+            }
             Section {
                 if primary(pr) != .acknowledge && pr.attention {
                     Button(DevCopy.string("dev.action.ack"), systemImage: "bell.slash") { PRActions.acknowledgeNow(pr, actions) }
@@ -754,6 +785,14 @@ struct PullRequestDetailView: View {
                 await actions.onConversation(DevCopy.string("dev.toast.reopened \(pr.ref)"), symbol: "arrow.uturn.backward.circle.fill") {
                     () async throws(APIError) in try await store.setState(pr: pr.id, head: head, .open)
                 }
+            case .forceMerge(_, let force):
+                await actions.onConversation(DevCopy.string("dev.toast.merged \(pr.ref)"), symbol: "arrow.triangle.merge") {
+                    () async throws(APIError) in try await store.forceMerge(pr: pr.id, force)
+                }
+            case .approveRuns(let held):
+                await actions.onConversation(DevCopy.string("dev.held.approved \(pr.ref)"), symbol: "play.circle.fill") {
+                    () async throws(APIError) in try await store.approve(runs: held)
+                }
             case .rerunRun:
                 break
             }
@@ -807,10 +846,18 @@ enum HostConfirmation: Hashable, Identifiable {
     /// The PR added to the base branch's merge queue, or taken out (`dev_merge_queue`), at the head shown.
     case mergeQueue(String, base: String, head: String, enqueued: Bool)
 
+    /// Merged before the branch rules are met (`dev_force_merge`), at the head and with what is
+    /// missing as shown.
+    case forceMerge(String, PullRequestForceMerge)
+    /// Runs GitHub holds for one PR, let start (`dev_run_approvals`), each at the head shown.
+    case approveRuns([HeldRun])
+
     var id: Self { self }
 
     var title: String {
         switch self {
+        case .forceMerge(let ref, let force): DevCopy.string("dev.force.confirm \(ref) \(force.base)")
+        case .approveRuns(let held): Self.approveTitle(held)
         case .merge(let ref, let target): DevCopy.string("dev.confirm.merge \(ref) \(target)")
         case .approve(let ref): DevCopy.string("dev.confirm.approve \(ref)")
         case .rerunCheck(let name, let ref): DevCopy.string("dev.confirm.rerun_check \(name) \(ref)")
@@ -831,8 +878,30 @@ enum HostConfirmation: Hashable, Identifiable {
         }
     }
 
+    /// What the title cannot say in a line.
+    var message: String? {
+        switch self {
+        case .forceMerge(_, let force):
+            force.bypass
+                ? DevCopy.string("dev.force.message.bypass \(DevCopy.unmet(force)) \(Self.short(force.head))")
+                : DevCopy.string("dev.force.message \(DevCopy.unmet(force)) \(Self.short(force.head))")
+        case .approveRuns: DevCopy.string("dev.held.warning")
+        default: nil
+        }
+    }
+
+    private static func approveTitle(_ held: [HeldRun]) -> String {
+        guard let first = held.first else { return "" }
+        let head = short(first.run.head)
+        return held.count > 1
+            ? DevCopy.string("dev.held.confirm.many \(held.count) \(first.ref) \(head)")
+            : DevCopy.string("dev.held.confirm.one \(first.run.workflow) \(first.ref) \(head)")
+    }
+
     var button: String {
         switch self {
+        case .forceMerge: DevCopy.string("dev.force.button")
+        case .approveRuns: DevCopy.string("dev.held.approve")
         case .merge: DevCopy.string("dev.confirm.merge.button")
         case .approve: DevCopy.string("dev.action.approve")
         case .rerunCheck, .rerunCI, .rerunRun: DevCopy.string("dev.action.rerun")
@@ -848,8 +917,10 @@ enum HostConfirmation: Hashable, Identifiable {
     }
 
     var isDestructive: Bool {
-        if case .close = self { return true }
-        return false
+        switch self {
+        case .close, .forceMerge: true
+        default: false
+        }
     }
 
     var isDraft: Bool {

@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Conversation, PrStack, PullRequestFiles, StackMember } from '../../api/dev';
+import type { Conversation, ForceMerge, PrStack, PullRequestFiles, StackMember } from '../../api/dev';
 import { aboutStore } from '../../shared/assistant';
 import { fixtures } from '../../test/fixtures';
 import { mockFetch, renderApp, signIn, type FetchCall, type MockRoutes } from '../../test/renderApp';
@@ -247,5 +247,72 @@ describe('Résoudre après le prochain push', () => {
     });
     await within(await screen.findByRole('region', { name: /^Conversation/ })).findByText('Rename this.');
     expect(screen.queryByRole('checkbox', { name: /^Résoudre le fil/ })).toBeNull();
+  });
+});
+
+describe('Fusionner sans attendre', () => {
+  const force = (over: Partial<ForceMerge> = {}): ForceMerge => ({
+    head: HEAD,
+    base: 'main',
+    available: true,
+    reason: null,
+    bypass: true,
+    unmet: [
+      { code: 'checks_failed', names: ['build', 'lint'], count: 3 },
+      { code: 'review_missing', names: [], count: 0 },
+    ],
+    ...over,
+  });
+  const path = `${API}/dev/prs/${PR}/force-merge`;
+  const waiting = { ...devFixtures.dev, prs: devFixtures.dev.prs.map((p) => (p.id === PR ? { ...p, can_merge: false } : p)) };
+  const menu = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(await within(await screen.findByRole('toolbar')).findByRole('button', { name: 'Plus' }));
+    await screen.findByRole('menuitem', { name: 'Fermer la PR' });
+  };
+
+  beforeEach(() => served(['dev', 'dev_pr_actions', 'dev_force_merge']));
+
+  it('names what is missing, then merges at the head shown', async () => {
+    const { calls, user } = open(`/pr/${PR}`, {
+      [`GET ${API}/dev`]: { body: waiting },
+      [`GET ${path}`]: { body: force() },
+      [`POST ${path}`]: { body: { pr: { ...waiting.prs.find((p) => p.id === PR)!, status: 'merged' } } },
+    });
+    await menu(user);
+    await user.click(await screen.findByRole('menuitem', { name: 'Fusionner sans attendre…' }));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(dialog).toHaveTextContent('contrôles en échec (build, lint, et 1 de plus), une revue');
+    expect(dialog).toHaveTextContent('en passant outre les règles de la branche');
+    expect(writes(calls)).toHaveLength(0);
+    await user.click(within(dialog).getByRole('button', { name: 'Fusionner quand même' }));
+    await waitFor(() => expect(writes(calls)).toHaveLength(1));
+    expect(writes(calls)[0]!.body).toEqual({ head: HEAD, unmet: ['checks_failed', 'review_missing'], confirmed: true });
+  });
+
+  it('is not offered to who has no right, nor by an older server', async () => {
+    const view = open(`/pr/${PR}`, {
+      [`GET ${API}/dev`]: { body: waiting },
+      [`GET ${path}`]: { body: force({ available: false, reason: 'no_right' }) },
+    });
+    await menu(view.user);
+    expect(screen.queryByRole('menuitem', { name: 'Fusionner sans attendre…' })).toBeNull();
+    view.unmount();
+    served(['dev', 'dev_pr_actions']);
+    const { calls, user } = open(`/pr/${PR}`, { [`GET ${API}/dev`]: { body: waiting } });
+    await menu(user);
+    expect(screen.queryByRole('menuitem', { name: 'Fusionner sans attendre…' })).toBeNull();
+    expect(calls.some((c) => c.path === path)).toBe(false);
+  });
+
+  it('says a trusted device is needed when this browser has no passkey', async () => {
+    const { user } = open(`/pr/${PR}`, {
+      [`GET ${API}/dev`]: { body: waiting },
+      [`GET ${path}`]: { body: force() },
+      [`POST ${path}`]: { status: 403, body: { detail: 'No passkey.', code: 'no_passkey' } },
+    });
+    await menu(user);
+    await user.click(await screen.findByRole('menuitem', { name: 'Fusionner sans attendre…' }));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Fusionner quand même' }));
+    expect(await screen.findByText(/Il faut un appareil de confiance/)).toBeInTheDocument();
   });
 });

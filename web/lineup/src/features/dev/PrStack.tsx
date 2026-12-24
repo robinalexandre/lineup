@@ -8,9 +8,9 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useId, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { newIdempotencyKey } from '../../api/client';
-import { mergeQueueQuery, openOnTop, prStackQuery, type PullRequest, type StackMember } from '../../api/dev';
+import { forceMergeQuery, mergeQueueQuery, openOnTop, prStackQuery, type PullRequest, type StackMember } from '../../api/dev';
 import { hub } from '../../api/hub';
-import { offersMergeQueue, offersPrStacks } from '../../api/sessionFeedback';
+import { offersForceMerge, offersMergeQueue, offersPrStacks } from '../../api/sessionFeedback';
 import { paths } from '../../app/links';
 import { PendingButton } from '../../design/PendingButton';
 import { commonCopy } from '../../shared/copy';
@@ -29,6 +29,13 @@ const DESCRIPTION_LIMIT = 60_000;
 export function useMergeQueue(pr: PullRequest, enabled: boolean) {
   const on = enabled && offersMergeQueue() && pr.host === 'github';
   const query = useQuery({ ...mergeQueueQuery(hub, pr.id), enabled: on });
+  return on && query.data?.available ? query.data : null;
+}
+
+/** What a merge without waiting would skip; null where GitHub does not let the user do it. */
+export function useForceMerge(pr: PullRequest, enabled: boolean) {
+  const on = enabled && offersForceMerge() && pr.host === 'github';
+  const query = useQuery({ ...forceMergeQuery(hub, pr.id), enabled: on });
   return on && query.data?.available ? query.data : null;
 }
 

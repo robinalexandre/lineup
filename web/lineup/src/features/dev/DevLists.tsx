@@ -7,7 +7,7 @@
 
 import { useState, type ReactNode } from 'react';
 import { useLocation } from 'react-router';
-import type { Build, Deployment, DevActivity, Issue, PullRequest, RecentPR, ReviewRequest } from '../../api/dev';
+import type { Build, Deployment, DevActivity, HeldRun, Issue, PullRequest, RecentPR, ReviewRequest } from '../../api/dev';
 import { isHubError } from '../../api/errors';
 import type { Host } from '../../api/types';
 import { paths } from '../../app/links';
@@ -21,7 +21,7 @@ import { useNow } from '../../shared/hooks';
 import { FollowedReposLink } from '../repos/entry';
 import { IndeterminateBar, Menu, type MenuEntry } from './components';
 import { useDevCommands } from './commands';
-import { devCopy } from './copy';
+import { devCopy, prExtrasCopy } from './copy';
 import { DevIcon } from './DevIcon';
 import {
   changeLine,
@@ -718,19 +718,63 @@ function WaitingDeployments({ items, now, selectedId }: { items: Deployment[]; n
   );
 }
 
+function HeldRunRow({ run, now, selected }: { run: HeldRun; now: Date; selected: boolean }) {
+  const at = parseInstant(run.created);
+  const copy = prExtrasCopy.held;
+  return (
+    <Frame dimmed={false}>
+      <ItemRow
+        to={paths.deployment(run.id)}
+        title={deploymentTitle(run)}
+        status="attention"
+        asLastSeen={false}
+        context={[
+          { text: `#${run.pr.number}`, mono: true },
+          run.can_approve ? { text: copy.waitsForYou, tone: 'attention' as const } : { text: copy.waitsForSomeone },
+          { text: run.pr.title },
+        ]}
+        trailing={at ? compactAge(at, now) : null}
+        capsules={hostCapsules('github')}
+        selected={selected}
+      />
+    </Frame>
+  );
+}
+
+function HeldRuns({ runs, now, selectedId }: { runs: HeldRun[]; now: Date; selectedId: string | null }) {
+  if (runs.length === 0) return null;
+  return (
+    <section className="list-section" aria-label={prExtrasCopy.held.title}>
+      <h2 className="t-section-header">{prExtrasCopy.held.title}</h2>
+      <ul className="list-section__rows">
+        {groupByRepo(runs, (r) => r.repo).map((group) => (
+          <GroupRows key={group.repo} repo={group.repo} count={group.items.length}>
+            {group.items.map((run) => (
+              <HeldRunRow key={run.id} run={run} now={now} selected={selectedId === run.id} />
+            ))}
+          </GroupRows>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export function PipelineList({ selectedId }: { selectedId: string | null }) {
-  const waiting = useDeployments().data?.deployments ?? [];
+  const listed = useDeployments().data;
+  const waiting = listed?.deployments ?? [];
+  const held = listed?.runs ?? [];
   const groups = useFoldedGroups();
   return (
     <ListFrame
       title={devCopy.pipelines}
       hosts={(activity) => hostsOf(activity.builds)}
-      isEmpty={(activity) => activity.builds.length === 0 && waiting.length === 0}
+      isEmpty={(activity) => activity.builds.length === 0 && waiting.length === 0 && held.length === 0}
       empty={() => <EmptyState>{devCopy.empty.pipelines}</EmptyState>}
     >
       {(activity, now) => (
         <>
         <WaitingDeployments items={waiting} now={now} selectedId={selectedId} />
+        <HeldRuns runs={held} now={now} selectedId={selectedId} />
         <ul className="list-section__rows">
           {groupByRepo(activity.builds, (run) => run.repo).map((group) => (
             <GroupRows

@@ -56,7 +56,8 @@ import {
 } from './model';
 import { BatchSection } from './PrBatch';
 import { ConversationSection, stateEntries, useConversation } from './PrConversation';
-import { StackSection, useMergeQueue } from './PrStack';
+import { StackSection, useForceMerge, useMergeQueue } from './PrStack';
+import { useHeldRuns } from './Deployments';
 import { offersSessionLinks, PrSessionsSection } from './PrSessions';
 import { RelatedSection } from './Related';
 import { useDev } from './useDev';
@@ -107,6 +108,8 @@ export function PullRequestDetail({ pr }: { pr: PullRequest }) {
 
   const talk = useConversation(pr).data;
   const queue = useMergeQueue(pr, hostOk && !isFinal(pr.status));
+  const force = useForceMerge(pr, hostOk && !isFinal(pr.status) && !pr.can_merge);
+  const held = useHeldRuns(pr.url);
   const entries: MenuEntry[] = [];
   if (hostOk) {
     if (!pr.reviewed && primary !== 'approve') entries.push({ label: devCopy.action.approve, onSelect: c.approve, disabled: offline });
@@ -118,6 +121,9 @@ export function PullRequestDetail({ pr }: { pr: PullRequest }) {
           ? { label: prExtrasCopy.queue.remove, onSelect: () => c.setMergeQueue(talk.head, queue.base, false), disabled: offline }
           : { label: prExtrasCopy.queue.add, onSelect: () => c.setMergeQueue(talk.head, queue.base, true), disabled: offline },
       );
+    }
+    if (force) {
+      entries.push({ label: prExtrasCopy.force.action, onSelect: () => c.forceMerge(force), destructive: true, disabled: offline });
     }
     entries.push('separator');
   }
@@ -205,6 +211,11 @@ export function PullRequestDetail({ pr }: { pr: PullRequest }) {
         {pr.conflicts ? (
           <StateLine icon="merge" action={toSession ? { label: devCopy.toSession.action, onClick: c.sendConflict } : undefined}>
             {devCopy.state.conflict(pr.target)}
+          </StateLine>
+        ) : null}
+        {held.length > 0 ? (
+          <StateLine icon="dot" action={offline ? undefined : { label: prExtrasCopy.held.approve, onClick: commands.held(held).approve }}>
+            {prExtrasCopy.held.onPr(held.length)}
           </StateLine>
         ) : null}
         {queue?.in_queue ? <StateLine icon="merge">{prExtrasCopy.queue.is(queue.position)}</StateLine> : null}

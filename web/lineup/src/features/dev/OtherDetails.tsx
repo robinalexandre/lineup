@@ -5,9 +5,11 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router';
 import { buildQuery, type Build, type BuildStep, type Issue, type ReviewRequest } from '../../api/dev';
 import { isHubError } from '../../api/errors';
 import { hub } from '../../api/hub';
+import { paths } from '../../app/links';
 import { offersPrManage, offersSessionFeedback } from '../../api/sessionFeedback';
 import { SkeletonRow } from '../../design/components';
 import { commonCopy, errorMessage } from '../../shared/copy';
@@ -32,7 +34,8 @@ import { startFromSourceOffered } from '../sessions/remote/entry';
 import { fromIssue } from '../sessions/remote/startSource';
 import { useDevCommands } from './commands';
 import { useDevUi } from './DevUi';
-import { devCopy } from './copy';
+import { devCopy, prExtrasCopy } from './copy';
+import { useDeployments } from './Deployments';
 import { DevIcon, Mark } from './DevIcon';
 import {
   READ_AFTER_MS,
@@ -117,6 +120,7 @@ export function ReviewDetail({ review }: { review: ReviewRequest }) {
 // --- Pipeline run -----------------------------------------------------------------------------
 
 export function RunDetail({ run }: { run: Build }) {
+  const navigate = useNavigate();
   const commands = useDevCommands();
   const online = useOnline();
   const list = useDev();
@@ -128,6 +132,10 @@ export function RunDetail({ run }: { run: Build }) {
   const canRerun = run.host === 'github' && !isRunning(run.status);
   const duration = runDuration(run, now);
   const started = parseInstant(run.started);
+  // A run waiting for someone says so here, where its list row led.
+  const waiting = useDeployments().data;
+  const deployment = waiting?.deployments.find((d) => d.url === run.url);
+  const held = waiting?.can_act ? waiting.runs?.find((r) => r.url === run.url && r.can_approve) : undefined;
   const seen = run.stale ? parseInstant(run.ended ?? run.started) : null;
 
   const entries: MenuEntry[] = [];
@@ -176,6 +184,16 @@ export function RunDetail({ run }: { run: Build }) {
         {run.status === 'running' ? <IndeterminateBar /> : null}
         {offline && canRerun ? <StateLine icon="dot">{devCopy.runRerunOffline}</StateLine> : null}
         {seen ? <StateLine icon="clock">{devCopy.runLastSeen(clock(seen))}</StateLine> : null}
+        {deployment ? (
+          <StateLine icon="dot" action={{ label: prExtrasCopy.held.seeDeployment, onClick: () => navigate(paths.deployment(deployment.id)) }}>
+            {prExtrasCopy.held.deployment}
+          </StateLine>
+        ) : null}
+        {held ? (
+          <StateLine icon="dot" action={offline ? undefined : { label: prExtrasCopy.held.approve, onClick: commands.held([held]).approve }}>
+            {prExtrasCopy.held.onRun}
+          </StateLine>
+        ) : null}
         {toSession ? (
           <StateLine icon="code" action={{ label: devCopy.toSession.action, onClick: c.sendCi }}>
             {devCopy.toSession.runLine}

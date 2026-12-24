@@ -17,6 +17,11 @@ extension Routes.Dev {
         let endpoint = Endpoint<DeploymentReviewResponse>.send(.post, "/dev/deployments/\(segment(id))/review", body: request, creating: true)
         return idempotencyKey.map { endpoint.idempotencyKey($0) } ?? endpoint
     }
+
+    /// Let a run GitHub holds start (feature `dev_run_approvals`), at the head shown.
+    public static func approveRun(_ id: String, head: String) -> Endpoint<RunApprovalResponse> {
+        .send(.post, "/dev/deployments/\(segment(id))/approve-run", body: RunApprovalRequest(head: head), creating: true)
+    }
 }
 
 extension HubAbout {
@@ -25,5 +30,11 @@ extension HubAbout {
     public var reviewsDeployments: Bool {
         guard let features else { return false }
         return [HubFeature.devDeployments, .dev].allSatisfy { features.contains($0.rawValue) }
+    }
+
+    /// The hub lists and approves the runs GitHub holds: it lists `dev_run_approvals` besides
+    /// the deployments, which carry them.
+    public var approvesRuns: Bool {
+        reviewsDeployments && features?.contains(HubFeature.devRunApprovals.rawValue) == true
     }
 }

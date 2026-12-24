@@ -17,6 +17,11 @@ enum DeploymentCopy {
             : DevCopy.string("dev.deployment.waits_for \(names.joined(separator: ", "))")
     }
 
+    /// "Attend ton accord pour démarrer", or that of someone who can write to the repository.
+    static func waiting(_ held: HeldRun) -> String {
+        held.canApprove ? DevCopy.string("dev.held.waits_for_you") : DevCopy.string("dev.held.waits_for_someone")
+    }
+
     static func environments(_ list: [DeploymentEnvironment]) -> String {
         list.map(\.name).joined(separator: ", ")
     }
@@ -69,7 +74,155 @@ struct WaitingDeploymentsSection: View {
     }
 }
 
+/// "Runs à approuver": the runs GitHub holds for an outside contributor's PR, there only while
+/// some wait.
+struct HeldRunsSection: View {
+    let runs: [HeldRun]
+
+    var body: some View {
+        if !runs.isEmpty {
+            Section {
+                ForEach(runs) { held in
+                    DevRowLink(route: .dev(.deployment(id: held.id))) { row(held) }
+                }
+            } header: {
+                DevSectionHeader(title: DevCopy.string("dev.held.title"), count: runs.count)
+            }
+        }
+    }
+
+    private func row(_ held: HeldRun) -> some View {
+        let waiting = DeploymentCopy.waiting(held)
+        return ItemRow(
+            held.run.title,
+            titleLanguage: Locale.Language(identifier: "en"),
+            leading: .status(held.canApprove ? .attention : .waiting),
+            context: [
+                .ref(held.ref), held.canApprove ? .status(waiting, .attention) : .text(waiting), .text(held.pr.title),
+            ],
+            trailing: held.run.created.map { .age($0) } ?? .none,
+            density: .regular
+        )
+    }
+}
+
 // MARK: - The detail
+
+/// A held run: whose PR it is for, and "Approuver et lancer" after a confirmation that says what
+/// it runs.
+private struct HeldRunContent: View {
+    let held: HeldRun
+    let canAct: Bool
+    let isOffline: Bool
+    let actions: DevActions
+
+    @Environment(\.paneContext) private var paneContext
+    @State private var confirmation: HostConfirmation?
+    @State private var isWorking = false
+
+    private var mayApprove: Bool { held.canApprove && canAct && !isOffline }
+
+    var body: some View {
+        DetailColumn {
+            DetailHeader(title: held.run.title, subtitle: held.run.repoPath) {
+                HostCapsule(host: .github)
+            }
+            StateCard(status: held.canApprove ? .attention : .waiting, sentence: DevCopy.string("dev.held.sentence")) {
+                StateLine(symbol: "hand.raised", text: DeploymentCopy.waiting(held))
+                if let created = held.run.created {
+                    StateLine(symbol: "clock", text: DevCopy.string("dev.deployment.started \(RelativeAge().ago(created))"))
+                }
+                if held.canApprove && !canAct {
+                    StateLine(symbol: "lock", text: DevCopy.string("dev.deployment.actions_off"))
+                } else if held.canApprove && isOffline {
+                    StateLine(symbol: "wifi.slash", text: CommonCopy.unavailableOffline)
+                }
+            }
+            DetailSection(DevCopy.string("dev.detail.infos")) {
+                VStack(alignment: .leading, spacing: Spacing.m) {
+                    InfoRow(label: DevCopy.string("dev.held.pr"), value: "#\(held.pr.number) · \(held.pr.title)")
+                    if let branch = held.run.branch {
+                        InfoRow(label: DevCopy.string("dev.info.branch"), value: branch, monospaced: true)
+                    }
+                    InfoRow(
+                        label: DevCopy.string("dev.info.commit"),
+                        value: held.run.commit.isEmpty ? held.run.shortHead : "\(held.run.shortHead) · \(held.run.commit)")
+                    if let actor = held.run.actor {
+                        InfoRow(label: DevCopy.string("dev.deployment.actor"), value: actor)
+                    }
+                }
+                .padding(Spacing.cardPadding)
+            }
+            Label(DevCopy.string("dev.held.warning"), systemImage: "exclamationmark.shield")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, Spacing.xs)
+        }
+        .navigationTitle(held.run.title)
+        .toolbar { toolbar }
+        .devBarRoom(besideList: paneContext.isDetailPane)
+        .refreshable { await actions.store.loadDeployments() }
+        .heldRunConfirmation($confirmation, actions: actions, isWorking: $isWorking)
+    }
+
+    @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+        ToolbarItem(placement: barPlacement) {
+            if mayApprove {
+                DevBarButton(DevCopy.string("dev.held.approve"), systemImage: "play.circle") { confirmation = .approveRuns([held]) }
+                    .devProminent()
+                    .disabled(isWorking)
+            } else {
+                DevBarButton(DevCopy.string("dev.action.open"), systemImage: "safari") { actions.open(URL(string: held.run.url)) }
+            }
+        }
+        ToolbarItem(placement: barPlacement) {
+            Menu {
+                Button(DevCopy.string("dev.action.open_browser"), systemImage: "safari") { actions.open(URL(string: held.run.url)) }
+                Button(DevCopy.string("dev.action.copy_link"), systemImage: "link") {
+                    actions.copy(held.run.url, toast: DevCopy.string("dev.toast.link_copied"))
+                }
+            } label: {
+                Label(CommonCopy.more, systemImage: "ellipsis")
+            }
+        }
+    }
+
+    private var barPlacement: ToolbarItemPlacement {
+        #if os(iOS)
+        DevBar.placement(besideList: paneContext.isDetailPane)
+        #else
+        .primaryAction
+        #endif
+    }
+}
+
+extension View {
+    /// Asks before held runs start (`HostConfirmation.approveRuns`), then lets them.
+    func heldRunConfirmation(
+        _ confirmation: Binding<HostConfirmation?>, actions: DevActions, isWorking: Binding<Bool>
+    ) -> some View {
+        confirmationDialog(
+            confirmation.wrappedValue?.title ?? "",
+            isPresented: Binding { confirmation.wrappedValue != nil } set: { if !$0 { confirmation.wrappedValue = nil } },
+            titleVisibility: .visible, presenting: confirmation.wrappedValue
+        ) { asked in
+            Button(asked.button) {
+                guard case .approveRuns(let held) = asked, let first = held.first else { return }
+                isWorking.wrappedValue = true
+                Task { @MainActor in
+                    await actions.onConversation(DevCopy.string("dev.held.approved \(first.ref)"), symbol: "play.circle.fill") {
+                        () async throws(APIError) in try await actions.store.approve(runs: held)
+                    }
+                    isWorking.wrappedValue = false
+                }
+            }
+            Button(CommonCopy.cancel, role: .cancel) {}
+        } message: { asked in
+            if let message = asked.message { Text(message) }
+        }
+    }
+}
 
 struct DeploymentDetailView: View {
     let id: String
@@ -91,6 +244,9 @@ struct DeploymentDetailView: View {
                 EmptyState(ErrorCopy.message(for: .notFound), symbol: "questionmark.folder", placement: .center)
             } else if let deployment = store.deployment(id) {
                 content(deployment, canAct: store.deployments.value?.canAct == true)
+            } else if let held = store.heldRun(id) {
+                HeldRunContent(
+                    held: held, canAct: store.deployments.value?.canAct == true, isOffline: isOffline, actions: actions)
             } else {
                 missing
             }

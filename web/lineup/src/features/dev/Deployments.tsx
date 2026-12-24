@@ -2,11 +2,12 @@
  * GitHub deployments waiting for a review (DESIGN §6.4, the native `DeploymentDetailView`):
  * listed at the top of Pipelines (`GET /dev/deployments`, docs/hub-api.md §7.5), each with what
  * it deploys and where; a reviewer the environment names approves or rejects it in a sheet that
- * names the commit, sent with that commit so a push in between is refused.
+ * names the commit, sent with that commit so a push in between is refused. The runs GitHub holds
+ * until someone approves them (an outside contributor's PR) are listed and opened the same way.
  */
 
 import { useQuery } from '@tanstack/react-query';
-import { deploymentsQuery, type Deployment } from '../../api/dev';
+import { deploymentsQuery, type Deployment, type HeldRun } from '../../api/dev';
 import { isHubError } from '../../api/errors';
 import { hub } from '../../api/hub';
 import { offersDeployments } from '../../api/sessionFeedback';
@@ -17,7 +18,7 @@ import { agoAge, parseInstant } from '../../shared/format';
 import { useNow } from '../../shared/hooks';
 import { ActionBar, Caption, DetailHeader, DetailSection, HostChip, InfoRows, StateCard, StateLine } from './components';
 import { useDevCommands } from './commands';
-import { devCopy } from './copy';
+import { devCopy, prExtrasCopy } from './copy';
 import { useDevUi } from './DevUi';
 
 export function useDeployments() {
@@ -25,7 +26,15 @@ export function useDeployments() {
   return useQuery({ ...deploymentsQuery(hub), enabled: session !== null && offersDeployments() });
 }
 
-export function deploymentTitle(item: Deployment): string {
+/** The held runs of a PR (its link) the user may let start; none when actions are off. */
+export function useHeldRuns(prUrl: string): HeldRun[] {
+  const data = useDeployments().data;
+  if (!data?.can_act) return [];
+  const url = prUrl.toLowerCase();
+  return (data.runs ?? []).filter((run) => run.can_approve && run.pr.url.toLowerCase() === url);
+}
+
+export function deploymentTitle(item: Pick<Deployment, 'workflow' | 'number'>): string {
   return item.number !== null ? `${item.workflow} #${item.number}` : item.workflow;
 }
 
@@ -40,6 +49,8 @@ export function DeploymentDetailFor({ id }: { id: string }) {
   if (!offersDeployments()) return <EmptyState>{commonCopy.error.notFound}</EmptyState>;
   const item = query.data?.deployments.find((d) => d.id === id);
   if (item) return <DeploymentDetail key={item.id} item={item} canAct={query.data?.can_act === true} />;
+  const held = query.data?.runs?.find((r) => r.id === id);
+  if (held) return <HeldRunDetail key={held.id} run={held} canAct={query.data?.can_act === true} />;
   if (query.error) {
     return (
       <EmptyState action={{ label: commonCopy.retry, onClick: () => void query.refetch() }}>
@@ -48,6 +59,49 @@ export function DeploymentDetailFor({ id }: { id: string }) {
     );
   }
   return query.isPending ? null : <EmptyState>{devCopy.deployments.gone}</EmptyState>;
+}
+
+function HeldRunDetail({ run, canAct }: { run: HeldRun; canAct: boolean }) {
+  const commands = useDevCommands();
+  const now = useNow(60_000);
+  const created = parseInstant(run.created);
+  const copy = prExtrasCopy.held;
+  const open = () => commands.actions.open(run.url);
+  return (
+    <article className="dev-detail">
+      <ActionBar
+        title={deploymentTitle(run)}
+        primary={
+          run.can_approve && canAct
+            ? { label: copy.approve, prominent: true, onClick: commands.held([run]).approve }
+            : { label: devCopy.action.openGithub, onClick: open }
+        }
+        entries={[
+          { label: devCopy.action.openGithub, onSelect: open },
+          { label: devCopy.action.copyLink, onSelect: () => void commands.actions.copy(run.url, devCopy.toast.linkCopied) },
+        ]}
+      />
+      <DetailHeader title={deploymentTitle(run)} subtitle={`${run.owner}/${run.repo}`}>
+        <HostChip host="github" />
+      </DetailHeader>
+      <StateCard status="attention" sentence={copy.sentence}>
+        <StateLine icon="dot">{run.can_approve ? copy.waitsForYou : copy.waitsForSomeone}</StateLine>
+        {created ? <StateLine icon="clock">{devCopy.deployments.since(agoAge(created, now))}</StateLine> : null}
+        {run.can_approve && !canAct ? <StateLine icon="dot">{devCopy.deployments.actionsOff}</StateLine> : null}
+      </StateCard>
+      <DetailSection title={devCopy.detail.infos}>
+        <InfoRows
+          rows={[
+            { label: copy.pr, value: `#${run.pr.number} · ${run.pr.title}` },
+            ...(run.branch ? [{ label: devCopy.deployments.branch, value: run.branch, mono: true }] : []),
+            { label: devCopy.deployments.commit, value: `${run.head.slice(0, 7)} · ${run.commit}` },
+            ...(run.actor ? [{ label: devCopy.deployments.actor, value: run.actor }] : []),
+          ]}
+        />
+      </DetailSection>
+      <Caption icon="building">{copy.warning}</Caption>
+    </article>
+  );
 }
 
 function DeploymentDetail({ item, canAct }: { item: Deployment; canAct: boolean }) {
