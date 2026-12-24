@@ -27,6 +27,7 @@ import {
 } from '../../api/trackers';
 import type { StartSourceInput } from '../../api/sessionsRemote';
 import { ConfirmDialog, FieldProblem } from '../../design/Dialog';
+import { PendingButton } from '../../design/PendingButton';
 import { StartFromSourceSheet, startFromSourceOffered } from '../sessions/remote/entry';
 import { commonCopy } from '../../shared/copy';
 import { useToast } from '../../shared/toast';
@@ -116,9 +117,9 @@ function AccountCard({ account, scopeWord, onChange }: { account: TrackerAccount
         <button type="button" className="button" onClick={() => setChoosing((on) => !on)} aria-expanded={choosing}>
           {copy.accounts.choose(copy.accounts.pick[scopeWord] ?? scopeWord)}
         </button>
-        <button type="button" className="button button--plain" onClick={() => setRemoving(true)}>
+        <PendingButton className="button--plain" pending={remove.isPending} onClick={() => setRemoving(true)}>
           {copy.accounts.remove}
-        </button>
+        </PendingButton>
       </div>
       {choosing ? (
         <ScopePicker
@@ -178,9 +179,9 @@ function ScopePicker({ account, onSaved }: { account: TrackerAccount; onSaved: (
         />
       ))}
       {problem ? <AssistantProblem text={problem} /> : null}
-      <button type="button" className="button button--primary" disabled={save.isPending} onClick={() => save.mutate()}>
+      <PendingButton className="button--primary" pending={save.isPending} onClick={() => save.mutate()}>
         {copy.accounts.save}
-      </button>
+      </PendingButton>
     </div>
   );
 }
@@ -215,6 +216,7 @@ function AddAccount({ providers, onAdded }: { providers: TrackerProvider[]; onAd
   const link = httpsUrl(provider?.token_url);
   const submit = (event: FormEvent) => {
     event.preventDefault();
+    if (add.isPending) return;
     if (!token.trim() || (provider?.needs_site && !site.trim()) || (provider?.needs_email && !email.trim())) {
       setProblem({ text: copy.add.missing });
       return;
@@ -275,9 +277,9 @@ function AddAccount({ providers, onAdded }: { providers: TrackerProvider[]; onAd
         ) : null}
       </p>
       <FieldProblem text={problem?.text} />
-      <button type="submit" className="button button--primary" disabled={add.isPending}>
+      <PendingButton type="submit" className="button--primary" pending={add.isPending} expecting="seconds">
         {add.isPending ? copy.add.adding : copy.add.submit}
-      </button>
+      </PendingButton>
     </form>
   );
 }
@@ -341,15 +343,15 @@ function IssueRow({ issue, onChange }: { issue: TrackerIssue; onChange: () => vo
         )
       ) : null}
       {startFromSourceOffered() ? (
-        <button
-          type="button"
-          className="button button--plain"
-          disabled={start.isPending}
+        <PendingButton
+          className="button--plain"
+          pending={start.isPending}
+          expecting="seconds"
           onClick={() => start.mutate()}
           aria-label={copy.issues.startFor(issue.key)}
         >
           {copy.issues.start}
-        </button>
+        </PendingButton>
       ) : null}
       {source ? <StartFromSourceSheet source={source} onClose={() => setSource(null)} /> : null}
     </li>

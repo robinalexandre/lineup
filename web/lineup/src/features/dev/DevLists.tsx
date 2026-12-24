@@ -11,7 +11,7 @@ import type { Build, Deployment, DevActivity, HeldRun, Issue, PullRequest, Recen
 import { isHubError } from '../../api/errors';
 import type { Host } from '../../api/types';
 import { paths } from '../../app/links';
-import { Banner, EmptyState, FreshnessChip, ItemRow, SkeletonRow, type ContextPart } from '../../design/components';
+import { Banner, EmptyState, FreshnessChip, ItemRow, SectionHeader, SkeletonRow, type ContextPart } from '../../design/components';
 import { Icon } from '../../design/Icon';
 import { commonCopy, errorMessage } from '../../shared/copy';
 import { bannerText } from '../../shared/freshness';
@@ -101,7 +101,7 @@ function ListFrame({
 
   const head = (
     <div className="dev-list__head">
-      <h1 className="t-title2">{title}</h1>
+      <h1 className="t-title2 screen-title">{title}</h1>
       <div className="dev-list__tools">
         {activity && toolbar ? toolbar(activity) : null}
         <FollowedReposLink back={{ to: location.pathname, label: title }} />
@@ -505,21 +505,18 @@ export function PullRequestList({ selectedId }: { selectedId: string | null }) {
           const headingId = `dev-section-${section.id}`;
           return (
             <section key={section.id} className="list-section dev-section-list" aria-labelledby={headingId}>
-              <h2 className="list-section__title">
-                <button
-                  type="button"
-                  className="dev-fold"
-                  id={headingId}
-                  aria-expanded={!isCollapsed}
-                  onClick={() => toggle(section.id)}
-                >
-                  <span className="t-section-header dev-fold__title">{devCopy.section.header(title, section.count)}</span>
-                  {section.id === 'ready' && section.mergeable > 0 ? (
+              <SectionHeader
+                id={headingId}
+                title={title}
+                count={section.count}
+                note={
+                  section.id === 'ready' && section.mergeable > 0 ? (
                     <span className="dev-fold__note tone-text--ok">{devCopy.section.readyCount(section.mergeable)}</span>
-                  ) : null}
-                  <Icon name={isCollapsed ? 'chevronRight' : 'chevronDown'} size={11} />
-                </button>
-              </h2>
+                  ) : null
+                }
+                expanded={!isCollapsed}
+                onToggle={() => toggle(section.id)}
+              />
               {isCollapsed ? null : (
                 <ul className="list-section__rows">
                   {section.groups.map((group) => (

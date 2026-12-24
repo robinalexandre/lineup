@@ -48,7 +48,7 @@ describe('Today in English', () => {
   it('shows Pro with its rows', () => {
     const root = show(fixtures.overview, 'pro');
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('10 things are waiting for you.');
-    expect(screen.getByRole('region', { name: 'To handle' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Needs you' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /PRs? ready to merge/ })).toBeInTheDocument();
     expect(frenchLeft(root, overviewData)).toEqual([]);
   });
@@ -92,7 +92,7 @@ describe('Today in English', () => {
 
   it('says which source could not be read', () => {
     const root = show(fixtures.overviewDevDown, 'all');
-    expect(screen.getByRole('region', { name: 'To handle' })).toHaveTextContent('Pull requests unavailable');
+    expect(screen.getByRole('region', { name: 'Needs you' })).toHaveTextContent('Pull requests unavailable');
     expect(frenchLeft(root, dataStrings(fixtures.overviewDevDown))).toEqual([]);
   });
 });

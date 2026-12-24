@@ -256,6 +256,7 @@ describe('a session’s share and API equivalent', () => {
   });
 
   it('leads the row with the weekly share, the API equivalent after it', async () => {
+    window.localStorage.setItem('lineup.sessions.grouped', '1');
     open('/sessions', {}, shared);
     const share = await screen.findByText('≈ 4.2% of weekly quota');
     expect(share).toHaveAttribute('title', expect.stringMatching(/^Estimate: /));
@@ -267,6 +268,7 @@ describe('a session’s share and API equivalent', () => {
   });
 
   it('adds the 5-hour share while that window is the tightest', async () => {
+    window.localStorage.setItem('lineup.sessions.grouped', '1');
     const tight: PlanUsage = {
       ...usage,
       overall: { windows: [{ kind: 'five_hour', used_percentage: 92, resets_at: at(2), machine: 'mac' }] },

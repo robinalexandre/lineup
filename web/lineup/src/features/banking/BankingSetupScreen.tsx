@@ -26,6 +26,7 @@ import { featuresQuery, switchFeature, type FeatureList, type FeatureState } fro
 import { hub } from '../../api/hub';
 import { paths } from '../../app/links';
 import { FieldProblem } from '../../design/Dialog';
+import { PendingButton } from '../../design/PendingButton';
 import { refreshAbout } from '../../shared/AboutProvider';
 import { useToast } from '../../shared/toast';
 import { AssistantPage, AssistantProblem, FormSection, assistantErrorText } from '../settings/AssistantParts';
@@ -355,9 +356,9 @@ function TurnOnStep({
     body = (
       <>
         <p className="t-subheadline">{copy.step4.body}</p>
-        <button type="button" className="button button--primary banking-setup__action" onClick={() => void turnOn()} disabled={turning}>
+        <PendingButton className="button--primary banking-setup__action" onClick={() => void turnOn()} pending={turning} expecting="seconds">
           {turning ? copy.step4.turningOn : copy.step4.turnOn}
-        </button>
+        </PendingButton>
       </>
     );
   } else if (restarting) {

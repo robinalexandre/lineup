@@ -177,7 +177,7 @@ export function RecipesScreen() {
   const listPane = (
     <div className="recipes" data-list>
       <header className="recipes__header">
-        <h1 className="t-title2">{title}</h1>
+        <h1 className="t-title2 screen-title">{title}</h1>
         {offers('requests') ? (
           <button
             type="button"

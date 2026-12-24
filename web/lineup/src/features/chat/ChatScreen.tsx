@@ -10,6 +10,7 @@ import type { ChatMessage, Chosen, Decision, Proposal, Thread } from '../../api/
 import { Banner } from '../../design/components';
 import { Icon } from '../../design/Icon';
 import { JumpToBottom } from '../../design/JumpToBottom';
+import { PendingButton } from '../../design/PendingButton';
 import { commonCopy } from '../../shared/copy';
 import { useOnline } from '../../shared/hooks';
 import { useNow } from '../../shared/hooks';
@@ -196,9 +197,9 @@ export function ChatScreen() {
         tabIndex={0}
       >
         {chat.older !== null ? (
-          <button type="button" className="button button--plain chat__older" onClick={() => void older()} disabled={loadingOlder}>
+          <PendingButton className="button--plain chat__older" onClick={() => void older()} pending={loadingOlder}>
             {loadingOlder ? chatCopy.loadingOlder : chatCopy.older}
-          </button>
+          </PendingButton>
         ) : null}
         {chat.failed ? (
           <div className="chat__empty">

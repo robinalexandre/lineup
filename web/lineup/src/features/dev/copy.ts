@@ -32,7 +32,7 @@ const fr = {
   prOpen: 'Ouverte',
 
   section: {
-    attention: 'À traiter',
+    attention: 'À toi',
     review: 'À relire',
     others: 'En attente des autres',
     ready: 'Approuvées, en attente de fusion',
@@ -41,7 +41,6 @@ const fr = {
     readyCount: (n: number) => `${n} ${pluralFr(n,'prête à fusionner', 'prêtes à fusionner')}`,
     collapsed: 'replié',
     expanded: 'déplié',
-    header: (title: string, n: number) => `${title} (${n})`,
   },
   repoLabel: (repo: string) => `Dépôt ${repo}`,
 
@@ -116,7 +115,7 @@ const fr = {
     push: 'push',
     unknown: 'autre',
   } as Record<string, string>,
-  runAcked: 'acquitté',
+  runAcked: 'masqué',
   runLastSeen: (time: string) => `vu pour la dernière fois à ${time}`,
   runRunningSentence: (duration: string) => `En cours depuis ${duration}.`,
   runRerunOffline: 'Relancer : indisponible hors ligne.',
@@ -196,16 +195,16 @@ const fr = {
   state: {
     conflict: (target: string) => `Conflit avec ${target}.`,
     failedChecks: (names: string) => `En échec\u202f: ${names}`,
-    acked: 'Acquittée jusqu’à ce qu’elle change',
-    ackedUntil: (day: string) => `Acquittée jusqu’au ${day}`,
+    acked: 'Masquée jusqu’au prochain changement',
+    ackedUntil: (day: string) => `Masquée jusqu’au ${day}`,
     parked: 'De côté',
     parkedSince: (day: string) => `De côté depuis le ${day}`,
-    runAcked: 'Acquitté jusqu’à ce qu’il change',
-    runAckedUntil: (day: string) => `Acquitté jusqu’au ${day}`,
+    runAcked: 'Masqué jusqu’au prochain changement',
+    runAckedUntil: (day: string) => `Masqué jusqu’au ${day}`,
   },
   ackPhrase: {
-    until: (day: string) => `acquittée jusqu’au ${day}`,
-    open: 'acquittée jusqu’à ce qu’elle change',
+    until: (day: string) => `masquée jusqu’au ${day}`,
+    open: 'masquée jusqu’au prochain changement',
   },
 
   ado: {
@@ -250,9 +249,10 @@ const fr = {
   },
 
   action: {
-    ack: 'Acquitter',
-    ackOptions: 'Acquitter…',
-    ackRepo: 'Tout acquitter pour ce dépôt',
+    ack: 'Masquer pour l’instant',
+    ackTooltip: 'Revient au prochain changement (A)',
+    ackOptions: 'Masquer avec une date, une note ou un rappel…',
+    ackRepo: 'Tout masquer pour ce dépôt',
     approve: 'Approuver',
     copyLink: 'Copier le lien',
     copyPrompt: 'Copier le prompt',
@@ -266,7 +266,7 @@ const fr = {
     openGithub: 'Ouvrir sur GitHub',
     park: 'Mettre de côté',
     parkOptions: 'Mettre de côté…',
-    reactivate: 'Réactiver',
+    reactivate: 'Réafficher',
     read: 'Lu',
     rerun: 'Relancer',
     rerunCi: 'Relancer la CI',
@@ -290,19 +290,19 @@ const fr = {
   },
 
   toast: {
-    acked: (ref: string) => `${ref} acquittée`,
-    ackedRepo: (repo: string) => `PR de ${repo} acquittées`,
+    acked: (ref: string) => `${ref} masquée`,
+    ackedRepo: (repo: string) => `PR de ${repo} masquées`,
     approved: (ref: string) => `${ref} approuvée`,
     merged: (ref: string) => `${ref} fusionnée`,
     parked: (ref: string) => `${ref} mise de côté`,
-    reactivated: (ref: string) => `${ref} réactivée`,
+    reactivated: (ref: string) => `${ref} réaffichée`,
     resumed: (ref: string) => `${ref} reprise`,
     stopped: (ref: string) => `${ref} n’est plus suivie`,
     tracked: (ref: string) => `${ref} suivie`,
     rerun: (name: string) => `${name} relancé`,
     rerunCi: 'Contrôles relancés',
-    runAcked: (title: string) => `${title} acquitté`,
-    runReactivated: (title: string) => `${title} réactivé`,
+    runAcked: (title: string) => `${title} masqué`,
+    runReactivated: (title: string) => `${title} réaffiché`,
     issueStopped: (ref: string) => `${ref} n’est plus suivie`,
     issuesRepo: (repo: string) => `Issues de ${repo} plus suivies`,
     linkCopied: 'Lien copié',
@@ -334,7 +334,7 @@ const fr = {
   },
 
   ack: {
-    title: 'Acquitter',
+    title: 'Masquer pour l’instant',
     hasUntil: 'Jusqu’à une date',
     untilLabel: 'Jusqu’au',
     untilFooter: 'L’alerte revient ce jour-là, ou plus tôt si la PR change.',
@@ -351,7 +351,7 @@ const fr = {
     title: 'Mettre de côté',
     why: 'Pourquoi ?',
     placeholder: 'En attente d’une décision…',
-    footer: 'La PR quitte « À traiter » jusqu’à ce que tu la reprennes.',
+    footer: 'La PR quitte « À toi » jusqu’à ce que tu la reprennes.',
   },
 
   delegate: {
@@ -686,7 +686,7 @@ const en: typeof fr = {
   prOpen: 'Open',
 
   section: {
-    attention: 'To handle',
+    attention: 'Needs you',
     review: 'To review',
     others: 'Waiting on others',
     ready: 'Approved, waiting to merge',
@@ -695,7 +695,6 @@ const en: typeof fr = {
     readyCount: (n: number) => `${n} ready to merge`,
     collapsed: 'collapsed',
     expanded: 'expanded',
-    header: (title: string, n: number) => `${title} (${n})`,
   },
   repoLabel: (repo: string) => `Repository ${repo}`,
 
@@ -769,7 +768,7 @@ const en: typeof fr = {
     push: 'push',
     unknown: 'other',
   },
-  runAcked: 'acknowledged',
+  runAcked: 'hidden',
   runLastSeen: (time: string) => `last seen at ${time}`,
   runRunningSentence: (duration: string) => `Running for ${duration}.`,
   runRerunOffline: 'Rerun: unavailable offline.',
@@ -849,16 +848,16 @@ const en: typeof fr = {
   state: {
     conflict: (target: string) => `Conflict with ${target}.`,
     failedChecks: (names: string) => `Failed: ${names}`,
-    acked: 'Acknowledged until it changes',
-    ackedUntil: (day: string) => `Acknowledged until ${day}`,
+    acked: 'Hidden until it changes',
+    ackedUntil: (day: string) => `Hidden until ${day}`,
     parked: 'Set aside',
     parkedSince: (day: string) => `Set aside since ${day}`,
-    runAcked: 'Acknowledged until it changes',
-    runAckedUntil: (day: string) => `Acknowledged until ${day}`,
+    runAcked: 'Hidden until it changes',
+    runAckedUntil: (day: string) => `Hidden until ${day}`,
   },
   ackPhrase: {
-    until: (day: string) => `acknowledged until ${day}`,
-    open: 'acknowledged until it changes',
+    until: (day: string) => `hidden until ${day}`,
+    open: 'hidden until it changes',
   },
 
   ado: {
@@ -903,9 +902,10 @@ const en: typeof fr = {
   },
 
   action: {
-    ack: 'Acknowledge',
-    ackOptions: 'Acknowledge…',
-    ackRepo: 'Acknowledge all for this repository',
+    ack: 'Hide for now',
+    ackTooltip: 'Comes back at the next change (A)',
+    ackOptions: 'Hide with a date, a note or a reminder…',
+    ackRepo: 'Hide all for this repository',
     approve: 'Approve',
     copyLink: 'Copy link',
     copyPrompt: 'Copy prompt',
@@ -919,7 +919,7 @@ const en: typeof fr = {
     openGithub: 'Open on GitHub',
     park: 'Set aside',
     parkOptions: 'Set aside…',
-    reactivate: 'Reactivate',
+    reactivate: 'Show again',
     read: 'Mark as read',
     rerun: 'Rerun',
     rerunCi: 'Rerun CI',
@@ -943,19 +943,19 @@ const en: typeof fr = {
   },
 
   toast: {
-    acked: (ref: string) => `${ref} acknowledged`,
-    ackedRepo: (repo: string) => `${repo} PRs acknowledged`,
+    acked: (ref: string) => `${ref} hidden`,
+    ackedRepo: (repo: string) => `${repo} PRs hidden`,
     approved: (ref: string) => `${ref} approved`,
     merged: (ref: string) => `${ref} merged`,
     parked: (ref: string) => `${ref} set aside`,
-    reactivated: (ref: string) => `${ref} reactivated`,
+    reactivated: (ref: string) => `${ref} shown again`,
     resumed: (ref: string) => `${ref} resumed`,
     stopped: (ref: string) => `${ref} is no longer tracked`,
     tracked: (ref: string) => `${ref} tracked`,
     rerun: (name: string) => `${name} rerun`,
     rerunCi: 'Checks rerun',
-    runAcked: (title: string) => `${title} acknowledged`,
-    runReactivated: (title: string) => `${title} reactivated`,
+    runAcked: (title: string) => `${title} hidden`,
+    runReactivated: (title: string) => `${title} shown again`,
     issueStopped: (ref: string) => `${ref} is no longer tracked`,
     issuesRepo: (repo: string) => `${repo} issues no longer tracked`,
     linkCopied: 'Link copied',
@@ -987,7 +987,7 @@ const en: typeof fr = {
   },
 
   ack: {
-    title: 'Acknowledge',
+    title: 'Hide for now',
     hasUntil: 'Until a date',
     untilLabel: 'Until',
     untilFooter: 'The alert comes back that day, or sooner if the PR changes.',
@@ -1004,7 +1004,7 @@ const en: typeof fr = {
     title: 'Set aside',
     why: 'Why?',
     placeholder: 'Waiting for a decision…',
-    footer: 'The PR leaves “To handle” until you resume it.',
+    footer: 'The PR leaves “Needs you” until you resume it.',
   },
 
   delegate: {
@@ -1338,7 +1338,7 @@ const es: typeof fr = {
   prOpen: 'Abierta',
 
   section: {
-    attention: 'Por atender',
+    attention: 'Te necesitan',
     review: 'Por revisar',
     others: 'Esperando a otros',
     ready: 'Aprobadas, esperando la fusión',
@@ -1347,7 +1347,6 @@ const es: typeof fr = {
     readyCount: (n: number) => `${n} ${pluralEs(n, 'lista para fusionar', 'listas para fusionar')}`,
     collapsed: 'contraída',
     expanded: 'desplegada',
-    header: (title: string, n: number) => `${title} (${n})`,
   },
   repoLabel: (repo: string) => `Repositorio ${repo}`,
 
@@ -1423,7 +1422,7 @@ const es: typeof fr = {
     push: 'push',
     unknown: 'otro',
   },
-  runAcked: 'reconocida',
+  runAcked: 'oculta',
   runLastSeen: (time: string) => `vista por última vez a las ${time}`,
   runRunningSentence: (duration: string) => `En curso desde hace ${duration}.`,
   runRerunOffline: 'Relanzar: no disponible sin conexión.',
@@ -1503,16 +1502,16 @@ const es: typeof fr = {
   state: {
     conflict: (target: string) => `Conflicto con ${target}.`,
     failedChecks: (names: string) => `Ha fallado: ${names}`,
-    acked: 'Reconocida hasta que cambie',
-    ackedUntil: (day: string) => `Reconocida hasta el ${day}`,
+    acked: 'Oculta hasta que cambie',
+    ackedUntil: (day: string) => `Oculta hasta el ${day}`,
     parked: 'Apartada',
     parkedSince: (day: string) => `Apartada desde el ${day}`,
-    runAcked: 'Reconocida hasta que cambie',
-    runAckedUntil: (day: string) => `Reconocida hasta el ${day}`,
+    runAcked: 'Oculta hasta que cambie',
+    runAckedUntil: (day: string) => `Oculta hasta el ${day}`,
   },
   ackPhrase: {
-    until: (day: string) => `reconocida hasta el ${day}`,
-    open: 'reconocida hasta que cambie',
+    until: (day: string) => `oculta hasta el ${day}`,
+    open: 'oculta hasta que cambie',
   },
 
   ado: {
@@ -1557,9 +1556,10 @@ const es: typeof fr = {
   },
 
   action: {
-    ack: 'Reconocer',
-    ackOptions: 'Reconocer…',
-    ackRepo: 'Reconocer todo en este repositorio',
+    ack: 'Ocultar por ahora',
+    ackTooltip: 'Vuelve con el próximo cambio (A)',
+    ackOptions: 'Ocultar con fecha, nota o recordatorio…',
+    ackRepo: 'Ocultar todo en este repositorio',
     approve: 'Aprobar',
     copyLink: 'Copiar enlace',
     copyPrompt: 'Copiar prompt',
@@ -1597,19 +1597,19 @@ const es: typeof fr = {
   },
 
   toast: {
-    acked: (ref: string) => `${ref} reconocida`,
-    ackedRepo: (repo: string) => `PR de ${repo} reconocidas`,
+    acked: (ref: string) => `${ref} oculta`,
+    ackedRepo: (repo: string) => `PR de ${repo} ocultas`,
     approved: (ref: string) => `${ref} aprobada`,
     merged: (ref: string) => `${ref} fusionada`,
     parked: (ref: string) => `${ref} apartada`,
-    reactivated: (ref: string) => `${ref} reactivada`,
+    reactivated: (ref: string) => `${ref} visible de nuevo`,
     resumed: (ref: string) => `${ref} retomada`,
     stopped: (ref: string) => `Ya no sigues ${ref}`,
     tracked: (ref: string) => `Ahora sigues ${ref}`,
     rerun: (name: string) => `Se relanzó ${name}`,
     rerunCi: 'Comprobaciones relanzadas',
-    runAcked: (title: string) => `${title} reconocida`,
-    runReactivated: (title: string) => `${title} reactivada`,
+    runAcked: (title: string) => `${title} oculta`,
+    runReactivated: (title: string) => `${title} visible de nuevo`,
     issueStopped: (ref: string) => `Ya no sigues ${ref}`,
     issuesRepo: (repo: string) => `Ya no sigues los issues de ${repo}`,
     linkCopied: 'Enlace copiado',
@@ -1641,7 +1641,7 @@ const es: typeof fr = {
   },
 
   ack: {
-    title: 'Reconocer',
+    title: 'Ocultar por ahora',
     hasUntil: 'Hasta una fecha',
     untilLabel: 'Hasta',
     untilFooter: 'La alerta vuelve ese día, o antes si la PR cambia.',
@@ -1658,7 +1658,7 @@ const es: typeof fr = {
     title: 'Apartar',
     why: '¿Por qué?',
     placeholder: 'Esperando una decisión…',
-    footer: 'La PR sale de «Por atender» hasta que la retomes.',
+    footer: 'La PR sale de «Te necesitan» hasta que la retomes.',
   },
 
   delegate: {
@@ -1993,7 +1993,7 @@ const zh: typeof fr = {
   prOpen: '开放中',
 
   section: {
-    attention: '待处理',
+    attention: '需要你处理',
     review: '待审查',
     others: '等待他人',
     ready: '已批准，等待合并',
@@ -2002,7 +2002,6 @@ const zh: typeof fr = {
     readyCount: (n: number) => `${n} 个可以合并`,
     collapsed: '已折叠',
     expanded: '已展开',
-    header: (title: string, n: number) => `${title} (${n})`,
   },
   repoLabel: (repo: string) => `仓库 ${repo}`,
 
@@ -2076,7 +2075,7 @@ const zh: typeof fr = {
     push: '推送',
     unknown: '其他',
   },
-  runAcked: '已确认',
+  runAcked: '已隐藏',
   runLastSeen: (time: string) => `最后见于 ${time}`,
   runRunningSentence: (duration: string) => `已运行 ${duration}。`,
   runRerunOffline: '重新运行：离线时不可用。',
@@ -2156,16 +2155,16 @@ const zh: typeof fr = {
   state: {
     conflict: (target: string) => `与 ${target} 冲突。`,
     failedChecks: (names: string) => `失败：${names}`,
-    acked: '已确认，直到有变化',
-    ackedUntil: (day: string) => `已确认至${day}`,
+    acked: '已隐藏，直到有变化',
+    ackedUntil: (day: string) => `已隐藏至${day}`,
     parked: '已搁置',
     parkedSince: (day: string) => `自${day}起搁置`,
-    runAcked: '已确认，直到有变化',
-    runAckedUntil: (day: string) => `已确认至${day}`,
+    runAcked: '已隐藏，直到有变化',
+    runAckedUntil: (day: string) => `已隐藏至${day}`,
   },
   ackPhrase: {
-    until: (day: string) => `已确认至${day}`,
-    open: '已确认，直到有变化',
+    until: (day: string) => `已隐藏至${day}`,
+    open: '已隐藏，直到有变化',
   },
 
   ado: {
@@ -2210,9 +2209,10 @@ const zh: typeof fr = {
   },
 
   action: {
-    ack: '确认',
-    ackOptions: '确认…',
-    ackRepo: '确认此仓库的全部',
+    ack: '暂时隐藏',
+    ackTooltip: '下次有变化时会重新显示 (A)',
+    ackOptions: '隐藏并设置日期、备注或提醒…',
+    ackRepo: '隐藏此仓库的全部',
     approve: '批准',
     copyLink: '复制链接',
     copyPrompt: '复制提示词',
@@ -2226,7 +2226,7 @@ const zh: typeof fr = {
     openGithub: '在 GitHub 上打开',
     park: '搁置',
     parkOptions: '搁置…',
-    reactivate: '重新激活',
+    reactivate: '重新显示',
     read: '标为已读',
     rerun: '重新运行',
     rerunCi: '重新运行 CI',
@@ -2250,19 +2250,19 @@ const zh: typeof fr = {
   },
 
   toast: {
-    acked: (ref: string) => `${ref} 已确认`,
-    ackedRepo: (repo: string) => `${repo} 的 PR 已确认`,
+    acked: (ref: string) => `${ref} 已隐藏`,
+    ackedRepo: (repo: string) => `${repo} 的 PR 已隐藏`,
     approved: (ref: string) => `${ref} 已批准`,
     merged: (ref: string) => `${ref} 已合并`,
     parked: (ref: string) => `${ref} 已搁置`,
-    reactivated: (ref: string) => `${ref} 已重新激活`,
+    reactivated: (ref: string) => `${ref} 已重新显示`,
     resumed: (ref: string) => `${ref} 已恢复`,
     stopped: (ref: string) => `已不再跟踪 ${ref}`,
     tracked: (ref: string) => `已跟踪 ${ref}`,
     rerun: (name: string) => `${name} 已重新运行`,
     rerunCi: '检查已重新运行',
-    runAcked: (title: string) => `${title} 已确认`,
-    runReactivated: (title: string) => `${title} 已重新激活`,
+    runAcked: (title: string) => `${title} 已隐藏`,
+    runReactivated: (title: string) => `${title} 已重新显示`,
     issueStopped: (ref: string) => `已不再跟踪 ${ref}`,
     issuesRepo: (repo: string) => `已不再跟踪 ${repo} 的议题`,
     linkCopied: '链接已复制',
@@ -2294,7 +2294,7 @@ const zh: typeof fr = {
   },
 
   ack: {
-    title: '确认',
+    title: '暂时隐藏',
     hasUntil: '直到某个日期',
     untilLabel: '直到',
     untilFooter: '警报会在那天再次出现；如果 PR 有变化，会更早出现。',
@@ -2311,7 +2311,7 @@ const zh: typeof fr = {
     title: '搁置',
     why: '为什么？',
     placeholder: '等待决定…',
-    footer: '在你恢复之前，这个 PR 不会出现在“待处理”中。',
+    footer: '在你恢复之前，这个 PR 不会出现在“需要你处理”中。',
   },
 
   delegate: {

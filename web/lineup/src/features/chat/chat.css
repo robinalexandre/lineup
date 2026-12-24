@@ -156,7 +156,8 @@
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: var(--space-s) max(var(--screen-margin), calc((100% - var(--chat-measure)) / 2)) var(--space-xxl);
+  /* The same left edge as the header and the composer. */
+  padding: var(--space-s) calc(max(0px, (100% - var(--chat-measure)) / 2) + var(--screen-margin)) var(--space-xxl);
   scrollbar-gutter: stable;
   scrollbar-width: thin;
   scrollbar-color: var(--separator-strong) transparent;
@@ -681,16 +682,19 @@
   min-height: 36px;
   border-radius: var(--radius-md);
 }
-.button--confirm {
-  background: var(--status-attention);
+/* Darkened so white text reads at 4.5:1 in every theme. */
+.button.button--confirm {
+  background: color-mix(in srgb, var(--status-attention) 75%, #000000);
   color: #ffffff;
 }
-.button--confirm:hover {
-  background: var(--status-attention);
-  filter: brightness(1.08);
+.button.button--confirm:hover {
+  background: color-mix(in srgb, var(--status-attention) 70%, #000000);
 }
 .proposal-card__decline {
   margin-left: auto;
+}
+/* Two classes: base.css loads last and its .button--plain would repaint it in the tint. */
+.button--plain.proposal-card__decline {
   color: var(--status-attention-text);
 }
 .proposal-card__hint {
@@ -802,7 +806,7 @@
   min-height: 36px;
   border-radius: var(--radius-md);
 }
-.email-proposal__decline {
+.button--plain.email-proposal__decline {
   color: var(--status-attention-text);
 }
 .email-proposal__hint {
@@ -920,7 +924,7 @@
   min-height: 36px;
   border-radius: var(--radius-md);
 }
-.proof-proposal__actions .proof-proposal__decline {
+.proof-proposal__actions .button--plain.proof-proposal__decline {
   color: var(--status-attention-text);
 }
 .proof-proposal__state {
@@ -1119,6 +1123,11 @@
   }
   .proposal-card__actions .button {
     flex: 1 1 100%;
+    min-height: 44px;
+  }
+  .proposal-card .email-proposal__actions .button,
+  .proposal-card .proof-proposal__actions .button {
+    min-height: 44px;
   }
   .proposal-card__decline {
     margin-left: 0;

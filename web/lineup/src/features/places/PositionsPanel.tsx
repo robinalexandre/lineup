@@ -163,8 +163,8 @@ export function PositionsPanel({ zones = [] }: { zones?: LocationZone[] }) {
         ) : null}
       </div>
       {status && !reason && !history ? (
-        <button type="button" className="places-action" onClick={() => void unlock()} disabled={working}>
-          <Icon name="lock" size={14} />
+        <button type="button" className="places-action" onClick={() => void unlock()} disabled={working} aria-busy={working || undefined}>
+          {working ? <span className="pending-button__spinner" aria-hidden="true" /> : <Icon name="lock" size={14} />}
           {working ? copy.unlocking : copy.unlock}
         </button>
       ) : null}
@@ -227,7 +227,8 @@ function StayList({ history, onMore, working }: { history: LocationHistory; onMo
       {history.pending > 0 ? <p className="t-footnote t-secondary">{copy.pending}</p> : null}
       <p className="t-footnote t-secondary">{copy.kept(history.retention_days)}</p>
       {history.next_to ? (
-        <button type="button" className="places-action" onClick={onMore} disabled={working}>
+        <button type="button" className="places-action" onClick={onMore} disabled={working} aria-busy={working || undefined}>
+          {working ? <span className="pending-button__spinner" aria-hidden="true" /> : null}
           {copy.more}
         </button>
       ) : null}

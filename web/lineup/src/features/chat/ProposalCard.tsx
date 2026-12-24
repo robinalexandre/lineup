@@ -3,8 +3,9 @@
  * what it will do, then Accepter la sélection, Tout accepter, and Refuser: what is ticked,
  * or everything when nothing tells the actions apart
  * (docs/hub-api.md §20.5). Only these buttons approve; each action goes by its number and
- * rev, so what runs is exactly what is shown. After a hostile read nothing is ticked, and
- * approving everything asks a second click. An email to send has its own buttons instead.
+ * rev, so what runs is exactly what is shown. After a hostile read nothing is ticked, there
+ * is no Accept all, and accepting the selection asks a second click. An email to send has its
+ * own buttons instead.
  */
 
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
@@ -19,6 +20,7 @@ import { chatCopy } from './copy';
 import { EmailProposal } from './EmailProposal';
 import { ProofProposal } from './ProofProposal';
 import { useNow } from '../../shared/hooks';
+import { modLabel } from '../../shell/sessionKeys';
 
 const GLYPH: Record<CardItem['status'], IconName> = {
   pending: 'waiting',
@@ -49,12 +51,12 @@ export function ProposalCard({ items: sent, onDecide, note, title }: CardProps) 
   const plain = items.filter((item) => !isEmailItem(item) && !isProofItem(item));
   const waiting = pendingItems(items).length;
   const pending = pendingItems(plain);
-  const read = cardRead(plain);
   const warning = cardRead(items);
   const pendingKey = pending.map((i) => `${i.number}:${i.rev}`).join(',');
   const [selected, setSelected] = useState<Set<number>>(() => defaultSelection(plain));
   const [busy, setBusy] = useState<Decision | 'all' | null>(null);
-  const [confirmAll, setConfirmAll] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [declining, setDeclining] = useState<number | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const headingId = useId();
   const seen = useRef(pendingKey);
@@ -64,7 +66,7 @@ export function ProposalCard({ items: sent, onDecide, note, title }: CardProps) 
     seen.current = pendingKey;
     // The list changed under the card (a 409, an expiry): keep only what still waits.
     setSelected((current) => new Set(pending.filter((i) => current.has(i.number)).map((i) => i.number)));
-    setConfirmAll(false);
+    setConfirming(false);
   }, [pendingKey, pending]);
 
   const chosen = useMemo(() => pending.filter((i) => selected.has(i.number)), [pending, selected]);
@@ -78,7 +80,7 @@ export function ProposalCard({ items: sent, onDecide, note, title }: CardProps) 
         decision,
         which.map((i) => ({ number: i.number, rev: i.rev })),
       );
-      setConfirmAll(false);
+      setConfirming(false);
     } catch (error) {
       if (isHubError(error, 'proposal_changed')) setProblem(chatCopy.card.changed);
       else if (isHubError(error, 'busy')) setProblem(chatCopy.card.busy(assistantName()));
@@ -90,31 +92,34 @@ export function ProposalCard({ items: sent, onDecide, note, title }: CardProps) 
   }
 
   const declinesSome = chosen.length > 0 && chosen.length < pending.length;
+  const hostile = warning === 'hostile';
 
-  function approveAll(clicks: number) {
-    if (read === 'hostile' && !confirmAll) {
-      setConfirmAll(true);
+  function approveSelected(clicks: number) {
+    if (hostile && chosen.length && !confirming) {
+      setConfirming(true);
       return;
     }
     // The second half of a double-click confirms nothing.
-    if (read === 'hostile' && clicks > 1) return;
-    void run('approve', pending, 'all');
+    if (hostile && clicks > 1) return;
+    void run('approve', chosen, 'approve');
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLElement>) {
     if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
       event.preventDefault();
-      void run('approve', chosen, 'approve');
+      if (!event.repeat) approveSelected(0);
     }
   }
 
-  const toggle = (number: number) =>
+  const toggle = (number: number) => {
+    setConfirming(false);
     setSelected((current) => {
       const next = new Set(current);
       if (next.has(number)) next.delete(number);
       else next.add(number);
       return next;
     });
+  };
 
   return (
     <section
@@ -169,14 +174,18 @@ export function ProposalCard({ items: sent, onDecide, note, title }: CardProps) 
                   {open ? (
                     <>
                       <span className="proposal-item__state t-footnote">{unshown}</span>
-                      <button
-                        type="button"
-                        className="button button--plain email-proposal__decline"
-                        onClick={() => void run('decline', [item], 'decline')}
-                        disabled={busy !== null}
+                      <PendingButton
+                        className="button--plain email-proposal__decline"
+                        onClick={() => {
+                          setDeclining(item.number);
+                          void run('decline', [item], 'decline');
+                        }}
+                        pending={busy === 'decline' && declining === item.number}
+                        expecting="seconds"
+                        disabled={busy !== null && !(busy === 'decline' && declining === item.number)}
                       >
                         {isProofItem(item) ? chatCopy.proof.decline : chatCopy.email.dontSend}
-                      </button>
+                      </PendingButton>
                     </>
                   ) : (
                     <span className="proposal-item__state t-footnote">
@@ -225,33 +234,38 @@ export function ProposalCard({ items: sent, onDecide, note, title }: CardProps) 
           <PendingButton
             pending={busy === 'approve'}
             expecting="seconds"
-            className="button--primary"
-            onClick={() => void run('approve', chosen, 'approve')}
+            className={confirming ? 'button--confirm' : hostile ? undefined : 'button--primary'}
+            onClick={(event) => approveSelected(event.detail)}
             disabled={!chosen.length || (busy !== null && busy !== 'approve')}
             aria-keyshortcuts="Control+Enter Meta+Enter"
           >
-            {chatCopy.card.approveSelected(chosen.length)}
+            {confirming ? chatCopy.card.confirmSelected(chosen.length) : chatCopy.card.approveSelected(chosen.length)}
           </PendingButton>
+          {hostile ? null : (
+            <PendingButton
+              pending={busy === 'all'}
+              expecting="seconds"
+              onClick={() => void run('approve', pending, 'all')}
+              disabled={busy !== null && busy !== 'all'}
+            >
+              {chatCopy.card.approveAll}
+            </PendingButton>
+          )}
           <PendingButton
-            pending={busy === 'all'}
+            className={`${hostile ? 'button--primary' : 'button--plain'} proposal-card__decline`}
+            onClick={() => {
+              setDeclining(null);
+              void run('decline', declinesSome ? chosen : pending, 'decline');
+            }}
+            pending={busy === 'decline' && declining === null}
             expecting="seconds"
-            className={confirmAll ? 'button--confirm' : undefined}
-            onClick={(event) => approveAll(event.detail)}
-            disabled={busy !== null && busy !== 'all'}
-          >
-            {confirmAll ? chatCopy.card.confirmAll : chatCopy.card.approveAll}
-          </PendingButton>
-          <button
-            type="button"
-            className="button button--plain proposal-card__decline"
-            onClick={() => void run('decline', declinesSome ? chosen : pending, 'decline')}
-            disabled={busy !== null}
+            disabled={busy !== null && !(busy === 'decline' && declining === null)}
           >
             {declinesSome ? chatCopy.card.decline : chatCopy.card.declineAll}
-          </button>
+          </PendingButton>
         </div>
       ) : null}
-      {pending.length ? <p className="proposal-card__hint t-caption">{note ?? chatCopy.card.shortcut}</p> : null}
+      {pending.length ? <p className="proposal-card__hint t-caption">{note ?? chatCopy.card.shortcut(modLabel('Enter'))}</p> : null}
       {problem ? (
         <p className="proposal-card__problem t-footnote" role="alert">
           {problem}

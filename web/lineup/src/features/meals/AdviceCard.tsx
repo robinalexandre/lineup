@@ -5,6 +5,7 @@ import { Link } from 'react-router';
 import type { Advice } from '../../api/meals';
 import { paths } from '../../app/links';
 import { Icon } from '../../design/Icon';
+import { PendingButton } from '../../design/PendingButton';
 import { commonCopy } from '../../shared/copy';
 import { clock } from '../../shared/format';
 import { mealsCopy as copy } from './copy';
@@ -28,17 +29,17 @@ export function AdviceCard({ view, readOnly, onAsk }: { view: AdviceView; readOn
   if (view.kind === 'ask') {
     return (
       <div className="meals-advice-ask">
-        <button
-          type="button"
-          className="button button--plain meals-advice-ask__button"
-          disabled={readOnly || sending}
-          aria-busy={sending || undefined}
+        <PendingButton
+          className="button--plain meals-advice-ask__button"
+          pending={sending}
+          expecting="seconds"
+          disabled={readOnly}
           title={readOnly ? commonCopy.state.unavailableOffline : undefined}
           onClick={() => void ask()}
         >
           <Icon name="sparkles" size={14} />
           {copy.advice.ask}
-        </button>
+        </PendingButton>
       </div>
     );
   }
@@ -108,16 +109,17 @@ export function AdviceCard({ view, readOnly, onAsk }: { view: AdviceView; readOn
             copy.advice.stale
           ) : null}
         </p>
-        <button
-          type="button"
-          className="button button--plain meals-advice__again"
-          disabled={readOnly || busy || sending}
+        <PendingButton
+          className="button--plain meals-advice__again"
+          pending={sending}
+          expecting="seconds"
+          disabled={readOnly || busy}
           title={readOnly ? commonCopy.state.unavailableOffline : undefined}
           onClick={() => void ask()}
         >
           <Icon name="refresh" size={13} />
           {copy.advice.again}
-        </button>
+        </PendingButton>
       </div>
     </section>
   );

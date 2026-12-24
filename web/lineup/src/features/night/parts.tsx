@@ -10,6 +10,7 @@ import type { BackState } from '../chat/AssistantCard';
 import { isHubError } from '../../api/errors';
 import { Dialog } from '../../design/Dialog';
 import { Icon } from '../../design/Icon';
+import { PendingButton } from '../../design/PendingButton';
 import { errorMessage } from '../../shared/copy';
 import { commonCopy } from '../../shared/copy';
 import { nightCopy } from './copy';
@@ -20,11 +21,14 @@ import './night.css';
 export function NightPage({
   title,
   intro,
+  saidAbove = false,
   back,
   children,
 }: {
   title: string;
   intro: string;
+  /** The toolbar's line already says it on a wide screen. */
+  saidAbove?: boolean;
   /** A screen one step under another: the way back to it. */
   back?: { to: string; label: string };
   children: ReactNode;
@@ -41,10 +45,10 @@ export function NightPage({
         </Link>
       ) : null}
       <header className="night__head">
-        <h1 className="t-large-title" id={titleId}>
+        <h1 className="t-large-title screen-title" id={titleId}>
           {title}
         </h1>
-        <p className="t-secondary">{intro}</p>
+        <p className={`t-secondary${saidAbove ? ' night__intro--said' : ''}`}>{intro}</p>
       </header>
       {children}
     </section>
@@ -96,14 +100,14 @@ export function RewordDialog({
           <button type="button" className="button" onClick={onClose}>
             {nightCopy.cancel}
           </button>
-          <button
-            type="button"
-            className="button button--primary"
+          <PendingButton
+            className="button--primary"
             onClick={() => void save()}
-            disabled={busy || words.length === 0 || words === initial}
+            pending={busy}
+            disabled={!busy && (words.length === 0 || words === initial)}
           >
             {nightCopy.save}
-          </button>
+          </PendingButton>
         </>
       }
     >

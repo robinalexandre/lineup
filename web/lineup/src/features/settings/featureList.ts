@@ -27,7 +27,7 @@ export const GROUP_ORDER = [
   'web_browser',
 ] as const;
 
-const DOCS = 'https://lineup-agent.tech/docs/';
+export const DOCS = 'https://lineup-agent.tech/docs/';
 
 export function setIn(feature: FeatureState): 'app' | 'device' | 'server' {
   return feature.set_in ?? (feature.name === 'push' ? 'device' : 'app');

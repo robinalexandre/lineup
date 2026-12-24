@@ -168,9 +168,15 @@ export function ProofProposal({ item, proof, now, onDecide }: ProofProposalProps
   }
 
   const declineButton = (
-    <button type="button" className="button button--plain proof-proposal__decline" onClick={() => void decline()} disabled={busy !== null}>
+    <PendingButton
+      className="button--plain proof-proposal__decline"
+      onClick={() => void decline()}
+      pending={busy === 'decline'}
+      expecting="seconds"
+      disabled={busy !== null && busy !== 'decline'}
+    >
       {chatCopy.proof.decline}
-    </button>
+    </PendingButton>
   );
 
   return (

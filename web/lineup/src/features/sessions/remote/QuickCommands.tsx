@@ -10,6 +10,7 @@ import { hub } from '../../../api/hub';
 import { putQuickCommands, type QuickCommandLimits, type QuickCommands } from '../../../api/sessionsRemote';
 import { Dialog } from '../../../design/Dialog';
 import { Icon } from '../../../design/Icon';
+import { PendingButton } from '../../../design/PendingButton';
 import { commonCopy } from '../../../shared/copy';
 import { useToast } from '../../../shared/toast';
 import { remoteCopy } from './copy';
@@ -122,6 +123,7 @@ function QuickCommandsDialog({
     });
 
   const save = async () => {
+    if (saving) return;
     setChecked(true);
     if (quickProblem(drafts, limits)) return;
     setSaving(true);
@@ -154,9 +156,9 @@ function QuickCommandsDialog({
           <button type="button" className="button" onClick={onClose}>
             {commonCopy.cancel}
           </button>
-          <button type="button" className="button button--primary" onClick={() => void save()} disabled={saving}>
+          <PendingButton className="button--primary" onClick={() => void save()} pending={saving} expecting="seconds">
             {saving ? copy.saving : copy.save}
-          </button>
+          </PendingButton>
         </>
       }
     >

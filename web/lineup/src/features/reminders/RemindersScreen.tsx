@@ -13,11 +13,11 @@ import { getReminder, type Reminder } from '../../api/reminders';
 import type { Space } from '../../api/types';
 import { paths } from '../../app/links';
 import { ConfirmDialog } from '../../design/Dialog';
-import { Banner, EmptyState, FreshnessChip, ListDetail, ListSection, SkeletonRow } from '../../design/components';
+import { CreateButton, Banner, EmptyState, FreshnessChip, ListDetail, ListSection, SectionHeader, SkeletonRow } from '../../design/components';
 import { Icon } from '../../design/Icon';
 import { commonCopy, errorMessage } from '../../shared/copy';
 import { bannerText } from '../../shared/freshness';
-import { useNow } from '../../shared/hooks';
+import { useNarrow, useNow } from '../../shared/hooks';
 import { focusedRowId, useScreenKeys } from '../../shared/keys';
 import { notesErrorMessage } from '../../shared/notesErrors';
 import { useScope } from '../../shared/scope';
@@ -134,6 +134,7 @@ export function RemindersScreen() {
   });
 
   useNewParam(Boolean(data) && !readOnly, () => setPrompt({ kind: 'new' }));
+  const narrow = useNarrow();
   const ask = (next: Prompt) => setPrompt(next);
   const close = () => setPrompt(null);
 
@@ -199,12 +200,12 @@ export function RemindersScreen() {
           const showsGroups = section.groups.length > 1;
           return (
             <section key={section.kind} className="reminders-section" aria-labelledby={`reminders-${section.kind}`}>
-              <h2 className="reminders-section__title t-section-header" id={`reminders-${section.kind}`}>
-                <span>{sectionTitle[section.kind]}</span>
-                <span className="reminders-section__count" aria-label={copy.count(section.count)}>
-                  {section.count}
-                </span>
-              </h2>
+              <SectionHeader
+                id={`reminders-${section.kind}`}
+                title={sectionTitle[section.kind]}
+                count={section.count}
+                countLabel={copy.count(section.count)}
+              />
               {section.groups.map((group) => (
                 <div key={group.key} className="reminders-group">
                   {showsGroups ? (
@@ -222,21 +223,15 @@ export function RemindersScreen() {
         })}
         {sections.past.length > 0 ? (
           <section className="reminders-section" aria-labelledby="reminders-past">
-            <h2 className="reminders-section__title t-section-header" id="reminders-past">
-              <button
-                type="button"
-                className="reminders-fold"
-                aria-expanded={showsPast}
-                aria-controls="reminders-past-rows"
-                onClick={() => setShowsPast((open) => !open)}
-              >
-                <span>{copy.section.past}</span>
-                <span className="reminders-section__count" aria-label={copy.count(sections.past.length)}>
-                  {sections.past.length}
-                </span>
-                <Icon name={showsPast ? 'chevronDown' : 'chevronRight'} size={11} />
-              </button>
-            </h2>
+            <SectionHeader
+              id="reminders-past"
+              title={copy.section.past}
+              count={sections.past.length}
+              countLabel={copy.count(sections.past.length)}
+              expanded={showsPast}
+              controls="reminders-past-rows"
+              onToggle={() => setShowsPast((open) => !open)}
+            />
             {showsPast ? (
               <ul className="list-section__rows" id="reminders-past-rows">
                 {rows({ key: 'past', name: '', icon: 'general', reminders: sections.past }, null)}
@@ -256,17 +251,8 @@ export function RemindersScreen() {
   const list = (
     <div className="reminders" data-list>
       <header className="reminders__header">
-        <h1 className="t-title2">{title}</h1>
-        <button
-          type="button"
-          className="button button--icon"
-          aria-label={copy.new}
-          title={`${copy.new} (N)`}
-          disabled={readOnly || !data}
-          onClick={() => ask({ kind: 'new' })}
-        >
-          <Icon name="plus" size={18} />
-        </button>
+        <h1 className="t-title2 screen-title">{title}</h1>
+        {narrow ? <CreateButton label={copy.new} disabled={readOnly || !data} onClick={() => ask({ kind: 'new' })} /> : null}
       </header>
       {data && !readOnly ? <QuickAdd space={space ?? (scope === 'all' ? 'perso' : scope)} now={now} /> : null}
       {failure || stale ? (

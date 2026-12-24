@@ -14,6 +14,7 @@ import { automationsRoutes } from '../features/automations/routes';
 import { chatRoutes } from '../features/chat/routes';
 import { devRoutes } from '../features/dev/routes';
 import { handoffsRoutes } from '../features/handoffs/routes';
+import { helpRoutes } from '../features/help/routes';
 import { healthRoutes } from '../features/health/routes';
 import { knowledgeRoutes } from '../features/knowledge/routes';
 import { mailRoutes } from '../features/mail/routes';
@@ -101,6 +102,7 @@ export const shellRoutes: RouteObject[] = [
   ...bankHubRoutes,
   ...gated('models', modelsRoutes),
   ...settingsRoutes,
+  ...helpRoutes,
   ...reposRoutes,
   ...trackersRoutes,
   ...githubProjectsRoutes,

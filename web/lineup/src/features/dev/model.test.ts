@@ -11,6 +11,7 @@ import {
   prContext,
   prSections,
   primaryAction,
+  prSection,
   readsJob,
   waitingPhrase,
 } from './model';
@@ -20,13 +21,19 @@ const NOW = new Date('2026-11-26T14:35:00Z');
 const pr = (id: string): PullRequest => clone(devFixtures.dev.prs.find((item) => item.id === id)!);
 
 describe('the PR list model', () => {
+  it('keeps a PR with changes asked from us out of the approved ones', () => {
+    const asked = { ...pr(devFixtures.dev.prs[0]!.id), attention: false, parked: null, reviewed: true, status: 'open' as const };
+    expect(prSection({ ...asked, waiting_code: 'changes_from_us' })).toBe('others');
+    expect(prSection({ ...asked, waiting_code: 'merge' })).toBe('ready');
+  });
+
   it('sorts the PRs into the sections of DESIGN §6.2, in order', () => {
     const sections = prSections(devFixtures.dev);
     expect(sections.map((s) => [s.id, s.count])).toEqual([
       ['attention', 4],
       ['review', 2],
-      ['others', 3],
-      ['ready', 3],
+      ['others', 4],
+      ['ready', 2],
       ['parked', 1],
       ['recent', 3],
     ]);
@@ -62,7 +69,7 @@ describe('the PR list model', () => {
       'En attente de revue, puis CI à relancer',
     ]);
     expect(prContext(pr('widgets-412-117f2240'), NOW).map((p) => p.text)).toEqual(['#412', 'CI à réparer', '1 approbation']);
-    expect(prContext(pr('widgets-420-ad4b837e'), NOW).map((p) => p.text)).toContain('acquittée jusqu’à ce qu’elle change');
+    expect(prContext(pr('widgets-420-ad4b837e'), NOW).map((p) => p.text)).toContain('masquée jusqu’au prochain changement');
   });
 
   it('sums the CI up', () => {

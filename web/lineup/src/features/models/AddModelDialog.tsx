@@ -11,6 +11,7 @@ import { hub } from '../../api/hub';
 import { newIdempotencyKey } from '../../api/client';
 import { addModel, testNewModel, type Engine, type Model, type ModelProvider, type NewModel } from '../../api/models';
 import { Dialog, FieldProblem } from '../../design/Dialog';
+import { PendingButton } from '../../design/PendingButton';
 import { commonCopy } from '../../shared/copy';
 import { FormSection } from '../settings/AssistantParts';
 import { modelsCopy as copy } from './copy';
@@ -91,6 +92,7 @@ export function AddModelDialog({
   };
 
   const test = async () => {
+    if (busy) return;
     const found = check();
     setProblems(found);
     const sent = body();
@@ -108,6 +110,7 @@ export function AddModelDialog({
   };
 
   const save = async () => {
+    if (busy) return;
     const found = check();
     setProblems(found);
     const sent = body();
@@ -143,12 +146,12 @@ export function AddModelDialog({
           <button type="button" className="button" onClick={onClose}>
             {commonCopy.cancel}
           </button>
-          <button type="button" className="button" onClick={() => void test()} disabled={busy !== null || !provider}>
+          <PendingButton onClick={() => void test()} pending={busy === 'test'} expecting="seconds" disabled={busy === 'save' || !provider}>
             {busy === 'test' ? copy.sheet.testing : copy.sheet.test}
-          </button>
-          <button type="submit" form={formId} className="button button--primary" disabled={busy !== null || !provider}>
+          </PendingButton>
+          <PendingButton type="submit" form={formId} className="button--primary" pending={busy === 'save'} expecting="seconds" disabled={busy === 'test' || !provider}>
             {busy === 'save' ? copy.sheet.saving : copy.sheet.save}
-          </button>
+          </PendingButton>
         </>
       }
     >

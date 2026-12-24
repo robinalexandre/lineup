@@ -26,6 +26,7 @@ import { hub } from '../../api/hub';
 import { Banner, EmptyState, SkeletonRow } from '../../design/components';
 import { ConfirmDialog } from '../../design/Dialog';
 import { Icon } from '../../design/Icon';
+import { PendingButton } from '../../design/PendingButton';
 import { commonCopy } from '../../shared/copy';
 import { number, shortDate } from '../../shared/format';
 import { useToast } from '../../shared/toast';
@@ -84,8 +85,11 @@ function AnimalName({ animal, onSaved }: { animal: string | null; onSaved: () =>
   const [name, setName] = useState(animal ?? '');
   const [problem, setProblem] = useState<string | null>(null);
   useEffect(() => setName(animal ?? ''), [animal]);
+  const [saving, setSaving] = useState(false);
   const save = async (event: FormEvent) => {
     event.preventDefault();
+    if (saving) return;
+    setSaving(true);
     try {
       await nameAnimal(hub, name.trim() || null);
       setProblem(null);
@@ -93,6 +97,8 @@ function AnimalName({ animal, onSaved }: { animal: string | null; onSaved: () =>
       onSaved();
     } catch (error) {
       setProblem(problemText(error));
+    } finally {
+      setSaving(false);
     }
   };
   return (
@@ -102,9 +108,9 @@ function AnimalName({ animal, onSaved }: { animal: string | null; onSaved: () =>
       </label>
       <div className="animal-name__row">
         <input id="animal-name" className="input" value={name} maxLength={40} placeholder={copy.animal.placeholder} onChange={(event) => setName(event.target.value)} />
-        <button type="submit" className="button" disabled={(animal ?? '') === name.trim()}>
+        <PendingButton type="submit" pending={saving} disabled={!saving && (animal ?? '') === name.trim()}>
           {copy.animal.save}
-        </button>
+        </PendingButton>
       </div>
       {problem ? (
         <p className="t-footnote animal-problem" role="alert">
@@ -188,6 +194,7 @@ function AddRecordings({ wavOnly, onAdded }: { wavOnly: boolean; onAdded: () => 
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
+    if (progress) return;
     const words = context.trim();
     if (files.length === 0) return setProblems([copy.add.needFiles]);
     if (!words) return setProblems([copy.add.needContext]);
@@ -242,9 +249,9 @@ function AddRecordings({ wavOnly, onAdded }: { wavOnly: boolean; onAdded: () => 
         </p>
       ))}
       <div className="animal-card__actions">
-        <button type="submit" className="button button--primary" disabled={progress !== null}>
+        <PendingButton type="submit" className="button--primary" pending={progress !== null} expecting="long" stage={progress ? copy.add.sending(progress.done, progress.total) : undefined}>
           {progress ? copy.add.sending(progress.done, progress.total) : copy.add.submit}
-        </button>
+        </PendingButton>
       </div>
     </form>
   );
@@ -261,6 +268,7 @@ function InterpretCard({ training, onTaught }: { training: AnimalTraining; onTau
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
+    if (working) return;
     if (!file) return setProblem(copy.interpret.needFile);
     setProblem(null);
     setGuess(null);
@@ -278,8 +286,10 @@ function InterpretCard({ training, onTaught }: { training: AnimalTraining; onTau
     }
   };
 
+  const [teaching, setTeaching] = useState(false);
   const teach = async () => {
     if (!payload || !taught.trim()) return;
+    setTeaching(true);
     try {
       await addRecording(hub, taught.trim(), payload);
       toast.show({ text: copy.add.added(1) });
@@ -289,6 +299,8 @@ function InterpretCard({ training, onTaught }: { training: AnimalTraining; onTau
       onTaught();
     } catch (error) {
       setProblem(problemText(error));
+    } finally {
+      setTeaching(false);
     }
   };
 
@@ -307,9 +319,9 @@ function InterpretCard({ training, onTaught }: { training: AnimalTraining; onTau
         <>
           <FilePicker id="animal-interpret-file" label={copy.interpret.file} files={file ? [file] : []} onPick={(picked) => setFile(picked[0] ?? null)} />
           <div className="animal-card__actions">
-            <button type="submit" className="button button--primary" disabled={working}>
+            <PendingButton type="submit" className="button--primary" pending={working} expecting="seconds">
               {working ? copy.interpret.working : copy.interpret.submit}
-            </button>
+            </PendingButton>
           </div>
         </>
       )}
@@ -342,9 +354,9 @@ function InterpretCard({ training, onTaught }: { training: AnimalTraining; onTau
             <p className="t-caption t-secondary">{copy.interpret.teachHint}</p>
             <div className="animal-name__row">
               <input id="animal-teach-context" className="input" value={taught} maxLength={40} onChange={(event) => setTaught(event.target.value)} />
-              <button type="button" className="button" onClick={() => void teach()} disabled={!taught.trim()}>
+              <PendingButton onClick={() => void teach()} pending={teaching} expecting="seconds" disabled={!teaching && !taught.trim()}>
                 {copy.interpret.teachSubmit}
-              </button>
+              </PendingButton>
             </div>
           </div>
         </div>
@@ -382,13 +394,17 @@ function Recordings({ recordings, onChanged }: { recordings: AnimalRecording[]; 
     }
   };
 
+  const [removingId, setRemovingId] = useState<string | null>(null);
   const remove = async (recording: AnimalRecording) => {
+    setRemovingId(recording.id);
     try {
       await deleteRecording(hub, recording.id);
       toast.show({ text: copy.recordings.deleted });
       onChanged();
     } catch (error) {
       toast.show({ text: problemText(error) });
+    } finally {
+      setRemovingId(null);
     }
   };
 
@@ -406,6 +422,7 @@ function Recordings({ recordings, onChanged }: { recordings: AnimalRecording[]; 
               key={recording.id}
               recording={recording}
               playing={playing === recording.id}
+              removing={removingId === recording.id}
               onPlay={() => void play(recording)}
               onStop={stop}
               onDelete={() => setDoomed(recording)}
@@ -435,6 +452,7 @@ function Recordings({ recordings, onChanged }: { recordings: AnimalRecording[]; 
 function RecordingRow({
   recording,
   playing,
+  removing,
   onPlay,
   onStop,
   onDelete,
@@ -442,6 +460,7 @@ function RecordingRow({
 }: {
   recording: AnimalRecording;
   playing: boolean;
+  removing: boolean;
   onPlay: () => void;
   onStop: () => void;
   onDelete: () => void;
@@ -452,8 +471,11 @@ function RecordingRow({
   const [context, setContext] = useState(recording.context);
   const [problem, setProblem] = useState<string | null>(null);
 
+  const [saving, setSaving] = useState(false);
   const save = async (event: FormEvent) => {
     event.preventDefault();
+    if (saving) return;
+    setSaving(true);
     try {
       await relabelRecording(hub, recording.id, context.trim());
       setEditing(false);
@@ -462,6 +484,8 @@ function RecordingRow({
       onChanged();
     } catch (error) {
       setProblem(problemText(error));
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -472,9 +496,9 @@ function RecordingRow({
         {editing ? (
           <form className="animal-name__row" onSubmit={(event) => void save(event)}>
             <input className="input" aria-label={copy.recordings.relabel} value={context} maxLength={40} onChange={(event) => setContext(event.target.value)} autoFocus />
-            <button type="submit" className="button" disabled={!context.trim()}>
+            <PendingButton type="submit" pending={saving} disabled={!saving && !context.trim()}>
               {copy.recordings.relabelSave}
-            </button>
+            </PendingButton>
             <button type="button" className="button button--plain" onClick={() => setEditing(false)}>
               {commonCopy.cancel}
             </button>
@@ -498,9 +522,9 @@ function RecordingRow({
         <button type="button" className="button button--icon" aria-label={`${copy.recordings.relabel} ${name}`} title={copy.recordings.relabel} onClick={() => setEditing(true)}>
           <Icon name="pencil" size={16} />
         </button>
-        <button type="button" className="button button--icon" aria-label={`${copy.recordings.delete} ${name}`} title={copy.recordings.delete} onClick={onDelete}>
+        <PendingButton className="button--icon" aria-label={`${copy.recordings.delete} ${name}`} title={copy.recordings.delete} pending={removing} onClick={onDelete}>
           <Icon name="trash" size={16} />
-        </button>
+        </PendingButton>
       </div>
     </li>
   );

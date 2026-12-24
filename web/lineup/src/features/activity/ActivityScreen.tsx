@@ -10,7 +10,7 @@ import { Link } from 'react-router';
 import { newIdempotencyKey } from '../../api/client';
 import { createGoal, deleteGoal, activityQuery, updateGoal, type ActivityWeek, type Goal } from '../../api/goals';
 import { hub } from '../../api/hub';
-import { EmptyState, SkeletonRow } from '../../design/components';
+import { CreateButton, EmptyState, SkeletonRow } from '../../design/components';
 import { ConfirmDialog } from '../../design/Dialog';
 import { Icon } from '../../design/Icon';
 import { paths } from '../../app/links';
@@ -84,7 +84,7 @@ export function ActivityScreen() {
     <section className="activity" aria-labelledby="activity-title">
       <header className="activity__header">
         <div>
-          <h1 className="t-title2" id="activity-title">
+          <h1 className="t-title2 screen-title" id="activity-title">
             {copy.title}
           </h1>
           <p className="t-footnote t-secondary">{copy.subtitle}</p>
@@ -94,19 +94,14 @@ export function ActivityScreen() {
             {sportCopy.title}
           </Link>
         ) : null}
-        <button
-          type="button"
-          className="button button--icon"
-          aria-label={copy.goals.add}
-          title={copy.goals.add}
+        <CreateButton
+          label={copy.goals.add}
           disabled={!data}
           onClick={() => {
             key.current = null;
             setPrompt({ kind: 'new' });
           }}
-        >
-          <Icon name="plus" size={18} />
-        </button>
+        />
       </header>
 
       {query.error ? <AssistantProblem text={assistantErrorText(query.error, copy.off)} onRetry={() => void query.refetch()} /> : null}

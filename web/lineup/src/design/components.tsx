@@ -4,10 +4,11 @@
  * `ListSection`, `ListDetail`. Styles in `components.css`.
  */
 
-import type { KeyboardEvent, ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import type { Scope, Space } from '../api/types';
 import { commonCopy } from '../shared/copy';
+import { useNarrow } from '../shared/hooks';
 import { chipText, detailText, level, type Freshness } from '../shared/freshness';
 import type { WorkStatus } from '../shared/workStatus';
 import { Icon, type IconName } from './Icon';
@@ -180,6 +181,10 @@ export function ItemRow(props: ItemRowProps) {
     accessory,
     children,
   } = props;
+  const element = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (selected) element.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [selected]);
 
   const body = (
     <>
@@ -205,6 +210,11 @@ export function ItemRow(props: ItemRowProps) {
           <span className="row__context">
             {context.map((part, index) => (
               <span key={index} className="row__part">
+                {index > 0 ? (
+                  <span className="row__sep" aria-hidden="true">
+                    ·
+                  </span>
+                ) : null}
                 <span
                   className={[part.mono ? 't-mono' : '', part.tone ? `tone-text--${part.tone}` : '']
                     .filter(Boolean)
@@ -212,11 +222,6 @@ export function ItemRow(props: ItemRowProps) {
                 >
                   {part.text}
                 </span>
-                {index < context.length - 1 ? (
-                  <span className="row__sep" aria-hidden="true">
-                    ·
-                  </span>
-                ) : null}
               </span>
             ))}
             {capsules.map((capsule) => (
@@ -237,7 +242,7 @@ export function ItemRow(props: ItemRowProps) {
 
   const className = `row__link${selected ? ' is-selected' : ''}`;
   return (
-    <li className="row">
+    <li className="row" ref={element}>
       {to ? (
         <Link
           to={to}
@@ -263,15 +268,72 @@ export function ItemRow(props: ItemRowProps) {
   );
 }
 
+/**
+ * The header of a list section: its uppercase title, its count at the end and, when it folds,
+ * a chevron. `id` names the title, for the section's `aria-labelledby`.
+ */
+export function SectionHeader({
+  id,
+  title,
+  count,
+  countLabel,
+  lead,
+  note,
+  expanded = true,
+  onToggle,
+  controls,
+}: {
+  id?: string;
+  title: string;
+  count?: number;
+  countLabel?: string;
+  lead?: ReactNode;
+  note?: ReactNode;
+  expanded?: boolean;
+  onToggle?: () => void;
+  controls?: string;
+}) {
+  const content = (
+    <>
+      {lead}
+      <span className="section-header__title t-section-header" id={id}>
+        {title}
+      </span>
+      {note}
+      {count === undefined ? null : (
+        <span className="section-header__count t-caption" aria-label={countLabel}>
+          {count}
+        </span>
+      )}
+    </>
+  );
+  return (
+    <h2 className="section-header">
+      {onToggle ? (
+        <button type="button" className="section-header__line" aria-expanded={expanded} aria-controls={controls} onClick={onToggle}>
+          {content}
+          <Icon name={expanded ? 'chevronDown' : 'chevronRight'} size={11} />
+        </button>
+      ) : (
+        <span className="section-header__line">{content}</span>
+      )}
+    </h2>
+  );
+}
+
 /** A list section with its uppercase header (DESIGN §12.2), and a button at its end if any. */
 export function ListSection({
   title,
+  count,
+  countLabel,
   children,
   id,
   footer,
   action,
 }: {
   title?: string;
+  count?: number;
+  countLabel?: string;
   children: ReactNode;
   id?: string;
   footer?: ReactNode;
@@ -279,11 +341,7 @@ export function ListSection({
   action?: { label: string; onClick: () => void };
 }) {
   const headingId = id ? `${id}-title` : undefined;
-  const heading = title ? (
-    <h2 className="list-section__title t-section-header" id={headingId}>
-      {title}
-    </h2>
-  ) : null;
+  const heading = title ? <SectionHeader id={headingId} title={title} count={count} countLabel={countLabel} /> : null;
   return (
     <section className="list-section" aria-labelledby={headingId} id={id}>
       {heading && action ? (
@@ -449,27 +507,80 @@ export function ListDetail({
   hasSelection,
   backTo,
   backLabel,
+  ownHeader = false,
 }: {
   list: ReactNode;
   detail: ReactNode;
   hasSelection: boolean;
   backTo: string;
   backLabel: string;
+  /** The detail brings its own title bar, with Back (the transcript). */
+  ownHeader?: boolean;
 }) {
+  const narrow = useNarrow();
+  const [title, setTitle] = useState<string | null>(null);
+  const phone = narrow && hasSelection && !ownHeader;
   return (
     <div className={`list-detail${hasSelection ? ' has-selection' : ''}`}>
       <div className="list-detail__list" aria-label={backLabel}>
         {list}
       </div>
       <div className="list-detail__detail">
-        {hasSelection ? (
+        {phone ? (
+          <div className="detail-bar">
+            <Link to={backTo} className="button button--icon" aria-label={backLabel}>
+              <Icon name="back" size={20} />
+            </Link>
+            <span className="detail-bar__title t-headline">{title ?? backLabel}</span>
+          </div>
+        ) : hasSelection ? (
           <Link to={backTo} className="list-detail__back button button--plain">
             <Icon name="back" size={14} />
             {backLabel}
           </Link>
         ) : null}
-        {detail}
+        <DetailTitle.Provider value={setTitle}>{detail}</DetailTitle.Provider>
       </div>
+    </div>
+  );
+}
+
+const DetailTitle = createContext<(title: string | null) => void>(() => {});
+
+/** What the phone's title bar says for the open item, in place of the list's name. */
+export function useDetailTitle(title: string | null) {
+  const set = useContext(DetailTitle);
+  useEffect(() => {
+    set(title);
+    return () => set(null);
+  }, [set, title]);
+}
+
+/** A list's "New": in its header on a wide screen, floating above the tabs on a phone. */
+export function CreateButton({
+  label,
+  title = label,
+  disabled,
+  onClick,
+}: {
+  label: string;
+  title?: string;
+  disabled?: boolean;
+  onClick: () => void;
+}) {
+  const narrow = useNarrow();
+  return (
+    <button type="button" className={narrow ? 'fab' : 'button button--icon'} aria-label={label} title={title} disabled={disabled} onClick={onClick}>
+      <Icon name="plus" size={narrow ? 24 : 18} />
+    </button>
+  );
+}
+
+/** A phone's main actions for the open item, above the tabs. */
+export function BottomBar({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="bottom-bar" role="toolbar" aria-label={label}>
+      {children}
     </div>
   );
 }

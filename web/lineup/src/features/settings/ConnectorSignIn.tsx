@@ -11,6 +11,7 @@ import { SIGN_IN_CHANNEL, signedInOf, startConnectorSignIn, type SignedIn } from
 import { isHubError } from '../../api/errors';
 import { hub } from '../../api/hub';
 import { FieldProblem } from '../../design/Dialog';
+import { PendingButton } from '../../design/PendingButton';
 import { commonCopy } from '../../shared/copy';
 import { parseInstant, shortDate } from '../../shared/format';
 import { assistantErrorText } from './AssistantParts';
@@ -185,9 +186,9 @@ export function SignInForm({ onCancel }: { onCancel: () => void }) {
         <button type="button" className="button" onClick={onCancel}>
           {commonCopy.cancel}
         </button>
-        <button type="button" className="button button--primary" disabled={!complete || working} onClick={() => void start()}>
+        <PendingButton className="button--primary" pending={working} expecting="seconds" disabled={!complete && !working} onClick={() => void start()}>
           {working ? copy().starting : copy().start}
-        </button>
+        </PendingButton>
       </div>
     </div>
   );

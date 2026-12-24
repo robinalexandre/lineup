@@ -11,6 +11,7 @@ import { useState } from 'react';
 import { getDevServers, isStopping, stopDevServer, type DevServer } from '../../api/devServers';
 import { hub } from '../../api/hub';
 import { ConfirmDialog } from '../../design/Dialog';
+import { PendingButton } from '../../design/PendingButton';
 import { commonCopy } from '../../shared/copy';
 import { useToast } from '../../shared/toast';
 import { devServersCopy } from './devServersCopy';
@@ -61,14 +62,15 @@ export function DevServersStrip({ sessionId }: { sessionId: string }) {
                 {copy.open}
               </a>
             ) : null}
-            <button
-              type="button"
-              className="button button--plain"
-              disabled={isStopping(server) || stop.isPending}
+            <PendingButton
+              className="button--plain"
+              pending={isStopping(server)}
+              expecting="seconds"
+              disabled={stop.isPending && !isStopping(server)}
               onClick={() => setStopping(server)}
             >
               {isStopping(server) ? copy.stopping : copy.stop}
-            </button>
+            </PendingButton>
           </li>
         ))}
       </ul>

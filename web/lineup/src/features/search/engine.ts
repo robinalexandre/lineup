@@ -575,6 +575,7 @@ const PLACE_ALIASES: Partial<Record<PlaceId, string[]>> = {
   tasks: ['assistant', 'tâches', 'tasks'],
   places: ['zones', 'positions', 'maison', 'spots', 'house'],
   settings: ['préférences', 'paramètres', 'preferences', 'options'],
+  help: ['aide', 'documentation', 'docs'],
 };
 
 interface Verb {

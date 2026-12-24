@@ -12,7 +12,8 @@ const fr = {
   list: 'Liste des sessions',
 
   empty: 'Aucune session envoyée.',
-  emptyDetail: 'Le hook d’envoi n’a encore rien transmis.',
+  emptyDetail: 'Connecte un ordinateur\u202f: ses sessions de code apparaîtront ici.',
+  emptyConnect: 'Connecter un ordinateur',
   emptyFiltered: 'Aucune session pour ces filtres.',
   moreFailed: 'La suite n’a pas pu être chargée.',
 
@@ -30,7 +31,13 @@ const fr = {
     periodMonth: '30 jours',
     periodAll: 'Tout',
     clear: 'Effacer les filtres',
+    button: 'Filtrer',
+    grouped: 'Grouper par ordinateur et dépôt',
+    active: 'Filtres actifs',
+    everyKind: 'Automatisations incluses',
+    remove: (name: string) => `Retirer le filtre ${name}`,
   },
+  recentSection: 'Récentes',
 
   footer: {
     count: (n: number) => `${n} ${pluralFr(n,'session', 'sessions')}`,
@@ -51,7 +58,7 @@ const fr = {
       input: 'Attend ta réponse',
     } as Record<string, string>,
     fallback: 'Attend ta réponse',
-    answerThere: 'Réponds dans le terminal',
+    answerOn: (machine: string) => `Réponds sur ${machine}`,
   },
   row: {
     openNow: 'ouverte en ce moment',
@@ -272,7 +279,8 @@ const en: typeof fr = {
   list: 'Sessions list',
 
   empty: 'No session uploaded.',
-  emptyDetail: 'The upload hook hasn’t sent anything yet.',
+  emptyDetail: 'Connect a computer: its coding sessions will show up here.',
+  emptyConnect: 'Connect a computer',
   emptyFiltered: 'No session for these filters.',
   moreFailed: 'The rest couldn’t be loaded.',
 
@@ -290,7 +298,13 @@ const en: typeof fr = {
     periodMonth: '30 days',
     periodAll: 'All',
     clear: 'Clear filters',
+    button: 'Filter',
+    grouped: 'Group by computer and repo',
+    active: 'Active filters',
+    everyKind: 'Automations included',
+    remove: (name: string) => `Remove the ${name} filter`,
   },
+  recentSection: 'Recent',
 
   footer: {
     count: (n: number) => `${n} ${pluralEn(n, 'session', 'sessions')}`,
@@ -306,10 +320,10 @@ const en: typeof fr = {
       question: 'Asks you a question',
       plan: 'Plan to approve',
       auth: 'Sign-in needed',
-      input: 'Waits for your answer',
+      input: 'Waiting for your answer',
     },
-    fallback: 'Waits for your answer',
-    answerThere: 'Answer in the terminal',
+    fallback: 'Waiting for your answer',
+    answerOn: (machine: string) => `Answer on ${machine}`,
   },
   row: {
     openNow: 'open right now',
@@ -529,7 +543,8 @@ const es: typeof fr = {
   list: 'Lista de sesiones',
 
   empty: 'Ninguna sesión enviada.',
-  emptyDetail: 'El hook de envío aún no ha enviado nada.',
+  emptyDetail: 'Conecta un ordenador: sus sesiones de código aparecerán aquí.',
+  emptyConnect: 'Conectar un ordenador',
   emptyFiltered: 'Ninguna sesión con estos filtros.',
   moreFailed: 'No se pudo cargar el resto.',
 
@@ -547,7 +562,13 @@ const es: typeof fr = {
     periodMonth: '30 días',
     periodAll: 'Todo',
     clear: 'Borrar filtros',
+    button: 'Filtrar',
+    grouped: 'Agrupar por ordenador y repositorio',
+    active: 'Filtros activos',
+    everyKind: 'Automatizaciones incluidas',
+    remove: (name: string) => `Quitar el filtro ${name}`,
   },
+  recentSection: 'Recientes',
 
   footer: {
     count: (n: number) => `${n} ${pluralEs(n, 'sesión', 'sesiones')}`,
@@ -566,7 +587,7 @@ const es: typeof fr = {
       input: 'Espera tu respuesta',
     },
     fallback: 'Espera tu respuesta',
-    answerThere: 'Responde en el terminal',
+    answerOn: (machine: string) => `Responde en ${machine}`,
   },
   row: {
     openNow: 'abierta ahora mismo',
@@ -786,7 +807,8 @@ const zh: typeof fr = {
   list: '会话列表',
 
   empty: '还没有上传任何会话。',
-  emptyDetail: '上传钩子还没有发送任何内容。',
+  emptyDetail: '连接一台电脑，它的编程会话就会显示在这里。',
+  emptyConnect: '连接电脑',
   emptyFiltered: '没有符合这些筛选条件的会话。',
   moreFailed: '其余内容无法加载。',
 
@@ -804,7 +826,13 @@ const zh: typeof fr = {
     periodMonth: '30 天',
     periodAll: '全部',
     clear: '清除筛选',
+    button: '筛选',
+    grouped: '按电脑和仓库分组',
+    active: '已启用的筛选',
+    everyKind: '包含自动化',
+    remove: (name: string) => `移除筛选：${name}`,
   },
+  recentSection: '最近',
 
   footer: {
     count: (n: number) => `${n} 个会话`,
@@ -820,10 +848,10 @@ const zh: typeof fr = {
       question: '向你提问',
       plan: '计划待确认',
       auth: '需要登录',
-      input: '等你回答',
+      input: '等你回复',
     },
-    fallback: '等你回答',
-    answerThere: '请在终端中回答',
+    fallback: '等你回复',
+    answerOn: (machine: string) => `请在 ${machine} 上回答`,
   },
   row: {
     openNow: '当前已打开',

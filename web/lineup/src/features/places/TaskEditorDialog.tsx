@@ -7,6 +7,7 @@ import { useId, useState } from 'react';
 import { zoneSource, type LocationZone, type ZoneKind, type ZoneTaskForm } from '../../api/location';
 import { Dialog } from '../../design/Dialog';
 import { Icon } from '../../design/Icon';
+import { PendingButton } from '../../design/PendingButton';
 import { commonCopy } from '../../shared/copy';
 import { AssistantProblem, SwitchRow } from '../settings/AssistantParts';
 import { placesCopy, taskCopy as copy } from './copy';
@@ -30,7 +31,8 @@ export function TaskEditorDialog({
 }) {
   const ids = useId();
   const [draft, setDraft] = useState(initial);
-  const [busy, setBusy] = useState(false);
+  const [running, setRunning] = useState<'save' | 'run' | 'delete' | null>(null);
+  const busy = running !== null;
   const [problem, setProblem] = useState<string | null>(null);
   const [started, setStarted] = useState(false);
   const form = taskForm(draft, zones);
@@ -40,19 +42,20 @@ export function TaskEditorDialog({
   const toggle = (id: string, on: boolean) =>
     setDraft((current) => ({ ...current, zones: on ? [...current.zones, id] : current.zones.filter((zone) => zone !== id) }));
 
-  const perform = async (action: () => Promise<string | null>) => {
-    setBusy(true);
+  const perform = async (name: 'save' | 'delete', action: () => Promise<string | null>) => {
+    if (busy) return;
+    setRunning(name);
     const failed = await action();
-    setBusy(false);
+    setRunning(null);
     if (failed) setProblem(failed);
     else onClose();
   };
 
   const run = async () => {
     if (!onRun) return;
-    setBusy(true);
+    setRunning('run');
     const failed = await onRun();
-    setBusy(false);
+    setRunning(null);
     setProblem(failed);
     setStarted(failed === null);
   };
@@ -66,9 +69,9 @@ export function TaskEditorDialog({
           <button type="button" className="button" onClick={onClose}>
             {commonCopy.cancel}
           </button>
-          <button type="submit" form={`${ids}-form`} className="button button--primary" disabled={busy || form === null}>
+          <PendingButton type="submit" form={`${ids}-form`} className="button--primary" pending={running === 'save'} disabled={running === null ? form === null : running !== 'save'}>
             {placesCopy.save}
-          </button>
+          </PendingButton>
         </>
       }
     >
@@ -78,7 +81,7 @@ export function TaskEditorDialog({
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
-          if (form) void perform(() => onSave(form));
+          if (form) void perform('save', () => onSave(form));
         }}
       >
         {problem ? <AssistantProblem text={problem} /> : null}
@@ -173,8 +176,8 @@ export function TaskEditorDialog({
         {onRun ? (
           <section className="form-section">
             <div className="form-card">
-              <button type="button" className="places-action" disabled={busy} onClick={() => void run()}>
-                <Icon name="play" size={14} />
+              <button type="button" className="places-action" disabled={busy} aria-busy={running === 'run' || undefined} onClick={() => void run()}>
+                {running === 'run' ? <span className="pending-button__spinner" aria-hidden="true" /> : <Icon name="play" size={14} />}
                 {copy.run}
               </button>
             </div>
@@ -190,8 +193,10 @@ export function TaskEditorDialog({
               type="button"
               className="places-action places-action--destructive"
               disabled={busy}
-              onClick={() => void perform(onDelete)}
+              aria-busy={running === 'delete' || undefined}
+              onClick={() => void perform('delete', onDelete)}
             >
+              {running === 'delete' ? <span className="pending-button__spinner" aria-hidden="true" /> : null}
               {copy.delete}
             </button>
           </div>

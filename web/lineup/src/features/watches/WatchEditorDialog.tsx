@@ -11,6 +11,7 @@ import {
   type WatchPlace,
 } from '../../api/watches';
 import { Dialog } from '../../design/Dialog';
+import { PendingButton } from '../../design/PendingButton';
 import { commonCopy } from '../../shared/copy';
 import { AssistantProblem, SwitchRow } from '../settings/AssistantParts';
 import { watchesCopy as copy } from './copy';
@@ -56,6 +57,7 @@ export function WatchEditorDialog({
   };
 
   const submit = async () => {
+    if (busy) return;
     const checked = inputOf(draft, catalog, places, metres);
     if ('error' in checked) {
       setProblem(checked.error);
@@ -107,9 +109,9 @@ export function WatchEditorDialog({
           <button type="button" className="button" onClick={onClose}>
             {commonCopy.cancel}
           </button>
-          <button type="submit" form={`${ids}-form`} className="button button--primary" disabled={busy || !draft.query.trim()}>
+          <PendingButton type="submit" form={`${ids}-form`} className="button--primary" pending={busy} disabled={!draft.query.trim() && !busy}>
             {watch ? copy.form.save : copy.form.create}
-          </button>
+          </PendingButton>
         </>
       }
     >

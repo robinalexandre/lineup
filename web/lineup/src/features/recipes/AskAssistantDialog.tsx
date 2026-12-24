@@ -13,6 +13,7 @@ import { newIdempotencyKey } from '../../api/client';
 import { sendAssistantRequest } from '../../api/assistant';
 import { Dialog } from '../../design/Dialog';
 import { Icon } from '../../design/Icon';
+import { PendingButton } from '../../design/PendingButton';
 import { commonCopy, errorMessage } from '../../shared/copy';
 import { number } from '../../shared/format';
 import { useToast } from '../../shared/toast';
@@ -101,10 +102,10 @@ export function AskAssistantDialog({
           <button type="button" className="button" onClick={onClose}>
             {commonCopy.cancel}
           </button>
-          <button type="submit" form={`${ids}-form`} className="button button--primary" disabled={!trimmed || sending}>
+          <PendingButton type="submit" form={`${ids}-form`} className="button--primary" pending={sending} expecting="seconds" disabled={!trimmed && !sending}>
             <Icon name="paperplane" size={14} />
             {copy.ask.send}
-          </button>
+          </PendingButton>
         </>
       }
     >

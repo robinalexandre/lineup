@@ -13,6 +13,7 @@ import { logRequests, type LogCircuit, type LogIn, type WorkoutGuide, type Worko
 import { isHubError } from '../../api/errors';
 import { ConfirmDialog } from '../../design/Dialog';
 import { Icon } from '../../design/Icon';
+import { PendingButton } from '../../design/PendingButton';
 import { commonCopy, errorMessage } from '../../shared/copy';
 import { sendOrQueue } from '../../shared/optimistic';
 import { savedRunStore } from '../../shared/persoState';
@@ -274,9 +275,9 @@ export function Bilan({
       </section>
 
       <div className="bilan__actions">
-        <button type="button" className="button button--primary bilan__save" disabled={saving} onClick={() => void save()}>
+        <PendingButton className="button--primary bilan__save" pending={saving} onClick={() => void save()}>
           {copy.bilan.save}
-        </button>
+        </PendingButton>
         <button type="button" className="runner__text-button" onClick={() => setDiscarding(true)}>
           {copy.bilan.discard}
         </button>

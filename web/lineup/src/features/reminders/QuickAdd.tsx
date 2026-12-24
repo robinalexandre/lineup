@@ -76,6 +76,7 @@ export function QuickAdd({ space, now }: { space: Space; now: Date }) {
         aria-label={copy.quickAdd.label}
         aria-describedby={hintId}
         disabled={sending}
+        aria-busy={sending || undefined}
         enterKeyHint="done"
       />
       <span id={hintId} className="quick-add__preview t-caption t-secondary" aria-live="polite">

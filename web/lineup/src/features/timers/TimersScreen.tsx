@@ -9,7 +9,7 @@ import { Link } from 'react-router';
 import { paths } from '../../app/links';
 import { EmptyState } from '../../design/components';
 import { Icon } from '../../design/Icon';
-import { useNow } from '../../shared/hooks';
+import { useNarrow, useNow } from '../../shared/hooks';
 import { focusedRowId, useScreenKeys } from '../../shared/keys';
 import { isRunning, remainingMs, sortedTimers, timers, useTimers, type KitchenTimer } from '../../shared/timers';
 import { useToast } from '../../shared/toast';
@@ -31,6 +31,7 @@ export function TimersScreen() {
   const toast = useToast();
   const [creating, setCreating] = useState(false);
   useNewParam(true, () => setCreating(true));
+  const narrow = useNarrow();
 
   const sorted = sortedTimers(all, now);
   const ringing = sorted.filter((timer) => timer.done);
@@ -71,16 +72,18 @@ export function TimersScreen() {
   return (
     <div className="timers" data-list>
       <header className="timers__header">
-        <h1 className="t-title2">{copy.title}</h1>
-        <button
-          type="button"
-          className="button button--icon"
-          aria-label={copy.newTimer}
-          title={`${copy.newTimer} (N)`}
-          onClick={() => setCreating(true)}
-        >
-          <Icon name="plus" size={18} />
-        </button>
+        <h1 className="t-title2 screen-title">{copy.title}</h1>
+        {narrow ? (
+          <button
+            type="button"
+            className="button button--icon"
+            aria-label={copy.newTimer}
+            title={copy.newTimer}
+            onClick={() => setCreating(true)}
+          >
+            <Icon name="plus" size={18} />
+          </button>
+        ) : null}
       </header>
 
       {ringing.length > 0 ? (

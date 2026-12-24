@@ -92,7 +92,8 @@ describe('Reminders in English', () => {
   it('shows the new reminder form, its custom repetition and its checks', async () => {
     open('/reminder?space=perso');
     await screen.findAllByRole('checkbox');
-    await userEvent.click(screen.getAllByRole('button', { name: 'New reminder' })[0]!);
+    await userEvent.click(screen.getByRole('button', { name: 'New' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Reminder' }));
     const dialog = screen.getByRole('dialog', { name: 'New reminder' });
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
     expect(within(dialog).getByText('A title is needed.')).toBeInTheDocument();

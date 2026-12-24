@@ -25,6 +25,7 @@ import { remoteErrorText } from '../model';
 import { trusted } from '../queries';
 import { useManagedWorktrees, WORKTREES_KEY, worktreesOffered } from './queries';
 import { worktreesCopy } from './copy';
+import { PendingButton } from '../../../../design/PendingButton';
 
 const UNITS = ['B', 'KB', 'MB', 'GB', 'TB'];
 
@@ -219,7 +220,7 @@ function WorktreeRow({
     dirty ? (copy.states[worktree.local] ?? copy.states.unknown) : copy.clean,
   ].filter((line): line is string => line !== null);
   const showConfirm = confirming || needsForce;
-  const working = pending(request) && recent;
+  const working = Boolean(pending(request) && recent);
   return (
     <li>
       <span className="remote-cleanup__name">{[worktree.repo, worktree.branch].filter(Boolean).join(' · ') || worktree.id}</span>
@@ -259,9 +260,9 @@ function WorktreeRow({
         </div>
       ) : (
         <div className="remote-worktrees__actions">
-          <button type="button" className="button" disabled={!enabled || blocked || working} onClick={onAsk}>
+          <PendingButton pending={working} expecting="seconds" disabled={!working && (!enabled || blocked)} onClick={onAsk}>
             {copy.remove}
-          </button>
+          </PendingButton>
         </div>
       )}
     </li>
@@ -354,9 +355,9 @@ function BranchRow({
         </div>
       ) : (
         <div className="remote-worktrees__actions">
-          <button type="button" className="button" disabled={!enabled || working} onClick={onAsk}>
+          <PendingButton pending={working} expecting="seconds" disabled={!working && !enabled} onClick={onAsk}>
             {copy.deleteBranch}
-          </button>
+          </PendingButton>
         </div>
       )}
     </li>

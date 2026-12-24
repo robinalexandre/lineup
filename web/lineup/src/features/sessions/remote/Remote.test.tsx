@@ -528,9 +528,9 @@ describe('the rights granted', () => {
 });
 
 describe('the badge on Sessions', () => {
-  it('counts the prompts waiting on every computer', async () => {
+  it('counts the sessions that need the user, two prompts of one session once', async () => {
     open('/today');
     const sidebar = await screen.findByRole('complementary', { name: 'Sidebar' });
-    expect(await within(sidebar).findByLabelText('2 requests waiting')).toHaveTextContent('2');
+    expect(await within(sidebar).findByTitle('1 needs you')).toHaveTextContent('1');
   });
 });

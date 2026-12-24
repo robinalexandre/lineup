@@ -12,6 +12,7 @@ import { hub } from '../../api/hub';
 import { isHubError } from '../../api/errors';
 import { fillCode, fillLogin, loginField, vaultFill, type Filled, type LoginField, type VaultName } from '../../api/services';
 import { commonCopy } from '../../shared/copy';
+import { PendingButton } from '../../design/PendingButton';
 import { Dialog, FieldProblem } from '../../design/Dialog';
 import { featuresCopy as copy } from './copy';
 
@@ -84,6 +85,7 @@ export function PasswordFillDialog({
   const [code, setCode] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
   const [working, setWorking] = useState(false);
+  const [vaultInUse, setVaultInUse] = useState<string | null>(null);
   const alive = useRef(true);
   /** The fill being checked for a code step: cancelling the check does not undo it. */
   const checked = useRef<{ answer: Filled; passwordSent: boolean } | null>(null);
@@ -228,9 +230,9 @@ export function PasswordFillDialog({
             <button type="button" className="button" onClick={close}>
               {commonCopy.cancel}
             </button>
-            <button type="submit" form={formId} className="button button--primary" disabled={working}>
+            <PendingButton type="submit" form={formId} className="button--primary" pending={working && vaultInUse === null} disabled={vaultInUse !== null} expecting="seconds">
               {working ? copy.fill.sending : copy.fill.codeSend}
-            </button>
+            </PendingButton>
           </>
         }
       >
@@ -274,9 +276,9 @@ export function PasswordFillDialog({
           <button type="button" className="button" onClick={close}>
             {commonCopy.cancel}
           </button>
-          <button type="submit" form={formId} className="button button--primary" disabled={working}>
+          <PendingButton type="submit" form={formId} className="button--primary" pending={working && vaultInUse === null} disabled={vaultInUse !== null} expecting="seconds">
             {working ? copy.fill.sending : copy.fill.send}
-          </button>
+          </PendingButton>
         </>
       }
     >
@@ -322,9 +324,19 @@ export function PasswordFillDialog({
       <p className="t-footnote t-secondary">{copy.fill.footnote}</p>
       {fromChat ? <p className="t-footnote t-secondary">{copy.fill.chatFootnote}</p> : null}
       {field.vaults.map((vault) => (
-        <button key={vault} type="button" className="button button--plain" disabled={working} onClick={() => void run(() => vaultFill(hub, origin, fromChat), true)}>
+        <PendingButton
+          key={vault}
+          className="button--plain"
+          pending={vaultInUse === vault}
+          disabled={working && vaultInUse !== vault}
+          expecting="seconds"
+          onClick={() => {
+            setVaultInUse(vault);
+            void run(() => vaultFill(hub, origin, fromChat), true).finally(() => setVaultInUse(null));
+          }}
+        >
           {copy.fill.vault(VAULT_NAMES[vault])}
-        </button>
+        </PendingButton>
       ))}
     </Dialog>
   );

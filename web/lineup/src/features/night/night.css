@@ -7,8 +7,13 @@
   display: grid;
   gap: var(--space-xs);
 }
+@media (min-width: 761px) {
+  .night__intro--said {
+    display: none;
+  }
+}
 .night__subhead {
-  padding: var(--space-s) var(--space-m) 0;
+  padding: var(--space-l) var(--space-m) var(--space-xxs);
   color: var(--label-secondary);
   font-size: var(--text-footnote);
   font-weight: 600;
@@ -16,9 +21,13 @@
 .night__subhead--plain {
   font-weight: 400;
 }
-.night__link {
+.night .assistant-row {
+  align-items: center;
+}
+.assistant-row.night__link {
   display: flex;
   align-items: center;
+  justify-content: flex-start;
   gap: var(--space-s);
   color: var(--assistant-text);
   font-weight: 600;

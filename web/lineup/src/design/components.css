@@ -90,14 +90,46 @@
 .list-section {
   margin-bottom: var(--section-gap);
 }
-.list-section__title {
+.section-header__line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-s);
+  width: 100%;
+  min-height: 24px;
   padding: 0 var(--space-s) var(--space-xs);
+  border: 0;
+  background: transparent;
+  color: var(--label-secondary);
+  font: inherit;
+  text-align: start;
+}
+.section-header__title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.section-header__count {
+  margin-inline-start: auto;
+  font-weight: 600;
+}
+.section-header__line > .icon {
+  flex: none;
+}
+.section-header__count + .icon {
+  margin: 0;
+}
+.section-header__line:not(:has(.section-header__count)) > .icon:last-child {
+  margin-inline-start: auto;
 }
 .list-section__header {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: var(--space-s);
+}
+.list-section__header > .section-header {
+  flex: 1;
 }
 .list-section__action {
   min-height: 28px;
@@ -133,6 +165,11 @@ a.row__link:hover {
 .row__link.is-selected,
 a.row__link[aria-current='page'] {
   background: var(--fill-selected);
+}
+/* The selected fill takes some contrast from muted small text: give it back. */
+:is(.row__link.is-selected, a.row__link[aria-current='page']) .t-caption,
+.sidebar__item.is-active :is(.t-caption, .sidebar__count) {
+  color: color-mix(in srgb, var(--label) 30%, var(--label-secondary));
 }
 .row__link:focus-visible {
   outline: 2px solid var(--tint);
@@ -184,11 +221,28 @@ a.row__link[aria-current='page'] {
   color: var(--label-secondary);
   min-width: 0;
 }
+/* Each part carries the "·" before it; the one that starts a line is pulled out and clipped. */
+.row__context:has(> .row__part) {
+  margin-left: -1em;
+  clip-path: inset(0 0 0 1em);
+}
 .row__part {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   max-width: 100%;
+}
+.row__part:first-child {
+  padding-left: 1em;
+}
+.row__context .row__part .row__sep {
+  display: inline-block;
+  width: 1em;
+  margin: 0;
+  text-align: center;
+}
+.row__context:has(> .row__part) .capsule {
+  margin-left: 1.2em;
 }
 .row__sep {
   margin: 0 0.35em;
@@ -396,6 +450,61 @@ a.row__link[aria-current='page'] {
   }
 }
 
+/* A phone's open item: one title bar with Back, its main actions above the tabs. */
+.detail-bar {
+  position: sticky;
+  top: calc(-1 * var(--space-l));
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: var(--space-s);
+  min-height: var(--toolbar-height);
+  margin: calc(-1 * var(--space-l)) calc(-1 * var(--screen-margin)) var(--space-l);
+  padding: calc(var(--space-xs) + env(safe-area-inset-top)) var(--space-s) var(--space-xs);
+  border-bottom: 1px solid var(--separator);
+  background: var(--bg-toolbar);
+}
+.detail-bar > .button {
+  flex: none;
+  color: var(--tint);
+}
+.detail-bar__title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.shell--narrow .shell__main:has(.detail-bar) > .toolbar {
+  display: none;
+}
+.list-detail__detail:has(.bottom-bar) {
+  padding-bottom: calc(var(--toolbar-height) + var(--space-3xl));
+}
+.bottom-bar {
+  position: fixed;
+  inset: auto 0 calc(53px + env(safe-area-inset-bottom)) 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: var(--space-s);
+  padding: var(--space-s) var(--space-m);
+  border-top: 1px solid var(--separator);
+  background: var(--bg-toolbar);
+}
+.bottom-bar > .button:first-child {
+  flex: 1;
+  justify-content: center;
+}
+.bottom-bar > .menu:last-child,
+.bottom-bar > .dev-menu:last-child {
+  margin-left: auto;
+}
+.bottom-bar .menu__list,
+.bottom-bar .dev-menu__list {
+  top: auto;
+  bottom: calc(100% + 4px);
+}
+
 /* Images of the hub (HubImage) */
 .hub-image {
   display: block;
@@ -417,6 +526,11 @@ a.row__link[aria-current='page'] {
 }
 .pending-button__cell > * {
   grid-area: 1 / 1;
+}
+.pending-button__cell > :first-child:has(> svg) {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
 }
 .pending-button__hidden {
   visibility: hidden;
@@ -444,4 +558,30 @@ a.row__link[aria-current='page'] {
   .pending-button__spinner {
     animation-duration: 2.4s;
   }
+}
+
+/* The phone's floating "New", above the tabs. The page keeps room for the last row. */
+.fab {
+  position: fixed;
+  right: var(--space-l);
+  bottom: calc(53px + env(safe-area-inset-bottom) + var(--space-l));
+  z-index: 6;
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--tint);
+  color: var(--tint-contrast);
+  box-shadow: var(--shadow-float);
+  cursor: pointer;
+}
+.fab:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.list-detail__list:has(.fab),
+.shell--narrow .shell__main:has(.projects .fab, .activity .fab) {
+  padding-bottom: calc(56px + var(--space-3xl));
 }

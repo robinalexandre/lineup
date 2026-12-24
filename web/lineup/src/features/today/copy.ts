@@ -20,7 +20,7 @@ const fr = {
 
   section: {
     running: 'En cours',
-    attention: 'À traiter',
+    attention: 'À toi',
     news: 'Nouveautés',
     sinceYesterday: 'Depuis hier',
     today: 'Aujourd’hui',
@@ -206,7 +206,7 @@ const en: typeof fr = {
 
   section: {
     running: 'Running',
-    attention: 'To handle',
+    attention: 'Needs you',
     news: 'New',
     sinceYesterday: 'Since yesterday',
     today: 'Today',
@@ -268,9 +268,9 @@ const en: typeof fr = {
       question: 'Asks you a question',
       plan: 'Plan to approve',
       auth: 'Sign-in needed',
-      input: 'Waits for your answer',
+      input: 'Waiting for your answer',
     },
-    fallback: 'Waits for your answer',
+    fallback: 'Waiting for your answer',
     answerThere: 'Answer in the terminal',
     answerOn: (machine: string) => `Answer on ${machine}`,
   },
@@ -387,7 +387,7 @@ const es: typeof fr = {
 
   section: {
     running: 'En curso',
-    attention: 'Por atender',
+    attention: 'Te necesitan',
     news: 'Novedades',
     sinceYesterday: 'Desde ayer',
     today: 'Hoy',
@@ -567,7 +567,7 @@ const zh: typeof fr = {
 
   section: {
     running: '进行中',
-    attention: '待处理',
+    attention: '需要你处理',
     news: '新动态',
     sinceYesterday: '昨天以来',
     today: '今天',
@@ -629,9 +629,9 @@ const zh: typeof fr = {
       question: '向你提问',
       plan: '计划待确认',
       auth: '需要登录',
-      input: '等你回答',
+      input: '等你回复',
     },
-    fallback: '等你回答',
+    fallback: '等你回复',
     answerThere: '请在终端中回答',
     answerOn: (machine: string) => `请在 ${machine} 上回答`,
   },

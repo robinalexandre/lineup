@@ -23,6 +23,7 @@ import { isHubError } from '../../api/errors';
 import { hub } from '../../api/hub';
 import type { Space } from '../../api/types';
 import { EmptyState, SkeletonRow } from '../../design/components';
+import { PendingButton } from '../../design/PendingButton';
 import { commonCopy, errorMessage } from '../../shared/copy';
 import { useToast } from '../../shared/toast';
 import { ConfirmDialog, Modal } from './components';
@@ -131,7 +132,8 @@ export function DelegateSheet({
   const [phase, setPhase] = useState<Phase>({ kind: 'loading' });
   const [form, setForm] = useState<Form>({ title: '', goal: '', where: '', next: '' });
   const [edited, setEdited] = useState(false);
-  const [creating, setCreating] = useState(false);
+  const [pressed, setPressed] = useState<'create' | 'send' | null>(null);
+  const creating = pressed !== null;
   const [fieldError, setFieldError] = useState<{ field: keyof Form; detail: string } | null>(null);
   const [askDiscard, setAskDiscard] = useState(false);
   const [pendingChoices, setPendingChoices] = useState<Choices | null>(null);
@@ -192,7 +194,7 @@ export function DelegateSheet({
   const create = async (sendingToAssistant: boolean) => {
     if (phase.kind !== 'ready' || !canCreate) return;
     const draft = phase.draft;
-    setCreating(true);
+    setPressed(sendingToAssistant ? 'send' : 'create');
     try {
       const { handoff } = await createHandoff(
         hub,
@@ -234,7 +236,7 @@ export function DelegateSheet({
         toast.show({ text: failureMessage(error) });
       }
     } finally {
-      setCreating(false);
+      setPressed(null);
     }
   };
 
@@ -257,9 +259,9 @@ export function DelegateSheet({
             <button type="button" className="button" onClick={cancel} data-dismiss>
               {commonCopy.cancel}
             </button>
-            <button type="button" className="button button--primary" onClick={() => void create(false)} disabled={!canCreate}>
+            <PendingButton className="button--primary" pending={pressed === 'create'} onClick={() => void create(false)} disabled={!canCreate && pressed !== 'create'}>
               {devCopy.delegate.create}
-            </button>
+            </PendingButton>
           </>
         }
       >
@@ -343,9 +345,9 @@ export function DelegateSheet({
             </div>
             {phase.draft.repo?.includes('/') ? (
               <div className="dev-sheet__group">
-                <button type="button" className="button" onClick={() => void create(true)} disabled={!canCreate}>
+                <PendingButton pending={pressed === 'send'} expecting="seconds" onClick={() => void create(true)} disabled={!canCreate && pressed !== 'send'}>
                   {devCopy.delegate.createAndSend}
-                </button>
+                </PendingButton>
                 <p className="field__help">{devCopy.delegate.assistantFootnote}</p>
               </div>
             ) : null}

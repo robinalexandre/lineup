@@ -30,6 +30,7 @@ import { offers } from '../../shared/assistant';
 import { commonCopy, errorMessage } from '../../shared/copy';
 import { clock, parseInstant } from '../../shared/format';
 import { useNarrow, useNow } from '../../shared/hooks';
+import { modLabel } from '../../shell/sessionKeys';
 import { useToast } from '../../shared/toast';
 import { sessionsCopy } from './copy';
 import { paths } from '../../app/links';
@@ -54,6 +55,7 @@ import {
   isPrompt,
   kindLabel,
   liveWaitLine,
+  answerLine,
   plainRedacted,
   prLabel,
   resumeCommand,
@@ -703,7 +705,7 @@ export function TranscriptView({ sessionId, stream, message, keep, findSignal }:
               onClick={() => setPanel((value) => (value === 'outline' ? null : 'outline'))}
             />
           ) : null}
-          <ToolButton icon="search" label={sessionsCopy.find.open} pressed={findOpen} onClick={() => (findOpen ? closeFind() : openFind())} shortcut="Ctrl F" />
+          <ToolButton icon="search" label={sessionsCopy.find.open} pressed={findOpen} onClick={() => (findOpen ? closeFind() : openFind())} shortcut={modLabel('KeyF')} />
           {showsFiles ? (
             <Link
               to={paths.sessionFiles(sessionId)}
@@ -1043,7 +1045,7 @@ function TranscriptHeader({
           {!isAgent && liveWaitLine(session) ? (
             <span className="meta-chip tone-text--pending" role="status">
               <StatusGlyph work="needsYou" decorative />
-              <span>{liveWaitLine(session)}</span>
+              <span>{[liveWaitLine(session), answerLine(session)].join(' · ')}</span>
             </span>
           ) : null}
           {session.repo ? (

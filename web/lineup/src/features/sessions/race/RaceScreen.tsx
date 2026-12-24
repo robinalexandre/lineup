@@ -15,6 +15,7 @@ import { paths } from '../../../app/links';
 import { EmptyState, StatusGlyph } from '../../../design/components';
 import { ConfirmDialog } from '../../../design/Dialog';
 import { Icon } from '../../../design/Icon';
+import { PendingButton } from '../../../design/PendingButton';
 import { commonCopy } from '../../../shared/copy';
 import { useToast } from '../../../shared/toast';
 import { commandWorkStatus } from '../../../shared/workStatus';
@@ -191,9 +192,9 @@ function RunColumn({
           {raceCopy.openSession}
         </Link>
         {canKeep ? (
-          <button type="button" className="button button--primary" disabled={busy} aria-busy={keeping} onClick={onKeep}>
+          <PendingButton className="button--primary" pending={keeping} expecting="seconds" disabled={busy && !keeping} onClick={onKeep}>
             {keeping ? raceCopy.keeping : raceCopy.keep}
-          </button>
+          </PendingButton>
         ) : null}
       </div>
       <RunDiff run={run} />

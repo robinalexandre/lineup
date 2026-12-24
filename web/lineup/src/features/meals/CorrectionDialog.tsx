@@ -10,6 +10,7 @@ import type { EstimateForm, Meal } from '../../api/meals';
 import { Banner } from '../../design/components';
 import { Dialog, FieldProblem } from '../../design/Dialog';
 import { HubImage } from '../../design/HubImage';
+import { PendingButton } from '../../design/PendingButton';
 import { number } from '../../shared/format';
 import { mealsCopy as copy } from './copy';
 import { figureText, momentLabel, parseFigure } from './mealsModel';
@@ -110,9 +111,9 @@ export function CorrectionDialog({
           <button type="button" className="button" onClick={onClose}>
             {copy.correct.cancel}
           </button>
-          <button type="submit" form="meal-correct-form" className="button button--primary" disabled={saving}>
+          <PendingButton type="submit" form="meal-correct-form" className="button--primary" pending={saving}>
             {copy.correct.save}
-          </button>
+          </PendingButton>
         </>
       }
     >

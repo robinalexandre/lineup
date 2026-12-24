@@ -186,6 +186,7 @@ export function prSection(pr: PullRequest): PRSectionId {
   if (isFinal(pr.status)) return 'recent';
   if (pr.parked) return 'parked';
   if (pr.attention) return 'attention';
+  if (pr.waiting_code === 'changes_from_us') return 'others';
   if (pr.reviewed || pr.waiting_code === 'merge') return 'ready';
   return 'others';
 }
@@ -446,7 +447,7 @@ export function changeLine(change: Change, votes: Vote[] = [], issue = false): C
       line = { ...base, kind: 'status', headline: statusHeadline(change.text, issue) };
       break;
     case 'check':
-      line = { ...base, kind: 'check', failed: /failed\s*$/i.test(change.text), headline: checkHeadline(change.text), detail: machineLine(change.text) };
+      line = { ...base, kind: 'check', failed: /-> failed|failed\s*$/i.test(change.text), headline: checkHeadline(change.text), detail: machineLine(change.text) };
       break;
     case 'conflict':
       line = { ...base, kind: 'conflict', headline: devCopy.change.conflict, detail: machineLine(change.text) };

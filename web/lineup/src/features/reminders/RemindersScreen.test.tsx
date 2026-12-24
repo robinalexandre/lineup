@@ -102,6 +102,17 @@ describe('Rappels', () => {
     expect(within(row('Installer la mise à jour de Xcode')).getByLabelText('ordinateur mac')).toBeInTheDocument();
   });
 
+  it('puts an open reminder’s main actions in the bottom bar on a phone', async () => {
+    vi.spyOn(window, 'matchMedia').mockImplementation(
+      (query: string) => ({ matches: true, media: query, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList,
+    );
+    open(`/reminder/${fixtures.reminders.reminders[0]!.id}`);
+    const bar = await screen.findByRole('toolbar', { name: 'Actions du rappel' });
+    expect(within(bar).getByRole('button', { name: 'Reporter' })).toBeInTheDocument();
+    expect(document.querySelector('.detail-bar')).not.toBeNull();
+    vi.mocked(window.matchMedia).mockRestore();
+  });
+
   it('says when there is nothing, with a button to add one', async () => {
     open('/reminder?space=pro', { 'GET /hub/v1/reminders': { body: fixtures.remindersEmpty } });
     expect(await screen.findByText('Aucun rappel.')).toBeInTheDocument();
@@ -125,7 +136,8 @@ describe('Rappels', () => {
       'POST /hub/v1/reminders': { status: 201, body: created },
     });
     await loaded('Rappels Perso');
-    await userEvent.click(screen.getByRole('button', { name: 'Nouveau rappel' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Nouveau' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Rappel' }));
     const dialog = screen.getByRole('dialog', { name: 'Nouveau rappel' });
     await userEvent.click(within(dialog).getByRole('button', { name: 'Enregistrer' }));
     expect(within(dialog).getByText('Il faut un titre.')).toBeInTheDocument();

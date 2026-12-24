@@ -104,8 +104,10 @@ describe('the chat in English', () => {
     expect(screen.getByRole('button', { name: 'Earlier messages' })).toBeInTheDocument();
     expect(frenchLeft(chat(), data)).toEqual([]);
 
-    await userEvent.click(within(card).getByRole('button', { name: 'Accept all' }));
-    expect(within(card).getByRole('button', { name: 'Confirm: accept all' })).toBeInTheDocument();
+    expect(within(card).queryByRole('button', { name: 'Accept all' })).toBeNull();
+    await userEvent.click(within(card).getAllByRole('checkbox')[0]!);
+    await userEvent.click(within(card).getByRole('button', { name: 'Accept selected (1)' }));
+    expect(within(card).getByRole('button', { name: 'Confirm: accept (1)' })).toBeInTheDocument();
     expect(frenchLeft(chat(), data)).toEqual([]);
   });
 

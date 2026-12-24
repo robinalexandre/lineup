@@ -10,6 +10,7 @@ import { Link } from 'react-router';
 import { hub } from '../../../api/hub';
 import { getWorkers, stopWorkers, type SessionWorker, type WorkersDock } from '../../../api/sessionWorkers';
 import { StatusGlyph } from '../../../design/components';
+import { PendingButton } from '../../../design/PendingButton';
 import { useToast } from '../../../shared/toast';
 import { Glyph } from '../Glyph';
 import { transcriptPath } from '../links';
@@ -66,13 +67,13 @@ export function WorkersStrip({ sessionId }: { sessionId: string }) {
             <div id={listId} className="workers-strip__body">
               <ul className="workers-strip__list">
                 {dock.workers.map((worker) => (
-                  <WorkerRow key={worker.id} worker={worker} busy={stop.isPending} onStop={() => stop.mutate(worker.id)} />
+                  <WorkerRow key={worker.id} worker={worker} busy={stop.isPending} stopping={stop.isPending && stop.variables === worker.id} onStop={() => stop.mutate(worker.id)} />
                 ))}
               </ul>
               {dock.workers.filter(isAtWork).length > 1 ? (
-                <button type="button" className="button button--plain" disabled={stop.isPending} onClick={() => stop.mutate(undefined)}>
+                <PendingButton className="button--plain" pending={stop.isPending && stop.variables === undefined} expecting="seconds" disabled={stop.isPending && stop.variables !== undefined} onClick={() => stop.mutate(undefined)}>
                   {copy.stopAll}
-                </button>
+                </PendingButton>
               ) : null}
             </div>
           ) : null}
@@ -82,7 +83,7 @@ export function WorkersStrip({ sessionId }: { sessionId: string }) {
   );
 }
 
-function WorkerRow({ worker, busy, onStop }: { worker: SessionWorker; busy: boolean; onStop: () => void }) {
+function WorkerRow({ worker, busy, stopping, onStop }: { worker: SessionWorker; busy: boolean; stopping: boolean; onStop: () => void }) {
   const title = worker.title || copy.untitled;
   return (
     <li className="worker-row">
@@ -112,9 +113,9 @@ function WorkerRow({ worker, busy, onStop }: { worker: SessionWorker; busy: bool
         ) : null}
       </div>
       {isAtWork(worker) ? (
-        <button type="button" className="button button--plain" disabled={busy} aria-label={copy.stopOne(title)} onClick={onStop}>
+        <PendingButton className="button--plain" pending={stopping} expecting="seconds" disabled={busy && !stopping} aria-label={copy.stopOne(title)} onClick={onStop}>
           {copy.stop}
-        </button>
+        </PendingButton>
       ) : null}
     </li>
   );

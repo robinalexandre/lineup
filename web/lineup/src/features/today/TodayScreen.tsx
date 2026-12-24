@@ -35,6 +35,7 @@ import { hostCapsules } from '../../shared/hosts';
 import { useScreenKeys } from '../../shared/keys';
 import { inScope, useScope } from '../../shared/scope';
 import { useOverview } from '../../shared/useOverview';
+import { moveInList } from '../../shell/useShortcuts';
 import { sessionWorkStatus } from '../../shared/workStatus';
 import { mealsCopy } from '../meals/copy';
 import { bandsOf } from '../meals/mealsModel';
@@ -68,6 +69,16 @@ import './today.css';
 /** The sections above the Perso hero card. */
 const comesFirst = (id: TodaySectionId) => id === 'attention' || id === 'running';
 
+/** E on the focused row presses the button the row shows, and moves on to the next row. */
+function markFocusedRow(): boolean {
+  const row = document.activeElement?.closest('[data-list-row]')?.closest('li');
+  const button = row?.querySelector<HTMLButtonElement>('button.today-read');
+  if (!button) return false;
+  moveInList(1);
+  button.click();
+  return true;
+}
+
 export function TodayScreen() {
   const { scope } = useScope();
   const overview = useOverview();
@@ -75,7 +86,10 @@ export function TodayScreen() {
   const reads = useNewsReads();
   const openRow = useOpenRow();
   const value = overview.data?.data;
-  useScreenKeys(({ key, mod, shift }) => (mod && !shift && key === 'z' ? reads.undoLast() : false));
+  useScreenKeys(({ key, mod, shift }) => {
+    if (mod) return !shift && key === 'z' ? reads.undoLast() : false;
+    return !shift && key === 'e' ? markFocusedRow() : false;
+  });
 
   if (!value) {
     if (overview.error && isHubError(overview.error)) {

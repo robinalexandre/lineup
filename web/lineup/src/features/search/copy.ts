@@ -44,7 +44,7 @@ const fr = {
   },
 
   section: {
-    inbox: 'À traiter',
+    inbox: 'À toi',
     suggestions: 'Suggestions',
     recents: 'Récents',
     recentQueries: 'Recherches récentes',
@@ -177,7 +177,7 @@ const en: typeof fr = {
   },
 
   section: {
-    inbox: 'To handle',
+    inbox: 'Needs you',
     suggestions: 'Suggestions',
     recents: 'Recent',
     recentQueries: 'Recent searches',
@@ -310,7 +310,7 @@ const es: typeof fr = {
   },
 
   section: {
-    inbox: 'Por atender',
+    inbox: 'Te necesitan',
     suggestions: 'Sugerencias',
     recents: 'Recientes',
     recentQueries: 'Búsquedas recientes',
@@ -443,7 +443,7 @@ const zh: typeof fr = {
   },
 
   section: {
-    inbox: '待处理',
+    inbox: '需要你处理',
     suggestions: '建议',
     recents: '最近',
     recentQueries: '最近搜索',

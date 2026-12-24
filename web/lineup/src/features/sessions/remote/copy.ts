@@ -226,7 +226,7 @@ const fr = {
   },
 
   prompt: {
-    list: 'Demandes en attente',
+    list: 'Attend ta réponse',
     permission: (tool: string) => `Claude demande à utiliser ${tool}`,
     permissionAny: 'Claude demande une permission',
     plan: 'Claude propose un plan',
@@ -392,7 +392,6 @@ const fr = {
     commandInvalid: 'Une des commandes n’est pas acceptée.',
   },
 
-  badge: (n: number) => `${n} ${pluralFr(n, 'demande en attente', 'demandes en attente')}`,
 };
 
 const en: typeof fr = {
@@ -613,7 +612,7 @@ const en: typeof fr = {
   },
 
   prompt: {
-    list: 'Waiting for you',
+    list: 'Waiting for your answer',
     permission: (tool: string) => `Claude asks to use ${tool}`,
     permissionAny: 'Claude asks for a permission',
     plan: 'Claude proposes a plan',
@@ -780,7 +779,6 @@ const en: typeof fr = {
     commandInvalid: 'One of the commands is not accepted.',
   },
 
-  badge: (n: number) => `${n} ${pluralEn(n, 'request waiting', 'requests waiting')}`,
 };
 
 const es: typeof fr = {
@@ -1001,7 +999,7 @@ const es: typeof fr = {
   },
 
   prompt: {
-    list: 'Esperan tu respuesta',
+    list: 'Espera tu respuesta',
     permission: (tool: string) => `Claude pide usar ${tool}`,
     permissionAny: 'Claude pide un permiso',
     plan: 'Claude propone un plan',
@@ -1168,7 +1166,6 @@ const es: typeof fr = {
     commandInvalid: 'Uno de los comandos no se acepta.',
   },
 
-  badge: (n: number) => `${n} ${pluralEs(n, 'petición en espera', 'peticiones en espera')}`,
 };
 
 const zh: typeof fr = {
@@ -1550,7 +1547,6 @@ const zh: typeof fr = {
     commandInvalid: '其中一条命令不被接受。',
   },
 
-  badge: (n: number) => `${n} 个请求等待中`,
 };
 
 export const remoteCopy = localized({ fr, en, es, zh });

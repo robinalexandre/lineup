@@ -72,16 +72,21 @@ export function matchShortcut(event: KeyEventLike): Shortcut | null {
   return SHORTCUTS.find((shortcut) => sameKey(shortcut, pressed)) ?? null;
 }
 
-const GLYPHS: Record<string, string> = { ArrowDown: '↓', ArrowUp: '↑', Enter: '↩', Slash: '/' };
+const GLYPHS: Record<string, string> = { ArrowDown: '↓', ArrowUp: '↑', Enter: '↩', Slash: '/', Backspace: '⌫' };
 
 export function keyLabel(shortcut: ShortcutKey, apple: boolean): string {
-  const key = GLYPHS[shortcut.code] ?? shortcut.code.replace(/^Key/, '');
+  const key = GLYPHS[shortcut.code] ?? shortcut.code.replace(/^(Key|Digit)/, '');
   if (apple) return `${shortcut.alt ? '⌥' : ''}${shortcut.shift ? '⇧' : ''}${shortcut.mod ? '⌘' : ''}${key}`;
   return [shortcut.mod ? 'Ctrl' : '', shortcut.alt ? 'Alt' : '', shortcut.shift ? 'Shift' : '', key].filter(Boolean).join(' ');
 }
 
 export function isAppleKeyboard(platform: string = typeof navigator === 'undefined' ? '' : navigator.platform): boolean {
   return /Mac|iPhone|iPad|iPod/.test(platform);
+}
+
+/** ⌘ (or Ctrl) with a key, as this keyboard names it: `modLabel('KeyK')`, `modLabel('Enter')`. */
+export function modLabel(code: string, extra: Partial<Pick<ShortcutKey, 'alt' | 'shift'>> = {}): string {
+  return keyLabel({ code, mod: true, alt: false, shift: false, ...extra }, isAppleKeyboard());
 }
 
 /** The session after (`+1`) or before (`-1`) the open one; the first, or the last, when none is open. */

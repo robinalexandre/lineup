@@ -24,16 +24,20 @@ export function useLoginFill({
   onWaitingCode?: (site: string) => void;
   /** What the hub answered, the site, and whether a password was sent with it. */
   onFilled?: (answer: Filled, site: string, passwordSent: boolean) => void;
-} = {}): { start: () => Promise<void>; hidden: boolean; dialog: ReactNode } {
+} = {}): { start: () => Promise<void>; starting: boolean; hidden: boolean; dialog: ReactNode } {
   const toast = useToast();
   const [hidden, setHidden] = useState(false);
+  const [starting, setStarting] = useState(false);
   const [field, setField] = useState<(LoginField & { origin: string }) | null>(null);
 
-  const start = async (unlocked = false): Promise<void> => {
+  const open = async (unlocked = false): Promise<void> => {
     try {
       const found = await loginField(hub, fromChat);
       if (found.in_frame) toast.show({ text: copy.fill.inFrame });
-      else if ((found.field || found.code) && found.origin) setField({ ...found, origin: found.origin });
+      else if ((found.field || found.code) && found.origin) {
+        if (fromChat) toast.dismiss();
+        setField({ ...found, origin: found.origin });
+      }
       else toast.show({ text: copy.fill.tapField });
     } catch (error) {
       if (isHubError(error, 'not_found')) {
@@ -47,7 +51,7 @@ export function useLoginFill({
           toast.show({ text: copy.fill.untrusted });
           return;
         }
-        await start(true);
+        await open(true);
       } else if (
         isHubError(error, 'passkey_required') ||
         isHubError(error, 'no_passkey') ||
@@ -55,6 +59,18 @@ export function useLoginFill({
       ) {
         toast.show({ text: copy.fill.untrusted });
       } else toast.show({ text: copy.browserFailed });
+    }
+  };
+
+  const start = async (): Promise<void> => {
+    if (starting) return;
+    setStarting(true);
+    // The chat opens this from a link, which has no place for a spinner.
+    if (fromChat) toast.show({ text: copy.fill.looking, durationMs: 60_000 });
+    try {
+      await open();
+    } finally {
+      setStarting(false);
     }
   };
 
@@ -73,5 +89,5 @@ export function useLoginFill({
     />
   ) : null;
 
-  return { start: () => start(), hidden, dialog };
+  return { start, starting, hidden, dialog };
 }

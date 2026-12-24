@@ -173,7 +173,7 @@ export function PortraitScreen({ scope = 'all' }: { scope?: PortraitScope }) {
   const found = words ? facts.filter((fact) => fact.text.toLocaleLowerCase(lang).includes(words)) : facts;
 
   return (
-    <NightPage title={page.title} intro={page.intro} back={scope === 'all' ? undefined : { to: paths.portrait(), label: copy.title }}>
+    <NightPage title={page.title} intro={page.intro} saidAbove={page.intro === copy.intro} back={scope === 'all' ? undefined : { to: paths.portrait(), label: copy.title }}>
       {query.error ? <AssistantProblem text={nightErrorText(query.error, copy.off)} onRetry={() => void query.refetch()} /> : null}
       {!query.error && query.isPending ? <p className="t-secondary">{nightCopy.loading}</p> : null}
       {data && scope === 'facts' && data.memory ? (

@@ -22,6 +22,7 @@ import { isHubError } from '../../api/errors';
 import { hub } from '../../api/hub';
 import { PAGES, paths } from '../../app/links';
 import { ConfirmDialog, Dialog, FieldProblem } from '../../design/Dialog';
+import { PendingButton } from '../../design/PendingButton';
 import { commonCopy } from '../../shared/copy';
 import { disconnectConnector, signedInOf } from '../../api/connectors';
 import { useToast } from '../../shared/toast';
@@ -274,12 +275,14 @@ function ObjectsField({
   onChange,
   problem,
   onDisconnect,
+  disconnectingName,
 }: {
   field: SettingField;
   value: Item[];
   onChange: (value: Item[]) => void;
   problem: string | null;
   onDisconnect?: (name: string, title: string) => void;
+  disconnectingName?: string | null;
 }) {
   const helpId = useId();
   const [draft, setDraft] = useState<Item | null>(null);
@@ -335,14 +338,16 @@ function ObjectsField({
             {field.sign_in ? <SignedInLine item={item} /> : null}
           </span>
           {field.sign_in && onDisconnect && signedInOf(item) ? (
-            <button
-              type="button"
-              className="button button--plain button--destructive-text"
+            <PendingButton
+              className="button--plain button--destructive-text"
               aria-label={featuresCopy.connectors.disconnectFor(title(item))}
+              pending={disconnectingName === String(item[keyField])}
+              expecting="seconds"
+              disabled={Boolean(disconnectingName) && disconnectingName !== String(item[keyField])}
               onClick={() => onDisconnect(String(item[keyField]), title(item))}
             >
               {featuresCopy.connectors.disconnect}
-            </button>
+            </PendingButton>
           ) : (
             <button
               type="button"
@@ -407,12 +412,14 @@ function SettingRow({
   setEdit,
   problem,
   onDisconnect,
+  disconnectingName,
 }: {
   field: SettingField;
   edits: Edits;
   setEdit: (key: string, value: unknown) => void;
   problem: string | null;
   onDisconnect?: (name: string, title: string) => void;
+  disconnectingName?: string | null;
 }) {
   const id = useId();
   const helpId = useId();
@@ -487,7 +494,7 @@ function SettingRow({
           value={field.key in edits ? (edits[field.key] as Item[]) : itemsOf(field)}
           onChange={(v) => setEdit(field.key, v)}
           problem={problem}
-          {...(onDisconnect ? { onDisconnect } : {})}
+          {...(onDisconnect ? { onDisconnect, disconnectingName } : {})}
         />
       );
     case 'text':
@@ -546,6 +553,7 @@ export function ConfigureSheet({
   const [tested, setTested] = useState<{ ok: boolean; message: string } | null>(null);
   const [working, setWorking] = useState<'save' | 'test' | 'disconnect' | null>(null);
   const [disconnecting, setDisconnecting] = useState<{ name: string; title: string } | null>(null);
+  const [leaving, setLeaving] = useState<string | null>(null);
   const toast = useToast();
 
   /** A sign-in or a disconnection changed the list on the hub: the sheet reads it again. */
@@ -569,6 +577,7 @@ export function ConfigureSheet({
     setDisconnecting(null);
     if (!target || !field) return;
     setWorking('disconnect');
+    setLeaving(target.name);
     setProblem(null);
     try {
       const answer = await disconnectConnector(hub, target.name);
@@ -579,6 +588,7 @@ export function ConfigureSheet({
       setProblem(problemOf(error));
     } finally {
       setWorking(null);
+      setLeaving(null);
     }
   };
 
@@ -655,16 +665,16 @@ export function ConfigureSheet({
       footer={
         <>
           {data?.test ? (
-            <button type="button" className="button configure-test" onClick={() => void test()} disabled={working !== null}>
+            <PendingButton className="configure-test" onClick={() => void test()} pending={working === 'test'} expecting="seconds" disabled={working !== null && working !== 'test'}>
               {working === 'test' ? copy().testing : copy().test}
-            </button>
+            </PendingButton>
           ) : null}
           <button type="button" className="button" onClick={onClose}>
             {commonCopy.cancel}
           </button>
-          <button type="submit" form={`configure-${feature.name}`} className="button button--primary" disabled={!changed || working !== null}>
+          <PendingButton type="submit" form={`configure-${feature.name}`} className="button--primary" pending={working === 'save'} expecting="seconds" disabled={working === null ? !changed : working !== 'save'}>
             {working === 'save' ? copy().saving : copy().save}
-          </button>
+          </PendingButton>
         </>
       }
     >
@@ -700,7 +710,7 @@ export function ConfigureSheet({
                 edits={edits}
                 setEdit={setEdit}
                 problem={problem?.field === field.key ? problem.text : null}
-                {...(field.sign_in ? { onDisconnect: (name: string, title: string) => setDisconnecting({ name, title }) } : {})}
+                {...(field.sign_in ? { onDisconnect: (name: string, title: string) => setDisconnecting({ name, title }), disconnectingName: leaving } : {})}
               />
             ),
           )}

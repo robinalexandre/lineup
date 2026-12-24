@@ -6,6 +6,7 @@ import type { PlanForm } from '../../api/projects';
 import type { Space } from '../../api/types';
 import { Dialog, FieldProblem } from '../../design/Dialog';
 import { Icon } from '../../design/Icon';
+import { PendingButton } from '../../design/PendingButton';
 import { commonCopy } from '../../shared/copy';
 import { AssistantProblem, assistantErrorText } from '../settings/AssistantParts';
 import { projectsCopy as copy } from './copy';
@@ -37,6 +38,7 @@ export function NewProjectDialog({
   const under = (field: string) => (problem?.field === field ? problem.text : null);
 
   const submit = async () => {
+    if (busy) return;
     if (title.trim() === '') {
       setProblem({ field: 'title', text: copy.form.fieldMissing });
       return;
@@ -76,9 +78,9 @@ export function NewProjectDialog({
           <button type="button" className="button" onClick={onClose}>
             {commonCopy.cancel}
           </button>
-          <button type="submit" form={`${ids}-form`} className="button button--primary" disabled={busy}>
+          <PendingButton type="submit" form={`${ids}-form`} className="button--primary" pending={busy}>
             {copy.form.create}
-          </button>
+          </PendingButton>
         </>
       }
     >

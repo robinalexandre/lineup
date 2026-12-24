@@ -24,6 +24,7 @@ import {
 } from '../../api/banking';
 import { hub } from '../../api/hub';
 import { ConfirmDialog } from '../../design/Dialog';
+import { PendingButton } from '../../design/PendingButton';
 import { commonCopy } from '../../shared/copy';
 import { agoAge, parseInstant } from '../../shared/format';
 import { useNow } from '../../shared/hooks';
@@ -285,15 +286,15 @@ function ConnectionCard({
       </FormSection>
       {problem ? <AssistantProblem text={problem} onRetry={busy ? undefined : onRefresh} /> : null}
       <div className="assistant-row__actions banking__actions" role="group" aria-label={copy.actions(connection.bank)}>
-        <button type="button" className="button button--plain" onClick={onRefresh} disabled={busy !== undefined}>
+        <PendingButton className="button--plain" onClick={onRefresh} pending={busy === 'refresh'} expecting="seconds" disabled={busy === 'remove'}>
           {busy === 'refresh' ? copy.refreshing : copy.refresh}
-        </button>
+        </PendingButton>
         <button type="button" className={`button ${needsRenewal ? 'button--primary' : 'button--plain'}`} onClick={onRenew} disabled={busy !== undefined}>
           {copy.renew}
         </button>
-        <button type="button" className="button button--plain assistant-row__destructive" onClick={onRemove} disabled={busy !== undefined}>
+        <PendingButton className="button--plain assistant-row__destructive" onClick={onRemove} pending={busy === 'remove'} expecting="seconds" disabled={busy === 'refresh'}>
           {busy === 'remove' ? copy.disconnecting : copy.disconnect}
-        </button>
+        </PendingButton>
       </div>
     </section>
   );
@@ -379,9 +380,9 @@ function AlertRow({
         {problem ? <AssistantProblem text={problem} /> : null}
       </div>
       <div className="assistant-row__actions" role="group" aria-label={copy.alerts.actions(sentence)}>
-        <button type="button" className="button button--plain assistant-row__destructive" onClick={onRemove} disabled={busy}>
+        <PendingButton className="button--plain assistant-row__destructive" onClick={onRemove} pending={busy}>
           {copy.alerts.remove}
-        </button>
+        </PendingButton>
       </div>
     </div>
   );

@@ -108,6 +108,22 @@ describe('the worker dock', () => {
     expect(within(strip).queryByRole('button', { name: 'Arrêter Docs' })).toBeNull();
   });
 
+  it('spins only the stop that was pressed while the request is held', async () => {
+    const { user } = open(dock([worker(), worker({ id: 'w2', title: 'Docs' })]));
+    const answered = globalThis.fetch;
+    vi.stubGlobal('fetch', (input: string | URL | Request, init: RequestInit = {}) =>
+      init.method === 'POST' ? new Promise<Response>(() => {}) : answered(input, init),
+    );
+    const strip = await screen.findByRole('region', { name: 'Workers' });
+    await user.click(within(strip).getByRole('button', { expanded: false }));
+    const pressed = within(strip).getByRole('button', { name: 'Arrêter Write the tests' });
+    const other = within(strip).getByRole('button', { name: 'Arrêter Docs' });
+    await user.click(pressed);
+    await vi.waitFor(() => expect(pressed.getAttribute('aria-busy')).toBe('true'));
+    expect((other as HTMLButtonElement).disabled).toBe(true);
+    expect(other.getAttribute('aria-busy')).toBeNull();
+  });
+
   it('links a worker to the session that started it', async () => {
     open(dock([], { coordinator: { id: 'coord', title: 'Split it' } }));
     expect((await screen.findByRole('link', { name: 'Split it' })).getAttribute('href')).toContain('coord');

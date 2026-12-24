@@ -13,7 +13,9 @@ import { hub } from '../../api/hub';
 import { Banner } from '../../design/components';
 import { ConfirmDialog } from '../../design/Dialog';
 import { Icon } from '../../design/Icon';
+import { PendingButton } from '../../design/PendingButton';
 import { errorMessage } from '../../shared/copy';
+import { modLabel } from '../../shell/sessionKeys';
 import { number } from '../../shared/format';
 import { useToast } from '../../shared/toast';
 import { handoffsCopy as copy } from './copy';
@@ -110,10 +112,10 @@ export function HandoffEditor({ handoff, onClose }: { handoff: Handoff; onClose:
         <button type="button" className="button" onClick={cancel}>
           {copy.form.cancel}
         </button>
-        <button type="submit" className="button button--primary" disabled={saving || titleMissing} title={`${copy.form.save} (Ctrl S)`}>
+        <PendingButton type="submit" className="button--primary" pending={saving} disabled={titleMissing && !saving} title={`${copy.form.save} (${modLabel('KeyS')})`}>
           <Icon name="check" size={14} />
           {copy.form.save}
-        </button>
+        </PendingButton>
       </div>
       {problem && problem.field === null ? (
         <Banner tone={conflict ? 'amber' : 'red'} icon="warning">

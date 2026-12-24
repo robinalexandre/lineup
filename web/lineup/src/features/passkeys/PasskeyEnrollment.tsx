@@ -9,16 +9,17 @@ import { hub } from '../../api/hub';
 import { skipEnrollment } from '../../api/passkeys';
 import { createPasskey, PasskeyCancelled } from '../../auth/passkey';
 import { Banner } from '../../design/components';
+import { PendingButton } from '../../design/PendingButton';
 import { passkeyCopy as copy } from './copy';
 
 export function PasskeyEnrollment({ onDone }: { onDone: () => void }) {
-  const [working, setWorking] = useState(false);
+  const [working, setWorking] = useState<'create' | 'skip' | null>(null);
   const [created, setCreated] = useState(false);
   const [closed, setClosed] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const create = async () => {
-    setWorking(true);
+    setWorking('create');
     setError(null);
     try {
       await createPasskey(hub);
@@ -30,12 +31,12 @@ export function PasskeyEnrollment({ onDone }: { onDone: () => void }) {
         setError(copy.enroll.closed);
       } else setError(copy.enroll.refused);
     } finally {
-      setWorking(false);
+      setWorking(null);
     }
   };
 
   const skip = async () => {
-    setWorking(true);
+    setWorking('skip');
     try {
       await skipEnrollment(hub);
     } catch {
@@ -63,13 +64,13 @@ export function PasskeyEnrollment({ onDone }: { onDone: () => void }) {
       ) : (
         <>
           {closed ? null : (
-            <button type="button" className="button button--primary pairing__submit" onClick={() => void create()} disabled={working}>
-              {working ? copy.enroll.creating : copy.enroll.create}
-            </button>
+            <PendingButton className="button--primary pairing__submit" onClick={() => void create()} pending={working === 'create'} expecting="seconds" disabled={working === 'skip'}>
+              {working === 'create' ? copy.enroll.creating : copy.enroll.create}
+            </PendingButton>
           )}
-          <button type="button" className="button pairing__submit" onClick={() => void skip()} disabled={working}>
+          <PendingButton className="pairing__submit" onClick={() => void skip()} pending={working === 'skip'} disabled={working === 'create'}>
             {closed ? copy.enroll.next : copy.enroll.skip}
-          </button>
+          </PendingButton>
           <p className="field__help">{copy.enroll.skipNote}</p>
         </>
       )}

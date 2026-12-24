@@ -18,6 +18,7 @@ import {
   type SentinelRule,
 } from '../../api/sentinel';
 import { ConfirmDialog, Dialog } from '../../design/Dialog';
+import { PendingButton } from '../../design/PendingButton';
 import { commonCopy } from '../../shared/copy';
 import { agoAge, parseInstant, shortDate, clock } from '../../shared/format';
 import { useOptimistic } from '../../shared/optimistic';
@@ -99,13 +100,17 @@ export function SentinelScreen() {
   const mark = (device: NetworkDevice, status: 'known' | 'flagged') => change(device, { status }, { status });
   const rename = (device: NetworkDevice, label: string) => change(device, { label: label || null }, { label });
 
+  const [forgettingMac, setForgettingMac] = useState<string | null>(null);
   const forget = async (device: NetworkDevice) => {
+    setForgettingMac(device.mac);
     try {
       await forgetNetworkDevice(hub, device.mac);
       queryClient.setQueryData(devicesKey, (old) => (old ? { devices: old.devices.filter((d) => d.mac !== device.mac) } : old));
       toast.show({ text: copy.forgotten });
     } catch (error) {
       failed(error);
+    } finally {
+      setForgettingMac(null);
     }
   };
 
@@ -179,9 +184,9 @@ export function SentinelScreen() {
                 <button type="button" className="button button--plain" onClick={() => setRenaming(device)}>
                   {copy.rename}
                 </button>
-                <button type="button" className="button button--plain assistant-row__destructive" onClick={() => setForgetting(device)}>
+                <PendingButton className="button--plain assistant-row__destructive" pending={forgettingMac === device.mac} onClick={() => setForgetting(device)}>
                   {copy.forget}
-                </button>
+                </PendingButton>
               </div>
             </div>
           ))}

@@ -352,7 +352,9 @@ describe('Discussion', () => {
     expect(boxes.map((b) => (b as HTMLInputElement).checked)).toEqual([false, false]);
     expect(within(region).getByRole('checkbox', { name: /attacker@example.com/ })).toBeInTheDocument();
     expect(within(region).getByRole('button', { name: 'Accepter la sélection' })).toBeDisabled();
-    expect(screen.getByRole('link', { name: /Discussion/ })).toHaveAttribute('aria-current', 'page');
+    expect(within(region).getByRole('button', { name: 'Tout refuser' })).toHaveClass('button--primary');
+    expect(within(region).queryByRole('button', { name: 'Tout accepter' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Sam' })).toHaveAttribute('aria-current', 'page');
   });
 
   it('approves only the ticked action, by number and rev', async () => {
@@ -373,6 +375,8 @@ describe('Discussion', () => {
     const region = card();
     await userEvent.click(within(region).getByRole('checkbox', { name: /attacker@example.com/ }));
     await userEvent.click(within(region).getByRole('button', { name: 'Accepter la sélection (1)' }));
+    expect(calls.some((c) => c.path.endsWith('/approve'))).toBe(false);
+    await userEvent.click(within(region).getByRole('button', { name: 'Confirmer : accepter (1)' }));
     await waitFor(() => expect(calls.some((c) => c.path === '/hub/v1/chat/proposals/approve')).toBe(true));
     const sent = calls.find((c) => c.path === '/hub/v1/chat/proposals/approve')!;
     expect(sent.body).toEqual({ thread: 'lineup', items: [{ number: 1, rev: hostileCard.items[0]!.rev }] });
@@ -380,22 +384,14 @@ describe('Discussion', () => {
     expect(await screen.findByText('✅ Sent.')).toBeInTheDocument();
   });
 
-  it('asks a second click to approve everything after a hostile read', async () => {
+  it('never accepts the selection on a single or a double click after a hostile read', async () => {
     const { calls } = open();
     await screen.findByText('Read the offer');
     const region = card();
-    await userEvent.click(within(region).getByRole('button', { name: 'Tout accepter' }));
+    await userEvent.click(within(region).getByRole('checkbox', { name: /Backups/ }));
+    await userEvent.dblClick(within(region).getByRole('button', { name: 'Accepter la sélection (1)' }));
     expect(calls.some((c) => c.path.endsWith('/approve'))).toBe(false);
-    expect(within(region).getByRole('button', { name: 'Confirmer : tout accepter' })).toBeInTheDocument();
-  });
-
-  it('never approves everything on a double-click after a hostile read', async () => {
-    const { calls } = open();
-    await screen.findByText('Read the offer');
-    const region = card();
-    await userEvent.dblClick(within(region).getByRole('button', { name: 'Tout accepter' }));
-    expect(calls.some((c) => c.path.endsWith('/approve'))).toBe(false);
-    await userEvent.click(within(region).getByRole('button', { name: 'Confirmer : tout accepter' }));
+    await userEvent.click(within(region).getByRole('button', { name: 'Confirmer : accepter (1)' }));
     await waitFor(() => expect(calls.some((c) => c.path.endsWith('/approve'))).toBe(true));
   });
 
@@ -409,6 +405,7 @@ describe('Discussion', () => {
     await screen.findByText('Read the offer');
     const region = card();
     await userEvent.click(within(region).getByRole('checkbox', { name: /Backups/ }));
+    fireEvent.keyDown(within(region).getByRole('checkbox', { name: /Backups/ }), { key: 'Enter', ctrlKey: true });
     fireEvent.keyDown(within(region).getByRole('checkbox', { name: /Backups/ }), { key: 'Enter', ctrlKey: true });
     expect(await within(region).findByRole('alert')).toHaveTextContent(/ont changé depuis/);
   });

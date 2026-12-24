@@ -6,6 +6,7 @@
 import { useId, useState } from 'react';
 import { COMPASS, RADIUS, type PlaceForm } from '../../api/location';
 import { ConfirmDialog, Dialog } from '../../design/Dialog';
+import { PendingButton } from '../../design/PendingButton';
 import { commonCopy } from '../../shared/copy';
 import { AssistantProblem } from '../settings/AssistantParts';
 import { placeCopy as copy, placesCopy, spotCopy } from './copy';
@@ -25,7 +26,8 @@ export function PlaceEditorDialog({
 }) {
   const ids = useId();
   const [draft, setDraft] = useState(initial);
-  const [busy, setBusy] = useState(false);
+  const [running, setRunning] = useState<'save' | 'delete' | null>(null);
+  const busy = running !== null;
   const [problem, setProblem] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const form = placeForm(draft);
@@ -44,10 +46,11 @@ export function PlaceEditorDialog({
           ? spotCopy.newSurf
           : spotCopy.newWind;
 
-  const perform = async (action: () => Promise<string | null>) => {
-    setBusy(true);
+  const perform = async (name: 'save' | 'delete', action: () => Promise<string | null>) => {
+    if (busy) return;
+    setRunning(name);
     const failed = await action();
-    setBusy(false);
+    setRunning(null);
     if (failed) setProblem(failed);
     else onClose();
   };
@@ -64,9 +67,9 @@ export function PlaceEditorDialog({
             <button type="button" className="button" onClick={onClose}>
               {commonCopy.cancel}
             </button>
-            <button type="submit" form={`${ids}-form`} className="button button--primary" disabled={busy || form === null}>
+            <PendingButton type="submit" form={`${ids}-form`} className="button--primary" pending={running === 'save'} disabled={running === null ? form === null : running !== 'save'}>
               {placesCopy.save}
-            </button>
+            </PendingButton>
           </>
         }
       >
@@ -76,7 +79,7 @@ export function PlaceEditorDialog({
           noValidate
           onSubmit={(event) => {
             event.preventDefault();
-            if (form) void perform(() => onSave(form));
+            if (form) void perform('save', () => onSave(form));
           }}
         >
           {problem ? <AssistantProblem text={problem} /> : null}
@@ -165,8 +168,10 @@ export function PlaceEditorDialog({
                 type="button"
                 className="places-action places-action--destructive"
                 disabled={busy}
+                aria-busy={running === 'delete' || undefined}
                 onClick={() => setConfirming(true)}
               >
+                {running === 'delete' ? <span className="pending-button__spinner" aria-hidden="true" /> : null}
                 {spot ? spotCopy.delete : copy.delete}
               </button>
             </div>
@@ -182,7 +187,7 @@ export function PlaceEditorDialog({
           onCancel={() => setConfirming(false)}
           onConfirm={() => {
             setConfirming(false);
-            void perform(onDelete);
+            void perform('delete', onDelete);
           }}
         />
       ) : null}

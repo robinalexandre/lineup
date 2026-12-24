@@ -13,7 +13,7 @@ import { logQuery, type Log } from '../../api/guides';
 import { isHubError } from '../../api/errors';
 import { hub } from '../../api/hub';
 import { paths } from '../../app/links';
-import { Banner, EmptyState, ItemRow, ListDetail, ListSection, SkeletonRow } from '../../design/components';
+import { CreateButton, Banner, EmptyState, ItemRow, ListDetail, ListSection, SkeletonRow } from '../../design/components';
 import { Icon } from '../../design/Icon';
 import { offers } from '../../shared/assistant';
 import { commonCopy, errorMessage } from '../../shared/copy';
@@ -178,22 +178,18 @@ function SportHome({ now, today, onLog }: { now: Date; today: string; onLog: () 
   return (
     <div className="sport-home" data-list>
       <header className="sport-home__header">
-        <h1 className="t-title2">{copy.title}</h1>
+        <h1 className="t-title2 screen-title">{copy.title}</h1>
         {offers('goals') ? (
           <Link className="button button--plain" to={paths.activity()}>
             {activityCopy.title}
           </Link>
         ) : null}
-        <button
-          type="button"
-          className="button button--icon"
-          aria-label={copy.sessionLogged}
+        <CreateButton
+          label={copy.sessionLogged}
           title={`${copy.sessionLogged} (N)`}
           disabled={!workouts || workouts.length === 0}
           onClick={onLog}
-        >
-          <Icon name="plus" size={18} />
-        </button>
+        />
       </header>
       {workouts && error ? (
         <div className="sport-home__banners">

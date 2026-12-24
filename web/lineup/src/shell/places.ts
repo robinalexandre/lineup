@@ -9,7 +9,7 @@ import type { AttentionItem, Overview } from '../api/overview';
 import type { Scope, Space } from '../api/types';
 import { paths } from '../app/links';
 import type { IconName } from '../design/Icon';
-import { offers } from '../shared/assistant';
+import { assistantName, offers } from '../shared/assistant';
 import { inScope } from '../shared/scope';
 import { shellCopy } from './copy';
 
@@ -81,8 +81,9 @@ export const TODAY: Place = {
 export const CHAT: Place = {
   id: 'chat',
   feature: 'chat',
+  // One entry under the assistant's own name, as on the phone's tab.
   get title() {
-    return shellCopy.place.chat;
+    return assistantName();
   },
   get about() {
     return shellCopy.about.chat;
@@ -554,7 +555,22 @@ export const TIMERS: Place = {
   matches: under('/timers'),
 };
 
-export const ALL_PLACES: Place[] = [TODAY, CHAT, KNOWLEDGE, PORTRAIT, DREAMS, PLACES, ...PRO_PLACES, ...PERSO_PLACES, SEARCH, SETTINGS, TIMERS];
+export const HELP: Place = {
+  id: 'help',
+  get title() {
+    return shellCopy.place.help;
+  },
+  get about() {
+    return shellCopy.about.help;
+  },
+  icon: 'help',
+  color: 'var(--label-secondary)',
+  to: paths.help(),
+  space: null,
+  matches: under('/help'),
+};
+
+export const ALL_PLACES: Place[] = [TODAY, CHAT, KNOWLEDGE, PORTRAIT, DREAMS, PLACES, ...PRO_PLACES, ...PERSO_PLACES, SEARCH, SETTINGS, TIMERS, HELP];
 
 /** Whether the server offers what the place shows. */
 export function offered(place: Place): boolean {

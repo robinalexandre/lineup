@@ -65,7 +65,7 @@ function hub(overview: Overview = served()) {
   });
 }
 
-const attention = () => screen.getByRole('region', { name: 'À traiter' });
+const attention = () => screen.getByRole('region', { name: 'À toi' });
 const rowOf = (title: string) =>
   [...attention().querySelectorAll('.row')].find((node) => node.querySelector('.row__title')?.textContent === title) as HTMLElement;
 const overviewPath = (calls: { path: string }[]) => calls.find((call) => call.path.startsWith('/hub/v1/overview'))?.path ?? '';
@@ -75,7 +75,7 @@ describe('Aujourd’hui: a terminal session waiting there', () => {
     aboutStore.set({ assistant_name: 'Sam', languages: ['fr', 'en'], features: [...FEATURES] });
     const calls = hub();
     renderApp('/today');
-    await screen.findByRole('region', { name: 'À traiter' });
+    await screen.findByRole('region', { name: 'À toi' });
     expect(overviewPath(calls)).toContain('needs_you=1');
     expect(overviewPath(calls)).toContain('live=1');
     const row = rowOf('Fix the importer');
@@ -91,7 +91,7 @@ describe('Aujourd’hui: a terminal session waiting there', () => {
     aboutStore.set({ assistant_name: 'Sam', languages: ['fr', 'en'], features: [...FEATURES] });
     const calls = hub();
     renderApp('/today');
-    await screen.findByRole('region', { name: 'À traiter' });
+    await screen.findByRole('region', { name: 'À toi' });
     await userEvent.click(within(rowOf('Fix the importer')).getByRole('link'));
     await waitFor(() => expect(calls.some((call) => call.method === 'POST')).toBe(true));
     const post = calls.find((call) => call.method === 'POST');
@@ -102,7 +102,7 @@ describe('Aujourd’hui: a terminal session waiting there', () => {
     aboutStore.set({ assistant_name: 'Sam', languages: ['fr', 'en'], features: [...FEATURES] });
     hub(served({ ...TERMINAL, muted: true }));
     renderApp('/today');
-    await screen.findByRole('region', { name: 'À traiter' });
+    await screen.findByRole('region', { name: 'À toi' });
     expect(within(rowOf('Fix the importer')).getByRole('img', { name: 'Notifications coupées' })).toBeInTheDocument();
   });
 
@@ -114,7 +114,7 @@ describe('Aujourd’hui: a terminal session waiting there', () => {
     });
     const calls = hub(clone(fixtures.overview));
     renderApp('/today');
-    await screen.findByRole('region', { name: 'À traiter' });
+    await screen.findByRole('region', { name: 'À toi' });
     expect(overviewPath(calls)).toContain('needs_you=1');
     expect(overviewPath(calls)).not.toContain('live=1');
   });

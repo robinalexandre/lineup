@@ -1,0 +1,26 @@
+.help {
+  display: grid;
+  gap: var(--space-xxl);
+  max-width: 640px;
+  padding: var(--space-xxl) var(--screen-margin);
+}
+.help__group {
+  display: grid;
+  gap: var(--space-s);
+}
+.help__words {
+  display: grid;
+  gap: var(--space-m);
+  margin: 0;
+  padding: var(--space-m) var(--space-l);
+  border-radius: var(--radius-md);
+  background: var(--bg-grouped);
+}
+.help__words dd {
+  margin: 0;
+}
+.help__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-s);
+}

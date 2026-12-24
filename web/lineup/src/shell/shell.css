@@ -14,6 +14,12 @@
   margin: 0;
 }
 
+.shortcut-list__row dd {
+  display: flex;
+  flex: none;
+  gap: var(--space-xs);
+}
+
 .shell {
   display: grid;
   grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
@@ -148,6 +154,185 @@
   padding: 0 var(--space-xs);
   color: var(--status-attention-text);
   font-weight: 600;
+}
+
+.sidebar__lead {
+  display: flex;
+  align-items: center;
+}
+.sidebar__lead > ul {
+  flex: 1;
+  min-width: 0;
+}
+.sidebar__fold {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-xs);
+  min-width: 28px;
+  min-height: 30px;
+  padding: 0 var(--space-xs);
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--label-secondary);
+}
+.sidebar__fold:hover {
+  background: var(--fill-quaternary);
+}
+.sidebar__children .sidebar__item {
+  padding-left: var(--space-xl);
+}
+button.sidebar__item {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+button.sidebar__item:hover {
+  background: var(--fill-quaternary);
+}
+
+.sidebar__expand,
+.sidebar-scrim {
+  display: none;
+}
+.skip-link {
+  position: fixed;
+  top: var(--space-s);
+  left: var(--space-s);
+  z-index: 60;
+  padding: var(--space-s) var(--space-m);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-float);
+  transform: translateY(-200%);
+}
+.skip-link:focus {
+  transform: none;
+}
+
+/* Between a phone and 1000 px the sidebar keeps its icons; the words stay for a screen reader.
+   Expanded, the whole sidebar lies over the screen. */
+@media (min-width: 761px) and (max-width: 1000px) {
+  .shell {
+    grid-template-columns: 64px minmax(0, 1fr);
+  }
+  .shell__main {
+    grid-column: 2;
+  }
+  .sidebar__expand {
+    display: inline-flex;
+    flex: none;
+    align-self: center;
+  }
+  .sidebar--expanded {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 30;
+    width: var(--sidebar-width);
+    box-shadow: var(--shadow-float);
+  }
+  .sidebar--expanded .sidebar__expand {
+    align-self: auto;
+    margin-left: auto;
+  }
+  .sidebar-scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 25;
+    background: rgba(0, 0, 0, 0.18);
+  }
+  .sidebar:not(.sidebar--expanded) {
+    .sidebar__brand span,
+    .sidebar__brand img,
+    .sidebar__label,
+    .sidebar__device-name,
+    .sidebar__sync,
+    .sidebar__plain-http,
+    .sidebar__group .sidebar__group .t-section-header {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+    .sidebar__brand {
+      justify-content: center;
+      padding: 0;
+    }
+    /* The count goes under its icon, never over it. */
+    .sidebar__item {
+      flex-direction: column;
+      justify-content: center;
+      gap: 0;
+      min-height: 32px;
+    }
+    .sidebar__item .sidebar__count {
+      line-height: 14px;
+    }
+    .sidebar__children .sidebar__item,
+    .sidebar__group .sidebar__group .sidebar__item {
+      padding-left: var(--space-s);
+    }
+    .sidebar__group-title {
+      flex-direction: column;
+      justify-content: center;
+      gap: 0;
+      min-height: 24px;
+      padding-inline: 0;
+    }
+    .sidebar__group > .sidebar__group-title > .t-section-header {
+      flex: none;
+      /* The whole width of the rail, so a group's name stays on one line. */
+      margin-inline: calc(-1 * var(--space-s));
+      font-size: 11px;
+      letter-spacing: 0;
+      text-align: center;
+      text-transform: none;
+      overflow-wrap: anywhere;
+    }
+    .sidebar__group > .sidebar__group-title > .icon {
+      display: none;
+    }
+    .sidebar__lead {
+      flex-direction: column;
+    }
+    .sidebar__lead > ul {
+      align-self: stretch;
+    }
+    .sidebar__fold {
+      min-height: 24px;
+    }
+  }
+}
+
+.compose-float {
+  position: fixed;
+  right: var(--space-l);
+  bottom: calc(52px + var(--space-l) + env(safe-area-inset-bottom));
+  z-index: 20;
+}
+.compose-float .menu > .button {
+  width: 56px;
+  height: 56px;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--tint);
+  color: var(--tint-contrast);
+  box-shadow: var(--shadow-float);
+}
+.compose-float .menu__list {
+  top: auto;
+  bottom: calc(100% + 4px);
+}
+/* The last row scrolls clear of the round button. */
+.shell__main:has(> .compose-float) > .shell__content {
+  padding-bottom: 72px;
 }
 
 /* Main column */

@@ -11,6 +11,7 @@ import { askComputer, handoffTrustQuery, withdrawRequest, type TrustComputer } f
 import { isHubError } from '../../api/errors';
 import { hub } from '../../api/hub';
 import { Dialog, FieldProblem } from '../../design/Dialog';
+import { PendingButton } from '../../design/PendingButton';
 import { commonCopy } from '../../shared/copy';
 import { useToast } from '../../shared/toast';
 import { copyText } from '../sessions/queries';
@@ -68,12 +69,14 @@ function ComputerRow({
   computer,
   fingerprint,
   busy,
+  acting,
   onAsk,
   onWithdraw,
 }: {
   computer: TrustComputer;
   fingerprint: string;
   busy: boolean;
+  acting: 'ask' | 'withdraw' | null;
   onAsk: () => void;
   onWithdraw: (id: string) => void;
 }) {
@@ -91,14 +94,14 @@ function ComputerRow({
       </span>
       <span className="trust-computer__actions">
         {ASKABLE.has(computer.status) ? (
-          <button type="button" className="button" disabled={busy} onClick={onAsk}>
+          <PendingButton pending={acting === 'ask'} expecting="seconds" disabled={busy && acting !== 'ask'} onClick={onAsk}>
             {copy.ask(computer.computer)}
-          </button>
+          </PendingButton>
         ) : null}
         {computer.status === 'waiting' && request ? (
-          <button type="button" className="button button--plain button--destructive-text" disabled={busy} onClick={() => onWithdraw(request.id)}>
+          <PendingButton className="button--plain button--destructive-text" pending={acting === 'withdraw'} expecting="seconds" disabled={busy && acting !== 'withdraw'} onClick={() => onWithdraw(request.id)}>
             {copy.withdraw}
-          </button>
+          </PendingButton>
         ) : null}
       </span>
     </div>
@@ -111,7 +114,7 @@ export function HandoffTrustSheet({ onClose }: { onClose: () => void }) {
   const toast = useToast();
   const query = handoffTrustQuery(hub);
   const trust = useQuery(query);
-  const [busy, setBusy] = useState<string | null>(null);
+  const [busy, setBusy] = useState<{ name: string; action: 'ask' | 'withdraw' } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const introId = useId();
 
@@ -120,8 +123,8 @@ export function HandoffTrustSheet({ onClose }: { onClose: () => void }) {
       old ? { ...old, computers: old.computers.map((c) => (c.computer === after.computer ? after : c)) } : old,
     );
 
-  const act = async (name: string, work: () => Promise<TrustComputer>, said: (computer: string) => string) => {
-    setBusy(name);
+  const act = async (name: string, action: 'ask' | 'withdraw', work: () => Promise<TrustComputer>, said: (computer: string) => string) => {
+    setBusy({ name, action });
     setProblem(null);
     try {
       put(await work());
@@ -163,8 +166,9 @@ export function HandoffTrustSheet({ onClose }: { onClose: () => void }) {
                 computer={computer}
                 fingerprint={data.fingerprint}
                 busy={busy !== null}
-                onAsk={() => void act(computer.computer, () => askComputer(hub, computer.computer), copy.asked)}
-                onWithdraw={(id) => void act(computer.computer, () => withdrawRequest(hub, id), copy.withdrawn)}
+                acting={busy?.name === computer.computer ? busy.action : null}
+                onAsk={() => void act(computer.computer, 'ask', () => askComputer(hub, computer.computer), copy.asked)}
+                onWithdraw={(id) => void act(computer.computer, 'withdraw', () => withdrawRequest(hub, id), copy.withdrawn)}
               />
             ))}
           </div>

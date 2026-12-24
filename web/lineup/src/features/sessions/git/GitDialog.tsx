@@ -68,6 +68,10 @@ export function GitDialog({ sessionId, machine, onClose }: { sessionId: string; 
   const state = view?.state ?? null;
   const [message, setMessage] = useState('');
   const [confirm, setConfirm] = useState<Confirm>(null);
+  const [starting, setStarting] = useState<Confirm>(null);
+  const [sent, setSent] = useState<Confirm>(null);
+  const [askingFix, setAskingFix] = useState(false);
+  const [sendingFix, setSendingFix] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [fix, setFix] = useState<{ request: string; text: string } | null>(null);
   const [prOpen, setPrOpen] = useState(false);
@@ -123,12 +127,19 @@ export function GitDialog({ sessionId, machine, onClose }: { sessionId: string; 
   const pushed = Boolean(state?.upstream) && state?.ahead === 0;
   const canPush = Boolean(ready && state && branch && (!state.upstream || (state.ahead ?? 0) > 0));
   const canForce = Boolean(ready && state && branch && state.upstream && !PROTECTED.includes(branch));
-  const busy = waiting(commitRequest) || waiting(pushRequest);
+  const busy = waiting(commitRequest) || waiting(pushRequest) || starting !== null;
+  const forcing = sent === 'force';
+  const drafting = starting === 'draft' || waiting(drafted);
+  const committing = starting === 'commit' || waiting(commitRequest);
+  const pushing = starting === 'push' || (!forcing && waiting(pushRequest));
+  const forcePushing = starting === 'force' || (forcing && waiting(pushRequest));
 
   const confirmAction = async () => {
     const which = confirm;
     setConfirm(null);
     if (!state || !which) return;
+    setStarting(which);
+    setSent(which);
     if (which === 'draft') {
       await run(() => trusted(() => draftGitText(hub, sessionId, { scope: 'commit', fingerprint: state.fingerprint })));
     } else if (which === 'commit') {
@@ -136,24 +147,30 @@ export function GitDialog({ sessionId, machine, onClose }: { sessionId: string; 
     } else {
       await run(() => trusted(() => pushGit(hub, sessionId, state.head, which === 'force')));
     }
+    setStarting(null);
   };
 
   const askFix = async (request: GitRequest) => {
     setProblem(null);
+    setAskingFix(true);
     try {
       setFix({ request: request.id, text: await getFixText(hub, sessionId, request.id) });
     } catch (error) {
       setProblem(gitErrorText(error));
+    } finally {
+      setAskingFix(false);
     }
   };
 
   const sendFix = async () => {
     if (!fix) return;
+    setSendingFix(true);
     await run(async () => {
       await trusted(() => sendToSession(hub, { session_id: sessionId, text: fix.text }, newIdempotencyKey()));
       setFix(null);
       toast.show({ text: copy.fixSent });
     });
+    setSendingFix(false);
   };
 
   const confirmBlock = (title: string, body: string, action: string, risky = false) => (
@@ -239,18 +256,18 @@ export function GitDialog({ sessionId, machine, onClose }: { sessionId: string; 
             ) : null}
             <div className="git__row">
               <PendingButton
-                pending={waiting(drafted)}
+                pending={drafting}
                 stage={copy.drafting}
-                disabled={!ready || fileCount === 0 || busy}
+                disabled={!drafting && (!ready || fileCount === 0 || busy)}
                 onClick={() => setConfirm('draft')}
               >
                 {copy.draft}
               </PendingButton>
               <PendingButton
                 className="button--primary"
-                pending={waiting(commitRequest)}
+                pending={committing}
                 stage={copy.committing}
-                disabled={!ready || fileCount === 0 || !message.trim() || busy}
+                disabled={!committing && (!ready || fileCount === 0 || !message.trim() || busy)}
                 onClick={() => setConfirm('commit')}
               >
                 {copy.commit}
@@ -278,16 +295,16 @@ export function GitDialog({ sessionId, machine, onClose }: { sessionId: string; 
                       <button type="button" className="button" onClick={() => setFix(null)}>
                         {copy.cancel}
                       </button>
-                      <button type="button" className="button button--primary" disabled={!fix.text.trim()} onClick={() => void sendFix()}>
+                      <PendingButton className="button--primary" pending={sendingFix} expecting="seconds" disabled={!sendingFix && !fix.text.trim()} onClick={() => void sendFix()}>
                         {copy.fixSend}
-                      </button>
+                      </PendingButton>
                     </div>
                   </div>
                 ) : (
                   <div className="git__row">
-                    <button type="button" className="button" onClick={() => void askFix(failedWrite)}>
+                    <PendingButton pending={askingFix} expecting="seconds" onClick={() => void askFix(failedWrite)}>
                       {copy.askFix}
-                    </button>
+                    </PendingButton>
                   </div>
                 )}
               </section>
@@ -295,7 +312,7 @@ export function GitDialog({ sessionId, machine, onClose }: { sessionId: string; 
 
             <h3 className="t-subheadline">{copy.pushTitle}</h3>
             <div className="git__row">
-              <PendingButton pending={waiting(pushRequest)} stage={copy.pushing} disabled={!canPush || busy} onClick={() => setConfirm('push')}>
+              <PendingButton pending={pushing} stage={copy.pushing} disabled={!pushing && (!canPush || busy)} onClick={() => setConfirm('push')}>
                 {copy.push}
               </PendingButton>
             </div>
@@ -310,9 +327,9 @@ export function GitDialog({ sessionId, machine, onClose }: { sessionId: string; 
             <h3 className="t-subheadline git__risky">{copy.forceTitle}</h3>
             <p className="t-footnote t-secondary">{PROTECTED.includes(branch) ? copy.forceProtected : copy.forceWarning}</p>
             <div className="git__row">
-              <button type="button" className="button button--danger" disabled={!canForce || busy} onClick={() => setConfirm('force')}>
+              <PendingButton className="button--danger" pending={forcePushing} expecting="seconds" disabled={!forcePushing && (!canForce || busy)} onClick={() => setConfirm('force')}>
                 {copy.force}
-              </button>
+              </PendingButton>
             </div>
             {confirm === 'force' ? confirmBlock(copy.forceConfirmTitle, copy.forceConfirmBody(branch), copy.forceConfirm, true) : null}
 
@@ -362,6 +379,7 @@ function PullRequestForm({
   const [isDraft, setIsDraft] = useState(false);
   const [confirming, setConfirming] = useState<'model' | 'open' | null>(null);
   const [opening, setOpening] = useState(false);
+  const [asking, setAsking] = useState(false);
   const applied = useRef(new Set<string>());
   const written = lastOf(view, 'draft', 'pull_request');
 
@@ -454,7 +472,7 @@ function PullRequestForm({
         </p>
       ) : null}
       <div className="git__row">
-        <PendingButton pending={waiting(written)} stage={copy.drafting} onClick={() => setConfirming('model')}>
+        <PendingButton pending={asking || waiting(written)} stage={copy.drafting} onClick={() => setConfirming('model')}>
           {copy.draft}
         </PendingButton>
         <PendingButton
@@ -480,7 +498,8 @@ function PullRequestForm({
               className="button button--primary"
               onClick={() => {
                 setConfirming(null);
-                void onRun(() => trusted(() => draftGitText(hub, sessionId, { scope: 'pull_request', head })));
+                setAsking(true);
+                void onRun(() => trusted(() => draftGitText(hub, sessionId, { scope: 'pull_request', head }))).finally(() => setAsking(false));
               }}
             >
               {copy.draftConfirm}

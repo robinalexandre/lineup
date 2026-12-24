@@ -25,6 +25,7 @@ import { useOptimistic } from '../../shared/optimistic';
 import { useToast } from '../../shared/toast';
 import { assistantErrorText, FormSection } from './AssistantParts';
 import { updatesCopy as copy } from './copy';
+import { PendingButton } from '../../design/PendingButton';
 
 export function updatesErrorText(error: unknown): string {
   if (isHubError(error) && error.body?.code === 'daily_limit') return copy.dailyLimitNow;
@@ -134,14 +135,14 @@ export function UpdatesSection() {
               </ul>
             ) : null}
             {updates.installable ? (
-              <button
-                type="button"
-                className="button"
-                disabled={working || updates.installing || limited !== null}
+              <PendingButton
+                pending={working}
+                expecting="long"
+                disabled={updates.installing || limited !== null}
                 onClick={() => void install(updates.latest!.version)}
               >
                 {installLabel}
-              </button>
+              </PendingButton>
             ) : (
               <p className="t-footnote t-secondary">{copy.byHand}</p>
             )}

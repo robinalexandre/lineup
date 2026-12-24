@@ -23,6 +23,7 @@ import {
   type ToolScope,
 } from '../../api/mcp';
 import { ConfirmDialog, FieldProblem } from '../../design/Dialog';
+import { PendingButton } from '../../design/PendingButton';
 import { commonCopy } from '../../shared/copy';
 import { agoAge, clock, parseInstant, shortDate } from '../../shared/format';
 import { useToast } from '../../shared/toast';
@@ -116,17 +117,18 @@ function RequestCard({ request, onAnswered }: { request: ToolRequest; onAnswered
       <p className="t-footnote t-secondary">{copy.requests.note}</p>
       {problem ? <AssistantProblem text={problem} /> : null}
       <div className="assistant-row__actions">
-        <button type="button" className="button" disabled={answer.isPending} onClick={() => answer.mutate('deny')}>
+        <PendingButton pending={answer.isPending && answer.variables === 'deny'} expecting="seconds" disabled={answer.isPending && answer.variables !== 'deny'} onClick={() => answer.mutate('deny')}>
           {copy.requests.deny}
-        </button>
-        <button
-          type="button"
-          className="button button--primary"
-          disabled={answer.isPending || !session.title}
+        </PendingButton>
+        <PendingButton
+          className="button--primary"
+          pending={answer.isPending && answer.variables === 'allow'}
+          expecting="seconds"
+          disabled={!session.title || (answer.isPending && answer.variables !== 'allow')}
           onClick={() => answer.mutate('allow')}
         >
           {copy.requests.allow}
-        </button>
+        </PendingButton>
       </div>
     </section>
   );
@@ -168,9 +170,9 @@ function ToolCard({ tool, onChange }: { tool: ConnectedTool; onChange: () => voi
         <button type="button" className="button" aria-expanded={open} onClick={() => setOpen((on) => !on)}>
           {copy.tools.history}
         </button>
-        <button type="button" className="button button--plain assistant-row__destructive" disabled={revoke.isPending} onClick={() => setAsking(true)}>
+        <PendingButton className="button--plain assistant-row__destructive" pending={revoke.isPending} onClick={() => setAsking(true)}>
           {copy.tools.revoke}
-        </button>
+        </PendingButton>
       </div>
       {open && calls.isPending ? <p className="t-secondary">{copy.loading}</p> : null}
       {open && calls.isError ? <AssistantProblem text={problemText(calls.error)} onRetry={() => void calls.refetch()} /> : null}
@@ -264,6 +266,7 @@ function AddTool({ tools, onAdded }: { tools: ConnectedTools; onAdded: () => voi
       );
   const submit = (event: FormEvent) => {
     event.preventDefault();
+    if (create.isPending) return;
     if (!name.trim() || scopes.size === 0) {
       setProblem(copy.add.missing);
       return;
@@ -308,9 +311,9 @@ function AddTool({ tools, onAdded }: { tools: ConnectedTools; onAdded: () => voi
         </div>
       </FormSection>
       <FieldProblem text={problem} />
-      <button type="submit" className="button button--primary" disabled={create.isPending}>
+      <PendingButton type="submit" className="button--primary" pending={create.isPending} expecting="seconds">
         {create.isPending ? copy.add.creating : copy.add.submit}
-      </button>
+      </PendingButton>
     </form>
   );
 }

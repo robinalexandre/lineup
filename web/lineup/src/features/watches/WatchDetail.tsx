@@ -5,6 +5,7 @@ import type { PricePoint, WatchDetail, WatchGroup, WatchOffer } from '../../api/
 import { Banner } from '../../design/components';
 import { Icon, type IconName } from '../../design/Icon';
 import { Menu } from '../../design/Menu';
+import { PendingButton } from '../../design/PendingButton';
 import { agoAge, clock, parseInstant, relativeDay, shortDate } from '../../shared/format';
 import { locale } from '../../shared/i18n';
 import { watchesCopy as copy } from './copy';
@@ -87,10 +88,10 @@ export function WatchDetailPane({
             <Icon name={watch.paused ? 'play' : 'pause'} size={14} />
             {watch.paused ? copy.action.resume : copy.action.pause}
           </button>
-          <button type="button" className="button watch-detail__destructive" onClick={onDelete} disabled={busy}>
+          <PendingButton className="watch-detail__destructive" onClick={onDelete} pending={busy} expecting="seconds">
             <Icon name="trash" size={14} />
             {copy.action.delete}
-          </button>
+          </PendingButton>
           {onSitesVisited ? <Menu label={copy.action.more} items={[{ label: copy.action.sitesVisited, icon: 'list', onSelect: onSitesVisited }]} /> : null}
         </div>
       </header>

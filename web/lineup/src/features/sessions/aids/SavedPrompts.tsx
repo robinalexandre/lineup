@@ -10,6 +10,7 @@ import { hub } from '../../../api/hub';
 import { putSavedPrompts, type SavedPromptLimits, type SavedPrompts } from '../../../api/sessionAids';
 import { Dialog } from '../../../design/Dialog';
 import { Icon } from '../../../design/Icon';
+import { PendingButton } from '../../../design/PendingButton';
 import { commonCopy } from '../../../shared/copy';
 import { useToast } from '../../../shared/toast';
 import { remoteErrorText, serverCode } from '../remote/model';
@@ -250,9 +251,9 @@ function SavedPromptsDialog({
           <button type="button" className="button" onClick={onClose}>
             {commonCopy.cancel}
           </button>
-          <button type="button" className="button button--primary" onClick={() => void save()} disabled={saving}>
+          <PendingButton className="button--primary" onClick={() => void save()} pending={saving} expecting="seconds">
             {saving ? copy.saving : copy.save}
-          </button>
+          </PendingButton>
         </>
       }
     >

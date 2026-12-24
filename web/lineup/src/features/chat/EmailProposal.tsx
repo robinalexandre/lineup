@@ -142,14 +142,15 @@ export function EmailProposal({ item, email, onDecide }: EmailProposalProps) {
               <Icon name="paperplane" size={14} />
               {chatCopy.email.send}
             </PendingButton>
-            <button
-              type="button"
-              className="button button--plain email-proposal__decline"
+            <PendingButton
+              className="button--plain email-proposal__decline"
               onClick={() => void decide('decline')}
-              disabled={busy !== null}
+              pending={busy === 'decline'}
+              expecting="seconds"
+              disabled={busy !== null && busy !== 'decline'}
             >
               {chatCopy.email.dontSend}
-            </button>
+            </PendingButton>
           </div>
           {mustUnfold ? (
             <p id={unfoldHintId} className="email-proposal__hint t-caption">

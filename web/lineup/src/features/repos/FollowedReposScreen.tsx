@@ -40,6 +40,7 @@ import { paths } from '../../app/links';
 import { isHubError } from '../../api/errors';
 import { ConfirmDialog, FieldProblem } from '../../design/Dialog';
 import { Icon } from '../../design/Icon';
+import { PendingButton } from '../../design/PendingButton';
 import { aboutStore, apiLevel } from '../../shared/assistant';
 import { commonCopy } from '../../shared/copy';
 import { useOptimistic } from '../../shared/optimistic';
@@ -77,6 +78,7 @@ export function FollowedReposScreen() {
 }
 
 type Signing = { account: Account; device: Device; write?: boolean };
+type AccountAction = 'write' | 'signIn' | 'signInWrite' | 'remove';
 
 /** What a `hub://repos…` link asked for (`routes.tsx`). */
 export interface ReposIntent {
@@ -100,7 +102,7 @@ function FollowedRepos() {
   const [signing, setSigning] = useState<Signing | null>(null);
   const [replacing, setReplacing] = useState<Account | null>(null);
   const [removing, setRemoving] = useState<Account | null>(null);
-  const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
+  const [busy, setBusy] = useState<ReadonlyMap<string, AccountAction>>(new Map());
 
   const list = accounts.data?.accounts ?? [];
   const providers = accounts.data?.providers ?? [];
@@ -121,15 +123,15 @@ function FollowedRepos() {
       old ? { ...old, accounts: old.accounts.map((a) => (a.id === account.id ? account : a)) } : old,
     );
 
-  const working = async (id: string, work: () => Promise<void>) => {
-    setBusy((now) => new Set(now).add(id));
+  const working = async (id: string, action: AccountAction, work: () => Promise<void>) => {
+    setBusy((now) => new Map(now).set(id, action));
     try {
       await work();
     } catch (error) {
       toast.show({ text: reposErrorText(error) });
     } finally {
       setBusy((now) => {
-        const next = new Set(now);
+        const next = new Map(now);
         next.delete(id);
         return next;
       });
@@ -165,7 +167,7 @@ function FollowedRepos() {
   const change = (account: Account, body: AccountChange, said: string) =>
     body.write === undefined
       ? changeAt(account, body, said)
-      : working(account.id, async () => {
+      : working(account.id, 'write', async () => {
           const answer = await updateAccount(hub, account.id, body);
           keep(answer.account);
           toast.show({ text: said });
@@ -192,14 +194,14 @@ function FollowedRepos() {
   };
 
   const signIn = (account: Account, write?: boolean) =>
-    working(account.id, async () => {
+    working(account.id, write ? 'signInWrite' : 'signIn', async () => {
       const answer = await startDevice(hub, account.id, write);
       keep(answer.account);
       setSigning({ account: answer.account, device: answer.device, write });
     });
 
   const remove = (account: Account) =>
-    working(account.id, async () => {
+    working(account.id, 'remove', async () => {
       await removeAccount(hub, account.id);
       toast.show({ text: copy.account.removed });
       if (selected === account.id) setSelected(null);
@@ -242,6 +244,7 @@ function FollowedRepos() {
               provider={providerOf(account)}
               selected={current?.id === account.id}
               busy={busy.has(account.id)}
+              action={busy.get(account.id) ?? null}
               onSelect={() => setSelected(account.id)}
               onChange={(body, said) => void change(account, body, said)}
               localRefused={localRefused[account.id] ?? null}
@@ -269,6 +272,7 @@ function FollowedRepos() {
           initialQuery={current.id === intent.account ? (intent.q ?? '') : ''}
           onChanged={refresh}
           onSignIn={() => void signIn(current)}
+          signingIn={busy.get(current.id) === 'signIn'}
         />
       ) : null}
       <p className="t-footnote t-secondary repos-features">
@@ -369,6 +373,7 @@ function AccountCard({
   provider,
   selected,
   busy,
+  action,
   onSelect,
   onChange,
   localRefused,
@@ -381,6 +386,7 @@ function AccountCard({
   provider: Provider | undefined;
   selected: boolean;
   busy: boolean;
+  action: AccountAction | null;
   onSelect: () => void;
   onChange: (body: AccountChange, said: string) => void;
   /** The server's refusal of the local-network switch, shown under it. */
@@ -424,9 +430,9 @@ function AccountCard({
             <Icon name={account.paused ? 'play' : 'pause'} size={13} />
             {account.paused ? copy.account.resume : copy.account.pause}
           </button>
-          <button type="button" className="button button--plain assistant-row__destructive" disabled={busy} onClick={onRemove}>
+          <PendingButton className="button--plain assistant-row__destructive" pending={action === 'remove'} disabled={busy && action !== 'remove'} onClick={onRemove}>
             {copy.account.remove}
-          </button>
+          </PendingButton>
         </div>
       </div>
       {signIn ? (
@@ -434,9 +440,9 @@ function AccountCard({
           <span className="assistant-row__text t-footnote">{problem ?? copy.account.notSignedIn}</span>
           <div className="assistant-row__actions">
             {canDevice ? (
-              <button type="button" className="button button--primary" disabled={busy} onClick={() => onSignIn()}>
+              <PendingButton className="button--primary" pending={action === 'signIn'} expecting="seconds" disabled={busy && action !== 'signIn'} onClick={() => onSignIn()}>
                 {account.has_token ? copy.account.signInAgain : copy.account.signIn}
-              </button>
+              </PendingButton>
             ) : null}
             <button type="button" className="button" disabled={busy} onClick={onReplaceToken}>
               {copy.account.replaceToken}
@@ -461,9 +467,9 @@ function AccountCard({
           {account.write_needs_sign_in ? (
             <div className="assistant-row repos-account__sign-in" role="status">
               <span className="assistant-row__text t-footnote">{copy.account.writeNeedsSignIn}</span>
-              <button type="button" className="button button--primary" disabled={busy || !canDevice} onClick={() => onSignIn(true)}>
+              <PendingButton className="button--primary" pending={action === 'signInWrite'} expecting="seconds" disabled={(busy && action !== 'signInWrite') || !canDevice} onClick={() => onSignIn(true)}>
                 {copy.account.signInAgain}
-              </button>
+              </PendingButton>
             </div>
           ) : account.write && account.auth === 'token' && provider?.token_write ? (
             <p className="repos-toggle__help t-footnote t-secondary">{copy.account.writeToken(provider.token_write)}</p>
@@ -498,6 +504,7 @@ function ReposPanel({
   initialQuery,
   onChanged,
   onSignIn,
+  signingIn,
 }: {
   account: Account;
   provider: Provider | undefined;
@@ -505,6 +512,7 @@ function ReposPanel({
   initialQuery: string;
   onChanged: () => Promise<void>;
   onSignIn: () => void;
+  signingIn: boolean;
 }) {
   const toast = useToast();
   const optimistic = useOptimistic();
@@ -605,7 +613,7 @@ function ReposPanel({
       ) : account.auth === 'computers' ? (
         <TypePath account={account} busy={[...busy].some((key) => key.startsWith('typed:'))} onAdd={(path) => void typed(path)} />
       ) : (
-        <ProviderList account={account} initialQuery={initialQuery} busy={busy} onTick={(row, on) => void tick(row, on)} onSignIn={onSignIn} onType={(path) => void typed(path)} />
+        <ProviderList account={account} initialQuery={initialQuery} busy={busy} onTick={(row, on) => void tick(row, on)} onSignIn={onSignIn} signingIn={signingIn} onType={(path) => void typed(path)} />
       )}
     </section>
   );
@@ -659,9 +667,9 @@ function FollowedRow({
             {repo.paused ? copy.repos.resume : copy.repos.pause}
           </button>
         )}
-        <button type="button" className="button button--plain assistant-row__destructive" disabled={busy} onClick={onStop}>
+        <PendingButton className="button--plain assistant-row__destructive" pending={busy} onClick={onStop}>
           {copy.repos.remove}
-        </button>
+        </PendingButton>
       </div>
     </div>
   );
@@ -682,6 +690,7 @@ function ProviderList({
   busy,
   onTick,
   onSignIn,
+  signingIn,
   onType,
 }: {
   account: Account;
@@ -689,6 +698,7 @@ function ProviderList({
   busy: ReadonlySet<string>;
   onTick: (row: ProviderRepo, on: boolean) => void;
   onSignIn: () => void;
+  signingIn: boolean;
   onType: (path: string) => void;
 }) {
   const [text, setText] = useState(initialQuery);
@@ -703,14 +713,14 @@ function ProviderList({
       <div className="assistant-row">
         <p className="assistant-row__text t-footnote t-secondary">{copy.repos.signedOut}</p>
         {account.auth === 'device' ? (
-          <button type="button" className="button" onClick={onSignIn}>
+          <PendingButton pending={signingIn} expecting="seconds" onClick={onSignIn}>
             {copy.account.signIn}
-          </button>
+          </PendingButton>
         ) : null}
       </div>
     );
   }
-  if (code === 'host_unreachable') return <TypePath account={account} busy={false} onAdd={onType} />;
+  if (code === 'host_unreachable') return <TypePath account={account} busy={[...busy].some((key) => key.startsWith('typed:'))} onAdd={onType} />;
 
   const rows = list.data?.repos ?? [];
   return (
@@ -768,7 +778,7 @@ function TypePath({ account, busy, onAdd }: { account: Account; busy: boolean; o
   const submit = (event: FormEvent) => {
     event.preventDefault();
     const clean = path.trim().replace(/^\/+|\/+$/g, '');
-    if (!clean) return;
+    if (!clean || busy) return;
     onAdd(clean);
     setPath('');
   };
@@ -789,9 +799,9 @@ function TypePath({ account, busy, onAdd }: { account: Account; busy: boolean; o
             aria-describedby={helpId}
             onChange={(event) => setPath(event.target.value)}
           />
-          <button type="submit" className="button button--primary" disabled={busy || !path.trim()}>
+          <PendingButton type="submit" className="button--primary" pending={busy} expecting="seconds" disabled={!path.trim() && !busy}>
             {copy.repos.typeAdd}
-          </button>
+          </PendingButton>
         </div>
         <p className="t-footnote t-secondary" id={helpId}>
           {copy.repos.typeHelp}
