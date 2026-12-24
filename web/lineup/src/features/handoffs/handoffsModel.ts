@@ -158,7 +158,7 @@ export function itemStatus(handoff: Handoff): ItemStatus {
 export function statusWord(handoff: Handoff, now: Date): { text: string; status: ItemStatus } | null {
   if (handoff.state === 'done') return { text: copy.status.closedDone, status: 'ready' };
   if (handoff.state === 'canceled') return { text: copy.status.canceled, status: 'quiet' };
-  if (!runsByItself(handoff)) return null;
+  if (!runsByItself(handoff)) return handoff.waits_for_you ? { text: copy.status.pickUp, status: 'attention' } : null;
   switch (handoff.status) {
     case 'running':
       return { text: copy.status.running, status: 'running' };

@@ -46,6 +46,7 @@ const fr = {
     scheduled: (when: string) => `prévu ${when}`,
     closedDone: 'terminé',
     canceled: 'annulé',
+    pickUp: 'à reprendre',
   },
 
   state: {
@@ -241,6 +242,7 @@ const en: typeof fr = {
     scheduled: (when: string) => `scheduled ${when}`,
     closedDone: 'done',
     canceled: 'cancelled',
+    pickUp: 'to pick up',
   },
 
   state: {
@@ -300,7 +302,7 @@ const en: typeof fr = {
   },
 
   action: {
-    done: 'Close',
+    done: 'Mark as done',
     cancel: 'Cancel handoff',
     cancelShort: 'Cancel',
     restore: 'Restore',
@@ -381,7 +383,7 @@ const en: typeof fr = {
   },
 
   toast: {
-    done: 'Handoff closed',
+    done: 'Handoff done',
     canceled: 'Handoff cancelled',
     restored: 'Handoff restored',
     deleted: 'Handoff deleted',
@@ -436,6 +438,7 @@ const es: typeof fr = {
     scheduled: (when: string) => `programado ${when}`,
     closedDone: 'terminado',
     canceled: 'cancelado',
+    pickUp: 'por retomar',
   },
 
   state: {
@@ -631,6 +634,7 @@ const zh: typeof fr = {
     scheduled: (when: string) => `计划于 ${when}`,
     closedDone: '已完成',
     canceled: '已取消',
+    pickUp: '待接手',
   },
 
   state: {

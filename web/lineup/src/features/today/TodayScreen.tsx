@@ -350,8 +350,10 @@ function TodayItemRow({
   onHandled?: () => void;
 }) {
   const status = itemStatus(item);
-  // A short number leads a pull request; elsewhere what it waits for does, so a long place is cut.
+  // What it is, then what it waits for, then where. A pull request's short number says what it is.
   const context: ContextPart[] = [];
+  const kind = todayCopy.rowKind[item.kind];
+  if (kind) context.push({ text: kind });
   if (item.ref && isRef(item)) context.push({ text: item.ref, mono: true });
   const phrase = itemReasonPhrase(item);
   if (phrase) {

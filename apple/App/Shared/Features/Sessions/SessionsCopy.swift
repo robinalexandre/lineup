@@ -30,11 +30,16 @@ enum SessionsCopy {
 
     /// `lineup@hub-app · feat/hub/native-app · mac`, then the state a computer reports. Under
     /// the list's own computer, repository and branch headers (`placed`), the state alone.
-    static func context(of session: SessionSummary, placed: Bool = false) -> [ItemRow<EmptyView>.Part] {
+    static func context(of session: SessionSummary, placed: Bool = false, status: WorkStatus = .idle) -> [ItemRow<EmptyView>.Part] {
         var parts: [ItemRow<EmptyView>.Part] = []
         // What it waits for leads: after a long branch it would be the part that is cut.
         let live = liveStatus(of: session)
-        if let live, live.status == .attention { parts.append(.status(live.words, live.status)) }
+        if let live, live.status == .attention {
+            parts.append(.status(live.words, live.status))
+        } else if status == .needsYou {
+            // A prompt sent to the app, which the computer's own state does not tell.
+            parts.append(.status(string("sessions.row.waits"), .attention))
+        }
         if !placed {
             if let place = session.place { parts.append(.ref(place)) }
             if let branch = session.branch, !branch.isEmpty { parts.append(.ref(branch)) }

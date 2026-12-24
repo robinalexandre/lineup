@@ -297,7 +297,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Close"
+            "value" : "Mark as done"
           }
         },
         "es" : {
@@ -4322,6 +4322,35 @@
         }
       }
     },
+    "handoffs.status.pick_up" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "to pick up"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "por retomar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "à reprendre"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "待接手"
+          }
+        }
+      }
+    },
     "handoffs.status.canceled" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4792,7 +4821,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Handoff closed"
+            "value" : "Handoff done"
           }
         },
         "es" : {

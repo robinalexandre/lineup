@@ -53,19 +53,34 @@ struct TodayItemRow: View {
             accessibilityLabel: spokenLabel(status: status),
             mark: item.muted ? "bell.slash" : nil
         )
+        .wrappingContext(item.answersInTerminal)
     }
 
-    /// A short number leads a pull request; elsewhere what it waits for does, as in the item's own
-    /// list, so a long place is what gets cut.
+    /// What it is, then what it waits for, then where, so a long place is what gets cut. A pull
+    /// request's short number says what it is.
     private func context(status: ItemStatus) -> [ItemRow<EmptyView>.Part] {
         let states = item.phrases.map { item.tone == .quiet ? ItemRow<EmptyView>.Part.text($0) : .status($0, status) }
         // Never answered from the app (hub-api.md §5.1): where it is, which its ref repeats.
-        if item.answersInTerminal { return states + [.text(item.answerThere)] }
-        guard let ref = item.ref, !ref.isEmpty else { return states }
+        if item.answersInTerminal { return kindPart + states + [.text(item.answerThere)] }
+        guard let ref = item.ref, !ref.isEmpty else { return kindPart + states }
         switch item.kind {
         case .pr, .review, .build, .issue: return [.ref(ref)] + states
-        default: return states + (ref == item.title ? [] : [.text(ref)])
+        default: return kindPart + states + (ref == item.title ? [] : [.text(ref)])
         }
+    }
+
+    private var kindPart: [ItemRow<EmptyView>.Part] {
+        let word: String? = switch item.kind {
+        case .handoff: TodayCopy.string("today.row.kind.handoff")
+        case .prompt, .terminal: TodayCopy.string("today.row.kind.session")
+        case .reminder: TodayCopy.string("today.row.kind.reminder")
+        case .task: TodayCopy.string("today.row.kind.task")
+        case .deployment: TodayCopy.string("today.row.kind.deployment")
+        case .channel: TodayCopy.string("today.row.kind.channel")
+        case .tool: TodayCopy.string("today.row.kind.tool")
+        case .pr, .review, .build, .issue, .unknown: nil
+        }
+        return word.map { [.text($0)] } ?? []
     }
 
     /// "À traiter, pull request, fix(deps): bump foo, widgets #412, CI à réparer, il y a 2 heures, non lue".

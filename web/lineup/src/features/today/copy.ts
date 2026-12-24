@@ -69,6 +69,16 @@ const fr = {
   },
 
   /** A terminal session waiting there (`live=1`): read here, answered in the terminal. */
+  rowKind: {
+    channel: 'Discussion',
+    deployment: 'Déploiement',
+    handoff: 'Handoff',
+    reminder: 'Rappel',
+    task: 'Tâche',
+    tool: 'Outil connecté',
+    prompt: 'Session',
+    terminal: 'Session',
+  } as Record<string, string>,
   terminal: {
     reason: {
       permission: 'Attend ton accord',
@@ -242,6 +252,16 @@ const en: typeof fr = {
     muted: 'Notifications muted',
   },
 
+  rowKind: {
+    channel: 'Chat',
+    deployment: 'Deployment',
+    handoff: 'Handoff',
+    reminder: 'Reminder',
+    task: 'Task',
+    tool: 'Connected tool',
+    prompt: 'Session',
+    terminal: 'Session',
+  },
   terminal: {
     reason: {
       permission: 'Needs your approval',
@@ -413,6 +433,16 @@ const es: typeof fr = {
     muted: 'Notificaciones silenciadas',
   },
 
+  rowKind: {
+    channel: 'Chat',
+    deployment: 'Despliegue',
+    handoff: 'Handoff',
+    reminder: 'Recordatorio',
+    task: 'Tarea',
+    tool: 'Herramienta conectada',
+    prompt: 'Sesión',
+    terminal: 'Sesión',
+  },
   terminal: {
     reason: {
       permission: 'Espera tu aprobación',
@@ -583,6 +613,16 @@ const zh: typeof fr = {
     muted: '通知已静音',
   },
 
+  rowKind: {
+    channel: '聊天',
+    deployment: '部署',
+    handoff: '交接',
+    reminder: '提醒',
+    task: '任务',
+    tool: '已连接的工具',
+    prompt: '会话',
+    terminal: '会话',
+  },
   terminal: {
     reason: {
       permission: '等你批准',

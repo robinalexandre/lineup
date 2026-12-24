@@ -59,6 +59,7 @@ public struct ItemRow<Unfold: View>: View {
     /// A small secondary symbol before the age ("bell.slash" on a muted row); the row's
     /// spoken label says it.
     var mark: String?
+    private var wrapsContext = false
 
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -111,6 +112,13 @@ public struct ItemRow<Unfold: View>: View {
         self.unfolded = unfolded
         self.ages = ages
         self.unfold = unfold()
+    }
+
+    /// Lets the context take two lines, for a row whose last words matter: where to answer it.
+    public func wrappingContext(_ wraps: Bool) -> Self {
+        var row = self
+        row.wrapsContext = wraps
+        return row
     }
 
     public var body: some View {
@@ -277,7 +285,7 @@ public struct ItemRow<Unfold: View>: View {
         Text(contextString)
             .font(.hub.rowContext)
             .foregroundStyle(Color.hub.rowSecondary)
-            .lineLimit(typeSize.isAccessibilitySize ? 3 : density == .expanded ? 2 : 1)
+            .lineLimit(typeSize.isAccessibilitySize ? 3 : density == .expanded || (wrapsContext && density != .compact) ? 2 : 1)
             .truncationMode(.tail)
             .opacity(isDimmed ? 0.8 : 1)
     }

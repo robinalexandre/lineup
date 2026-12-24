@@ -389,6 +389,16 @@ describe('Discussion', () => {
     expect(within(region).getByRole('button', { name: 'Confirmer : tout accepter' })).toBeInTheDocument();
   });
 
+  it('never approves everything on a double-click after a hostile read', async () => {
+    const { calls } = open();
+    await screen.findByText('Read the offer');
+    const region = card();
+    await userEvent.dblClick(within(region).getByRole('button', { name: 'Tout accepter' }));
+    expect(calls.some((c) => c.path.endsWith('/approve'))).toBe(false);
+    await userEvent.click(within(region).getByRole('button', { name: 'Confirmer : tout accepter' }));
+    await waitFor(() => expect(calls.some((c) => c.path.endsWith('/approve'))).toBe(true));
+  });
+
   it('says so when the actions changed, and runs nothing', async () => {
     open({
       'POST /hub/v1/chat/proposals/approve': {

@@ -89,7 +89,7 @@ extension Handoff {
         case .canceled: return (HandoffsCopy.string("handoffs.status.canceled"), .quiet)
         default: break
         }
-        guard runsByItself else { return nil }
+        guard runsByItself else { return waitsForYou ? (HandoffsCopy.string("handoffs.status.pick_up"), .attention) : nil }
         switch status {
         case .running: return (HandoffsCopy.string("handoffs.status.running"), .running)
         case .done: return (HandoffsCopy.string("handoffs.status.done"), .ready)

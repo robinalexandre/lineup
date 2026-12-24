@@ -398,13 +398,15 @@ minimum), `expanded` (unfolded).
 ```
 [status glyph]  Title, semibold when unread (1 line Mac, 2 lines iPhone)   [age]
                 context: `#412` · what it waits for · who                 [space marker]
-                         what it waits for · place (any other row)
+                         what it waits for · place (any other row; Today starts with its kind)
 ```
 
 - **Unread**: a 6 pt tint dot before the title.
 - **Context line** always says what the item waits for, first except after a pull request's
   short number: cut short, a row loses its place, never its state. A place the title already
-  says is not repeated, and a terminal session says where to answer ("Réponds sur windows").
+  says is not repeated, and a terminal session says where to answer ("Réponds sur windows"),
+  on a second line if it must. On Aujourd'hui, where kinds mix, the line starts with what the row
+  is ("Session", "Handoff", "Tâche"…). An amber mark always comes with its reason.
 - **Trailing meta**: relative age in caption with monospaced digits ("2 h", "hier"), or
   a countdown.
 - **Unfold** (Space on Mac, chevron tap or long-press peek on iPhone): the two or three

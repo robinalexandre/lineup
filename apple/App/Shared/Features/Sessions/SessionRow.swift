@@ -101,7 +101,7 @@ struct SessionRow: View {
         return SessionWorkersCopy.string("of \(SessionWorkersCopy.title(link.title))")
     }
 
-    private var hasContext: Bool { !SessionsCopy.context(of: session, placed: placed).isEmpty }
+    private var hasContext: Bool { !SessionsCopy.context(of: session, placed: placed, status: status).isEmpty }
 
     /// "3 sous-agents · 1 en cours", with the running glyph while one works.
     @ViewBuilder
@@ -202,7 +202,7 @@ struct SessionRow: View {
             .foregroundStyle(Color.hub.rowSecondary)
             .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
             // A long branch is cut in its middle, but never what the session waits for.
-            .truncationMode(SessionsCopy.liveStatus(of: session)?.status == .attention ? .tail : .middle)
+            .truncationMode(status == .needsYou || SessionsCopy.liveStatus(of: session)?.status == .attention ? .tail : .middle)
     }
 
     @ViewBuilder
@@ -309,7 +309,7 @@ struct SessionRow: View {
 
     private var contextString: AttributedString {
         var result = AttributedString()
-        for (index, part) in SessionsCopy.context(of: session, placed: placed).enumerated() {
+        for (index, part) in SessionsCopy.context(of: session, placed: placed, status: status).enumerated() {
             if index > 0 { result += AttributedString("\u{00A0}· ") }
             switch part {
             case .ref(let ref):

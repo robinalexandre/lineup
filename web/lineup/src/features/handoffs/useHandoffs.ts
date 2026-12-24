@@ -120,8 +120,11 @@ export function useHandoffs() {
         },
         { reason: (error) => (isHubError(error) ? writeFailure(error, query.dataUpdatedAt) : commonCopy.error.unknown) },
       );
-      if (result.ok) toast.show({ text: moveToast(kind) });
-      else if (isHubError(result.error) && (result.error.code === 'changed_elsewhere' || result.error.code === 'not_found')) {
+      if (result.ok) {
+        const undo = { label: copy.toast.undo, onClick: () => void move({ ...handoff, state }, 'restore') };
+        toast.show({ text: moveToast(kind), action: kind === 'restore' ? undefined : undo });
+      }
+      if (!result.ok && isHubError(result.error) && (result.error.code === 'changed_elsewhere' || result.error.code === 'not_found')) {
         void query.refetch();
       }
     },

@@ -526,6 +526,11 @@ a.capsule--tint:hover,
   }
 }
 @media (max-width: 760px) {
+  .chip-toggle,
+  .chip-menu,
+  .place-branch__head {
+    min-height: var(--touch-target);
+  }
   .prompt-chevrons {
     display: none;
   }

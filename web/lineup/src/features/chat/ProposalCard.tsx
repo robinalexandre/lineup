@@ -91,11 +91,13 @@ export function ProposalCard({ items: sent, onDecide, note, title }: CardProps) 
 
   const declinesSome = chosen.length > 0 && chosen.length < pending.length;
 
-  function approveAll() {
+  function approveAll(clicks: number) {
     if (read === 'hostile' && !confirmAll) {
       setConfirmAll(true);
       return;
     }
+    // The second half of a double-click confirms nothing.
+    if (read === 'hostile' && clicks > 1) return;
     void run('approve', pending, 'all');
   }
 
@@ -234,7 +236,7 @@ export function ProposalCard({ items: sent, onDecide, note, title }: CardProps) 
             pending={busy === 'all'}
             expecting="seconds"
             className={confirmAll ? 'button--confirm' : undefined}
-            onClick={approveAll}
+            onClick={(event) => approveAll(event.detail)}
             disabled={busy !== null && busy !== 'all'}
           >
             {confirmAll ? chatCopy.card.confirmAll : chatCopy.card.approveAll}

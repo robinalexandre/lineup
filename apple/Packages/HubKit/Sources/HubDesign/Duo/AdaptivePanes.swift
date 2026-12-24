@@ -262,6 +262,20 @@ struct SinglePane<Value: Hashable & Sendable, Root: View, Destination: View>: Vi
     }
 }
 
+/// Cuts the list pane at the detail's edge only: a plain `clipped()` also cuts what the stack
+/// draws under the status bar and the home indicator (its background, a floating bottom bar).
+struct PaneClip: Shape {
+    var bleed: CGFloat
+    var trailing: Bool
+
+    func path(in rect: CGRect) -> Path {
+        Path(CGRect(
+            x: rect.minX - bleed, y: rect.minY - bleed,
+            width: rect.width + bleed + (trailing ? bleed : 0), height: rect.height + 2 * bleed
+        ))
+    }
+}
+
 #if os(iOS)
 @available(iOS 27.1, *)
 struct ArrangedPanes<Value: Hashable & Sendable, Root: View, Destination: View>: View {
@@ -305,7 +319,7 @@ struct ArrangedPanes<Value: Hashable & Sendable, Root: View, Destination: View>:
                     }
             }
             .frame(width: listIsHidden ? 0 : isSplit ? width.listWidth : nil)
-            .clipped()
+            .clipShape(PaneClip(bleed: listIsHidden ? 0 : 200, trailing: !isSplit))
             .allowsHitTesting(!listIsHidden)
             .accessibilityHidden(listIsHidden)
             if isSplit {
