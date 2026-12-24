@@ -1,6 +1,6 @@
 ---
 source: docs/chatgpt-subscription.md
-source-sha256: b9c2e4aa5a9908f2dcde7196ca3b81abf7e15f7dc13f114ce01b28479f7072e1
+source-sha256: 87305581ebcfc78e3bbbda83d5f304c5b1a035b42e7836a208d01d012800c856
 ---
 
 # ChatGPT avec votre abonnement ChatGPT
@@ -11,7 +11,7 @@ source-sha256: b9c2e4aa5a9908f2dcde7196ca3b81abf7e15f7dc13f114ce01b28479f7072e1
 | **Ce qu'il vous faut** | `LLM_PROVIDER=openai`, un abonnement ChatGPT qui comprend Codex, la connexion par code d'appareil autorisée dans les réglages de sécurité de ChatGPT. L'agent télécharge Codex lui-même à son premier démarrage (environ 300 Mo de disque). Une clé d'API en plus est facultative. |
 | **Réglages** | `ENGINE=chatgpt-subscription`, `SUBSCRIPTION_MODEL`, `SUBSCRIPTION_DISPLAYS` ; le choix de modèle « chatgpt-subscription » de l'assistant d'installation, « Abonnement ChatGPT (Codex) » sur la page d'installation. |
 | **Vérifier que ça marche** | Le journal de démarrage dit qui répond à quoi, par exemple `engine: ChatGPT subscription (the plan's default) for every display, no API key for the rest` ; votre premier message reçoit en réponse une adresse et un code de connexion. |
-| **Vérifié** | L'installation du premier démarrage a été faite pour de vrai (Codex téléchargé depuis sa version GitHub, vérifié par rapport à son épinglage, `codex --version` depuis le volume de données, dans l'image sous Linux arm64 et sur macOS arm64), et un vrai Codex a été piloté par l'agent face à un remplaçant de l'API d'OpenAI : il n'a reçu que les outils de l'agent, en a lancé un par l'agent, et un appel au terminal venu du modèle a été refusé. Répondre avec un vrai abonnement et la vraie connexion ChatGPT : pas encore essayé, seulement la suite de tests, avec un remplaçant de Codex. La recherche web hébergée de Codex et l'image jointe : seulement la suite de tests. |
+| **Vérifié** | L'installation du premier démarrage a été faite pour de vrai (Codex téléchargé depuis sa version GitHub, vérifié par rapport à son épinglage, `codex --version` depuis le volume de données, dans l'image sous Linux arm64 et sur macOS arm64), et un vrai Codex a été piloté par l'agent face à un remplaçant de l'API d'OpenAI : il n'a reçu que les outils de l'agent, en a lancé un par l'agent, et un appel au terminal venu du modèle a été refusé. La vraie connexion ChatGPT a été lancée depuis l'image, jusqu'au code que donne OpenAI. La terminer et répondre avec un vrai abonnement : pas encore essayé, seulement la suite de tests, avec un remplaçant de Codex. La recherche web hébergée de Codex et l'image jointe : seulement la suite de tests. |
 
 Avec `ENGINE=chatgpt-subscription`, les réponses sont écrites par
 [Codex](https://developers.openai.com/codex), qui tourne dans l'agent, connecté à votre

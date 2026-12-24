@@ -240,7 +240,9 @@ class ClaudeCodeEngine:
     ) -> None:
         self._model = model
         self._token = token
-        self._config_dir = config_dir
+        # Absolute: Claude Code starts in this folder (or a run's), where a relative DATA_DIR
+        # ("data") would name another one, inside it.
+        self._config_dir = config_dir.absolute()
         # Claude Code itself, installed at the first start (engine_cli.py); None leaves it
         # to the SDK to find (the tests).
         self._program = program
