@@ -1,0 +1,37 @@
+{
+  "version": "1.26.0",
+  "notes": {
+    "en": [
+      "Buttons show that they are working while you wait, such as when you send a password to a website.",
+      "What needs you comes first and has the same name everywhere, in Today, Sessions and Handoffs.",
+      "New Help page in Settings: what each place is for, and how to connect a computer.",
+      "On iPhone, a session's request for permission shows whole, right after its last message.",
+      "With Work locked, Today now hides your work everywhere, including in See all.",
+      "Ask your assistant for a zip of your files or of a folder on your drive."
+    ],
+    "fr": [
+      "Les boutons montrent qu’ils travaillent pendant que tu attends, par exemple quand tu envoies un mot de passe à un site.",
+      "Ce qui t’attend passe en premier et porte le même nom partout : Aujourd’hui, Sessions et Handoffs.",
+      "Nouvelle page Aide dans Réglages : à quoi sert chaque endroit et comment connecter un ordinateur.",
+      "Sur iPhone, la demande d’autorisation d’une session s’affiche en entier, juste après son dernier message.",
+      "Quand l’espace Pro est verrouillé, Aujourd’hui cache maintenant ton travail partout, y compris dans Tout voir.",
+      "Demande à ton assistant un zip de tes fichiers ou d’un dossier de ton drive."
+    ],
+    "es": [
+      "Los botones muestran que están trabajando mientras esperas, por ejemplo al enviar una contraseña a un sitio.",
+      "Lo que te necesita va primero y se llama igual en todas partes: Hoy, Sesiones y Handoffs.",
+      "Nueva página de Ayuda en Ajustes: para qué sirve cada lugar y cómo conectar un ordenador.",
+      "En el iPhone, la petición de permiso de una sesión se ve entera, justo después de su último mensaje.",
+      "Con Trabajo bloqueado, Hoy oculta ahora tu trabajo en todas partes, también en las listas completas.",
+      "Pide a tu asistente un zip de tus archivos o de una carpeta de tu drive."
+    ],
+    "zh-Hans": [
+      "等待时，按钮会显示正在处理，例如向网站发送密码时。",
+      "需要你处理的事排在最前，并且在“今天”、“会话”和“交接”中名称一致。",
+      "“设置”中新增帮助页面：每个位置的用途，以及如何连接电脑。",
+      "在 iPhone 上，会话的权限请求会完整显示，紧跟在它的最后一条消息之后。",
+      "锁定“工作”后，“今天”会在所有地方隐藏你的工作内容，包括“查看全部”。",
+      "可以让助手把你的文件或云盘中的文件夹打包成 zip。"
+    ]
+  }
+}
