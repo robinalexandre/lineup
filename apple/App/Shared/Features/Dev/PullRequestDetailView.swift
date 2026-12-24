@@ -58,12 +58,14 @@ struct PullRequestDetailView: View {
             if pr.isWork { workCaption }
             if width.isWide {
                 HStack(alignment: .top, spacing: Spacing.xxl) {
+                    if canDiagnose(pr) { ci(pr).frame(maxWidth: .infinity) }
                     if !changes.isEmpty { news(changes, pr: pr).frame(maxWidth: .infinity) }
-                    ci(pr).frame(maxWidth: .infinity)
+                    if !canDiagnose(pr) { ci(pr).frame(maxWidth: .infinity) }
                 }
             } else {
+                if canDiagnose(pr) { ci(pr) }
                 if !changes.isEmpty { news(changes, pr: pr) }
-                ci(pr)
+                if !canDiagnose(pr) { ci(pr) }
             }
             if PullRequestBatchSection.offers(pr, news: changes) { PullRequestBatchSection(pr: pr, news: changes) }
             if showsFiles(pr) { filesRow(pr) }
@@ -165,6 +167,7 @@ struct PullRequestDetailView: View {
             if pr.isReviewAsked && !pr.reviewed {
                 StateLine(symbol: "eye", text: DevCopy.string("dev.review.sentence"))
             }
+            if canDiagnose(pr), !pr.failedChecks.isEmpty { failedLine(pr) }
             if pr.conflicts {
                 StateLine(symbol: "arrow.triangle.merge", text: DevCopy.string("dev.state.conflict \(pr.target)"),
                     actionTitle: sendsToSession(pr) ? DevCopy.string("dev.action.send_to_session") : nil
@@ -192,6 +195,18 @@ struct PullRequestDetailView: View {
                 }
             }
             nextStep(pr)
+        }
+    }
+
+    /// "build a échoué", with "Relancer" where the hub can.
+    private func failedLine(_ pr: PullRequest) -> some View {
+        let failed = pr.failedChecks
+        let canRerun = pr.hostActions && !pr.isWork && !isOffline && failed.contains(where: \.canRerun)
+        return StateLine(
+            symbol: "xmark.circle", text: DevCopy.string("dev.state.failed_checks \(failed.map(\.name).formatted(.list(type: .and).locale(.hub)))"),
+            actionTitle: canRerun ? DevCopy.string("dev.action.rerun") : nil
+        ) {
+            confirmation = failed.count == 1 ? .rerunCheck(failed[0].name, pr.ref) : .rerunCI(pr.ref)
         }
     }
 
@@ -298,8 +313,11 @@ struct PullRequestDetailView: View {
                         checkRow(check, pr: pr, canRerun: canRerun)
                     }
                     if canDiagnose(pr) {
-                        Divider()
-                        diagnoseRow(pr)
+                        // Otherwise the state card has it.
+                        if [.merge, .approve].contains(primary(pr)) {
+                            Divider()
+                            diagnoseRow(pr)
+                        }
                         if sendsToSession(pr) {
                             Divider()
                             sendRow(pr)
@@ -531,11 +549,10 @@ struct PullRequestDetailView: View {
 
     @ToolbarContentBuilder
     private func toolbar(_ pr: PullRequest) -> some ToolbarContent {
-        if capabilities.startsFromIssue, pr.status == .open || pr.status == .active, let source = StartSource(pullRequest: pr) {
+        // Beside "Diagnostiquer avec Claude" it would be a second way to do the same: in the menu then.
+        if !canDiagnose(pr), let start = startSession(pr) {
             ToolbarItem(placement: barPlacement) {
-                DevBarButton(SessionsRemoteCopy.string("sessions.remote.new.from"), systemImage: "play.circle") {
-                    router.open(.sessions(.newSessionFrom(StartPrefill(source: source, repo: pr.repo))))
-                }
+                DevBarButton(SessionsRemoteCopy.string("sessions.remote.new.from"), systemImage: "play.circle", action: start)
             }
         }
         ToolbarItem(placement: barPlacement) {
@@ -544,6 +561,11 @@ struct PullRequestDetailView: View {
         ToolbarItem(placement: barPlacement) {
             moreMenu(pr)
         }
+    }
+
+    private func startSession(_ pr: PullRequest) -> (() -> Void)? {
+        guard capabilities.startsFromIssue, pr.status == .open || pr.status == .active, let source = StartSource(pullRequest: pr) else { return nil }
+        return { router.open(.sessions(.newSessionFrom(StartPrefill(source: source, repo: pr.repo)))) }
     }
 
     private var barPlacement: ToolbarItemPlacement {
@@ -583,6 +605,9 @@ struct PullRequestDetailView: View {
     private func moreMenu(_ pr: PullRequest) -> some View {
         Menu {
             let host = pr.hostActions && !pr.isWork && !pr.status.isFinal
+            if canDiagnose(pr), let start = startSession(pr) {
+                Button(SessionsRemoteCopy.string("sessions.remote.new.from"), systemImage: "play.circle", action: start)
+            }
             if host {
                 Section {
                     if !pr.reviewed && pr.auto != .opened && primary(pr) != .approve {

@@ -59,7 +59,10 @@ const fr = {
     needsYouDetail: `Le run s’est arrêté sur une question. Réponds en bas${NNBSP}: ta réponse est ajoutée à la note.`,
     failed: (machine: string) => `Échoué sur ${machine}`,
     failedDetail: `Lis le rapport, puis réponds en bas${NNBSP}: ta réponse est ajoutée à la note.`,
-    unsignedDetail: `Pour repartir, il doit d’abord être approuvé sur un ordinateur. Relis la note, puis lance-y cette commande${NNBSP}:`,
+    approve: (machine: string) => `À approuver sur ${machine} pour continuer`,
+    approveWhy: 'Ce handoff n’est pas signé, donc il ne repart pas tout seul.',
+    approveSteps: (machine: string) => ['Relis la note ci-dessous.', `Sur ${machine}, lance cette commande${NNBSP}:`],
+    approveThen: 'Réponds depuis cet ordinateur\u202f: le run repart.',
     done: (machine: string) => `Terminé sur ${machine}`,
     ended: (when: string) => `Rapport rendu ${when}`,
     queued: (machine: string) => `En attente de ${machine}`,
@@ -131,6 +134,7 @@ const fr = {
   },
 
   reply: {
+    add: 'Ajouter une réponse à la note',
     placeholder: 'Répondre…',
     label: (machine: string) => `Réponse pour ${machine}`,
     send: 'Envoyer la réponse',
@@ -250,7 +254,10 @@ const en: typeof fr = {
     needsYouDetail: 'The run stopped on a question. Answer below: your answer is added to the note.',
     failed: (machine: string) => `Failed on ${machine}`,
     failedDetail: 'Read the report, then answer below: your answer is added to the note.',
-    unsignedDetail: 'To start again, it must first be approved on a computer. Read the note, then run this command there:',
+    approve: (machine: string) => `Approve on ${machine} to continue`,
+    approveWhy: 'This handoff isn’t signed, so it won’t start again by itself.',
+    approveSteps: (machine: string) => ['Read the note below.', `On ${machine}, run this command:`],
+    approveThen: 'Answer from that computer: the run starts again.',
     done: (machine: string) => `Done on ${machine}`,
     ended: (when: string) => `Reported ${when}`,
     queued: (machine: string) => `Waiting for ${machine}`,
@@ -322,6 +329,7 @@ const en: typeof fr = {
   },
 
   reply: {
+    add: 'Add an answer to the note',
     placeholder: 'Answer…',
     label: (machine: string) => `Answer for ${machine}`,
     send: 'Send the answer',
@@ -441,7 +449,10 @@ const es: typeof fr = {
     needsYouDetail: 'La ejecución se detuvo en una pregunta. Responde abajo: tu respuesta se añade a la nota.',
     failed: (machine: string) => `Falló en ${machine}`,
     failedDetail: 'Lee el informe y luego responde abajo: tu respuesta se añade a la nota.',
-    unsignedDetail: 'Para volver a arrancar, primero hay que aprobarlo en un ordenador. Relee la nota y ejecuta allí este comando:',
+    approve: (machine: string) => `Apruébalo en ${machine} para continuar`,
+    approveWhy: 'Este handoff no está firmado, así que no volverá a arrancar solo.',
+    approveSteps: (machine: string) => ['Relee la nota de abajo.', `En ${machine}, ejecuta este comando:`],
+    approveThen: 'Responde desde ese ordenador: la ejecución vuelve a arrancar.',
     done: (machine: string) => `Terminado en ${machine}`,
     ended: (when: string) => `Informe entregado ${when}`,
     queued: (machine: string) => `Esperando a ${machine}`,
@@ -513,6 +524,7 @@ const es: typeof fr = {
   },
 
   reply: {
+    add: 'Añadir una respuesta a la nota',
     placeholder: 'Responder…',
     label: (machine: string) => `Respuesta para ${machine}`,
     send: 'Enviar la respuesta',
@@ -632,7 +644,10 @@ const zh: typeof fr = {
     needsYouDetail: '运行因一个问题而停下。在下方回复：你的回复会添加到笔记中。',
     failed: (machine: string) => `在 ${machine} 上失败`,
     failedDetail: '阅读报告，然后在下方回复：你的回复会添加到笔记中。',
-    unsignedDetail: '要重新开始，必须先在电脑上批准。请先阅读笔记，再在电脑上运行此命令：',
+    approve: (machine: string) => `需在 ${machine} 上批准才能继续`,
+    approveWhy: '此交接未签名，因此不会自动重新开始。',
+    approveSteps: (machine: string) => ['阅读下方的笔记。', `在 ${machine} 上运行此命令：`],
+    approveThen: '在那台电脑上回复：任务会重新开始。',
     done: (machine: string) => `已在 ${machine} 上完成`,
     ended: (when: string) => `报告提交于 ${when}`,
     queued: (machine: string) => `等待 ${machine}`,
@@ -704,6 +719,7 @@ const zh: typeof fr = {
   },
 
   reply: {
+    add: '在笔记中添加回复',
     placeholder: '回复…',
     label: (machine: string) => `给 ${machine} 的回复`,
     send: '发送回复',

@@ -94,7 +94,7 @@ struct RootSplitView: View {
         }
         if focusesSession {
             ToolbarItem(placement: .navigation) {
-                Button(SessionsListFocus.title(hidden: hidesList), systemImage: "sidebar.leading") {
+                Button(SessionsListFocus.title(hidden: hidesList), systemImage: "list.bullet.rectangle") {
                     listHidden.toggle()
                 }
                 .keyboardShortcut("l", modifiers: [.command, .option])
@@ -108,10 +108,12 @@ struct RootSplitView: View {
             .symbolEffect(.rotate, isActive: isRefreshing)
             .disabled(isRefreshing)
             .help(ShellCopy.string("shell.toolbar.refresh"))
-            // In words: a list has a plus of its own beside it.
-            ComposeMenu(space: nil)
-                .labelStyle(.titleAndIcon)
-                .help(ShellCopy.string("shell.compose"))
+            // A list that makes its own items has its own button; File › New keeps every entry.
+            if model.router.sidebar?.createsItems != true {
+                ComposeMenu(space: nil)
+                    .labelStyle(.titleAndIcon)
+                    .help(ShellCopy.string("shell.compose"))
+            }
             Button(ShellCopy.string("shell.toolbar.inspector"), systemImage: "sidebar.trailing") {
                 toggleInspector()
             }

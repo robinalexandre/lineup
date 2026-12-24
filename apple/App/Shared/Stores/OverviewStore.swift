@@ -120,9 +120,10 @@ final class OverviewStore {
     /// The hub keeps rows marked handled (`needs_you_handled`); the mock hub does.
     @ObservationIgnored var servesNeedsYouHandled: @MainActor () -> Bool = { false }
 
-    /// "Marquer comme traité" is offered on this row: a row of "À traiter" the hub versions.
+    /// "Marquer comme traité" is offered on this row: a row of "À traiter" the hub versions. Never
+    /// on one that waits for an answer, where a tick reads as an approval.
     func canMarkHandled(_ item: AttentionItem) -> Bool {
-        servesNeedsYouHandled() && readsSynced && item.version != nil
+        servesNeedsYouHandled() && readsSynced && item.version != nil && !item.needsAnswer && !item.answeredElsewhere
     }
 
     /// A new scope never blinks to the skeleton: the previous overview stays on screen (the views

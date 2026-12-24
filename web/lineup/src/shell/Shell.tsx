@@ -5,7 +5,7 @@
  */
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Outlet, useLocation } from 'react-router';
 import { hub } from '../api/hub';
 import { refreshSources } from '../api/refresh';
@@ -31,6 +31,7 @@ import { shellCopy } from './copy';
 import { ComposeMenu } from './ComposeMenu';
 import {
   ASSISTANT_PLACES,
+  CHAT,
   currentHub,
   currentPlace,
   KNOWLEDGE,
@@ -44,6 +45,7 @@ import {
   type Place,
 } from './places';
 import { ShortcutHelp } from './ShortcutHelp';
+import { SidebarGroup, usePlaceCount } from './SidebarGroup';
 import { TabBar } from './TabBar';
 import { useSessionShortcuts } from './useSessionShortcuts';
 import { useShortcuts } from './useShortcuts';
@@ -117,8 +119,12 @@ export function Shell() {
   const closePalette = useCallback(() => setPaletteOpen(false), []);
   const proPlaces = PRO_PLACES.filter(offered);
   const persoPlaces = PERSO_PLACES.filter(offered);
+  const isTasks = (place: Place) => place.id === 'tasks';
   const healthPlaces = persoPlaces.filter((place) => place.group === 'health');
-  const assistantPlaces = ASSISTANT_PLACES.filter(offered);
+  // The assistant's tasks sit with its other pages here; a phone lists them in Perso.
+  const assistantPlaces = [...persoPlaces.filter(isTasks), ...ASSISTANT_PLACES.filter((place) => place !== CHAT && offered(place))];
+  const sidebarPerso = persoPlaces.filter((place) => !isTasks(place));
+  const items = (places: Place[]) => places.map((place) => <SidebarItem key={place.id} place={place} scope={scope} />);
   // The same rule as the sidebar's groups: a space the hub serves nothing of has no choice.
   const spaces = useMemo(
     () => [...(proPlaces.length > 0 ? ['pro' as const] : []), ...(persoPlaces.length > 0 ? ['perso' as const] : [])],
@@ -138,23 +144,28 @@ export function Shell() {
           </div>
           <nav className="sidebar__nav">
             <ul>
-              <SidebarItem place={TODAY} scope={scope} />
-              {offered(KNOWLEDGE) ? <SidebarItem place={KNOWLEDGE} scope={scope} /> : null}
-              {offered(PLACES) ? <SidebarItem place={PLACES} scope={scope} /> : null}
+              {items([TODAY, CHAT, KNOWLEDGE, PLACES].filter(offered))}
             </ul>
             {assistantPlaces.length > 0 ? (
-              <SidebarGroup title={assistantName()} places={assistantPlaces} scope={scope} collapsed={false} />
+              <SidebarGroup id="assistant" title={assistantName()} places={assistantPlaces} scope={scope} folded>
+                {items(assistantPlaces)}
+              </SidebarGroup>
             ) : null}
             {proPlaces.length > 0 ? (
-              <SidebarGroup title={shellCopy.groups.pro} places={proPlaces} scope={scope} collapsed={scope === 'perso'} />
+              <SidebarGroup id="pro" title={shellCopy.groups.pro} places={proPlaces} scope={scope} outOfScope={scope === 'perso'}>
+                {items(proPlaces)}
+              </SidebarGroup>
             ) : null}
-            {persoPlaces.length > 0 ? (
-              <SidebarGroup title={shellCopy.groups.perso} places={persoPlaces} scope={scope} collapsed={scope === 'pro'}>
+            {sidebarPerso.length > 0 ? (
+              <SidebarGroup id="perso" title={shellCopy.groups.perso} places={sidebarPerso} scope={scope} outOfScope={scope === 'pro'}>
                 {healthPlaces.length > 0 ? (
                   <li>
-                    <SidebarGroup title={shellCopy.groups.health} places={healthPlaces} scope={scope} collapsed={false} />
+                    <SidebarGroup id="health" title={shellCopy.groups.health} places={healthPlaces} scope={scope} folded>
+                      {items(healthPlaces)}
+                    </SidebarGroup>
                   </li>
                 ) : null}
+                {items(sidebarPerso.filter((place) => !place.group))}
               </SidebarGroup>
             ) : null}
           </nav>
@@ -265,45 +276,9 @@ export function plainHttp(location: Pick<Location, 'protocol' | 'hostname'>): bo
   return location.protocol === 'http:' && !['localhost', '127.0.0.1', '[::1]', '::1'].includes(location.hostname);
 }
 
-function SidebarGroup({
-  title,
-  places,
-  scope,
-  collapsed,
-  children,
-}: {
-  title: string;
-  places: Place[];
-  scope: ReturnType<typeof useScope>['scope'];
-  collapsed: boolean;
-  /** A sub-group, shown first; its places are then left out of the list under it. */
-  children?: ReactNode;
-}) {
-  const [open, setOpen] = useState(!collapsed);
-  useEffect(() => setOpen(!collapsed), [collapsed]);
-  return (
-    <div className="sidebar__group">
-      <button type="button" className="sidebar__group-title" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
-        <span className="t-section-header">{title}</span>
-        <Icon name={open ? 'chevronDown' : 'chevronRight'} size={11} />
-      </button>
-      <ul hidden={!open}>
-        {children}
-        {places
-          .filter((place) => !children || !place.group)
-          .map((place) => (
-            <SidebarItem key={place.id} place={place} scope={scope} />
-          ))}
-      </ul>
-    </div>
-  );
-}
-
 function SidebarItem({ place, scope }: { place: Place; scope: ReturnType<typeof useScope>['scope'] }) {
   const location = useLocation();
-  const overview = useOverview();
-  const data = overview.data?.data;
-  const count = data && place.count ? place.count(data, place.space ?? scope) : 0;
+  const count = usePlaceCount(scope)(place);
   const active = place.matches(location.pathname, new URLSearchParams(location.search), location.state);
   const link = useRef<HTMLAnchorElement>(null);
   useEffect(() => {

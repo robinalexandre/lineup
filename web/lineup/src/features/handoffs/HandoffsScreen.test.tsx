@@ -109,9 +109,9 @@ describe('Handoffs', () => {
     const article = screen.getByRole('article');
     expect(within(article).queryByRole('button', { name: 'Modifier' })).toBeNull();
     expect(article.textContent).toContain(`Ce handoff s’exécute seul sur un ordinateur${NNBSP}: il se change là-bas.`);
-    expect(stateCard()).toHaveTextContent('windows attend ta réponse');
-    // Not signed: it says so in plain words, with the line that approves it.
-    expect(stateCard()).toHaveTextContent('il doit d’abord être approuvé sur un ordinateur');
+    // Not signed: what to do first, step by step, with the line that approves it.
+    expect(stateCard()).toHaveTextContent('À approuver sur windows pour continuer');
+    expect(within(stateCard()).getAllByRole('listitem')).toHaveLength(4);
     expect(stateCard()).toHaveTextContent(`handoff.sh sign '${IMPORTER}'`);
     expect(within(stateCard()).getByRole('button', { name: 'Copier la commande d’approbation' })).toBeInTheDocument();
     expect(within(article).getByRole('region', { name: 'Rapport de windows' })).toHaveTextContent(
@@ -126,6 +126,9 @@ describe('Handoffs', () => {
       [`POST /hub/v1/handoffs/${IMPORTER}/reply`]: { body: fixtures.handoffReplied },
     });
     const field = screen.getByRole('textbox', { name: 'Réponse pour windows' });
+    expect(field.closest('details')).not.toHaveAttribute('open');
+    await userEvent.click(screen.getByText('Ajouter une réponse à la note'));
+    expect(field.closest('details')).toHaveAttribute('open');
     expect(screen.getByText(/Ta réponse est ajoutée à la note, mais ne relance pas le run/)).toBeInTheDocument();
     await userEvent.type(field, 'Only the new ones, from November.');
     await userEvent.keyboard('{Control>}{Enter}{/Control}');

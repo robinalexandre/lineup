@@ -403,6 +403,22 @@ describe('Discussion', () => {
     expect(await within(region).findByRole('alert')).toHaveTextContent(/ont changé depuis/);
   });
 
+  it('declines everything at once when nothing is ticked', async () => {
+    const { calls } = open({
+      'POST /hub/v1/chat/proposals/decline': {
+        body: { outcome: { thread: 'lineup', done: [], failed: [], declined: [1, 2], message: null } },
+      },
+    });
+    await screen.findByText('Read the offer');
+    await userEvent.click(within(card()).getByRole('button', { name: 'Tout refuser' }));
+    await waitFor(() => expect(calls.some((c) => c.path.endsWith('/decline'))).toBe(true));
+    const waiting = hostileCard.items.filter((item) => item.status === 'pending');
+    expect(calls.find((c) => c.path.endsWith('/decline'))!.body).toEqual({
+      thread: 'lineup',
+      items: waiting.map(({ number, rev }) => ({ number, rev })),
+    });
+  });
+
   it('declines the selection', async () => {
     const { calls } = open({
       'POST /hub/v1/chat/proposals/decline': {

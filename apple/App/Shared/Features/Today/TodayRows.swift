@@ -55,20 +55,17 @@ struct TodayItemRow: View {
         )
     }
 
+    /// A short number leads a pull request; elsewhere what it waits for does, as in the item's own
+    /// list, so a long place is what gets cut.
     private func context(status: ItemStatus) -> [ItemRow<EmptyView>.Part] {
-        var parts: [ItemRow<EmptyView>.Part] = []
-        if let ref = item.ref, !ref.isEmpty {
-            switch item.kind {
-            case .pr, .review, .build, .issue: parts.append(.ref(ref))
-            default: parts.append(.text(ref))
-            }
+        let states = item.phrases.map { item.tone == .quiet ? ItemRow<EmptyView>.Part.text($0) : .status($0, status) }
+        // Never answered from the app (hub-api.md §5.1): where it is, which its ref repeats.
+        if item.answersInTerminal { return states + [.text(item.answerThere)] }
+        guard let ref = item.ref, !ref.isEmpty else { return states }
+        switch item.kind {
+        case .pr, .review, .build, .issue: return [.ref(ref)] + states
+        default: return states + (ref == item.title ? [] : [.text(ref)])
         }
-        for phrase in item.phrases {
-            parts.append(item.tone == .quiet ? .text(phrase) : .status(phrase, status))
-        }
-        // Never answered from the app (hub-api.md §5.1): say where it is.
-        if item.answersInTerminal { parts.append(.text(AttentionItem.answerInTerminal)) }
-        return parts
     }
 
     /// "À traiter, pull request, fix(deps): bump foo, widgets #412, CI à réparer, il y a 2 heures, non lue".
@@ -76,7 +73,7 @@ struct TodayItemRow: View {
         var parts = [status.word, item.kind.noun, item.title]
         if let ref = item.ref, !ref.isEmpty { parts.append(ref) }
         parts += item.phrases
-        if item.answersInTerminal { parts.append(AttentionItem.answerInTerminal) }
+        if item.answersInTerminal { parts.append(item.answerThere) }
         if let at = item.at { parts.append(RelativeAge().spoken(at)) }
         if item.host == .ado { parts.append(FreshnessSource.work.name) }
         if showsSpace { parts.append(TodayMapping.space(item.space).name) }

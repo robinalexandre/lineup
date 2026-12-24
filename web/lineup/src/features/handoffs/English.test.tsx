@@ -77,7 +77,8 @@ describe('Handoffs in English', () => {
   it('shows a run waiting for an answer, its report and the reply composer', async () => {
     await openNote(IMPORTER);
     const article = screen.getByRole('article');
-    expect(stateCard()).toHaveTextContent('windows is waiting for your answer');
+    expect(stateCard()).toHaveTextContent('Approve on windows to continue');
+    await userEvent.click(screen.getByText('Add an answer to the note'));
     expect(within(article).getByRole('region', { name: 'Report from windows' })).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: 'Answer for windows' })).toHaveAttribute('placeholder', 'Answer…');
     expect(screen.getByRole('button', { name: 'Send the answer' })).toHaveAttribute('title', 'Send the answer (Ctrl Enter)');

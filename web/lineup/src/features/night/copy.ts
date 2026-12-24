@@ -157,7 +157,7 @@ const en: typeof fr = {
     waiting: 'New portrait to read',
     written: (when: string) => `Written ${when}, from your latest conversations.`,
     lastNight: 'last night',
-    waitingFooter: 'Untick what doesn’t sound like you, reword a line if needed, then adopt it. Until you adopt it, it isn’t used.',
+    waitingFooter: 'Leave out what doesn’t sound like you, reword a line if needed, then adopt it. Until you adopt it, it isn’t used.',
     whatMoved: 'What changes',
     adopt: 'Adopt',
     adoptCount: (kept: number, total: number) => `Adopt ${kept} of ${total} ${pluralEn(total, 'line', 'lines')}`,

@@ -52,6 +52,10 @@ async function openMenuItem(name: string) {
   await userEvent.click(screen.getByRole('menuitem', { name }));
 }
 
+beforeEach(() => {
+  window.localStorage.setItem('lineup.sidebar.health', 'open');
+});
+
 describe('Recettes and Guides', () => {
   it('lists the recipes, then the guides, each with its steps and time', async () => {
     const { router } = open('/recipes');

@@ -125,6 +125,22 @@
   font-size: var(--text-headline);
   font-weight: 600;
 }
+.state-card__steps {
+  display: grid;
+  gap: var(--space-s);
+  width: 100%;
+  margin: 0;
+  padding-left: var(--space-xl);
+}
+.state-card__command {
+  list-style: none;
+  counter-increment: list-item 0;
+}
+.handoff-reply > summary {
+  padding: var(--space-s) 0;
+  color: var(--tint);
+  cursor: pointer;
+}
 .state-card__assistant {
   display: inline-flex;
   align-items: center;

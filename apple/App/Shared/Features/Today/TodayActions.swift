@@ -122,8 +122,7 @@ struct TodayActions {
         }
         // Only rows of À traiter carry a version (hub-api.md §5.1): the inbox the mutes are for.
         if overview.readsSynced, item.version != nil { both.trailing += muteActions(for: item) }
-        // Any row of À traiter can be marked handled, whatever its own actions are: it comes
-        // back when something new happens on it.
+        // Whatever its own actions are: it comes back when something new happens on it.
         if overview.canMarkHandled(item) { both.trailing.append(handledAction(for: item)) }
         return both
     }

@@ -120,6 +120,7 @@ const fr = {
     approveAll: 'Tout accepter',
     confirmAll: 'Confirmer : tout accepter',
     decline: 'Refuser la sélection',
+    declineAll: 'Tout refuser',
     shortcut: 'Ctrl Entrée accepte la sélection',
     status: {
       pending: 'En attente',
@@ -342,6 +343,7 @@ const en: typeof fr = {
     approveAll: 'Accept all',
     confirmAll: 'Confirm: accept all',
     decline: 'Decline selected',
+    declineAll: 'Decline all',
     shortcut: 'Ctrl Enter accepts the selection',
     status: {
       pending: 'Waiting',
@@ -562,6 +564,7 @@ const es: typeof fr = {
     approveAll: 'Aceptar todo',
     confirmAll: 'Confirmar: aceptar todo',
     decline: 'Rechazar selección',
+    declineAll: 'Rechazar todo',
     shortcut: 'Ctrl Intro acepta la selección',
     status: {
       pending: 'En espera',
@@ -777,6 +780,7 @@ const zh: typeof fr = {
     approveAll: '全部接受',
     confirmAll: '确认：全部接受',
     decline: '拒绝所选',
+    declineAll: '全部拒绝',
     shortcut: 'Ctrl Enter 接受所选',
     status: {
       pending: '等待中',

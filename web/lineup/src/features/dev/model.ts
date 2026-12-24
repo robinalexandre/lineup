@@ -28,6 +28,8 @@ import { devCopy, formatDuration } from './copy';
 export const READ_AFTER_MS = 1500;
 
 export const ATTENTION_CODES =new Set(['conflict_fix', 'ci_requeue', 'ci_fix', 'changes_from_us']);
+/** Red, on Today as in the list: the CI itself is what to handle. */
+const FAILED_CODES = new Set(['ci_fix', 'ci_requeue']);
 const FINAL = new Set(['merged', 'completed', 'closed', 'abandoned']);
 
 export function isFinal(status: string): boolean {
@@ -64,7 +66,7 @@ function codeTone(code: string): 'attention' | 'pending' | 'ok' | 'quiet' {
 function toneStatus(tone: string, pr: PullRequest): ItemStatus {
   switch (tone) {
     case 'attention':
-      return pr.waiting_code === 'ci_fix' || pr.ci_state === 'failed' ? 'failed' : 'attention';
+      return FAILED_CODES.has(pr.waiting_code) ? 'failed' : 'attention';
     case 'ok':
       return 'ready';
     case 'pending':

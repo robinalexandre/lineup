@@ -1,6 +1,7 @@
 /**
  * What waits for the user's go, as a poll: one checkbox per action with the whole line of
- * what it will do, then Accepter la sélection, Tout accepter, Refuser la sélection
+ * what it will do, then Accepter la sélection, Tout accepter, and Refuser: what is ticked,
+ * or everything when nothing tells the actions apart
  * (docs/hub-api.md §20.5). Only these buttons approve; each action goes by its number and
  * rev, so what runs is exactly what is shown. After a hostile read nothing is ticked, and
  * approving everything asks a second click. An email to send has its own buttons instead.
@@ -87,6 +88,8 @@ export function ProposalCard({ items: sent, onDecide, note, title }: CardProps) 
       setBusy(null);
     }
   }
+
+  const declinesSome = chosen.length > 0 && chosen.length < pending.length;
 
   function approveAll() {
     if (read === 'hostile' && !confirmAll) {
@@ -239,10 +242,10 @@ export function ProposalCard({ items: sent, onDecide, note, title }: CardProps) 
           <button
             type="button"
             className="button button--plain proposal-card__decline"
-            onClick={() => void run('decline', chosen, 'decline')}
-            disabled={!chosen.length || busy !== null}
+            onClick={() => void run('decline', declinesSome ? chosen : pending, 'decline')}
+            disabled={busy !== null}
           >
-            {chatCopy.card.decline}
+            {declinesSome ? chatCopy.card.decline : chatCopy.card.declineAll}
           </button>
         </div>
       ) : null}

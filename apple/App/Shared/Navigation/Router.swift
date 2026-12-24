@@ -443,6 +443,20 @@ extension Route {
         }
     }
 
+    /// A plain list of rows, which keeps a list's width beside an empty pane rather than stretch
+    /// across the open Duo. A day or a dashboard takes the whole width until it opens something.
+    var keepsListWidth: Bool {
+        switch self {
+        case .today(.inbox), .handoffs(.list), .reminders(.list), .tasks(.list), .sessions(.list), .projects(.list), .watches(.list): true
+        case .dev(let route):
+            switch route {
+            case .pullRequests, .reviews, .pipelines, .issues: true
+            default: false
+            }
+        default: false
+        }
+    }
+
     /// A sheet that describes what is under it: trailing on the open Duo, the inspector on Mac
     /// (DESIGN §19.2 rule 8).
     var isInspector: Bool {

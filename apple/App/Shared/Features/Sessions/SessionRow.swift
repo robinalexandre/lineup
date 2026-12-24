@@ -13,6 +13,8 @@ struct SessionRow: View {
     var placed = false
     /// Right under the session that started it: the row does not name it again.
     var nested = false
+    /// Under "À toi": why it waits and its last words, nothing else.
+    var isBrief = false
     /// The plan window closest to its limit: the row adds the session's share of it when it is
     /// the 5-hour one.
     var tightestWindow: String?
@@ -60,10 +62,20 @@ struct SessionRow: View {
                     capsules
                 }
             }
+            lines
+        }
+    }
+
+    @ViewBuilder
+    private var lines: some View {
+        if !isBrief {
             statusView
             doneMeansView
-            lastPromptView
-            lastReplyView
+        }
+        // On an iPhone the latest reply says where it stands: the prompt before it is one tap away.
+        if lastReply == nil || !(isBrief || isCompact) { lastPromptView }
+        lastReplyView
+        if !isBrief {
             agentsView
             coordinatorView
             usageView
@@ -114,13 +126,7 @@ struct SessionRow: View {
         VStack(alignment: .leading, spacing: Spacing.s) {
             titleView
             if hasContext { contextView }
-            statusView
-            doneMeansView
-            lastPromptView
-            lastReplyView
-            agentsView
-            coordinatorView
-            usageView
+            lines
             HStack(spacing: Spacing.s) {
                 age(now: now)
                 capsules

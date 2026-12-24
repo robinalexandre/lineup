@@ -68,6 +68,7 @@ export function HandoffDetail({
   const offersAssistant = !readOnly && canSendToAssistant(handoff) && !sendingToAssistant && offers('jobs');
   const offersAssistantMessage = canMessageAssistant(handoff) && offers('requests');
   const offersCommand = kase === 'openPlain';
+  const needsApproval = kase === 'awaitingAnswer' && !handoff.signed;
   // Links are live only in a note a trusted computer signed (ARCHITECTURE §7).
   const links = handoff.signed;
 
@@ -124,7 +125,8 @@ export function HandoffDetail({
         now={now}
         sendingToAssistant={sendingToAssistant}
         hasReport={lastReport !== undefined}
-        command={offersCommand ? resumeCommand(handoff) : kase === 'awaitingAnswer' && !handoff.signed ? signCommand(handoff.id) : null}
+        command={offersCommand ? resumeCommand(handoff) : null}
+        approval={needsApproval ? signCommand(handoff.id) : null}
         onReadReport={() => reportRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
         onCopyCommand={actions.copyCommand}
         onRestore={readOnly ? null : actions.restore}
@@ -153,7 +155,14 @@ export function HandoffDetail({
         ))}
       </div>
 
-      {kase === 'awaitingAnswer' ? <ReplyComposer handoff={handoff} readOnly={readOnly} inputRef={replyRef} /> : null}
+      {needsApproval ? (
+        <details className="handoff-reply">
+          <summary>{copy.reply.add}</summary>
+          <ReplyComposer handoff={handoff} readOnly={readOnly} inputRef={replyRef} />
+        </details>
+      ) : kase === 'awaitingAnswer' ? (
+        <ReplyComposer handoff={handoff} readOnly={readOnly} inputRef={replyRef} />
+      ) : null}
     </article>
   );
 }
@@ -237,16 +246,15 @@ function detailLine(handoff: Handoff, now: Date, showsCommand: boolean): string 
     if (!showsCommand) return null;
     return handoff.waits_for_you ? copy.state.fromElsewhereDetail : copy.state.openDetail;
   }
-  const unsigned = showsCommand ? copy.state.unsignedDetail : copy.reply.footnote;
   switch (handoff.status) {
     case 'running': {
       const when = noteMoment(handoff.started, now);
       return when ? copy.state.since(when) : null;
     }
     case 'needs-you':
-      return handoff.signed ? copy.state.needsYouDetail : unsigned;
+      return handoff.signed ? copy.state.needsYouDetail : copy.state.approveWhy;
     case 'failed':
-      return handoff.signed ? copy.state.failedDetail : unsigned;
+      return handoff.signed ? copy.state.failedDetail : copy.state.approveWhy;
     case 'done': {
       const when = noteMoment(handoff.ended, now);
       return when ? copy.state.ended(when) : null;
@@ -256,6 +264,17 @@ function detailLine(handoff: Handoff, now: Date, showsCommand: boolean): string 
   }
 }
 
+function CommandBlock({ command, label, onCopy }: { command: string; label: string; onCopy: (command: string) => void }) {
+  return (
+    <div className="command-block">
+      <span className="t-mono command-block__text">{command}</span>
+      <button type="button" className="button button--icon" aria-label={label} title={label} onClick={() => onCopy(command)}>
+        <Icon name="copy" size={15} />
+      </button>
+    </div>
+  );
+}
+
 /** Where the note stands, in one sentence, with the one thing to do about it. */
 function StateCard({
   handoff,
@@ -263,6 +282,7 @@ function StateCard({
   sendingToAssistant,
   hasReport,
   command,
+  approval,
   onReadReport,
   onCopyCommand,
   onRestore,
@@ -274,6 +294,8 @@ function StateCard({
   sendingToAssistant: boolean;
   hasReport: boolean;
   command: string | null;
+  /** The command that approves an unsigned note, on the computer that runs it. */
+  approval: string | null;
   onReadReport: () => void;
   onCopyCommand: (command: string) => void;
   onRestore: (() => void) | null;
@@ -283,13 +305,14 @@ function StateCard({
   const status = itemStatus(handoff);
   const kase = caseOf(handoff);
   const detail = detailLine(handoff, now, command !== null);
-  const copyLabel = kase === 'openPlain' ? copy.action.copyCommand : copy.action.copyApproval;
+  const machine = machineName(machineOf(handoff));
+  const title = approval && handoff.status !== 'failed' ? copy.state.approve(machine) : headline(handoff, now);
   return (
-    <section className={`state-card${status === 'attention' ? ' state-card--attention' : ''}`} aria-label={headline(handoff, now)}>
+    <section className={`state-card${status === 'attention' ? ' state-card--attention' : ''}`} aria-label={title}>
       <div className="state-card__line">
         <StatusGlyph status={status} />
         <div className="state-card__text">
-          <p className={`state-card__headline${status === 'attention' ? ' tone-text--pending' : ''}`}>{headline(handoff, now)}</p>
+          <p className={`state-card__headline${status === 'attention' ? ' tone-text--pending' : ''}`}>{title}</p>
           {detail ? <p className="t-subheadline">{detail}</p> : null}
           {handoff.assistant_job ? (
             <p className="state-card__assistant t-subheadline">
@@ -304,13 +327,17 @@ function StateCard({
           ) : null}
         </div>
       </div>
-      {command ? (
-        <div className="command-block">
-          <span className="t-mono command-block__text">{command}</span>
-          <button type="button" className="button button--icon" aria-label={copyLabel} title={copyLabel} onClick={() => onCopyCommand(command)}>
-            <Icon name="copy" size={15} />
-          </button>
-        </div>
+      {command ? <CommandBlock command={command} label={copy.action.copyCommand} onCopy={onCopyCommand} /> : null}
+      {approval ? (
+        <ol className="state-card__steps">
+          {copy.state.approveSteps(machine).map((step) => (
+            <li key={step}>{step}</li>
+          ))}
+          <li className="state-card__command">
+            <CommandBlock command={approval} label={copy.action.copyApproval} onCopy={onCopyCommand} />
+          </li>
+          <li>{copy.state.approveThen}</li>
+        </ol>
       ) : null}
       {kase === 'openPlain' && onSendToAssistant ? (
         <button type="button" className="button capsule-button" onClick={onSendToAssistant}>

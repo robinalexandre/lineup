@@ -154,12 +154,12 @@ public struct StatusGlyph: View {
         // Monochrome: hierarchical rendering paled the discs, so "needs you" was the weakest
         // mark on screen.
         Image(systemName: asLastSeen ? status.outlineSymbol : status.symbol)
-            .symbolRenderingMode(.monochrome)
+            .symbolRenderingMode(marksInDark ? .palette : .monochrome)
             .symbolEffect(
                 .variableColor.iterative.dimInactiveLayers.nonReversing, options: .repeating,
                 isActive: spins)
             .font(.system(size: size * 0.86, weight: .semibold))
-            .foregroundStyle(glyphColor)
+            .foregroundStyle(marksInDark ? Color.black.opacity(0.8) : glyphColor, glyphColor)
             .opacity(asLastSeen ? 0.6 : 1)
             .frame(width: size, height: size)
             .accessibilityElement()
@@ -167,6 +167,8 @@ public struct StatusGlyph: View {
     }
 
     private var spins: Bool { status.work == .working && !reduceMotion && !asLastSeen }
+
+    private var marksInDark: Bool { status.work == .needsYou && !asLastSeen && contrast != .increased }
 
     private var glyphColor: Color {
         // Amber glyphs lose their shape on white with Increase Contrast; the text tone keeps it.

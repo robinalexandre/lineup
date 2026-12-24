@@ -13,10 +13,10 @@ extension PullRequest {
     }
 
     /// The server's tone, which already quiets acked and reviewed PRs, read in the shared
-    /// vocabulary: a red CI is a failure, the rest of "attention" needs the user.
+    /// vocabulary, as Today does: a CI to handle is a failure, the rest needs the user.
     private static func status(tone: Tone, code: WaitingCode, ciState: CIState) -> ItemStatus {
         switch tone {
-        case .attention: return code == .ciFix || ciState == .failed ? .failed : .attention
+        case .attention: return [.ciFix, .ciRequeue].contains(code) ? .failed : .attention
         case .ok: return .ready
         case .pending: return ciState == .running || code == .ci ? .running : .waiting
         case .quiet: return .quiet
@@ -198,6 +198,7 @@ struct ChangeLine: Identifiable, Hashable {
     /// A machine line in monospaced: `build passed → failed`.
     let detail: String?
     private let isLabel: Bool
+    private let failed: Bool
     private let isIssue: Bool
 
     var symbol: String {
@@ -205,7 +206,8 @@ struct ChangeLine: Identifiable, Hashable {
         case .comment: "text.bubble"
         case .vote: "hand.thumbsup"
         case .status: "arrow.right"
-        case .check, .ciGreen: "checkmark.seal"
+        case .check: failed ? "xmark.seal" : "checkmark.seal"
+        case .ciGreen: "checkmark.seal"
         case .conflict: "arrow.triangle.merge"
         case .other: "circle.fill"
         }
@@ -218,6 +220,7 @@ struct ChangeLine: Identifiable, Hashable {
         file = change.file
         isIssue = issue
         let lower = change.text.lowercased().trimmingCharacters(in: .whitespaces)
+        failed = lower.contains("-> failed")
         isLabel = lower.hasPrefix("labeled ") || lower.hasPrefix("unlabeled ")
         switch change.kind {
         case .comment:

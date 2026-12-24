@@ -100,6 +100,7 @@ export function HandoffsScreen() {
 
   useEffect(() => {
     if (focusReply && selected && takesReply(selected)) {
+      replyRef.current?.closest('details')?.setAttribute('open', '');
       replyRef.current?.focus();
       setFocusReply(false);
     }

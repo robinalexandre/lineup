@@ -1,6 +1,6 @@
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { aboutStore } from '../shared/assistant';
 import { browserLanguage, language, languageChoice, locale } from '../shared/i18n';
 import { dataStrings, frenchLeft, inEnglish } from '../test/english';
@@ -18,6 +18,11 @@ function openToday() {
   });
   return renderApp('/today');
 }
+
+beforeEach(() => {
+  window.localStorage.setItem('lineup.sidebar.assistant', 'open');
+  window.localStorage.setItem('lineup.sidebar.health', 'open');
+});
 
 describe('Shell in English', () => {
   it('names the places, the toolbar and the palette in English', async () => {

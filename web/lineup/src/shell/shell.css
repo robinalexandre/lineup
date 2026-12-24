@@ -57,12 +57,16 @@
 .sidebar__group-title {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: var(--space-s);
   width: 100%;
   padding: var(--space-xs) var(--space-s);
   border: 0;
   background: transparent;
   color: var(--label-secondary);
+}
+.sidebar__group-title .t-section-header {
+  flex: 1;
+  text-align: start;
 }
 .sidebar__group .sidebar__group {
   margin-bottom: var(--space-s);

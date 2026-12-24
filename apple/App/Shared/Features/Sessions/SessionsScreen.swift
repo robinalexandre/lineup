@@ -62,9 +62,14 @@ struct SessionsScreen: View {
         #endif
     }
 
+    private var newSession: (@MainActor () -> Void)? {
+        guard remote.isAvailable, remote.overview != nil else { return nil }
+        return { router.open(.sessions(.newSession)) }
+    }
+
     var body: some View {
         panes
-            .modifier(SectionActionsWhen(isPublished: publishesActions, find: { searchFocused = true }, refresh: { await refresh() }))
+            .modifier(SectionActionsWhen(isPublished: publishesActions, newItem: newSession, find: { searchFocused = true }, refresh: { await refresh() }))
             .modifier(SessionShortcutKeys(step: stepSession, openSearch: searchOpener))
             .onAppear(perform: applyLaunch)
     }
@@ -156,12 +161,13 @@ enum SessionsMacSelection {
 /// Mac never both publish.
 struct SectionActionsWhen: ViewModifier {
     let isPublished: Bool
+    var newItem: (@MainActor () -> Void)?
     let find: @MainActor () -> Void
     let refresh: @MainActor () async -> Void
 
     func body(content: Content) -> some View {
         if isPublished {
-            content.menuBarActions(\.sectionActions, SectionActions(find: find, refresh: refresh))
+            content.menuBarActions(\.sectionActions, SectionActions(newItem: newItem, find: find, refresh: refresh))
         } else {
             content
         }
@@ -203,7 +209,10 @@ struct SessionsBrowser: View {
                             Label(SessionsRemoteCopy.string("sessions.remote.new.title"), systemImage: SessionsMetrics.newSessionSymbol)
                         }
                         .help(SessionsRemoteCopy.string("sessions.remote.new.title"))
+                        #if os(iOS)
+                        // On the Mac ⇧⌘N is the menu's, and ⌘N this list's new item.
                         .keyboardShortcut("n", modifiers: [.command, .shift])
+                        #endif
                         .accessibilityIdentifier("NewSession")
                     }
                 }
@@ -324,7 +333,7 @@ struct SessionsList: View {
             if let waiting = sections?.waiting, !waiting.isEmpty {
                 Section {
                     ForEach(waiting) { session in
-                        SessionLinkRow(session: session)
+                        SessionLinkRow(session: session, isBrief: true)
                             .listRowInsets(.vertical, 0)
                     }
                 } header: {
@@ -334,9 +343,7 @@ struct SessionsList: View {
             }
             Section {
                 filterRow
-                PlanUsageRow()
-                SessionStatsRow()
-                ComputersRow()
+                SessionsOverviewRow()
                 RacesEntry()
                 if let banner { banner.sessionsBannerRow() }
             }
@@ -571,6 +578,7 @@ struct SessionLinkRow: View {
     var placed = false
     /// Right under its coordinator: the row does not name it again.
     var nested = false
+    var isBrief = false
 
     @Environment(\.openURL) private var openURL
     @Environment(Router.self) private var router
@@ -588,13 +596,13 @@ struct SessionLinkRow: View {
         SessionListLink(target: .session(session.id)) {
             SessionRow(
                 session: session, status: remote.workStatus(of: session), showsLastPrompt: showsLastPrompt, placed: placed,
-                nested: nested, tightestWindow: store.tightestWindow, openPR: open)
+                nested: nested, isBrief: isBrief, tightestWindow: store.tightestWindow, openPR: open)
         }
         #else
         SessionListLink(target: .session(session.id)) {
             SessionRow(
                 session: session, status: remote.workStatus(of: session), showsLastPrompt: showsLastPrompt, placed: placed,
-                nested: nested, tightestWindow: store.tightestWindow)
+                nested: nested, isBrief: isBrief, tightestWindow: store.tightestWindow)
         }
         .overlayPreferenceValue(SessionPRBounds.self) { anchors in
             GeometryReader { proxy in

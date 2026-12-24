@@ -69,6 +69,11 @@ enum Place: String, Hashable, Sendable, CaseIterable {
     /// What Santé holds, on every device.
     static let healthPlaces: [Place] = [.meals, .recipes, .sport, .activity, .healthProfile]
 
+    /// Its list has a button of its own to add to it.
+    var createsItems: Bool {
+        [.handoffs, .proReminders, .persoReminders, .sessions, .proProjects, .persoProjects, .watches, .activity, .sport].contains(self)
+    }
+
     static func hub(_ space: Space) -> [Place] { space == .pro ? proHub : persoHub }
 
     var title: String {

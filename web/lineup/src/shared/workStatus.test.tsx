@@ -74,7 +74,7 @@ describe('the status vocabulary', () => {
   it('reads a red CI as a failure, whatever else the PR waits for', () => {
     expect(prWorkStatus('ci_fix')).toBe('failed');
     expect(prWorkStatus('conflict_fix')).toBe('needsYou');
-    expect(prWorkStatus('conflict_fix', 'failed')).toBe('failed');
+    expect(prWorkStatus('ci_requeue')).toBe('failed');
     expect(prWorkStatus('ci')).toBe('working');
     expect(prWorkStatus('merge')).toBe('done');
     expect(prWorkStatus('review')).toBe('idle');
@@ -83,6 +83,7 @@ describe('the status vocabulary', () => {
   it('sharpens Today’s tone with the reason', () => {
     expect(itemWorkStatus(item('attention', 'run_failed', 'build'))).toBe('failed');
     expect(itemWorkStatus(item('attention', 'ci_fix'))).toBe('failed');
+    expect(itemWorkStatus(item('attention', 'ci_requeue'))).toBe('failed');
     expect(itemWorkStatus(item('attention', 'conflict_fix'))).toBe('needsYou');
     expect(itemWorkStatus(item('pending', 'review_requested', 'review'))).toBe('needsYou');
     expect(itemWorkStatus(item('pending', 'running', 'handoff'))).toBe('working');
