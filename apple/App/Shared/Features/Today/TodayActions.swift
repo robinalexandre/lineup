@@ -78,6 +78,10 @@ struct TodayActions {
     var willClearAll: @MainActor ([AttentionItem]) -> Void = { _ in }
     /// Bumped after each write, for the light haptic.
     var onWrite: @MainActor () -> Void = {}
+    /// Pro is locked: its rows offer nothing, and nothing runs on them.
+    var isProLocked = false
+
+    private func isHidden(_ item: AttentionItem) -> Bool { isProLocked && item.space == .pro }
 
     func leading(for item: AttentionItem) -> [ItemAction] {
         actions(for: item).leading.map(\.item)
@@ -116,6 +120,7 @@ struct TodayActions {
     /// keeps only what opens or answers it; with "Needs you", every row of "À traiter" about a
     /// repository or a computer also offers to mute its pushes, in the menu only.
     private func actions(for item: AttentionItem) -> (leading: [Action], trailing: [Action]) {
+        guard !isHidden(item) else { return ([], []) }
         var both = kindActions(for: item)
         if item.needsAnswer || item.answeredElsewhere {
             both = (both.leading.filter { !$0.dismisses }, both.trailing.filter { !$0.dismisses })
@@ -136,7 +141,7 @@ struct TodayActions {
     /// The Mac's visible button on a row of À traiter; nil where the row cannot be handled, or
     /// still waits for an answer: there it stays in the menu.
     func handle(_ item: AttentionItem) -> (@MainActor () -> Void)? {
-        guard overview.canMarkHandled(item), !item.needsAnswer, !item.answeredElsewhere else { return nil }
+        guard !isHidden(item), overview.canMarkHandled(item), !item.needsAnswer, !item.answeredElsewhere else { return nil }
         return { run(.markHandled, on: item) }
     }
 
@@ -344,7 +349,7 @@ struct TodayActions {
     // MARK: Running a quick write
 
     func run(_ action: OverviewStore.QuickAction, on item: AttentionItem, repeating: Bool = false) {
-        guard overview.canHide(item, for: action) else { return }
+        guard !isHidden(item), overview.canHide(item, for: action) else { return }
         // "Marquer comme lu" keeps the row in place everywhere but "Nouveautés", so the selection
         // stays on it.
         let leaves = !action.onlyMarksRead || overview.state.value?.news.contains { $0.id == item.id } == true
@@ -401,7 +406,7 @@ struct TodayActions {
     /// The header of "Nouveautés": every PR, issue and run row listed leaves at once behind one
     /// undo toast, then one write reads them all. Rows that arrive meanwhile stay unread.
     func markAllNewsRead(_ items: [AttentionItem]) {
-        let readable = Self.readableNews(items).filter { overview.canHide($0, for: .markRead) }
+        let readable = Self.readableNews(items).filter { !isHidden($0) && overview.canHide($0, for: .markRead) }
         guard !readable.isEmpty else { return }
         willClearAll(readable)
         let taken = overview.hideNews(readable)
@@ -448,6 +453,7 @@ struct TodayActions {
 
     /// After "Relancer" was confirmed.
     func rerun(_ item: AttentionItem) {
+        guard !isHidden(item) else { return }
         onWrite()
         Task { @MainActor in
             do throws(APIError) {

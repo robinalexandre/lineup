@@ -638,6 +638,11 @@ public struct ItemAction: Identifiable {
     }
 }
 
+extension EnvironmentValues {
+    /// A row whose content is hidden offers no action: no swipe, no menu, none for VoiceOver.
+    @Entry public var hidesItemActions = false
+}
+
 extension View {
     /// Attaches a row's actions as swipes, a context menu and VoiceOver custom actions.
     public func itemActions(leading: [ItemAction] = [], trailing: [ItemAction] = []) -> some View {
@@ -657,8 +662,17 @@ extension View {
 }
 
 struct ItemActionsModifier: ViewModifier {
-    let leading: [ItemAction]
-    let trailing: [ItemAction]
+    let offeredLeading: [ItemAction]
+    let offeredTrailing: [ItemAction]
+    @Environment(\.hidesItemActions) private var hidden
+
+    init(leading: [ItemAction], trailing: [ItemAction]) {
+        offeredLeading = leading
+        offeredTrailing = trailing
+    }
+
+    private var leading: [ItemAction] { hidden ? [] : offeredLeading }
+    private var trailing: [ItemAction] { hidden ? [] : offeredTrailing }
 
     func body(content: Content) -> some View {
         content

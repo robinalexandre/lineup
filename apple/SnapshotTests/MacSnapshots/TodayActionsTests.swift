@@ -110,6 +110,25 @@ final class TodayActionsTests: XCTestCase {
         XCTAssertFalse(titles.contains(TodayCopy.string("today.action.stop")))
     }
 
+    func testALockedWorkRowOffersAndRunsNothing() async throws {
+        let model = AppModel.preview()
+        _ = try await make()
+        await model.overview.refresh(scope: .all)
+        let value = try XCTUnwrap(model.overview.state.value)
+        let work = value.attention.filter { $0.space == .pro }
+        XCTAssertFalse(work.isEmpty)
+        let open = TodayActions(router: model.router, overview: model.overview, toasts: model.toasts, open: { _ in })
+        let locked = TodayActions(
+            router: model.router, overview: model.overview, toasts: model.toasts, open: { _ in }, isProLocked: true)
+        XCTAssertTrue(work.contains { !open.all(for: $0).isEmpty })
+        for item in work {
+            XCTAssertTrue(locked.all(for: item).isEmpty)
+            XCTAssertNil(locked.handle(item))
+            locked.run(.markHandled, on: item)
+            XCTAssertFalse(model.overview.isHidden(item))
+        }
+    }
+
     func testReporterAsksBeforeItWrites() async throws {
         let (_, _, _, due) = try await make()
         let row = due[0]

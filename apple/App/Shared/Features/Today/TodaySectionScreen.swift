@@ -13,6 +13,7 @@ struct TodaySectionScreen: View {
     @Environment(OverviewStore.self) private var overview
     @Environment(RemindersStore.self) private var reminders
     @Environment(Router.self) private var router
+    @Environment(AppLock.self) private var lock
     @Environment(ToastCenter.self) private var toasts
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var writes = 0
@@ -53,6 +54,11 @@ struct TodaySectionScreen: View {
             }
         }
         .refreshable { await overview.refresh(scope: model.scope) }
+        .onChange(of: lock.isLocked) { _, locked in
+            guard locked else { return }
+            confirmation = nil
+            selection = nil
+        }
         .sensoryFeedback(.impact(weight: .light), trigger: writes)
         .confirmationDialog(
             TodayActions.confirmationTitle(confirmation),
@@ -136,7 +142,7 @@ struct TodaySectionScreen: View {
             confirm: { confirmation = $0 },
             willClear: { item in moveSelection(awayFrom: [item]) },
             willClearAll: { items in moveSelection(awayFrom: items) },
-            onWrite: { writes += 1 })
+            onWrite: { writes += 1 }, isProLocked: lock.isLocked)
     }
 
     private func moveSelection(awayFrom leaving: [AttentionItem]) {

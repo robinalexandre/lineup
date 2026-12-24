@@ -59,6 +59,7 @@ struct TodayPaneSelection: Hashable, Sendable {
 struct TodayInbox: View {
     @Environment(AppModel.self) private var model
     @Environment(OverviewStore.self) private var overview
+    @Environment(AppLock.self) private var lock
     @Environment(RemindersStore.self) private var reminders
     @Environment(Router.self) private var router
     @Environment(ToastCenter.self) private var toasts
@@ -106,6 +107,11 @@ struct TodayInbox: View {
                     selection = route.flatMap { route in orderedRows.first { $0.route == route }?.id }
                 }
                 // A row opened (selected on the Mac, tapped on the iPhone) is read on every device.
+                .onChange(of: lock.isLocked) { _, locked in
+                    guard locked else { return }
+                    confirmation = nil
+                    selection = nil
+                }
                 .onChange(of: selection) { _, id in
                     guard let item = id.flatMap(item(forRow:)) else { return }
                     Task { await overview.markSeen(item) }
@@ -674,7 +680,7 @@ struct TodayInbox: View {
             confirm: { confirmation = $0 },
             willClear: { item in moveSelection(awayFrom: [item]) },
             willClearAll: { items in moveSelection(awayFrom: items) },
-            onWrite: { writes += 1 })
+            onWrite: { writes += 1 }, isProLocked: lock.isLocked)
     }
 
     private var resolver: PersoHeroResolver {
