@@ -6,7 +6,7 @@
 | **What you need** | Docker, some 700 MB of memory, and a way to reach the browser's page: Caddy or Traefik on your own domain (behind a login page), or Tailscale. A VPN subscription for the other-country part; a Linux machine at home on your tailnet, or a proxy you run at home, for the home connection. |
 | **Settings** | `BROWSER_PUBLIC_URL`, `BROWSER_GATE`, `BROWSER_DOMAIN`, the `AUTH_` settings, `VPN_SERVICE_PROVIDER`, `BROWSER_VPN_SITES`, `BROWSER_HOME_SITES`, `BROWSER_PASSWORD_FILL`, the `BITWARDEN_` and `ONEPASSWORD_` settings; the wizard's `browser` item. All of them: [settings.md](settings.md#remote-browser). |
 | **Check it works** | `scripts/browser-check.sh` says Chrome answers the agent, and where the home sites go out; `browser_open` is in the startup log's tools (the log says why not otherwise); ask it to open a page that needs JavaScript, then to log you into a site. |
-| **Verified** | Run against the real service: the agent's code (Google Chrome stable driven through Patchright, the human-paced clicks and typing, the tab take-over, the robot-check handling, sites through the VPN and through a Tailscale exit node at home, the relay, profile and home scripts), behind Traefik on the host network, in an earlier setup. Here: the Compose files merged with `docker compose config`, the filtering proxy's files parsed by the real Squid image; none was started ([below](#if-it-doesnt-start)). A proxy of your own at home (`BROWSER_HOME_PROXY`) was never run. Uploads (`browser_upload`) were run against real headless Google Chrome over its control port on a local test page (a visible field, a hidden one behind a button, a drop zone): a PDF and a PNG arrived byte for byte; never against a real site's form or through the container's proxy. Filling logins was tested against a stand-in page and recorded vault answers (a Bitwarden vault encrypted here the way Bitwarden encrypts one, 1Password's SDK replaced by a fake): never against real Chrome, a real Bitwarden or Vaultwarden server or a real 1Password account; nor the session restore policy against the Chrome image. Browser runs (a sub-agent in a tab of its own) and `browser_fetch` were tested against a fake browser and a scripted model only. |
+| **Verified** | Run against the real service: the agent's code (Google Chrome stable driven through Patchright, the human-paced clicks and typing, the tab take-over, the robot-check handling, sites through the VPN and through a Tailscale exit node at home, the relay, profile and home scripts), behind Traefik on the host network, in an earlier setup. Here: the Compose files merged with `docker compose config`, the filtering proxy's files parsed by the real Squid image; none was started ([below](#if-it-doesnt-start)). A proxy of your own at home (`BROWSER_HOME_PROXY`) was never run. Uploads (`browser_upload`) were run against real headless Google Chrome over its control port on a local test page (a visible field, a hidden one behind a button, a drop zone): a PDF and a PNG arrived byte for byte; never against a real site's form or through the container's proxy. Frames and web components (snapshot, clicks, downloads) were run against a real headless Chromium on local test pages; never against a real site. Filling logins was tested against a stand-in page and recorded vault answers (a Bitwarden vault encrypted here the way Bitwarden encrypts one, 1Password's SDK replaced by a fake): never against real Chrome, a real Bitwarden or Vaultwarden server or a real 1Password account; nor the session restore policy against the Chrome image. Browser runs (a sub-agent in a tab of its own) and `browser_fetch` were tested against a fake browser and a scripted model only. |
 
 Optional, Docker only. A real Chrome runs next to the agent. You log into a site in it from
 a link (your password never goes through the agent), the session stays in Chrome's profile,
@@ -33,6 +33,13 @@ start, and see "If it doesn't start" at the end.
 - `browser_open` opens a page and returns its text and numbered elements (links, buttons,
   fields), or downloads it if it is a document. Chrome's PDF viewer is turned off by a
   managed policy, so a PDF is always saved as a file rather than shown.
+- The snapshot, the clicks (by number, by text, in a row) and the downloads also reach what
+  sits in web components (shadow roots, the closed ones too) and in the page's frames, as
+  long as the frame is of the same site: the exact host, or the site you logged into with
+  its subdomains. What stays out of reach is said, never guessed: the snapshot's `unread`
+  and a click that finds nothing name the frame of another site, the frame that didn't
+  answer, the sealed component or the content drawn as a picture. A page that shows next to
+  nothing is read again for up to 6 more seconds, as its content is often still loading.
 - When a page asks to log in, `request_login` opens it in Chrome and returns the link the
   agent sends you. You log in there, say it's done, and the agent carries on. Each site is
   asked once: the session lasts as long as the site keeps it (months for some, hours for
@@ -411,6 +418,12 @@ still blocks the browser after you passed its check, it is judging the address: 
   element once, from that record, and acts on that element itself, so the page can't swap
   another in under the number afterwards; when it left the page, or another element
   carries its number too, the agent is told the page changed and takes a new snapshot.
+- **A frame of another site is never read nor acted in**, nor is anything inside it, even a
+  page of your site. The frame's own document says where it is (its origin), in the same run
+  as each read, so a frame that moves to another site in between gives nothing; a frame the
+  page wrote itself (`srcdoc`) counts as the page's. Passwords are hidden, and refused for
+  typing, in frames and web components as in the page. While a login filled for you is on
+  the tab, no frame is acted in.
 - **The control port** listens on Chrome's localhost; `browser-cdp` relays it on an
   internal network to the agent's address alone.
 - **The page you log in through** is the sensitive part: whoever reaches it uses Chrome

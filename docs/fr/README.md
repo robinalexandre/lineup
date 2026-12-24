@@ -1,6 +1,6 @@
 ---
 source: README.md
-source-sha256: 94e1c114f5658f3614835678b4add6125819f898f214de71a839f5c687ee5810
+source-sha256: 14d067bafdf3bc6706a7f646a822d4e7d9b89827abef71e585a2c17c7351f39f
 ---
 
 # Lineup
@@ -464,6 +464,9 @@ encore été essayé avec le vrai service**, repris des pages des fonctions :
   imitation.
 - **Une autre sortie quand un site bloque** : testé seulement face à des sorties imitées et à
   un faux site qui bloque ([browser.md](../browser.md#when-a-site-is-blocked)).
+- **Les pages faites de cadres (iframes) et de composants web dans le navigateur distant** :
+  testées seulement dans un vrai Chromium sans fenêtre, sur des pages de test locales, jamais
+  sur un vrai site ([browser.md](../browser.md#what-the-agent-does-with-it)).
 - **Analyses de startups** : reprises d'un déploiement privé ; depuis ce dépôt, seulement
   face à un modèle scripté et à une exécution d'abonnement scriptée
   ([startup-reviews.md](startup-reviews.md)).

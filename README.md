@@ -425,6 +425,9 @@ was **not run against the real service** yet, collected from the feature pages:
 - **Telegram**: written from the Bot API's documentation, tested against a fake only.
 - **Another exit when a site is blocked**: tested against fake exits and a fake blocking site
   only ([browser.md](docs/browser.md#when-a-site-is-blocked)).
+- **Pages made of frames and web components in the remote browser**: run in a real headless
+  Chromium on local test pages only, never on a real site
+  ([browser.md](docs/browser.md#what-the-agent-does-with-it)).
 - **Startup reviews**: ported from a private deployment; from this repository only against
   a scripted model and a scripted subscription run ([startup-reviews.md](docs/startup-reviews.md)).
 - **Waking your computers**: Wake-on-LAN and Home Assistant's `wake_on_lan` were never

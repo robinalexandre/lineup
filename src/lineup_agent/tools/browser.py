@@ -209,6 +209,20 @@ BLOCKED = re.compile(
 )
 # Time for a page's scripts to react after a load, a click or typing.
 SETTLE_SECONDS = 2.0
+# A page that shows next to nothing once it settled is often still fetching its content: it
+# is read again, that often, for that long at most.
+LOAD_SECONDS = 6.0
+LOAD_POLL_SECONDS = 1.0
+# How long a click by text waits for that text to show.
+TEXT_SECONDS = 10.0
+TEXT_POLL_SECONDS = 0.5
+# The frames read with their page: how many at most, and how long each has to answer.
+MAX_FRAMES = 50
+FRAME_SECONDS = 3.0
+# An unread frame smaller than that (in square pixels: a badge, a tracker) is not worth a word.
+UNREAD_AREA = 20_000
+# Closed shadow roots opened in one read: each takes Chrome a few milliseconds.
+MAX_SEALED = 150
 # How long a click waits for its element to be visible and still before a script click.
 CLICK_TIMEOUT_MS = 5_000
 # The pace of the agent's hand: the mouse reaches an element in a few strokes with short
@@ -224,14 +238,130 @@ DOCUMENT_TYPES = (
     "application/vnd.openxmlformats-officedocument.",
 )
 
+# A page's content may sit in shadow roots (web components) and in frames, which
+# document.querySelectorAll and innerText leave out. These walk the shadow roots too: the open
+# ones, and the closed ones unseal() handed to the scripts' own world. A frame is a document of
+# its own, where the same scripts run (RemoteBrowser.parts).
+_COMPOSED_JS = """
+  const rootOf = (el) =>
+    el.shadowRoot || (window.__lineupRoots && window.__lineupRoots.get(el)) || null;
+  const hostOf = (el) => el.getRootNode().host || null;
+  const parentOf = (el) => el.assignedSlot || el.parentElement || hostOf(el);
+  // Every element below scope, a shadow root's right after its host.
+  const under = (scope) => {
+    const found = [];
+    const gather = (node) => {
+      for (const el of node.querySelectorAll('*')) {
+        found.push(el);
+        const root = rootOf(el);
+        if (root) gather(root);
+      }
+    };
+    const own = scope instanceof Element && rootOf(scope);
+    if (own) gather(own);
+    gather(scope);
+    return found;
+  };
+  const closest = (el, selector) => {
+    for (let at = el; at; at = hostOf(at)) {
+      const hit = at.closest(selector);
+      if (hit) return hit;
+    }
+    return null;
+  };
+  const holds = (outer, el) => {
+    for (let at = el; at; at = hostOf(at)) if (outer.contains(at)) return true;
+    return false;
+  };
+  const visible = (el) => {
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
+  };
+  const rank = (el) => {
+    if (closest(el, 'dialog, [role=dialog], [role=alertdialog], [aria-modal=true]')) return 0;
+    if (closest(el, 'main, [role=main]')) return 1;
+    if (closest(el, 'nav, aside, header, footer, [role=navigation], [role=banner], ' +
+                    '[role=complementary], [role=contentinfo]')) return 3;
+    return 2;
+  };
+"""
+# Whose document a script runs in: its origin (a srcdoc or blank frame has its parent's, a
+# sandboxed one "null"), then its address without the path.
+_PLACE_JS = """
+  const place = () => [self.origin, /^https?:$/.test(location.protocol) ?
+    location.origin : location.href.split('#')[0]].join(' ');
+"""
+_WHERE_JS = "() => {" + _PLACE_JS + "return place(); }"
+_TOP_JS = "({mark}) => (window[mark] ? window[mark].next : 0)"
+# The frame's own box in its page, and where it ranks there (rank).
+_FRAME_BOX_JS = (
+    "(el) => {"
+    + _COMPOSED_JS
+    + """
+  const r = el.getBoundingClientRect();
+  const shown = !el.checkVisibility || el.checkVisibility({visibilityProperty: true});
+  return {width: shown ? r.width : 0, height: shown ? r.height : 0, rank: rank(el)};
+}"""
+)
+# The visible elements that may hold a closed shadow root, tagged for unseal(): the custom
+# elements and the blocks that take room with nothing in them. One found plain is not asked
+# about again, unless it changed since (upgraded by its script, or of another height).
+_SEALED_JS = (
+    "({name}) => {"
+    + _COMPOSED_JS
+    + """
+  const plain = (window.__lineupPlain = window.__lineupPlain || new WeakMap());
+  const BLOCKS = 'div, span, section, article, main, aside, header, footer, nav, p';
+  let count = 0;
+  for (const el of under(document)) {
+    const custom = el.localName.includes('-');
+    if (rootOf(el) || !(custom || (el.matches(BLOCKS) && !el.firstElementChild))) continue;
+    const r = el.getBoundingClientRect();
+    if (!r.width || !r.height) continue;
+    if (!custom && (r.width < 40 || r.height < 15 || el.textContent.trim())) continue;
+    const state = `${el.matches(':defined')} ${Math.round(r.height)}`;
+    if (plain.get(el) === state) continue;
+    plain.set(el, state);
+    el.setAttribute(name, '');
+    count += 1;
+  }
+  return count;
+}"""
+)
+# Keeps the closed roots the given elements sit in, for the scripts above only.
+_UNSEAL_JS = """(els) => {
+  const roots = (window.__lineupRoots = window.__lineupRoots || new WeakMap());
+  for (const el of els) {
+    const root = el.getRootNode();
+    if (root instanceof ShadowRoot) roots.set(root.host, root);
+  }
+}"""
+# Takes the tags off; the elements whose root couldn't be opened are asked about again.
+_UNTAG_JS = (
+    "({name, again}) => {"
+    + _COMPOSED_JS
+    + """
+  for (const el of under(document)) {
+    if (!el.hasAttribute(name)) continue;
+    el.removeAttribute(name);
+    if (again && !rootOf(el) && window.__lineupPlain) window.__lineupPlain.delete(el);
+  }
+}"""
+)
+
 # Shared by the snapshot and the click in a row. An element keeps its number while the page
 # lives, so ticking a box doesn't renumber the rest. The number sits in an attribute whose
 # name is drawn for each browser session (mark), and which element got which number is
 # kept in the scripts' own world, out of the page's reach: a mark the page put on an
 # element itself (copied or moved from another) is taken off before any is read, so a
-# page can't have a click land on an element of its choice. An icon without text is named
+# page can't have a click land on an element of its choice. A page and its frames share one
+# count (start: the highest number given in the others). An icon without text is named
 # by its label, its title or its icon, and by the row it sits in.
-_PAGE_HELPERS_JS = """
+_PAGE_HELPERS_JS = (
+    _COMPOSED_JS
+    + _PLACE_JS
+    + """
+  if (where && where !== place()) return null;  // the frame moved on since it was checked
   const ROW = 'tr, [role=row], li, [role=listitem]';
   const clean = (s) => (s || '').replace(/\\s+/g, ' ').trim();
   // A filled login the sweep found shown as text on the page (_SWEEP_JS) never leaves it.
@@ -239,13 +369,44 @@ _PAGE_HELPERS_JS = """
     for (const shown of window.__lineupShown || []) s = String(s).split(shown).join('••••');
     return s;
   };
-  const visible = (el) => {
-    const r = el.getBoundingClientRect();
-    return r.width > 0 && r.height > 0;
+  const all = under(document);
+  // The elements innerText can't tell the text of: those with a shadow root or a filled slot
+  // somewhere below. The others' text stays innerText's.
+  const mixed = new Set();
+  for (const el of all) {
+    if (!rootOf(el) && !(el.localName === 'slot' && el.assignedNodes().length)) continue;
+    for (let up = el; up && !mixed.has(up); up = up.parentElement || hostOf(up)) mixed.add(up);
+  }
+  const texts = new Map();
+  const compose = (el) => {
+    const slotted = el.localName === 'slot' ? el.assignedNodes() : [];
+    const style = getComputedStyle(el);
+    let text = '';
+    for (const node of slotted.length ? slotted : (rootOf(el) || el).childNodes) {
+      if (node.nodeType === Node.TEXT_NODE) {
+        if (style.visibility === 'visible') text += node.data;
+      } else if (node.nodeType === Node.ELEMENT_NODE) {
+        const display = getComputedStyle(node).display;
+        if (display === 'none' || node.localName === 'textarea') continue;
+        const inner = node instanceof SVGElement ?
+          Array.from(node.querySelectorAll('text'), (t) => t.textContent).join(' ') : textOf(node);
+        text += /^(inline|contents)$/.test(display) && node.localName !== 'br' ?
+          inner : `\\n${inner}\\n`;
+      }
+    }
+    return text;
+  };
+  const textOf = (el) => {
+    if (!mixed.has(el)) return el.innerText || '';
+    if (!texts.has(el)) texts.set(el, compose(el));
+    return texts.get(el);
   };
   const marks = window[mark] || (window[mark] = {next: 0, given: new Map()});
-  for (const el of document.querySelectorAll(`[${mark}]`)) {
-    if (marks.given.get(el.getAttribute(mark)) !== el) el.removeAttribute(mark);
+  marks.next = Math.max(marks.next, start || 0);
+  for (const el of all) {
+    if (el.hasAttribute(mark) && marks.given.get(el.getAttribute(mark)) !== el) {
+      el.removeAttribute(mark);
+    }
   }
   const number = (el) => {
     let id = el.getAttribute(mark);
@@ -258,16 +419,18 @@ _PAGE_HELPERS_JS = """
     return id;
   };
   const rowOf = (el) => {
-    const row = el.parentElement && el.parentElement.closest(ROW);
+    let up = parentOf(el);
+    const row = up && closest(up, ROW);
     if (row) return row;
-    let up = el.parentElement;
-    for (let i = 0; up && i < 5; i++, up = up.parentElement) {
-      if (clean(up.innerText)) return up;
+    for (let i = 0; up && i < 5; i++, up = parentOf(up)) {
+      if (clean(textOf(up))) return up;
     }
     return null;
   };
   const iconHint = (el) => {
-    const marks = [el, ...el.querySelectorAll('svg, use, i, img, span')].map((e) => [
+    const icons = under(el).filter(
+      (e) => e.matches('svg, use, i, img, span') || e.localName.includes('-'));
+    const marks = [el, hostOf(el), ...icons].filter(Boolean).map((e) => [
       e.getAttribute('class'), e.getAttribute('data-testid'), e.getAttribute('data-icon'),
       e.getAttribute('href'), e.getAttribute('xlink:href'), e.getAttribute('src'),
       e.getAttribute('name'),
@@ -278,42 +441,54 @@ _PAGE_HELPERS_JS = """
   };
   const label = (el) => {
     const by = el.getAttribute('aria-labelledby');
+    const tree = el.getRootNode();
     const named = by && clean(by.split(/\\s+/).map(
-      (id) => (document.getElementById(id) || {}).innerText || '').join(' '));
-    const inner = el.querySelector(
-      '[aria-label], [title], img[alt], svg title');
+      (id) => (tree.getElementById(id) || {}).innerText || '').join(' '));
+    const inner = under(el).find(
+      (e) => e.matches('[aria-label], [title], img[alt], svg title'));
     // Never a password's value, nor one of a field the user's passwords filled or that holds
     // such a login now (password_fill.py, _SWEEP_JS).
     const secret = window.__lineupSecret && window.__lineupSecret.has(el);
     const value = /^(checkbox|radio|password)$/.test(el.type) || secret ? '' : el.value;
-    return clean(el.innerText) || clean(value) || clean(el.getAttribute('aria-label')) ||
+    const host = hostOf(el);
+    return clean(textOf(el)) || clean(value) || clean(el.getAttribute('aria-label')) ||
       named || clean(el.title) || clean(el.placeholder) ||
       clean(el.getAttribute('alt')) ||
       (inner && clean(inner.getAttribute('aria-label') || inner.getAttribute('title') ||
-                      inner.getAttribute('alt') || inner.textContent)) || '';
+                      inner.getAttribute('alt') || inner.textContent)) ||
+      // A web component's inner button is often named on the component itself.
+      (host && clean(host.getAttribute('aria-label') || host.getAttribute('title') ||
+                     host.getAttribute('label'))) || '';
   };
   const nameOf = (el) => {
     const own = label(el);
     if (own) return own.slice(0, 80);
     const hint = iconHint(el);
     const row = rowOf(el);
-    const where = row ? ` in row «${clean(row.innerText).slice(0, 60)}»` : '';
+    const where = row ? ` in row «${clean(textOf(row)).slice(0, 60)}»` : '';
     const kind = hint ? `${hint} icon` :
       /^(checkbox|radio)$/.test(el.type) ? el.type : (el.name || 'icon');
     return (kind + where).slice(0, 120);
   };
 """
+)
 
 # Numbers the visible links, frames (a viewer's own address), buttons, fields and clickable
 # rows so the model can point at them, a dialog's and the main area's first and the side
 # bars' last, as a long side bar would take all the numbers. A file list in a web app is
 # often made of plain blocks with a click handler: an element shown with a pointer cursor
 # whose parent isn't counts as clickable too (the outermost one, i.e. the row, not every
-# word in it), as does such an icon without text.
+# word in it), as does such an icon without text, and a web component with no control of its
+# own inside.
 _SNAPSHOT_JS = (
-    """({max, mark}) => {"""
+    """({max, mark, start, where}) => {"""
     + _PAGE_HELPERS_JS
     + """
+  const CONTROLS =
+    'a[href], iframe[src], button, input, select, textarea, [role=button], [role=link], ' +
+    '[onclick], ' +
+    '[role=option], [role=row], [role=treeitem], [role=menuitem], [role=tab], ' +
+    '[role=checkbox], [role=gridcell], [role=listitem]';
   const found = [];
   const seen = new Set();
   const add = (el) => {
@@ -321,35 +496,37 @@ _SNAPSHOT_JS = (
     seen.add(el);
     found.push(el);
   };
-  document.querySelectorAll(
-    'a[href], iframe[src], button, input, select, textarea, [role=button], [role=link], ' +
-    '[onclick], ' +
-    '[role=option], [role=row], [role=treeitem], [role=menuitem], [role=tab], ' +
-    '[role=checkbox], [role=gridcell], [role=listitem]').forEach(add);
+  all.filter((el) => el.matches(CONTROLS)).forEach(add);
   const pointer = (el) => el instanceof Element &&
     getComputedStyle(el).cursor === 'pointer';
-  for (const el of document.querySelectorAll('div, span, td, tr, li, p, svg')) {
-    if (pointer(el) && !pointer(el.parentElement) &&
-        (clean(el.innerText) || el.querySelector('svg, img') || el.tagName === 'svg')) add(el);
+  for (const el of all) {
+    const component = el.localName.includes('-');
+    if (!component && !el.matches('div, span, td, tr, li, p, svg')) continue;
+    if (!pointer(el) || pointer(parentOf(el))) continue;
+    if (component && under(el).some((e) => e.matches(CONTROLS))) continue;
+    if (clean(textOf(el)) || el.tagName === 'svg' ||
+        under(el).some((e) => e.matches('svg, img'))) add(el);
   }
-  const rank = (el) => {
-    if (el.closest('dialog, [role=dialog], [role=alertdialog], [aria-modal=true]')) return 0;
-    if (el.closest('main, [role=main]')) return 1;
-    if (el.closest('nav, aside, header, footer, [role=navigation], [role=banner], ' +
-                   '[role=complementary], [role=contentinfo]')) return 3;
-    return 2;
-  };
   const ranked = found.map((el, i) => [rank(el), i, el]);
   ranked.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-  const out = ranked.slice(0, max).map(([, , el]) => ({
+  const kept = ranked.slice(0, max);
+  const out = kept.map(([, , el]) => ({
     id: number(el), tag: el.tagName.toLowerCase(),
     type: el.type || el.getAttribute('role') || '',
     text: hide(nameOf(el)),
     href: el.href || (el.tagName === 'IFRAME' ? el.src : '') || '',
+    ...(el.tagName === 'IFRAME' && hostOf(el) ? {nested: true} : {}),
   }));
-  return {title: hide(document.title), url: location.href,
-          text: hide(document.body ? document.body.innerText : ''), elements: out,
-          more: Math.max(0, found.length - max)};
+  const text = hide(document.body ? textOf(document.body) : '');
+  const large = (el) => {
+    const r = el.getBoundingClientRect();
+    return r.width * r.height > 0.3 * innerWidth * innerHeight;
+  };
+  return {title: hide(document.title), url: location.href, text, elements: out,
+          ranks: kept.map(([r]) => r), more: Math.max(0, found.length - max), next: marks.next,
+          thin: clean(text).length < 100 && found.length < 4 &&
+            !found.some((el) => el.matches('input, select, textarea')),
+          drawn: all.some((el) => el.matches('canvas, object, embed') && large(el))};
 }"""
 )
 
@@ -357,37 +534,50 @@ _SNAPSHOT_JS = (
 # then, among its buttons and links (never its check box), the one whose name holds the
 # label asked, or the only one. Returns its number, or why none was found.
 _ROW_TARGET_JS = (
-    """({row, name, mark}) => {"""
+    """({row, name, mark, start, where}) => {"""
     + _PAGE_HELPERS_JS
     + """
   const want = clean(row).toLowerCase();
-  const has = (el) => clean(el.innerText).toLowerCase().includes(want);
-  let rows = Array.from(document.querySelectorAll(ROW)).filter((r) => visible(r) && has(r));
+  const has = (el) => clean(textOf(el)).toLowerCase().includes(want);
+  let rows = all.filter((r) => r.matches(ROW) && visible(r) && has(r));
   if (!rows.length) {
-    const holders = Array.from(document.body.querySelectorAll('*')).filter(
-      (e) => visible(e) && has(e) && !Array.from(e.children).some(has));
+    const inside = (el) => {
+      const slotted = el.localName === 'slot' ? el.assignedElements() : [];
+      return slotted.length ? slotted : Array.from((rootOf(el) || el).children);
+    };
+    const holders = all.filter((e) => e !== document.body && holds(document.body, e) &&
+      has(e) && !inside(e).some(has)).map((e) => {
+      // A slot has no box: what it fills has one.
+      while (e.localName === 'slot' && parentOf(e)) e = parentOf(e);
+      return e;
+    }).filter(visible);
+    // A web component adds blocks of its own between a text and its row.
+    const far = mixed.size ? 12 : 6;
     rows = holders.map((e) => {
       let up = e;
-      for (let i = 0; up && i < 6; i++, up = up.parentElement) {
-        if (up.querySelector('button, a[href], [role=button], [role=link]')) return up;
+      for (let i = 0; up && i < far; i++, up = parentOf(up)) {
+        if (under(up).some((c) => c.matches('button, a[href], [role=button], [role=link]'))) {
+          return up;
+        }
       }
       return null;
     }).filter(Boolean);
   }
-  rows = rows.filter((r) => !rows.some((o) => o !== r && r.contains(o)));
-  if (!rows.length) return {error: `No row shows «${row}».`};
+  rows = rows.filter((r) => !rows.some((o) => o !== r && holds(r, o)));
+  if (!rows.length) return {error: `No row shows «${row}».`, none: true};
   const wanted = clean(name).toLowerCase();
   const pointer = (el) => getComputedStyle(el).cursor === 'pointer';
   const matches = [];
   for (const r of rows) {
-    const controls = Array.from(r.querySelectorAll(
+    const controls = under(r).filter((el) => el.matches(
       'button, a[href], [role=button], [role=link], [role=menuitem], ' +
       'input[type=button], input[type=submit], [onclick], svg, [tabindex]'
     )).filter((el) => visible(el) && el !== r &&
       !el.matches('input[type=checkbox], input[type=radio], [role=checkbox], [role=radio]') &&
-      !el.querySelector('input[type=checkbox], input[type=radio], [role=checkbox]') &&
+      !under(el).some(
+        (e) => e.matches('input[type=checkbox], input[type=radio], [role=checkbox]')) &&
       (!el.matches('svg, [tabindex]') || pointer(el)));
-    const outer = controls.filter((el) => !controls.some((o) => o !== el && o.contains(el)));
+    const outer = controls.filter((el) => !controls.some((o) => o !== el && holds(o, el)));
     for (const el of outer) {
       const named = nameOf(el);
       if (!wanted || named.toLowerCase().includes(wanted)) matches.push([el, named]);
@@ -403,7 +593,7 @@ _ROW_TARGET_JS = (
   }
   return {error: `Several match in «${row}»: ` +
     matches.slice(0, 10).map(([el, n]) => `${number(el)} «${n}»`).join(', ') +
-    '. Give the element number, or the name of the one to click.'};
+    '. Give the element number, or the name of the one to click.', next: marks.next};
 }"""
 )
 
@@ -411,19 +601,29 @@ _ROW_TARGET_JS = (
 # off: the element given that number, as long as it is still in the page and the only one
 # carrying it, else null.
 _PIN_JS = (
-    """({mark, id}) => {"""
+    """({mark, id, start, where}) => {"""
     + _PAGE_HELPERS_JS
     + """
   const el = marks.given.get(id);
-  const carrying = document.querySelectorAll(`[${mark}="${id}"]`);
+  const carrying = all.filter((e) => e.getAttribute(mark) === id);
   return el && el.isConnected && carrying.length === 1 && carrying[0] === el ? el : null;
+}"""
+)
+# Whether typing in an element could reach a password field: itself, one inside it (a web
+# component hands its focus to its own field), or a label's.
+_PASSWORD_JS = (
+    "(el) => {"
+    + _COMPOSED_JS
+    + """
+  return [el, el.control, ...under(el)].some(
+    (e) => e instanceof HTMLInputElement && e.type === 'password');
 }"""
 )
 # A second layer only: while a tab holds a filled login nothing of it is read at all
 # (`readable`). Past the hold, before any snapshot or capture of a page that had one: every
 # field that is a password, or whose value is a filled login (by its salted fingerprint,
 # password_fill.py), joins the elements kept secret, and so does any element whose text
-# shows one, open shadow roots included; the text itself is kept in the scripts' world so
+# shows one, shadow roots included; the text itself is kept in the scripts' world so
 # the snapshot blanks it (`hide`). Answers whether there is anything to mask.
 _WALK_JS = """
   const everyNode = function* (whatToShow) {
@@ -431,7 +631,8 @@ _WALK_JS = """
     for (let i = 0; i < roots.length; i++) {
       const walker = document.createTreeWalker(roots[i], whatToShow | NodeFilter.SHOW_ELEMENT);
       for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-        if (node.shadowRoot) roots.push(node.shadowRoot);
+        const root = node.shadowRoot || (window.__lineupRoots && window.__lineupRoots.get(node));
+        if (root) roots.push(root);
         yield node;
       }
     }
@@ -494,12 +695,17 @@ _CLICK_GUARD_JS = """el => {
   const controls = (target.getAttribute('aria-controls') || '') + ' ' +
     (target.getAttribute('for') || '') + ' ' + (target.htmlFor || '');
   const aimed = controls.split(/\\s+/).filter(Boolean).some((id) => {
-    const found = document.getElementById(id);
+    const found = target.getRootNode().getElementById(id);
     return !!found && (found.type === 'password' || secret.has(found));
   });
   if (aimed) return 'toggle';
-  const words = [target.getAttribute('aria-label'), target.getAttribute('title'),
-    target.innerText, String(target.className || '')].join(' ');
+  // A web component around a single button is named on the component itself.
+  const root = target.getRootNode();
+  const alone = root.host &&
+    root.querySelectorAll('button, input, a, [role=button], [role=switch]').length < 2;
+  const words = [target, alone && root.host].filter(Boolean).flatMap((e) => [
+    e.getAttribute('aria-label'), e.getAttribute('title'), e.getAttribute('label'),
+    e.innerText, String(e.className || '')]).join(' ');
   if (/show|hide|reveal|eye|afficher|masquer|voir|mostrar|ocultar|显示|隐藏/i.test(words)) {
     return 'toggle';
   }
@@ -679,16 +885,60 @@ class Inside:
         await found.select_option(**kwargs)
 
 
-async def pin(page: Any, mark: str, number: str) -> Pinned:
-    """The element carrying that number in mark, resolved once (Pinned)."""
+async def pin(page: Any, mark: str, number: str, where: str = "") -> Pinned:
+    """The element carrying that number in mark, resolved once (Pinned), in a page or, with
+    where (_WHERE_JS), in a frame that still shows the document it was checked on."""
     if not number.isdigit():
         raise ToolError("Give the element's number from the snapshot.")
-    handle = await page.evaluate_handle(_PIN_JS, {"mark": mark, "id": number})
+    arg = {"mark": mark, "id": number, **({"where": where} if where else {})}
+    handle = await page.evaluate_handle(_PIN_JS, arg)
     element = handle.as_element()
     if element is None:
         await handle.dispose()
         raise ToolError(CHANGED.format(number=number))
     return Pinned(element)
+
+
+@dataclass
+class Part:
+    """A document the tools read and act in: the page's own, or that of a frame of the same
+    site (where: its place when it was checked, _WHERE_JS)."""
+
+    frame: Any  # the page itself, or a frame: the same calls
+    where: str = ""
+    rank: int = 2  # the frame's own rank in the page (rank, _COMPOSED_JS)
+    area: float = 0.0
+    top: int = 0  # the highest number given there
+
+    def args(self, mark: str, start: int) -> dict[str, Any]:
+        """What the page scripts take here, start being the count's start (_PAGE_HELPERS_JS)."""
+        extra = {"start": start} if start else {}
+        return {"mark": mark, **extra, **({"where": self.where} if self.where else {})}
+
+
+@dataclass
+class Parts:
+    """The documents of the tab that may be read, and why the rest can't be."""
+
+    found: list[Part]
+    unread: list[str]
+    slow: bool = False  # a frame didn't answer: still loading, maybe
+
+    @property
+    def top(self) -> int:
+        return max(part.top for part in self.found)
+
+
+def _unread_note(reasons: list[str]) -> str:
+    """What of the page the snapshot misses, for the model to say rather than guess."""
+    if not reasons:
+        return ""
+    return (
+        "Part of this page can't be read by this tool, so its text and controls are missing "
+        f"here: {'; '.join(dict.fromkeys(reasons))}. browser_screenshot shows what it looks "
+        "like. If what the user asked for is in it, tell them so and let them do that step in "
+        "the remote browser: never guess what it says."
+    )
 
 
 class Page(Protocol):
@@ -1327,19 +1577,234 @@ class RemoteBrowser:
             await page.goto("about:blank")
             raise
 
+    async def parts(self, page: Any) -> Parts:
+        """The page's own document, then its visible frames of the same site: the exact host,
+        or the logged-in site it belongs to, as for a click (check_action). A frame of another
+        site stays unread, and so does whatever it holds."""
+        parts = Parts([Part(page)], [])
+        frames = list(getattr(getattr(page, "main_frame", None), "child_frames", None) or ())
+        if not frames or not page.url.startswith("http"):
+            return parts
+        site = self.site_of(_host_of(page.url))
+        for _ in range(MAX_FRAMES):
+            if not frames:
+                break
+            frame = frames.pop(0)
+            try:
+                async with asyncio.timeout(FRAME_SECONDS):
+                    box = await (await frame.frame_element()).evaluate(_FRAME_BOX_JS)
+            except Exception as exc:  # noqa: BLE001 - the frame left the page
+                log.debug("A frame without a box: %s", exc)
+                continue
+            area = box["width"] * box["height"]
+            if box["width"] < 10 or box["height"] < 10:
+                continue
+            reason, where, top = "", "", 0
+            host = _host_of(frame.url) if frame.url.startswith("http") else ""
+            if host and self.site_of(host) != site:
+                reason = _other_site(host)
+            else:
+                try:
+                    async with asyncio.timeout(FRAME_SECONDS):
+                        where = await frame.evaluate(_WHERE_JS)
+                        top = await frame.evaluate(_TOP_JS, {"mark": self.mark})
+                except Exception as exc:  # noqa: BLE001 - loading, or crashed
+                    log.info("A frame didn't answer: %s", type(exc).__name__)
+                    parts.slow = True
+                    reason = "a frame that didn't answer (open the page again to retry)"
+                else:
+                    reason = self._foreign(where, site)
+            if reason:
+                if area >= UNREAD_AREA:
+                    parts.unread.append(reason)
+                continue
+            parts.found.append(Part(frame, where, box["rank"], area, top))
+            frames.extend(frame.child_frames)
+        if frames:
+            parts.unread.append("frames past the first ones")
+        if len(parts.found) > 1:
+            parts.found[0].top = await page.evaluate(_TOP_JS, {"mark": self.mark})
+        return parts
+
+    def _foreign(self, where: str, site: str) -> str:
+        """Why the document at that place (_WHERE_JS) may not be read, or empty. The origin
+        decides; a sandboxed frame has none, and goes by its address: the site's own, or one
+        its parent wrote (srcdoc)."""
+        origin, _, address = where.partition(" ")
+        if origin == "null":
+            if address == "about:srcdoc":
+                return ""
+            origin = address
+        host = _host_of(origin) if origin.startswith("http") else ""
+        if not host:
+            return "an embedded document of no known site"
+        return "" if self.site_of(host) == site else _other_site(host)
+
+    async def unseal(self, page: Any, parts: Parts) -> None:
+        """Open the closed shadow roots of the documents to read, for the page scripts alone.
+
+        A script can't reach a closed root from its host, but Chrome's control port shows them
+        and Patchright's queries go through them: each root's first element is tagged for a
+        moment, found by its tag, and gives its root to the scripts' own world."""
+        name = f"{self.mark}-{secrets.token_hex(4)}"
+        for part in parts.found:
+            try:
+                count = await part.frame.evaluate(_SEALED_JS, {"name": name})
+            except Exception as exc:  # noqa: BLE001 - the frame left: the read says so
+                log.debug("No look for closed shadow roots: %s", exc)
+                continue
+            if not isinstance(count, int) or not count:
+                continue
+            missed = True
+            try:
+                missed = await self._unseal_part(page, part, name)
+            except Exception as exc:  # noqa: BLE001 - said to the model below
+                log.info("Closed shadow roots not opened: %s", exc)
+            finally:
+                try:
+                    await part.frame.evaluate(_UNTAG_JS, {"name": name, "again": missed})
+                except Exception as exc:  # noqa: BLE001 - the page left, its tags with it
+                    log.debug("Tags left with their page: %s", exc)
+            if missed:
+                parts.unread.append("a web component whose content is sealed (closed shadow root)")
+
+    async def _unseal_part(self, page: Any, part: Part, name: str) -> bool:
+        """The closed roots of the elements tagged with name in one document, and those
+        inside them; whether some stayed closed."""
+        session = None
+        if part.frame is not page:
+            try:  # a frame Chrome runs in a process of its own has its own tree
+                session = await page.context.new_cdp_session(part.frame)
+            except Exception:  # noqa: BLE001 - it runs in the page's
+                log.debug("The frame shares its page's process")
+        session = session or await page.context.new_cdp_session(page)
+        tagged: list[int] = []
+        try:
+            tree = await session.send("DOM.getDocument", {"depth": -1, "pierce": True})
+            roots = _sealed_roots(tree["root"], name)
+            missed = len(roots) > MAX_SEALED
+            for root in roots[:MAX_SEALED]:
+                children = root.get("children", ())
+                child = next((c for c in children if c.get("nodeType") == 1), None)
+                if child is None:  # nothing in it, or a bare text no element leads to
+                    missed = missed or any((c.get("nodeValue") or "").strip() for c in children)
+                    continue
+                await session.send(
+                    "DOM.setAttributeValue",
+                    {"nodeId": child["nodeId"], "name": f"{name}-in", "value": ""},
+                )
+                tagged.append(child["nodeId"])
+            if tagged:
+                inside = await part.frame.query_selector_all(f"[{name}-in]")
+                await part.frame.evaluate(_UNSEAL_JS, inside)
+                for element in inside:
+                    await element.dispose()
+                missed = missed or len(inside) < len(tagged)
+            return missed
+        finally:
+            for node in tagged:
+                try:
+                    await session.send(
+                        "DOM.removeAttribute", {"nodeId": node, "name": f"{name}-in"}
+                    )
+                except Exception as exc:  # noqa: BLE001 - the element left the page
+                    log.debug("A tag left with its element: %s", exc)
+            await session.detach()
+
+    async def pin(self, page: Any, number: str, *, frames: bool = True) -> Pinned:
+        """The element of that number, in the page or in one of the frames read with it."""
+        try:
+            return await pin(page, self.mark, number)
+        except ToolError:
+            if not frames or not number.isdigit():
+                raise
+            for part in (await self.parts(page)).found[1:]:
+                try:
+                    return await pin(part.frame, self.mark, number, part.where)
+                except ToolError:
+                    continue
+            raise
+
     async def snapshot(self, page: Page) -> dict[str, Any]:
+        """The page as the model sees it. One that shows next to nothing is given a few
+        seconds more: its content is often still on its way."""
+        deadline = time.monotonic() + LOAD_SECONDS
+        while True:
+            snap, loading = await self._read(page)
+            if not loading or _robot_check(snap) or _blocked(snap):
+                return snap
+            if time.monotonic() >= deadline:
+                return snap
+            await asyncio.sleep(LOAD_POLL_SECONDS)
+
+    async def _read(self, page: Any) -> tuple[dict[str, Any], bool]:
+        """One read of the page and its frames, and whether it still seems to load."""
+        refusal = await login_refusal(page)
+        if refusal:
+            raise ToolError(refusal)
+        parts = await self.parts(page)
+        await self.unseal(page, parts)
         await readable(page)
-        data = await page.evaluate(_SNAPSHOT_JS, {"max": MAX_ELEMENTS, "mark": self.mark})
+        top = parts.top
+        data: dict[str, Any] = {}
+        elements: list[tuple[int, dict[str, Any]]] = []
+        texts: list[str] = []
+        more, blank = 0, False
+        for part in parts.found:
+            arg = {"max": MAX_ELEMENTS, **part.args(self.mark, top)}
+            if part.where:
+                try:
+                    async with asyncio.timeout(FRAME_SECONDS):
+                        if tab_filled(page):  # as readable() does for the page itself
+                            await part.frame.evaluate(_SWEEP_JS, login_prints(page))
+                        read = await part.frame.evaluate(_SNAPSHOT_JS, arg)
+                except Exception as exc:  # noqa: BLE001 - it left or hangs
+                    log.info("A frame couldn't be read: %s", type(exc).__name__)
+                    read = None
+                if read is None:
+                    parts.slow = True
+                    parts.unread.append("a frame that changed while it was read (open it again)")
+                    continue
+                empty = not read["text"].strip() and not read["elements"]
+                blank = blank or (
+                    empty and part.area >= UNREAD_AREA and part.where.split(" ")[1] != "about:blank"
+                )
+            else:
+                read = data = await page.evaluate(_SNAPSHOT_JS, arg)
+            ranks = read.get("ranks") or [2] * len(read["elements"])
+            for rank, element in zip(ranks, read["elements"], strict=True):
+                if part.where:
+                    # The frame's place in the page, unless it has a dialog or a side bar.
+                    rank = part.rank if rank in (1, 2) else rank
+                    if element["tag"] == "iframe":
+                        element["nested"] = True
+                elements.append((rank, element))
+            texts.append(read["text"])
+            more += read.get("more") or 0
+            top = max(top, read.get("next") or 0)
+        if len(texts) > 1:
+            elements.sort(key=lambda ranked: ranked[0])
+        more += max(0, len(elements) - MAX_ELEMENTS)
+        text = " ".join(" ".join(texts).split())
+        thin = bool(data.get("thin")) and len(text) < 100 and len(elements) < 4
+        if thin and data.get("drawn"):
+            parts.unread.append("a content drawn as a picture (a canvas or an embedded viewer)")
         # The elements come before the text: a long page is read in parts, and the numbers
         # to click are wanted first.
-        snap = {"url": data["url"], "title": data["title"], "elements": data["elements"]}
-        if data.get("more"):
+        snap = {
+            "url": data["url"],
+            "title": data["title"],
+            "elements": [element for _, element in elements[:MAX_ELEMENTS]],
+        }
+        if more:
             snap["more_elements"] = (
-                f"{data['more']} more elements, in side bars or further down, are not "
+                f"{more} more elements, in side bars or further down, are not "
                 "numbered: click a control in a row with row (and text), or by its text."
             )
-        snap["text"] = " ".join(data["text"].split())[:MAX_TEXT_CHARS]
-        return snap
+        if parts.unread:
+            snap["unread"] = _unread_note(parts.unread)
+        snap["text"] = text[:MAX_TEXT_CHARS]
+        return snap, parts.slow or blank or (thin and not parts.unread)
 
     async def wait_for_download(self, before: set[str], site: str) -> tuple[Attachment, str] | None:
         """A file Chrome saved in the shared downloads folder after an action on site, with
@@ -1396,12 +1861,45 @@ async def _close(context: Any) -> None:
         log.warning("The window abroad didn't close: %s", exc)
 
 
+def _other_site(host: str) -> str:
+    return (
+        f"a frame of another site ({host}), whose own address, when an iframe of the elements "
+        "gives it, opens with browser_open"
+    )
+
+
+def _sealed_roots(tree: dict[str, Any], name: str) -> list[dict[str, Any]]:
+    """In Chrome's tree of a page, the closed shadow roots of the elements tagged with name
+    and every closed one inside those, the frames there left out (each document tags its
+    own)."""
+    found = []
+    nodes = [(tree, False)]
+    while nodes:
+        node, inside = nodes.pop()
+        tagged = inside or name in (node.get("attributes") or ())[::2]
+        for root in node.get("shadowRoots", ()):
+            closed = root.get("shadowRootType") == "closed"
+            if closed and tagged:
+                found.append(root)
+            nodes.append((root, inside or (closed and tagged)))
+        nodes.extend((child, inside) for child in node.get("children", ()))
+        if node.get("contentDocument"):
+            nodes.append((node["contentDocument"], False))
+    return found
+
+
 def _login_form(snap: dict[str, Any]) -> bool:
     return any(e.get("type") == "password" for e in snap["elements"])
 
 
 def _frames(snap: dict[str, Any]) -> str:
-    return " ".join(e.get("href") or "" for e in snap["elements"] if e.get("tag") == "iframe")
+    """The addresses of the page's own frames. One nested in a web component or in another
+    frame is a widget of the page (a check beside a form), never the check itself."""
+    return " ".join(
+        e.get("href") or ""
+        for e in snap["elements"]
+        if e.get("tag") == "iframe" and not e.get("nested")
+    )
 
 
 def _robot_check(snap: dict[str, Any]) -> str:
@@ -2093,25 +2591,81 @@ def build_browser_tools(browser: RemoteBrowser | None, language: str = "en") -> 
                 read(ctx, page.url)  # the user's account from now on
             return snap
 
-    async def target(page: Page, args: dict[str, Any]) -> tuple[Any, str]:
+    async def in_row(page: Page, row: str, text: str) -> tuple[Any, str]:
+        """The control of a row shown by its text, in the page, else in its frames."""
+        parts = await browser.parts(page)
+        await browser.unseal(page, parts)
+        error, top = "", parts.top
+        for part in parts.found:
+            arg = {"row": row, "name": text, **part.args(browser.mark, top)}
+            if not part.where:
+                found = await page.evaluate(_ROW_TARGET_JS, arg)
+            else:
+                try:
+                    async with asyncio.timeout(FRAME_SECONDS):
+                        found = await part.frame.evaluate(_ROW_TARGET_JS, arg)
+                except Exception as exc:  # noqa: BLE001 - the frame left or hangs
+                    log.info("No row looked for in a frame: %s", type(exc).__name__)
+                    continue
+            if not isinstance(found, dict):
+                continue
+            if found.get("id"):
+                what = f"«{found.get('name', '')}» in the row «{row}» (element {found['id']})"
+                return await pin(part.frame, browser.mark, str(found["id"]), part.where), what
+            top = max(top, found.get("next") or 0)
+            if not found.get("none"):
+                error = error or str(found.get("error") or "")
+        missing = _unread_note(parts.unread)
+        raise ToolError(error or f"No row shows «{row}». {missing}".strip())
+
+    async def by_text(page: Page, text: str) -> Any:
+        """The innermost element showing that text, a click there reaching the row's own
+        handler too: the page's own, else one of its frames', waited for a moment."""
+        deadline = time.monotonic() + TEXT_SECONDS
+        while True:
+            parts = await browser.parts(page)
+            hidden: tuple[Part, Any] | None = None
+            for part in parts.found:
+                shows = part.frame.locator(f"text={text}")
+                try:
+                    async with asyncio.timeout(FRAME_SECONDS if part.where else TEXT_SECONDS):
+                        if not await shows.count():
+                            continue
+                        seen_there = len(parts.found) == 1 or await shows.first.is_visible()
+                except Exception as exc:  # noqa: BLE001 - it is loading: looked at again
+                    log.info("No text looked for yet: %s", type(exc).__name__)
+                    continue
+                if seen_there:
+                    return await resolved(part, shows.first)
+                hidden = hidden or (part, shows.first)
+            if hidden is not None:
+                return await resolved(*hidden)
+            if time.monotonic() >= deadline:
+                missing = _unread_note(parts.unread)
+                raise ToolError(f"Nothing on this page shows «{text}». {missing}".strip())
+            await asyncio.sleep(TEXT_POLL_SECONDS)
+
+    async def resolved(part: Part, locator: Any) -> Any:
+        """The element itself in a frame, checked to be in the document the frame showed: a
+        locator would follow the frame to another site."""
+        if not part.where:
+            return locator
+        element = await locator.element_handle(timeout=CLICK_TIMEOUT_MS)
+        if await element.evaluate(_WHERE_JS) != part.where:
+            raise ToolError("The page changed: take a new snapshot with browser_open.")
+        return Pinned(element)
+
+    async def target(page: Page, args: dict[str, Any], *, frames: bool = True) -> tuple[Any, str]:
         """The element to act on: by its number, by a control in a row shown by its text,
         or by the text it shows."""
         element, text = str(args.get("element") or ""), str(args.get("text") or "").strip()
         row = str(args.get("row") or "").strip()
         if element:
-            return await pin(page, browser.mark, element), f"element {element}"
+            return await browser.pin(page, element, frames=frames), f"element {element}"
         if row:
-            found = await page.evaluate(
-                _ROW_TARGET_JS, {"row": row, "name": text, "mark": browser.mark}
-            )
-            if not isinstance(found, dict) or not found.get("id"):
-                raise ToolError(str((found or {}).get("error") or f"No row shows «{row}»."))
-            what = f"«{found.get('name', '')}» in the row «{row}» (element {found['id']})"
-            return await pin(page, browser.mark, str(found["id"])), what
+            return await in_row(page, row, text)
         if text:
-            # The innermost element showing that text: a click there reaches the row's
-            # own handler too.
-            return page.locator(f"text={text}").first, f"«{text}»"
+            return await by_text(page, text), f"«{text}»"
         raise ToolError(
             "Give the element's number from the snapshot, the row it sits in, or the text it shows."
         )
@@ -2199,7 +2753,9 @@ def build_browser_tools(browser: RemoteBrowser | None, language: str = "en") -> 
                 or any(args.get(k) for k in ("text", "row", "right", "double", "download"))
             ):
                 raise ToolError(held)
-            locator, what = await target(page, args)
+            # A login is filled in the page's own document only (password_fill.py): until it
+            # is sent, no frame is acted in.
+            locator, what = await target(page, args, frames=not held)
             if held:
                 # A second fence: what looks like a "show password" control is not clicked.
                 try:
@@ -2260,7 +2816,8 @@ def build_browser_tools(browser: RemoteBrowser | None, language: str = "en") -> 
             if not ctx.abroad:
                 await through_vpn(_host_of(page.url), VPN_HOLD_SECONDS)
             field, what = await target(page, {"element": element})
-            if (await field.get_attribute("type") or "").lower() == "password":
+            kind = (await field.get_attribute("type") or "").lower()
+            if kind == "password" or await field.evaluate(_PASSWORD_JS) is True:
                 raise ToolError("Never type passwords: the user logs in through the login link.")
             try:
                 text, submit = str(args.get("text") or ""), bool(args.get("submit"))
@@ -2374,7 +2931,7 @@ def build_browser_tools(browser: RemoteBrowser | None, language: str = "en") -> 
             await through_vpn(host, VPN_HOLD_SECONDS)
             try:
                 if element:
-                    pinned = await pin(page, browser.mark, element)
+                    pinned = await browser.pin(page, element)
                     field = await pinned.file_input()
                     if field is not None:
                         await field.set_input_files(files=[payload], timeout=15_000)
