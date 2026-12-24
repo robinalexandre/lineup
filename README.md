@@ -131,14 +131,14 @@ model costs, what leaves your server, the hardware and platforms it runs on.
 Everything is off until you configure it, and the assistant only knows about what is on.
 
 <!-- features:start -->
-321 features in 18 categories, each in a line here:
+322 features in 18 categories, each in a line here:
 
 - **It gets to know you** (13): Over time it learns how you live and work, does more before you ask and asks you less: a thought each morning, habits it checks against what you really did, ideas, small jobs it offers to do by itself once you keep saying yes, a portrait of you that you read and adopt or drop. All of it stays on your computer.<br><img src="docs/images/features/learns.webp" width="420" alt="It gets to know you">
 - **It remembers, and you see it all** (15): It remembers what you tell it, keeps track of your past conversations and searches your own notes before it says it doesn't know. Everything it knows sits in files you can read and tidy, and in the app as a map.<br><img src="docs/images/features/memory.webp" width="420" alt="It remembers, and you see it all">
 - **Talk to it** (23): A chat in the app, Siri, WhatsApp, Telegram, Home Assistant Assist, Google Home and Alexa, voice notes understood and answered aloud, push notifications, a morning briefing, your own client.<br><img src="docs/images/features/talk.webp" width="420" alt="Talk to it">
 - **The Lineup app** (30): On the App Store for iPhone, iPad and Mac, and on the web: Today and its one "Needs you" inbox, reminders, handoffs, the assistant's tasks, Work and Personal spaces, widgets, Live Activities, Shortcuts, search, notifications, a demo with no server, in English, French, Spanish and Simplified Chinese.<br><img src="docs/images/features/app.webp" width="420" alt="The Lineup app">
 - **Mail & calendar** (14): Any IMAP mailbox read, searched, drafted and filed, a draft sent only on your tap on it, CalDAV calendars, birthdays, follow-ups, parcels, when to leave.<br><img src="docs/images/features/mail.webp" width="420" alt="Mail &amp; calendar">
-- **Files & drives** (18): Google Drive, iCloud Drive, OneDrive, Dropbox, your NAS, S3 and many more through rclone, searched by name and content; PDFs written, forms filled, drawings and generated pictures.
+- **Files & drives** (19): Google Drive, iCloud Drive, OneDrive, Dropbox, your NAS, S3 and many more through rclone, searched by name and content; PDFs written, forms filled, drawings and generated pictures.
 - **Home & devices** (18): Two ways, alone or together: Hue, Nuki, Netatmo, PetKit, Devialet, Google TV, Apple TV, Aqara and RTSP cameras, your router, each driven directly with no hub to install, or whatever your Home Assistant controls; a check when you leave, and a sentinel that alerts and never acts.<br><img src="docs/images/features/home.webp" width="420" alt="Home &amp; devices">
 - **Car** (5): Its state and position, locked or warmed up on your yes, unlocked only with proof, and what you left open (an Audi so far).
 - **Places & travel** (7): Where you are and where you were, tasks when you arrive or leave, travel time, a home that moves, Find My.<br><img src="docs/images/features/places.webp" width="420" alt="Places &amp; travel">
@@ -152,7 +152,7 @@ Everything is off until you configure it, and the assistant only knows about wha
 - **Security** (13): Enforced in the code, whatever the model is told: what it reads can't make it act, every write is shown first, word for word, and locks, deletes and the outside world wait for your yes.<br><img src="docs/images/features/security.webp" width="420" alt="Security">
 - **Self-hosting** (21): A wizard, the AI model you choose, Docker anywhere, Tailscale or your own domain, secrets in Doppler, updates and backups in one command.
 
-**[All 321 features, one line each](docs/features.md)**, also on [lineup-agent.tech](https://lineup-agent.tech/en/features/).
+**[All 322 features, one line each](docs/features.md)**, also on [lineup-agent.tech](https://lineup-agent.tech/en/features/).
 <!-- features:end -->
 
 The native app for iPhone, iPad and Mac is
@@ -405,6 +405,9 @@ The test suite covers the code without the network, against simulated services. 
 was **not run against the real service** yet, collected from the feature pages:
 
 - **Pictures kept in the notes**: tested with simulated answers of the model only.
+- **Zip files**: a drive's folder ran through a real rclone on a local folder only, not from
+  an online drive; no zip was opened on a Mac or on Windows yet
+  ([documents.md](docs/documents.md#zip-files)).
 - **Files kept before each message**: tested against real git repositories on Linux only;
   never on a real session, and nothing in the apps uses them yet.
 - **A session's files**: tested against a fake hub and a temporary git folder; never run

@@ -1,17 +1,17 @@
 ---
 source: docs/documents.md
-source-sha256: 5231e05a7819774b2ec446910f34544dbb6b8cbac45a6ebd4753e2ef9943c564
+source-sha256: 31efa95354b964f392fa13c8f030acacec65bb2d7e837034669bac098a6daea7
 ---
 
 # Documents, PDF et images
 
 | | |
 |---|---|
-| **Ce que ça fait** | Fabrique des fichiers et vous les remet : une lettre en PDF, un formulaire rempli, des pages extraites d'un PDF, un schéma, une animation ; avec une clé à vous, des images et des clips faits par un modèle d'images, et des calculs dans un bac à sable. |
+| **Ce que ça fait** | Fabrique des fichiers et vous les remet : une lettre en PDF, un formulaire rempli, des pages extraites d'un PDF, plusieurs documents dans un zip, un schéma, une animation ; avec une clé à vous, des images et des clips faits par un modèle d'images, et des calculs dans un bac à sable. |
 | **Ce qu'il vous faut** | Rien avec Docker (l'extra `documents` et Pango sont dans l'image). Sans Docker, Pango pour les PDF écrits en HTML. Une clé Google ou OpenAI pour les images générées ; l'API d'Anthropic pour le bac à sable de code. |
 | **Réglages** | `DOCUMENTS_ENABLED`, `PAPER_SIZE`, `PDF_FONT_DIR`, `GENERATION_*`, `CODE_EXECUTION_ENABLED` ; la rubrique `documents` de l'assistant d'installation. Tous les réglages : [settings.md](../settings.md#files-and-documents). |
 | **Vérifier que ça marche** | `create_pdf` figure parmi les outils du journal de démarrage ; demandez « écris-moi une lettre de test d'une ligne en PDF » et téléchargez-la depuis les `files` de la réponse. |
-| **Vérifié** | Les PDF écrits en HTML (WeasyPrint) servent chaque jour dans un déploiement privé de ce code ; dans ce dépôt, les tests mettent en page de vrais PDF quand Pango est là. Pas encore essayé sur le vrai service, y compris un serveur d'images compatible OpenAI (`GENERATION_OPENAI_BASE_URL`) : seulement les tests, contre des services simulés. |
+| **Vérifié** | Les PDF écrits en HTML (WeasyPrint) servent chaque jour dans un déploiement privé de ce code ; dans ce dépôt, les tests mettent en page de vrais PDF quand Pango est là. Pas encore essayé sur le vrai service, y compris un serveur d'images compatible OpenAI (`GENERATION_OPENAI_BASE_URL`) : seulement les tests, contre des services simulés. Un dossier de stockage a été mis dans un zip puis réenregistré à travers un vrai rclone sur un dossier local, pas encore depuis un espace en ligne ; aucun zip n'a encore été ouvert sur un Mac ou sous Windows. |
 
 L'assistant peut fabriquer des fichiers et vous les remettre : une lettre en PDF, un
 formulaire rempli, quelques pages tirées d'un long PDF, un schéma, une courte animation.
@@ -22,7 +22,8 @@ faire des calculs dans un bac à sable.
 |---|---|---|---|
 | Les fichiers de la conversation | `list_saved_files`, `read_saved_file` | `DOCUMENTS_ENABLED` (par défaut) | non |
 | Pages de PDF | `copy_pdf_pages` | idem | non |
-| Les PDF qu'il écrit | `create_pdf` | idem, avec l'extra `documents` | non |
+| Les zips | `create_zip` | idem ; les dossiers d'un espace de stockage quand des [espaces](drives.md) sont configurés | non |
+| Les PDF qu'il écrit | `create_pdf` | `DOCUMENTS_ENABLED`, avec l'extra `documents` | non |
 | Formulaires PDF | `read_pdf_layout`, `fill_pdf` | idem | non |
 | Dessins et animations | `draw_image`, `make_animation` | idem | non |
 | Photos d'exercices | `find_exercise_photos`, `save_exercise_photos` | `EXERCISE_PHOTOS_ENABLED=true` | un téléchargement depuis GitHub |
@@ -39,7 +40,7 @@ haute ne les garde en mémoire que pendant ses quelques minutes. Voir
 
 ## Installation
 
-L'image Docker contient tout ce qu'il faut pour les cinq premières lignes : l'extra
+L'image Docker contient tout ce qu'il faut pour les six premières lignes : l'extra
 `documents`, Pango et les polices DejaVu. Sans Docker :
 
 ```bash
@@ -51,8 +52,9 @@ WeasyPrint, qui met les PDF en page, a besoin de Pango sur le système : `apt in
 libpango-1.0-0 libpangoft2-1.0-0` sur Debian et Ubuntu, `brew install pango` sur un Mac
 (voir [la page d'installation de WeasyPrint](https://doc.courtbouillon.org/weasyprint/stable/first_steps.html)
 pour les autres). Sans l'extra, l'agent démarre comme d'habitude et ces outils ne sont
-simplement pas là (lister, ouvrir et copier des pages ne demande rien de plus que l'agent
-lui-même) ; sans Pango, seul `create_pdf` manque, et le journal de démarrage dit pourquoi.
+simplement pas là (lister, ouvrir, copier des pages et faire des zips ne demande rien de
+plus que l'agent lui-même) ; sans Pango, seul `create_pdf` manque, et le journal de
+démarrage dit pourquoi.
 Sans `video`, les animations sont des GIF. Pour changer le contenu de l'image :
 
 ```bash
@@ -118,6 +120,25 @@ sait pas, ne signe jamais, et vous dit ce qui reste à remplir. Les formulaires 
 avec les pages que vous voulez, dans l'ordre que vous voulez, jusqu'à 200 pages. Un PDF
 protégé par un mot de passe qu'il faudrait taper est refusé.
 
+## Fichiers zip
+
+« Mets ma pièce d'identité, les fiches de paie et le bail dans un zip pour l'agence »,
+« fais un zip du dossier Location de mon espace de stockage » : `create_zip` réunit
+plusieurs fichiers en un seul, sous le nom que vous choisissez. Il prend des fichiers de la
+conversation, par leur nom, et des dossiers entiers de vos
+[espaces de stockage](drives.md), sous-dossiers compris, chacun sous son propre nom dans le
+zip. Le zip est gardé comme tout fichier fait par l'assistant : il peut être envoyé dans la
+discussion, joint à un brouillon de mail ou enregistré dans un espace de stockage.
+
+- **Les noms** : les accents sont écrits pour s'afficher sur Mac comme sous Windows, et un
+  caractère que Windows refuse (`:`, `?`…) devient `_`. Deux fichiers du même nom entrent
+  tous les deux, le second avec un numéro (`Quote_2.pdf`).
+- **La taille** : 200 fichiers et 50 Mo au plus, comptés avant compression. Au-delà, rien
+  n'est fait, et l'assistant dit combien cela pèse et quels fichiers sont les plus lourds.
+  Un dossier est mesuré avant tout téléchargement.
+- **Par mail** : les boîtes acceptent des mails de 20 à 25 Mo et un fichier y grossit d'un
+  tiers ; l'assistant vous prévient donc quand un zip dépasse 14 Mo.
+
 ## Dessins, animations et photos d'exercices
 
 Quand une image le dit mieux, l'assistant écrit du SVG et le serveur le transforme en
@@ -175,6 +196,9 @@ une page web…), dite *non sûre*.
 
 - Lire un fichier gardé ou un formulaire rend la demande non sûre, comme un mail : ensuite,
   rien n'agit sur la maison ni n'en sort sans votre accord.
+- Mettre dans un zip un dossier d'un espace de stockage compte comme le lire : enregistrer
+  ce zip dans un espace attend donc votre accord. Un zip de fichiers venus d'autres
+  personnes compte comme les leurs quand il est listé ou ouvert plus tard.
 - Les moteurs de rendu PDF et SVG ne chargent rien : aucune adresse, aucun chemin du
   serveur.
 - Les originaux ne sont jamais modifiés ; un formulaire rempli ou une copie est un nouveau

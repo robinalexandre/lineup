@@ -378,6 +378,7 @@ from lineup_agent.tools import (
     LocalTrash,
     Memory,
     OpenMeteo,
+    RcloneDrive,
     ReminderRepo,
     RemoteBrowser,
     Router,
@@ -427,6 +428,7 @@ from lineup_agent.tools import (
     live_wind_reporter,
     trusted_domains,
 )
+from lineup_agent.tools.archives import build_archive_tools
 from lineup_agent.tools.assistant_notes import (
     LocalFolder,
     NoteFolder,
@@ -1163,8 +1165,7 @@ def build_registry(
     if registry.pictures is not None:
         registry.extend(build_picture_tools(registry.pictures))
         registry.jobs.append(registry.pictures.run)
-    if settings.drives_enabled:
-        add_drives(registry, settings, http, llm)
+    drives = add_drives(registry, settings, http, llm) if settings.drives_enabled else []
     if settings.web_search_enabled and settings.web_search_backend == "native":
         registry.extend(
             build_web_tools(
@@ -1202,7 +1203,7 @@ def build_registry(
                 language=settings.language,
             )
         )
-    registry.extend(build_document_side_tools(settings, http, llm))
+    registry.extend(build_document_side_tools(settings, http, llm, drives))
     registry.extend_group("pictures", picture_tools(settings, http))
     # What the agent keeps: facts about the user, how-tos, alerts turned down, the journal.
     kept = kept or build_kept(settings, http)
@@ -1638,9 +1639,9 @@ def build_meals(
 
 
 def build_document_side_tools(
-    settings: Settings, http: httpx.AsyncClient, llm: LLMClient
+    settings: Settings, http: httpx.AsyncClient, llm: LLMClient, drives: list[RcloneDrive]
 ) -> list[Tool]:
-    """Documents, PDFs, drawings and the code sandbox (docs/documents.md), each only when
+    """Documents, PDFs, zips, drawings and the code sandbox (docs/documents.md), each only when
     it is switched on and can work here; the generated pictures are picture_tools."""
     language = settings.language
     tools: list[Tool] = []
@@ -1652,6 +1653,7 @@ def build_document_side_tools(
         )
         tools += build_pdf_form_tools(fonts, language=language)
         tools += build_pdf_page_tools()
+        tools += build_archive_tools(drives)
         bank = http if settings.exercise_photos_enabled else None
         tools += build_illustration_tools(bank, fonts, language=language)
     if settings.code_execution_enabled:
@@ -1738,7 +1740,7 @@ def _model(name: str) -> str:
 
 def add_drives(
     registry: ToolRegistry, settings: Settings, http: httpx.AsyncClient, llm: LLMClient
-) -> None:
+) -> list[RcloneDrive]:
     """The file drives of the rclone sidecar: their tools, and the jobs that keep the
     index of names and the index of contents fresh."""
     data = Path(settings.data_dir)
@@ -1762,7 +1764,7 @@ def add_drives(
     registry.extend(build_drive_tools(drives, language=settings.language))
     registry.jobs += [drive.keep_index_fresh for drive in drives]
     if not settings.drive_content:
-        return
+        return drives
     if settings.drive_ocr == "model" and not settings.drive_ocr_enabled:
         log.warning(
             "DRIVE_OCR=model needs a provider that reads PDFs, not %s: scanned PDFs stay "
@@ -1780,6 +1782,7 @@ def add_drives(
             registry.jobs.append(
                 lambda d=drive: contents[d.name].keep_fresh(lambda: d.index)  # type: ignore[misc]
             )
+    return drives
 
 
 def build_browser(

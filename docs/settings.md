@@ -227,7 +227,7 @@ All *(Compose)*; [setup.md, step 4](setup.md#4-reaching-the-agent).
 | `DRIVE_TRASH_DAYS`, `DRIVE_TRASH_MAX_ITEM_MB`, `DRIVE_TRASH_MAX_TOTAL_MB` | `30`, `1024`, `5120` | The local copies of what the agent deletes from a drive. |
 | `DRIVE_CONTENT` | `true` | Search inside the files. |
 | `DRIVE_OCR`, `DRIVE_OCR_MODEL` | `off`, a small model | `model`: scanned PDFs read by the model (Anthropic's API only today). |
-| `DOCUMENTS_ENABLED` | `true` | PDFs, forms, pages, drawings (the `documents` extra; Pango for the PDFs written from HTML). |
+| `DOCUMENTS_ENABLED` | `true` | PDFs, forms, pages, zips, drawings (the `documents` extra; Pango for the PDFs written from HTML). |
 | `PAPER_SIZE` | `auto` | `a4`, `letter`, or by `HOME_COUNTRY`. |
 | `PDF_FONT_DIR` | DejaVu Sans | A folder of fonts for PDFs, forms and drawings; its family comes first in a PDF. |
 | `EXERCISE_PHOTOS_ENABLED` | `false` | Exercise photos from a public-domain bank. |

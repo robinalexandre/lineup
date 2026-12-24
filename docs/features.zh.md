@@ -155,6 +155,7 @@ iPhone、iPad 和 Mac 版已上架 App Store，网页版也可以用：「今天
 - **你发来的文件**: 在对话中读取 PDF、照片、文本、Word、Excel、PowerPoint、OpenDocument 和 iWork 文件。 _内置._ [了解更多](documents.md)
 - **生成 PDF**: 把一封信、一份摘要或一张表格做成 PDF 交给你，并保存下来方便再次发送。 _内置 (使用 Docker 时)._ [了解更多](documents.md) <!-- tools: documents -->
 - **填写表格、抽取页面、合并 PDF**: 填写 PDF 表格、抽出页面、把几份 PDF 合成一份。 _内置 (使用 Docker 时)._ [了解更多](documents.md#pages) <!-- tools: pdf_forms, pdf_pages -->
+- **多份文档打包成 zip**: 把对话里的文件和网盘里的整个文件夹打包成一个 zip，用来发送、附到邮件上或归档。 _内置._ [了解更多](documents.md#zip-files) <!-- tools: archives -->
 - **图表、绘图和动画**: 画出平面图或示意图，把动画做成视频或 GIF。 _内置 (使用 Docker 时)._ [了解更多](documents.md) <!-- tools: illustrations -->
 - **为你生成图片和短片**: 由 AI 根据你的描述绘制。 _可选: 一个 Google 或 OpenAI 密钥._ [了解更多](documents.md) <!-- tools: generation; hub: pictures -->
 - **算数和做表**: 计算在 AI 提供商的封闭沙箱里进行，绝不在你的电脑上运行。 _可选: Anthropic 的 API._ [了解更多](documents.md) <!-- tools: code_runner -->
