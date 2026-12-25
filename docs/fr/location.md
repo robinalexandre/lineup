@@ -1,6 +1,6 @@
 ---
 source: docs/location.md
-source-sha256: 6716c4f504abf1b80d8fae8946c33667932bace4def8e76641616aee1a672175
+source-sha256: 1d0b5659e1137930ad786c36cbc24ffdd64e4f16acd99866d652f1d8a7b7d85b
 ---
 
 # Où vous êtes
@@ -127,6 +127,18 @@ drapeau de garde), y compris un appel mis en attente avec `propose_action` ;
 vérifiée d'outils en lecture seule. Le texte d'autorisation du téléphone dit la même chose
 que ci-dessous : la position va à votre hub seul et, avec les noms de lieux allumés, le hub
 envoie au serveur de cartes une position située hors de vos lieux.
+
+### Les prévisions là où vous êtes
+
+À 30 km ou plus de la maison, `get_weather` (demandé pour la maison) et `get_wind_forecast`
+(demandé sans spot précis) répondent aussi pour l'endroit où vous êtes : le briefing a donc
+une ligne pour lui. La dernière position compte pendant 24 heures. Un spot enregistré à
+moins de 15 km de vous représente cet endroit, en saison ou non ; sans spot, le vent est
+celui de la ville, de toutes directions, avec le plus bas minimum de vos spots. La position
+est arrondie à environ 1 km avant de partir vers Open-Meteo (et, avec les noms de lieux,
+vers le serveur de cartes, pour le nom de la ville ; sans eux, la réponse dit à quelle
+distance de la maison vous êtes). Avec `LOCATION_ENABLED=false`, ou le partage coupé dans
+l'app et la position effacée, seuls la maison et vos spots sont regardés.
 
 ### Noms de lieux
 

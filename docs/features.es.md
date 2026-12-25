@@ -220,7 +220,7 @@ Dónde estás y dónde estuviste, tareas al llegar o al irte, tiempo de trayecto
 
 El tiempo en cualquier sitio, el viento en cada spot, el surf en cada playa, ratos secos para una salida en bici o una caminata, el viento medido ahora, las mareas, y un mensaje cuando se acerca un buen momento.
 
-- **El tiempo**: en casa o en cualquier sitio, hoy y los próximos días, según Open-Meteo sin clave. _Integrado._ [Más información](outdoor.md) <!-- tools: weather -->
+- **El tiempo**: en casa o en cualquier sitio, hoy y los próximos días, según Open-Meteo sin clave; fuera de casa, se añade el lugar donde estás. _Integrado._ [Más información](outdoor.md) <!-- tools: weather, whereabouts -->
 - **Deportes de viento por spot**: wingfoil, kitesurf, windsurf y vela, el viento por spot y por hora. _Opcional: tus spots._ [Más información](outdoor.md#activities) <!-- tools: weather, outdoor; hub: outdoor -->
 - **Surf por playa**: olas, periodo y viento por playa, y las mareas. _Opcional: tus playas._ [Más información](outdoor.md#spots) <!-- tools: surf; hub: outdoor -->
 - **Tierra y montaña**: un rato seco para pedalear, correr, caminar, escalar o jugar al golf; nieve y UV para esquiar. _Opcional: tus actividades._ [Más información](outdoor.md#activities) <!-- tools: outdoor; hub: outdoor -->

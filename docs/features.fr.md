@@ -221,7 +221,7 @@ Où vous êtes et où vous étiez, des tâches à l'arrivée ou au départ, le t
 
 La météo partout, le vent par spot, le surf par plage, des créneaux secs pour un tour à vélo ou une randonnée, le vent mesuré maintenant, les marées, et un message quand un bon créneau arrive.
 
-- **Météo** : à la maison ou ailleurs, aujourd'hui et les jours qui viennent, depuis Open-Meteo sans clé. _Intégré._ [En savoir plus](outdoor.md) <!-- tools: weather -->
+- **Météo** : à la maison ou ailleurs, aujourd'hui et les jours qui viennent, depuis Open-Meteo sans clé ; en déplacement, l'endroit où vous êtes s'y ajoute. _Intégré._ [En savoir plus](outdoor.md) <!-- tools: weather, whereabouts -->
 - **Sports de vent par spot** : wingfoil, kitesurf, planche à voile et voile, le vent par spot et par heure. _En option : vos spots._ [En savoir plus](outdoor.md#activities) <!-- tools: weather, outdoor; hub: outdoor -->
 - **Surf par plage** : vagues, période et vent par plage, et les marées. _En option : vos plages._ [En savoir plus](outdoor.md#spots) <!-- tools: surf; hub: outdoor -->
 - **Terre et montagne** : un créneau sec pour le vélo, la course, la randonnée, l'escalade ou le golf ; neige et UV pour le ski. _En option : vos activités._ [En savoir plus](outdoor.md#activities) <!-- tools: outdoor; hub: outdoor -->

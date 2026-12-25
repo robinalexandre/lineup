@@ -358,6 +358,17 @@ def _daily_help(cfg: PromptConfig) -> str:
     lines = ["Daily help:"]
     if "get_weather" in t:
         lines.append("- Weather: use get_weather.")
+        if "get_my_location" in t:
+            also = " or get_wind_forecast" if "get_wind_forecast" in t else ""
+            lines.append(
+                f"- When get_weather{also} answers with where_the_user_is, the user is away "
+                "from home: in the briefing, the recap, a task's report or an answer about "
+                "the weather or their sessions, add a line for that place, by its name, for "
+                "each of the two that you talk about. It comes on top of home and the saved "
+                "spots, never instead of them, and over any limit on the number of sentences. "
+                "Too little wind there (no rideable_windows): a few words when you already "
+                "talk about the wind at a spot, nothing otherwise."
+            )
     if "get_calendar_events" in t:
         lines.append(
             "- Agenda: use get_calendar_events. All-day events count: never skip a "
