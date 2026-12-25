@@ -1442,7 +1442,7 @@ class Settings(BaseSettings):
     # The pictures sent to the assistant in a chat: each night after KB_PICTURES_AT (local
     # time) the useful ones become notes (picture_notes.py), where the review's lessons go
     # (REVIEW_LESSONS_REPO, else the notes on this server, else KB_REPO when the assistant
-    # already writes to it). A repository must be private.
+    # already writes to it, else NOTES_DIR). A repository must be private.
     kb_pictures: bool = True
     kb_pictures_at: time = time(4, 15)
 
