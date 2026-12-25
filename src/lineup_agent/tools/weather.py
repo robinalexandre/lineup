@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import asyncio
 import math
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -12,6 +14,7 @@ from zoneinfo import ZoneInfo
 import httpx
 
 from lineup_agent.config import HomeNow, Place, WindSpot, home_now, in_season
+from lineup_agent.hub_location_history import distance_m
 from lineup_agent.tools.base import Tool, ToolContext, ToolError
 from lineup_agent.tools.ridexp import RideXP, covers, gather_spots
 
@@ -19,6 +22,27 @@ FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
 MARINE_URL = "https://marine-api.open-meteo.com/v1/marine"
 GEOCODING_URL = "https://geocoding-api.open-meteo.com/v1/search"
 NEXT_HOURS = 12
+# From this far from home, the forecasts also cover where the user is.
+AWAY_KM = 30
+# A saved spot this close to the user stands for the place they are in.
+NEAR_SPOT_KM = 15
+
+
+@dataclass(frozen=True)
+class Away:
+    """Where the user is, far from home: the town, a rounded position, how far."""
+
+    name: str
+    latitude: float
+    longitude: float
+    km_from_home: int
+
+    def km_to(self, latitude: float, longitude: float) -> float:
+        return distance_m((self.latitude, self.longitude), (latitude, longitude)) / 1000
+
+
+# None when the user is home, or when nothing recent says where they are (whereabouts.py).
+WhereAway = Callable[[ToolContext], Awaitable[Away | None]]
 
 _WMO_CODES = {
     0: "clear sky",
@@ -142,18 +166,38 @@ def build_weather_tools(
     *,
     home: Place | HomeNow | None,
     language: str,
+    away: WhereAway | None = None,
 ) -> list[Tool]:
     where = home_now(home)
 
-    async def get_weather(args: dict[str, Any], _: ToolContext) -> dict[str, Any]:
+    async def get_weather(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
         days = min(max(int(args.get("days", 2)), 1), 7)
+        here = where()
         if place := args.get("place"):
             location = await meteo.geocode(place, language)
-        elif (here := where()) is not None:
+            at = (location["latitude"], location["longitude"])
+            # The home town by its name is home too.
+            about_home = here is not None and distance_m(at, here) < AWAY_KM * 1000
+        elif here is not None:
             location = {"name": "home", "latitude": here[0], "longitude": here[1]}
+            about_home = True
         else:
             raise ToolError("The home location is not configured: ask which city.")
+        there = await away(ctx) if away is not None and about_home else None
+        if there is None:
+            return await report(location, days)
+        found, elsewhere = await asyncio.gather(report(location, days), away_weather(there, days))
+        return {**found, "where_the_user_is": elsewhere}
 
+    async def away_weather(there: Away, days: int) -> dict[str, Any]:
+        place = {"name": there.name, "km_from_home": there.km_from_home}
+        try:
+            spot = {"latitude": there.latitude, "longitude": there.longitude}
+            return {**await report(spot, days), "place": place}
+        except ToolError as exc:
+            return {"place": place, "error": str(exc)}
+
+    async def report(location: dict[str, Any], days: int) -> dict[str, Any]:
         data = await meteo.forecast(
             latitude=location["latitude"],
             longitude=location["longitude"],
@@ -213,6 +257,12 @@ def build_weather_tools(
             description=(
                 "Weather now, for the next hours and the next days (1 to 7), at home by "
                 "default or in a named city."
+                + (
+                    " For home, where_the_user_is adds the same for the place the user is in "
+                    "now, when that is away from home."
+                    if away is not None
+                    else ""
+                )
             ),
             input_schema={
                 "type": "object",
@@ -351,8 +401,41 @@ async def wind_report(
     ]
 
 
+async def away_wind(
+    meteo: OpenMeteo, there: Away, spots: list[WindSpot], *, days: int
+) -> dict[str, Any]:
+    """The wind where the user is, far from every saved spot. best_match covers every
+    country, which the model chosen for the spots may not."""
+    place = {"name": there.name, "km_from_home": there.km_from_home}
+    spot = WindSpot(
+        name=there.name,
+        latitude=there.latitude,
+        longitude=there.longitude,
+        min_knots=min(s.min_knots for s in spots),
+    )
+    try:
+        (report,) = await wind_report(meteo, [spot], days=days, model="best_match")
+    except ToolError as exc:
+        return {"place": place, "error": str(exc)}
+    return {
+        "place": place,
+        "source": {"name": "Open-Meteo", "model": "best_match"},
+        "min_knots": report["min_knots"],
+        "days": report["days"],
+        "note": (
+            "Not a saved spot: the wind over the town, from any direction. Which beach or "
+            "lake it suits, and whether there is one, is not known here."
+        ),
+    }
+
+
 def build_wind_tools(
-    meteo: OpenMeteo, spots: list[WindSpot], *, model: str, ridexp: RideXP | None = None
+    meteo: OpenMeteo,
+    spots: list[WindSpot],
+    *,
+    model: str,
+    ridexp: RideXP | None = None,
+    away: WhereAway | None = None,
 ) -> list[Tool]:
     for spot in spots:
         unknown = [d for d in spot.directions if d.upper() not in COMPASS_POINTS]
@@ -361,20 +444,29 @@ def build_wind_tools(
     if not spots:
         return []
 
-    async def get_wind_forecast(args: dict[str, Any], _: ToolContext) -> dict[str, Any]:
+    async def get_wind_forecast(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
         days = min(max(int(args.get("days", 2)), 1), 3)
         today = date.fromisoformat(meteo.now_hour()[:10])
         # The spots in season (near where the user is now), unless they name another one.
         selected = spots_now(spots, today, args.get("spot"))
+        there = await away(ctx) if away is not None and not args.get("spot") else None
+        extra: dict[str, Any] = {}
+        if there is not None:
+            near = [s for s in spots if there.km_to(s.latitude, s.longitude) <= NEAR_SPOT_KM]
+            if near:
+                # Out of season or not: the user is there now.
+                selected = [*selected, *(s for s in near if s not in selected)]
+                extra["where_the_user_is"] = {
+                    "place": {"name": there.name, "km_from_home": there.km_from_home},
+                    "saved_spots_there": [s.name for s in near],
+                }
+            else:
+                extra["where_the_user_is"] = await away_wind(meteo, there, spots, days=days)
         reports = await wind_report(meteo, selected, days=days, model=model, ridexp=ridexp)
-        if ridexp is not None:
-            # Each spot says where its forecast came from.
-            return {"unit": "knots", "spots": reports}
-        return {
-            "unit": "knots",
-            "source": {"name": "Open-Meteo", "model": model},
-            "spots": reports,
-        }
+        if ridexp is None:
+            extra["source"] = {"name": "Open-Meteo", "model": model}
+        # With RideXP, each spot says where its forecast came from.
+        return {"unit": "knots", "spots": reports, **extra}
 
     return [
         Tool(
@@ -389,7 +481,14 @@ def build_wind_tools(
                     if ridexp is not None
                     else ""
                 )
-                + ". Without a spot, those in season now. Known spots: "
+                + ". Without a spot, those in season now"
+                + (
+                    ", and where_the_user_is: the wind in the place the user is in now, when "
+                    "that is away from home"
+                    if away is not None
+                    else ""
+                )
+                + ". Known spots: "
                 f"{', '.join(s.name for s in spots)}."
             ),
             input_schema={

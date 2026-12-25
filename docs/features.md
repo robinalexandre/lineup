@@ -220,7 +220,7 @@ Where you are and where you were, tasks when you arrive or leave, travel time, a
 
 Weather anywhere, wind per spot, surf per beach, dry windows for a ride or a hike, the wind measured now, tides, and a message when a good window is coming.
 
-- **Weather**: at home or anywhere, today and the days ahead, from Open-Meteo with no key. _Built in._ [More](outdoor.md) <!-- tools: weather -->
+- **Weather**: at home or anywhere, today and the days ahead, from Open-Meteo with no key; away from home, the place you are in comes with it. _Built in._ [More](outdoor.md) <!-- tools: weather, whereabouts -->
 - **Wind sports per spot**: wingfoil, kitesurf, windsurf and sailing, the wind per spot and per hour. _Optional: your spots._ [More](outdoor.md#activities) <!-- tools: weather, outdoor; hub: outdoor -->
 - **Surf per beach**: waves, period and wind per beach, and the tides. _Optional: your beaches._ [More](outdoor.md#spots) <!-- tools: surf; hub: outdoor -->
 - **Land and mountain**: a dry window for cycling, running, hiking, climbing or golf; snow and UV for skiing. _Optional: your activities._ [More](outdoor.md#activities) <!-- tools: outdoor; hub: outdoor -->

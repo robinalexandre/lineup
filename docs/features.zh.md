@@ -218,7 +218,7 @@ iPhone、iPad 和 Mac 版已上架 App Store，网页版也可以用：「今天
 
 任何地方的天气、每个地点的风况、每片海滩的浪况、适合骑行或徒步的干爽时段、实时测得的风、潮汐，好时段快来时还会发消息告诉你。
 
-- **天气**: 家里或任何地方，今天和接下来几天，来自 Open-Meteo，无需密钥。 _内置._ [了解更多](outdoor.md) <!-- tools: weather -->
+- **天气**: 家里或任何地方，今天和接下来几天，来自 Open-Meteo，无需密钥；出门在外时，还会加上你所在的地方。 _内置._ [了解更多](outdoor.md) <!-- tools: weather, whereabouts -->
 - **按地点看风上运动**: 水翼板、风筝冲浪、帆板和帆船，每个地点、每个小时的风况。 _可选: 你的地点._ [了解更多](outdoor.md#activities) <!-- tools: weather, outdoor; hub: outdoor -->
 - **按海滩看冲浪**: 每片海滩的浪高、周期和风，以及潮汐。 _可选: 你的海滩._ [了解更多](outdoor.md#spots) <!-- tools: surf; hub: outdoor -->
 - **陆地和山地**: 适合骑行、跑步、徒步、攀岩或高尔夫的干爽时段；滑雪看雪况和紫外线。 _可选: 你的活动._ [了解更多](outdoor.md#activities) <!-- tools: outdoor; hub: outdoor -->

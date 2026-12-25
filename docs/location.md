@@ -111,6 +111,17 @@ fails on a tool that is neither flagged nor on its reviewed read-only list. The 
 permission text says the same as below: the position goes to your hub alone, and with
 place names on, the hub sends a position outside your places to the map server.
 
+### The forecasts where you are
+
+30 km or more from home, `get_weather` (asked for home) and `get_wind_forecast` (asked for
+no spot in particular) also answer for the place you are in, so the briefing has a line for
+it. The last position counts for 24 hours. A saved spot within 15 km of you stands for that
+place, in season or not; without one, the wind is the town's, from any direction, with the
+lowest minimum of your spots. The position is rounded to about 1 km before it goes to
+Open-Meteo (and, with place names on, to the map server, for the town's name; off, the
+answer says how far from home you are). `LOCATION_ENABLED=false`, or sharing off in the
+app and the position erased, and only home and your spots are looked at.
+
 ### Place names
 
 With `LOCATION_PLACE_NAMES=true`, a position outside your places is named (street with its

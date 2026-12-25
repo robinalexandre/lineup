@@ -525,6 +525,7 @@ from lineup_agent.tools.vulnerabilities import (
 )
 from lineup_agent.tools.wake import build_wake_tools
 from lineup_agent.tools.whatsapp_chats import build_whatsapp_chat_tools
+from lineup_agent.tools.whereabouts import build_where_away
 from lineup_agent.tools.withings import (
     Withings,
     WithingsAuth,
@@ -913,7 +914,11 @@ def build_registry(
     registry.extend(build_withings_health_tools(withings, settings.timezone, registry.health))
     if registry.health is not None:
         workout_sources.append(AppleHealthWorkouts(registry.health))
-    registry.extend(build_weather_tools(meteo, home=home_today, language=settings.language))
+    # Away from home, the weather and the wind also cover where the user is.
+    away = build_where_away(location, home_today, location.namer if location else None)
+    registry.extend(
+        build_weather_tools(meteo, home=home_today, language=settings.language, away=away)
+    )
     # RideXP for the spots' wind, waves and tides when turned on, Open-Meteo otherwise.
     ridexp = RideXP(http, settings.timezone, settings.language) if settings.ridexp_enabled else None
     # The spots are places kept in the app; WIND_SPOTS and SURF_SPOTS are copied in once.
@@ -936,7 +941,7 @@ def build_registry(
     def spot_tools() -> list[Tool]:
         wind, surf = places.spots("wind"), places.spots("surf")
         return [
-            *build_wind_tools(meteo, wind, model=settings.wind_model, ridexp=ridexp),
+            *build_wind_tools(meteo, wind, model=settings.wind_model, ridexp=ridexp, away=away),
             *build_surf_tools(meteo, surf, model=settings.wind_model, ridexp=ridexp),
             *build_live_wind_tools(
                 [*wind, *surf],
