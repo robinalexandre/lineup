@@ -120,6 +120,7 @@ HELPERS = frozenset(
         "tools.memory_notes",
         "tools.outside_fetch",
         "tools.place_names",
+        "tools.whereabouts",
         "tools.ridexp",
         "tools.tunnel",
         "tools.unlock_codes",
