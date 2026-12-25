@@ -1,6 +1,6 @@
 ---
 source: docs/knowledge.md
-source-sha256: 51f2c648aac9bae5679f5874a6ef1f77cf7fa56c04f6983d5e6aa2ded0377884
+source-sha256: b95bdb54f4247774e35990fd1313aac11df8ae09bff8c4d5685705e5d248dc01
 ---
 
 # Base de connaissances
@@ -47,6 +47,13 @@ kb_store volume
 ├── notes.git      the notes' repository: knowledge/ (your notes), assistant/facts/ (what it remembers)
 └── kb-token       the secret between the agent and kb, made at the first start
 ```
+
+**Dans un dossier partagé avec vos ordinateurs**, si vous voulez les mêmes notes partout :
+Syncthing garde le `~/.claude-sync` de claude-code-kit identique sur le serveur, en quelques
+secondes et sans hébergeur git (`compose/syncthing.yml`,
+[tasks.md](tasks.md#le-dossier-de-notes)). kb lit alors ce dossier, et tout ce que l'assistant
+écrit y va aussi : les notes de sa mémoire, les images et les leçons de la revue de nuit. Le
+dépôt ci-dessus reste tel quel, sans être lu.
 
 **Dans un dépôt de notes**, si vous les voulez sur GitHub (ou tout hébergeur git) :
 réglez `KB_REPO` (ci-dessous). kb clone alors ce dépôt à la place, comme il l'a toujours
@@ -150,6 +157,17 @@ Puis `scripts/dc up -d --build`. Le premier démarrage crée le dépôt des note
 télécharge le modèle qui calcule le sens (environ 500 Mo, gardé sur le volume de kb) ;
 `scripts/dc logs -f kb` affiche `index ready`.
 
+Pour partager le dossier avec vos ordinateurs par Syncthing, choisissez `syncthing` dans
+l'assistant d'installation, ou ajoutez à la main `compose/syncthing.yml` après
+`compose/kb.yml`, avec `NOTES_WRITE=true`, et `NOTES_DIR_PRIVATE=true` quand le dossier ne va
+jamais chez un hébergeur git. Laissez `KB_REPO` vide. Les notes déjà sur le serveur se
+copient une fois dans le dossier, sans toucher aux fichiers qui y sont :
+
+```bash
+scripts/dc exec agent sh -c 'python -m lineup_agent.kb_store export |
+  tar -xzf - -C "$NOTES_DIR" --strip-components=1 --skip-old-files --exclude=notes/README.md'
+```
+
 Pour synchroniser plutôt avec un dépôt de notes : « Synchroniser avec un dépôt Git » sur la
 page d'installation (sous l'élément), la question de l'assistant, ou à la main :
 
@@ -161,6 +179,32 @@ KB_GITHUB_TOKEN=github_pat_...                       # fine-grained, Contents: r
 puis `scripts/dc up -d`. kb le clone à nouveau (sa copie n'est qu'une copie, rien n'est
 perdu). Sur un déploiement Hostinger, réglez-les dans l'environnement du projet de Docker
 Manager.
+
+## Chercher depuis un ordinateur
+
+Un ordinateur qui a le dossier synchronisé (ou un clone du dépôt de notes) a son propre index
+et n'a pas besoin du serveur. Celui qui ne peut pas faire tourner le modèle de recherche, ou
+n'a pas encore de notes, peut interroger le serveur : le hub répond à
+`GET /hub/v1/kb/search` et `GET /hub/v1/kb/notes/<nom>` pour un appareil associé
+([hub-api §14](../hub-api.md#14-knowledge-base)), et le `kb` du kit les appelle tout seul.
+
+1. Demandez un code d'association ([hub.md](hub.md)), puis échangez-le contre le jeton de
+   l'ordinateur, le `token` de la réponse :
+
+   ```bash
+   curl -X POST -H "Content-Type: application/json" \
+     -d '{"code": "ABCDE-FGHJK", "name": "kb on my laptop", "platform": "linux"}' \
+     https://agent.example.com/hub/v1/devices/pair
+   ```
+
+2. Lancez `skills/kb/setup.sh` du kit sur l'ordinateur et donnez-lui
+   `https://agent.example.com/hub/v1` et le jeton ; `pro` laisse vos notes personnelles hors
+   de ce que `kb` demande. À la main : `KB_REMOTE_URL`, `KB_REMOTE_TOKEN_FILE`,
+   `KB_REMOTE_SPACE` et `KB_REMOTE_MODE` (`fallback` ou `always`) dans `~/.claude/kb/kb.env`.
+
+Ce jeton est celui que reçoit une app : il ouvre tout le hub, pas seulement les notes.
+Gardez-le dans un fichier que vous seul pouvez lire, et révoquez l'ordinateur dans la liste
+des appareils de l'app quand il s'en va.
 
 ## Déplacer les notes vers un dépôt plus tard
 

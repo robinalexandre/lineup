@@ -40,6 +40,12 @@ kb_store volume
 └── kb-token       the secret between the agent and kb, made at the first start
 ```
 
+**In a folder your computers share**, if you want the same notes here and there: Syncthing
+keeps claude-code-kit's `~/.claude-sync` in step with the server, in seconds and with no git
+host (`compose/syncthing.yml`, [tasks.md](tasks.md#the-notes-folder)). kb then reads that
+folder, and everything the assistant writes goes there too: its memory notes, the pictures
+and the lessons of the nightly review. The store above is left as it was, unread.
+
 **In a notes repository**, if you want them on GitHub (or any git host): set `KB_REPO`
 (below). kb then clones that repository instead, as it always did; the store stays as it
 was. Any repository with a `knowledge/` folder of Markdown notes works:
@@ -136,6 +142,16 @@ Then `scripts/dc up -d --build`. The first start makes the notes' repository and
 the embedding model (about 500 MB, kept on kb's volume); `scripts/dc logs -f kb` shows
 `index ready`.
 
+To share the folder with your computers through Syncthing, pick `syncthing` in the wizard, or
+by hand add `compose/syncthing.yml` after `compose/kb.yml`, with `NOTES_WRITE=true`, and
+`NOTES_DIR_PRIVATE=true` when the folder never goes to a git host. Leave `KB_REPO` empty. The
+notes already on the server are copied into the folder once, files already there left alone:
+
+```bash
+scripts/dc exec agent sh -c 'python -m lineup_agent.kb_store export |
+  tar -xzf - -C "$NOTES_DIR" --strip-components=1 --skip-old-files --exclude=notes/README.md'
+```
+
 To sync with a notes repository instead, the setup page's "Sync with a Git repository"
 (under the item), the wizard's question, or by hand:
 
@@ -146,6 +162,30 @@ KB_GITHUB_TOKEN=github_pat_...                       # fine-grained, Contents: r
 
 then `scripts/dc up -d`. kb clones it again (its clone is a copy, nothing is lost). On a
 Hostinger deploy, set them in Docker Manager's environment of the project.
+
+## Searching it from a computer
+
+A computer with the synced folder (or a clone of the notes repository) has its own index and
+needs no server. One that cannot run the search model, or has no notes yet, can ask the
+server: the hub answers `GET /hub/v1/kb/search` and `GET /hub/v1/kb/notes/<name>` to a paired
+device ([hub-api §14](hub-api.md#14-knowledge-base)), and the kit's `kb` calls them by itself.
+
+1. Get a pairing code ([hub.md](hub.md)), then trade it for the computer's own token, the
+   `token` of the answer:
+
+   ```bash
+   curl -X POST -H "Content-Type: application/json" \
+     -d '{"code": "ABCDE-FGHJK", "name": "kb on my laptop", "platform": "linux"}' \
+     https://agent.example.com/hub/v1/devices/pair
+   ```
+
+2. Run the kit's `skills/kb/setup.sh` on the computer and give it
+   `https://agent.example.com/hub/v1` and the token; `pro` keeps your personal notes out of
+   what `kb` asks for. By hand: `KB_REMOTE_URL`, `KB_REMOTE_TOKEN_FILE`, `KB_REMOTE_SPACE` and
+   `KB_REMOTE_MODE` (`fallback`, or `always`) in `~/.claude/kb/kb.env`.
+
+The token is the one an app gets: it opens the whole hub, not only the notes. Keep it in a
+file only you can read, and revoke the computer in the app's list of devices when it goes.
 
 ## Moving the notes to a repository later
 

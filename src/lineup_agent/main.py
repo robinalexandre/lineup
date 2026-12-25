@@ -320,7 +320,6 @@ from lineup_agent.picture_notes import (
     PictureKeeper,
     PictureRunner,
     build_picture_tools,
-    pictures_in_folder,
     pictures_repo,
 )
 from lineup_agent.places import place_store, places_file
@@ -2154,7 +2153,9 @@ def memory_notes_folder(settings: Settings) -> str | None:
     docs/memory-notes.md)."""
     if not settings.memory_notes or settings.memory_store == "off":
         return None
-    if kb_store.on_server(settings):
+    # compose/syncthing.yml's kb reads the same folder in the synced notes.
+    synced = bool(settings.kb_store_dir) and kb_store.in_folder(settings)
+    if synced or kb_store.on_server(settings):
         return kb_store.memory_folder(settings)
     if not settings.notes_on:
         return None
@@ -2938,7 +2939,8 @@ def start_dreams(app: FastAPI, http: httpx.AsyncClient, background: list) -> Dre
         return None
     s = strings(settings.language)
     notes: Notes | kb_store.NotesStore | None = None
-    if in_notes_dir(settings, settings.dreams_notes_repo):
+    synced = not settings.dreams_notes_repo and kb_store.in_folder(settings)
+    if synced or in_notes_dir(settings, settings.dreams_notes_repo):
         notes = notes_repo(settings, http)
     elif settings.dreams_notes_repo and settings.github_token:
         notes = NotesRepo(
@@ -2985,10 +2987,13 @@ def start_dreams(app: FastAPI, http: httpx.AsyncClient, background: list) -> Dre
 def curated_notes(
     settings: Settings, http: httpx.AsyncClient, repo: str | None
 ) -> Notes | kb_store.NotesStore | None:
-    """Where what the curator writes goes: the notes repository ``repo``, else the notes kept
-    on this server (kb_store.py); None when there is neither."""
+    """Where what the curator writes goes: the notes repository ``repo``, else the synced
+    folder kb reads (NOTES_DIR, with NOTES_WRITE), else the notes kept on this server
+    (kb_store.py); None when there is none of them."""
     if in_notes_dir(settings, repo):
         return notes_repo(settings, http)
+    if not repo and kb_store.in_folder(settings):
+        return notes_repo(settings, http) if settings.notes_write else None
     if not repo:
         return kb_store.server_store(settings)
     if not settings.github_token:
@@ -3011,14 +3016,11 @@ def build_picture_keeper(
     if not (settings.kb_pictures and settings.kb_url):
         inbox.clear()
         return None
-    in_folder = pictures_in_folder(settings)
-    notes: Notes | kb_store.NotesStore | None
+    repo = pictures_repo(settings)
+    notes = curated_notes(settings, http, repo)
+    in_folder = repo is None and kb_store.in_folder(settings)
     if in_folder:
         repo = settings.notes_repo
-        notes = notes_repo(settings, http) if settings.notes_write else None
-    else:
-        repo = pictures_repo(settings)
-        notes = curated_notes(settings, http, repo)
     if notes is None:
         log.warning("pictures in the notes: off, the assistant cannot write to the notes")
         return None
@@ -5294,6 +5296,8 @@ def knowledge_base(settings: Settings) -> str:
     """The knowledge base in the startup log, with where its notes are."""
     if kb_store.on_server(settings):
         return "knowledge base (notes on this server)"
+    if kb_store.in_folder(settings):
+        return "knowledge base (synced folder)"
     return "knowledge base (KB_REPO)" if settings.kb_repo else "knowledge base"
 
 

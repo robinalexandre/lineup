@@ -67,6 +67,10 @@ next start. A `MEMORY_NOTES_PATH` of your own needs its folder in `KB_NOTES` too
 step 2 below. Turning it off stops the copies; the notes already written stay in the
 store's history.
 
+With the folder Syncthing keeps in step ([knowledge.md](knowledge.md#where-the-notes-are)):
+the same `assistant/facts`, in that folder, once it is private: `NOTES_DIR_PRIVATE=true`, or
+its `.gitattributes` encrypts `assistant/**`. Else nothing is written and the log says so.
+
 With a notes repository (`KB_REPO`):
 
 1. The notes repository encrypts the folder: in its `.gitattributes`, a line such as

@@ -29,7 +29,7 @@ def essentials(
 ):
     """The answers of the short essential path, in the order the wizard asks them, down
     to the menu; a feature's own answers follow. The menu's defaults (Enter) with Docker
-    bring the knowledge base, which asks whether to sync with a Git repository: no."""
+    bring the knowledge base, which asks where the notes are: on the server."""
     return [
         "" if docker else "n",
         *identity,
@@ -69,6 +69,15 @@ def run_with(tmp_path, answers, secrets_typed, **kwargs):
     assert setup.run(setup.Prompter(read, read_secret, printed.append), path, **kwargs)
     assert queue == [] and secret_queue == []
     return read_env(path), "\n".join(printed)
+
+
+@pytest.mark.parametrize(("in_git", "private"), [("", "true"), ("y", None)])
+def test_the_notes_as_a_folder_syncthing_keeps_in_step(tmp_path, in_git, private):
+    answers = [*essentials(channels=("",))[:-1], "syncthing", in_git]
+    env, output = run_with(tmp_path, answers, ["sk-secret"])
+    assert env["COMPOSE_FILE"] == "docker-compose.yml:compose/kb.yml:compose/syncthing.yml"
+    assert env["NOTES_WRITE"] == "true" and env.get("NOTES_DIR_PRIVATE") == private
+    assert "KB_REPO" not in env and "port 22000" in output
 
 
 def test_the_essential_path_alone_asks_little_and_writes_a_working_env(tmp_path, monkeypatch):
@@ -195,7 +204,7 @@ def test_a_local_model_reached_over_tailscale(tmp_path):
     )
     answers += ["hue", "http://192.168.1.50"]  # which devices, the bridge
     answers += ["searxng", "y", "", ""]  # in Docker; web pages, no investigations
-    answers += ["y", "someone/notes"]  # the notes synced with a Git repository
+    answers += ["git", "someone/notes"]  # the notes synced with a Git repository
     typed = ["", "tskey-secret", "hue-key", "kb-github-secret"]
     env, output = run_with(tmp_path, answers, typed)
     assert env["HUE_BRIDGE_URL"] == "http://192.168.1.50" and env["HUE_APP_KEY"] == "hue-key"
