@@ -360,41 +360,68 @@ def test_the_repository_is_one_the_assistant_already_writes_to():
     assert repo(kb_repo="sam/notes") is None
     assert repo(kb_repo="sam/notes", notes_repo="sam/notes") == "sam/notes"
     assert repo(kb_repo="sam/notes", review_lessons_repo="sam/other") == "sam/other"
-    folder = {"notes_dir": "/notes", "notes_repo": "sam/notes", "github_token": "t"}
-    assert repo(**folder) is None, "the assistant may only read it"
-    assert repo(**folder, notes_write=True) == "sam/notes"
-    assert repo(**folder, notes_write=True, kb_store_dir="/store") is None
-    assert repo(**folder, notes_write=True, kb_repo="sam/other") is None
 
 
-@pytest.mark.parametrize("encrypted", [True, False])
-async def test_the_notes_folder_kb_reads_gets_the_pictures(tmp_path, encrypted):
+GITHUB = {"github_token": "t", "notes_repo": "sam/notes"}
+
+
+def folder_settings(tmp_path, **given) -> Settings:
+    """The settings of compose/kb.yml with compose/syncthing.yml: kb reads the folder, and
+    the store on this server is there but unread."""
+    return Settings(
+        _env_file=None,
+        agent_api_token="t" * 32,
+        llm_api_key="k",
+        data_dir=str(tmp_path / "data"),
+        kb_url="http://kb:8800",
+        **{
+            "notes_dir": str(tmp_path / "notes"),
+            "notes_write": True,
+            "kb_store_dir": str(tmp_path / "kb-store"),
+            **given,
+        },
+    )
+
+
+@pytest.mark.parametrize(
+    ("given", "encrypted", "public", "kept"),
+    [
+        ({}, True, False, True),
+        ({}, False, False, False),
+        ({"notes_dir_private": True}, False, False, True),
+        (GITHUB, True, True, True),
+        (GITHUB, False, True, False),
+        (GITHUB, False, False, True),
+        ({**GITHUB, "kb_store_dir": ""}, True, True, True),
+    ],
+)
+async def test_the_notes_folder_kb_reads_gets_the_pictures(
+    tmp_path, given, encrypted, public, kept
+):
     pytest.importorskip("kb.look")
     root = tmp_path / "notes"
     (root / "knowledge").mkdir(parents=True)
     (root / "knowledge/boiler.md").write_text(NOTE)
     if encrypted:
         (root / ".gitattributes").write_text("knowledge/** filter=git-crypt diff=git-crypt\n")
-    settings = Settings(
-        _env_file=None,
-        agent_api_token="t" * 32,
-        llm_api_key="k",
-        data_dir=str(tmp_path / "data"),
-        github_token="t",
-        notes_repo="sam/notes",
-        notes_dir=str(root),
-        notes_write=True,
-        kb_url="http://kb:8800",
-    )
+    settings = folder_settings(tmp_path, **given)
     feature = BY_NAME["kb_pictures"]
     assert feature.requires(settings) and feature.runs(settings)
 
     def github(request):
-        return httpx.Response(200, json={"private": False})
+        return httpx.Response(200, json={"private": not public})
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(github)) as http:
         keep = build_picture_keeper(settings, http, FakeLLM([text_response(json.dumps([seen(1)]))]))
         keep.sent([photo()], "the label")
         await keep.check_once(NIGHT)
-    assert (root / "knowledge/label-1.md").exists() == encrypted
-    assert (root / "knowledge/media/label-1.jpg").exists() == encrypted
+    assert (root / "knowledge/label-1.md").exists() == kept
+    assert (root / "knowledge/media/label-1.jpg").exists() == kept
+    assert not (tmp_path / "kb-store").exists()
+
+
+async def test_a_folder_the_assistant_only_reads_gets_no_picture(tmp_path):
+    settings = folder_settings(tmp_path, notes_write=False)
+    assert not BY_NAME["kb_pictures"].requires(settings)
+    async with httpx.AsyncClient() as http:
+        assert build_picture_keeper(settings, http, FakeLLM([])) is None

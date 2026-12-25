@@ -43,7 +43,7 @@ from lineup_agent.hub import (
 )
 from lineup_agent.hub_messages import localize
 from lineup_agent.hub_store import iso
-from lineup_agent.picture_notes import pictures_repo
+from lineup_agent.picture_notes import pictures_in_folder, pictures_repo
 from lineup_agent.service_switches import ServiceSwitches
 from lineup_agent.vaults import bitwarden_ready, onepassword_ready
 
@@ -185,7 +185,11 @@ def _memory_notes_ready(settings: Settings) -> bool:
 
 def _kb_pictures_ready(settings: Settings) -> bool:
     """The knowledge base, and notes the assistant may write to."""
-    where = kb_store.on_server(settings) or bool(settings.github_token and pictures_repo(settings))
+    if pictures_in_folder(settings):
+        where = settings.notes_write
+    else:
+        in_repo = bool(settings.github_token and pictures_repo(settings))
+        where = kb_store.on_server(settings) or in_repo
     return bool(settings.kb_url) and where
 
 

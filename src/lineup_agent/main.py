@@ -320,6 +320,7 @@ from lineup_agent.picture_notes import (
     PictureKeeper,
     PictureRunner,
     build_picture_tools,
+    pictures_in_folder,
     pictures_repo,
 )
 from lineup_agent.places import place_store, places_file
@@ -3010,8 +3011,14 @@ def build_picture_keeper(
     if not (settings.kb_pictures and settings.kb_url):
         inbox.clear()
         return None
-    repo = pictures_repo(settings)
-    notes = curated_notes(settings, http, repo)
+    in_folder = pictures_in_folder(settings)
+    notes: Notes | kb_store.NotesStore | None
+    if in_folder:
+        repo = settings.notes_repo
+        notes = notes_repo(settings, http) if settings.notes_write else None
+    else:
+        repo = pictures_repo(settings)
+        notes = curated_notes(settings, http, repo)
     if notes is None:
         log.warning("pictures in the notes: off, the assistant cannot write to the notes")
         return None
@@ -3021,8 +3028,10 @@ def build_picture_keeper(
     folder = settings.review_lessons_path.strip("/") or curation.NOTES_FOLDER
 
     async def allowed() -> bool:
-        if not repo or notes.keeps_private(folder):
+        if not (repo or in_folder) or notes.keeps_private(folder):
             return True
+        if not repo:
+            return False
         token = settings.github_token
         return (
             await repo_is_private(http, token.get_secret_value() if token else None, repo) is True
