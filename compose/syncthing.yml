@@ -56,6 +56,9 @@ services:
     environment:
       # The folders of the notes folder it indexes, again every KB_PULL_SECONDS.
       KB_NOTES: ${KB_NOTES:-/notes/knowledge:/notes/assistant/facts}
+      # An index of its own: kb keeps the notes of folders it no longer reads, so the one
+      # compose/kb.yml made would go on answering with its old copies.
+      KB_DB: /data/kb-synced.sqlite
     volumes:
       - notes:/notes:ro
     command:
