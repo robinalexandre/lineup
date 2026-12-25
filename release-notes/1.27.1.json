@@ -1,0 +1,25 @@
+{
+  "version": "1.27.1",
+  "notes": {
+    "en": [
+      "If Syncthing keeps your notes in step, you can now turn on “Useful pictures in your notes”.",
+      "Each night, the pictures you sent that will be useful again join those notes, on all your computers.",
+      "Say “keep this picture” in the chat to file one right away."
+    ],
+    "fr": [
+      "Si Syncthing synchronise tes notes, tu peux maintenant activer « Les images utiles dans tes notes ».",
+      "Chaque nuit, les images envoyées qui resserviront rejoignent ces notes, sur tous tes ordinateurs.",
+      "Dis « garde cette image » dans la discussion pour en ranger une tout de suite."
+    ],
+    "es": [
+      "Si Syncthing sincroniza tus notas, ya puedes activar «Las imágenes útiles en tus notas».",
+      "Cada noche, las imágenes que enviaste y que volverán a servir se añaden a esas notas, en todos tus ordenadores.",
+      "Di «guarda esta imagen» en el chat para archivar una al momento."
+    ],
+    "zh-Hans": [
+      "如果你用 Syncthing 同步笔记，现在可以开启“把有用的图片存入你的笔记”。",
+      "每晚，你发来的、以后还用得上的图片会加入这些笔记，并同步到你的所有电脑。",
+      "在聊天中说“保存这张图片”，即可立即存入。"
+    ]
+  }
+}
