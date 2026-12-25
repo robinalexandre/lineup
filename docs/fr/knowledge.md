@@ -127,9 +127,10 @@ resservira, sans que vous le demandiez :
 - Un message envoyé d'un téléphone verrouillé et une tâche programmée ne gardent rien. Les
   vidéos envoyées dans une discussion ne sont pas gardées.
 - Elles vont dans les notes de votre serveur ; avec `KB_REPO`, dans `REVIEW_LESSONS_REPO`, ou
-  dans ce dépôt quand c'est aussi `NOTES_REPO` ou `MEMORY_REPO`. Quand kb lit plutôt votre
-  dossier de notes (`NOTES_DIR`, avec `NOTES_REPO` et `NOTES_WRITE`), elles vont là. Un dépôt
-  doit être privé.
+  dans ce dépôt quand c'est aussi `NOTES_REPO` ou `MEMORY_REPO`. Avec le
+  dossier de notes que Syncthing tient à jour (`NOTES_DIR`), elles vont là, une fois
+  `NOTES_WRITE=true`. Un dépôt doit être privé ; le dossier aussi, selon la même règle que les
+  notes de la mémoire, ou par un `NOTES_REPO` privé.
 - C'est allumé par défaut. La liste des fonctions de l'app l'éteint, ou `KB_PICTURES=false`.
 
 Cela n'a été testé qu'avec des réponses simulées du modèle, jamais encore sur un vrai serveur.

@@ -114,9 +114,10 @@ again, without asking for it:
 - A message sent from a locked phone, and a scheduled task, keep nothing. Videos sent in a chat
   are not kept.
 - They go to the notes on your server; with `KB_REPO`, to `REVIEW_LESSONS_REPO`, or to that
-  repository when it is also `NOTES_REPO` or `MEMORY_REPO`. When kb reads your
-  [notes folder](tasks.md#the-notes-folder) instead (`NOTES_DIR`, with `NOTES_REPO` and
-  `NOTES_WRITE`), they go there. A repository must be private.
+  repository when it is also `NOTES_REPO` or `MEMORY_REPO`. With the
+  [notes folder](tasks.md#the-notes-folder) Syncthing keeps in step (`NOTES_DIR`), they go
+  there, once `NOTES_WRITE=true`. A repository must be private; the folder too, by the same
+  rule as the memory's notes, or by a private `NOTES_REPO`.
 - It is on by default. The app's Features list turns it off, or `KB_PICTURES=false`.
 
 It was tested with simulated answers of the model only, never yet on a real server.
