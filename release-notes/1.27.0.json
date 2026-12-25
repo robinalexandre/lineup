@@ -1,0 +1,25 @@
+{
+  "version": "1.27.0",
+  "notes": {
+    "en": [
+      "Away from home, your briefing and evening recap also give the weather where you are, if you share your location.",
+      "If you ride the wind, they also say how it blows there, on top of your saved spots.",
+      "In its browser, your assistant now reads and clicks parts of websites it could not see before."
+    ],
+    "fr": [
+      "En déplacement, ton briefing et ton récap du soir donnent aussi la météo là où tu es, si tu partages ta position.",
+      "Si tu fais un sport de vent, ils disent aussi comment ça souffle sur place, en plus de tes spots enregistrés.",
+      "Dans son navigateur, ton assistant lit et clique maintenant des parties de sites qu’il ne voyait pas avant."
+    ],
+    "es": [
+      "Fuera de casa, tu resumen de la mañana y el de la noche dan también el tiempo donde estás, si compartes tu ubicación.",
+      "Si practicas un deporte de viento, dicen también cómo sopla allí, además de tus spots guardados.",
+      "En su navegador, tu asistente ahora lee y pulsa partes de los sitios web que antes no veía."
+    ],
+    "zh-Hans": [
+      "出门在外时，如果你共享位置，早间简报和晚间回顾也会告诉你所在地的天气。",
+      "如果你玩风上运动，除了已保存的地点，还会告诉你当地的风况。",
+      "助手现在能在它的浏览器中阅读和点击以前看不到的网页内容。"
+    ]
+  }
+}
