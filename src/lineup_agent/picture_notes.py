@@ -446,11 +446,15 @@ def _curate(
 
 def pictures_repo(settings: Settings) -> str | None:
     """The repository the pictures' notes go to: the lessons', else the one kb indexes when the
-    assistant already writes to it."""
+    assistant already writes to it, else the notes folder's (NOTES_DIR) when kb reads that
+    folder: no KB_REPO, and no notes of its own on this server."""
     if settings.review_lessons_repo:
         return settings.review_lessons_repo
-    own = {settings.notes_repo, settings.memory_repo}
-    return settings.kb_repo if settings.kb_repo in own else None
+    if settings.kb_repo:
+        own = {settings.notes_repo, settings.memory_repo}
+        return settings.kb_repo if settings.kb_repo in own else None
+    in_folder = settings.notes_dir and settings.notes_write and not settings.kb_store_dir
+    return settings.notes_repo if in_folder else None
 
 
 def build_picture_tools(keeper: PictureKeeper | None) -> list[Tool]:
