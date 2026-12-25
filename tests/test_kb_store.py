@@ -201,6 +201,15 @@ async def test_with_a_synced_folder_the_memory_notes_go_there(monkeypatch, tmp_p
     assert (tmp_path / "kb-store" / "kb-token").is_file()
 
 
+def test_the_synced_folder_has_an_index_without_the_notes_of_before():
+    compose = Path(__file__).parents[1] / "compose"
+    before = yaml.safe_load((compose / "kb.yml").read_text())["services"]["kb"]
+    synced = yaml.safe_load((compose / "syncthing.yml").read_text())["services"]["kb"]
+    assert "KB_DB" not in before["environment"]
+    assert synced["environment"]["KB_DB"].startswith("/data/")
+    assert "kb_data:/data" in before["volumes"]
+
+
 def test_a_notes_repository_kb_reads_wins_over_the_folder(monkeypatch, tmp_path):
     settings = synced_env(monkeypatch, tmp_path, KB_REPO="me/notes")
     assert not kb_store.in_folder(settings) and not kb_store.on_server(settings)
