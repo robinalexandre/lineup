@@ -444,12 +444,6 @@ def _curate(
     return report, [sent for sent in pictures if sent.path in again], after
 
 
-def pictures_in_folder(settings: Settings) -> bool:
-    """The pictures' notes go to the notes folder (NOTES_DIR), which kb then reads in place of
-    the notes on this server (compose/syncthing.yml)."""
-    return bool(settings.notes_dir and not settings.review_lessons_repo and not settings.kb_repo)
-
-
 def pictures_repo(settings: Settings) -> str | None:
     """The repository the pictures' notes go to: the lessons', else the one kb indexes when the
     assistant already writes to it."""

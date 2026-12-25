@@ -1349,21 +1349,37 @@ def ask_memory(p: Prompter, env: dict[str, str]) -> None:
     p.say("  to .env afterwards (docs/memory.md).")
 
 
+NOTES_PLACES = {
+    "server": "on this server, with their history: nothing to create, no account",
+    "syncthing": "the same folder here and on your computers, with Syncthing (the one "
+    "claude-code-kit syncs, ~/.claude-sync)",
+    "git": "a Git repository of Markdown notes (e.g. on GitHub)",
+}
+
+
 def ask_knowledge(p: Prompter, env: dict[str, str]) -> None:
     p.say("\n# Knowledge base: your own notes, searched by the assistant (docs/knowledge.md)")
-    p.say("  Kept on this server, with their history: nothing to create, no account.")
     add_file(env, "kb")
-    if not p.yes(
-        "Sync with a Git repository instead (Markdown notes in GitHub, e.g. the one "
-        "claude-code-kit keeps)?",
-        False,
-    ):
+    where = p.pick("Where the notes are", NOTES_PLACES, "server")
+    if where == "syncthing":
+        ask_synced_folder(p, env)
+    if where != "git":
         return
     while "/" not in (repo := p.ask("Notes repository, owner/repo")):
         p.say("  Type it as owner/repo.")
     env["KB_REPO"] = repo
     if token := p.secret("GitHub token that can read it (fine-grained, Contents: read)"):
         env["KB_GITHUB_TOKEN"] = token
+
+
+def ask_synced_folder(p: Prompter, env: dict[str, str]) -> None:
+    """The notes as the folder Syncthing keeps in step (compose/syncthing.yml)."""
+    add_file(env, "syncthing")
+    env["NOTES_WRITE"] = "true"
+    if not p.yes("Does that folder also go to a Git repository, from any computer?", False):
+        env["NOTES_DIR_PRIVATE"] = "true"
+    p.say("  Pair your computers once it runs: docs/tasks.md, 'The notes folder'. They reach")
+    p.say("  the server on port 22000 (TCP and UDP): open it in its firewall.")
 
 
 def ask_drives(p: Prompter, env: dict[str, str]) -> None:
@@ -1737,6 +1753,7 @@ GROUPS = [
             "GITHUB_REPOSITORIES",
             "NOTES_REPO",
             "NOTES_WRITE",
+            "NOTES_DIR_PRIVATE",
         ],
     ),
     ("Standing approvals (docs/standing-approvals.md)", ["STANDING_APPROVALS"]),

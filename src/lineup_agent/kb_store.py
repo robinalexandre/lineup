@@ -522,8 +522,14 @@ def memory_folder(settings: Settings) -> str:
 
 def on_server(settings: Settings) -> bool:
     """Whether the notes are kept on this server: the volume compose/kb.yml shares with kb,
-    and no notes repository (KB_REPO) in its place."""
-    return bool(settings.kb_store_dir and not settings.kb_repo)
+    and no notes repository (KB_REPO) nor synced folder (NOTES_DIR) in its place."""
+    return bool(settings.kb_store_dir and not settings.kb_repo and not settings.notes_dir)
+
+
+def in_folder(settings: Settings) -> bool:
+    """Whether kb reads the notes folder (NOTES_DIR) Syncthing keeps in step, as
+    compose/syncthing.yml sets it up."""
+    return bool(settings.kb_url and settings.notes_dir and not settings.kb_repo)
 
 
 @lru_cache

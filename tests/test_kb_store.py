@@ -23,6 +23,7 @@ from lineup_agent import hub_backup, kb_store, main
 from lineup_agent.hub_features import BY_NAME
 from lineup_agent.jobs import Job
 from lineup_agent.kb_store import MEMORY_FOLDER, NotesStore
+from lineup_agent.notes_folder import FolderNotes
 from lineup_agent.tools.base import ToolError, ToolRegistry
 from lineup_agent.tools.memory import LocalFile, Memory
 from lineup_agent.tools.memory_notes import build_memory_mirrors, fact_notes
@@ -177,6 +178,64 @@ def test_with_a_notes_repository_it_works_as_before(monkeypatch, tmp_path, data_
     for name in ("KB_TOKEN", "KB_STORE_DIR"):
         monkeypatch.delenv(name)
     assert kb_store.kb_token(settings_with(monkeypatch)) is None
+
+
+def synced_env(monkeypatch, tmp_path, **env):
+    """compose/kb.yml with compose/syncthing.yml: kb reads NOTES_DIR, and the store's volume
+    only carries the token."""
+    (tmp_path / "notes").mkdir(exist_ok=True)
+    env = {"NOTES_DIR": str(tmp_path / "notes"), "NOTES_WRITE": "true", **env}
+    return kb_env(monkeypatch, tmp_path, **env)
+
+
+async def test_with_a_synced_folder_the_memory_notes_go_there(monkeypatch, tmp_path, data_dir):
+    settings = synced_env(monkeypatch, tmp_path, MEMORY_NOTES="true", NOTES_DIR_PRIVATE="true")
+    assert not kb_store.on_server(settings) and kb_store.in_folder(settings)
+    assert main.knowledge_base(settings) == "knowledge base (synced folder)"
+    assert main.memory_notes_folder(settings) == MEMORY_FOLDER  # as compose/syncthing.yml reads
+    assert BY_NAME["memory_notes"].requires(settings)
+    async with httpx.AsyncClient() as http:
+        registry = main.build_registry(settings, ha=None, http=http, llm=FakeLLM([]))
+    assert {type(m._writer) for m in registry.memory_mirrors} == {FolderNotes}
+    assert not (tmp_path / "kb-store" / "notes.git").exists()
+    assert (tmp_path / "kb-store" / "kb-token").is_file()
+
+
+def test_a_notes_repository_kb_reads_wins_over_the_folder(monkeypatch, tmp_path):
+    settings = synced_env(monkeypatch, tmp_path, KB_REPO="me/notes")
+    assert not kb_store.in_folder(settings) and not kb_store.on_server(settings)
+
+
+async def test_the_dreams_and_the_lessons_use_the_synced_folder(monkeypatch, tmp_path, data_dir):
+    async def curate(notes, runner, day, material, folder):
+        await notes.put(f"{folder}/review-lesson.md", "# A lesson\n", "curate")
+
+    monkeypatch.setattr(main.curation, "available", lambda: True)
+    monkeypatch.setattr(main.curation, "curate_lessons", curate)
+    settings = synced_env(monkeypatch, tmp_path, DREAMS_ENABLED="true")
+    registry = ToolRegistry()
+    registry.llm = FakeLLM([])
+    app = SimpleNamespace(
+        state=SimpleNamespace(
+            settings=settings,
+            http=None,
+            agent=SimpleNamespace(tools=registry),
+            chats={},
+            ntfy=object(),
+        )
+    )
+    dreamer = main.start_dreams(app, None, [])
+    assert isinstance(dreamer._notes, FolderNotes) and dreamer._notes.root == tmp_path / "notes"
+
+    job = Job("r1", "Review", "Nightly review of Nova's requests of 2026-12-07.", "s", "me/a")
+    lesson = tmp_path / "notes" / "knowledge" / "review-lesson.md"
+    app.state.settings = synced_env(monkeypatch, tmp_path, NOTES_WRITE="false")
+    await main.curate_review(app, job, "All fine.\n\nLessons:\n- Ask before filing.\n")
+    assert not lesson.exists()
+    app.state.settings = settings
+    await main.curate_review(app, job, "All fine.\n\nLessons:\n- Ask before filing.\n")
+    assert lesson.read_text() == "# A lesson\n"
+    assert not (tmp_path / "kb-store" / "notes.git").exists()
 
 
 async def test_the_agent_asks_kb_with_the_token_of_the_store(monkeypatch, tmp_path, data_dir, ctx):

@@ -1,6 +1,6 @@
 ---
 source: docs/memory-notes.md
-source-sha256: f177f37b66057d84d60cb508220c0fb6acf2de66d5d61f3faff6d5e0a591f272
+source-sha256: 48318be7cf59e62f16f95a27f18f6cd999c04b239c276388eaab53463ee9d247
 ---
 
 # La mémoire sur la carte des connaissances
@@ -75,6 +75,11 @@ avec la base de connaissances (`MEMORY_NOTES=true`), et l'agent écrit dans
 `assistant/facts` dès son prochain démarrage. Un `MEMORY_NOTES_PATH` à vous demande aussi
 son dossier dans `KB_NOTES`, comme à l'étape 2 ci-dessous. L'éteindre arrête les copies ;
 les notes déjà écrites restent dans l'historique du dépôt du serveur.
+
+Avec le dossier que Syncthing tient à jour ([knowledge.md](knowledge.md#où-sont-les-notes)) :
+le même `assistant/facts`, dans ce dossier, une fois qu'il est privé : `NOTES_DIR_PRIVATE=true`,
+ou son `.gitattributes` chiffre `assistant/**`. Sinon rien n'est écrit et le journal de l'agent
+le dit.
 
 Avec un dépôt de notes (`KB_REPO`) :
 

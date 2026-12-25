@@ -384,7 +384,7 @@ def _knowledge(
         raise BadAnswer("kb_repo")
     if "kb" not in chosen:
         return
-    steps: list[tuple[str, object]] = [("yes", bool(repo))]
+    steps: list[tuple[str, object]] = [("pick", "git" if repo else "server")]
     if repo:
         steps += [("ask", repo), ("secret", token)]
     Script(steps, "kb_repo").run(wizard.ask_knowledge, env)
