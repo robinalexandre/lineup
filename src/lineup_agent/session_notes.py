@@ -623,7 +623,8 @@ class SessionNotes:
                 "AND archived_at IS NULL AND (kind = 'interactive' "
                 "OR (entrypoint = 'codex-vscode' AND scripted = 0) "
                 "OR EXISTS (SELECT 1 FROM remote_commands c WHERE c.session_id = s.id "
-                "AND c.kind != 'shell' AND (c.state != 'canceled' OR c.started_at IS NOT NULL))) "
+                "AND c.kind != 'shell' AND (c.state != 'canceled' OR c.started_at IS NOT NULL "
+                "OR c.text_digest IS NOT NULL))) "
                 "ORDER BY started_at, id",
                 (start, end),
             ).fetchall()
@@ -643,7 +644,8 @@ class SessionNotes:
                 sent = db.execute(
                     "SELECT message_uuid, text_digest, typed, started_at, finished_at "
                     "FROM remote_commands WHERE session_id = ? AND kind != 'shell' "
-                    "AND (state != 'canceled' OR started_at IS NOT NULL)",
+                    "AND (state != 'canceled' OR started_at IS NOT NULL "
+                    "OR text_digest IS NOT NULL)",
                     (row["id"],),
                 ).fetchall()
                 found.append((row, lines, sent))
