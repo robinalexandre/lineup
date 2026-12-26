@@ -18,10 +18,8 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import ctypes
 import json
 import os
-import sys
 import tempfile
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
@@ -79,19 +77,15 @@ NOT_SET = (
 
 _program: Path | None = None
 _key = ""
-PR_SET_DUMPABLE = 4
 
 
 def hold_key() -> None:
-    """At the jobs service's start: the key out of the environment its children get, and, on
-    Linux, out of /proc, where any process of this user could read what it was started with."""
+    """At the jobs service's start: the key out of the environment its children get
+    (hidden.close_proc hides the one it was started with)."""
     global _key
     key = os.environ.pop(API_KEY, "").strip()
-    if not key:
-        return
-    _key = key
-    if sys.platform == "linux":
-        ctypes.CDLL(None, use_errno=True).prctl(PR_SET_DUMPABLE, 0, 0, 0, 0)
+    if key:
+        _key = key
 
 
 def program() -> Path:
@@ -192,7 +186,8 @@ def instructions(rules: str, cwd: str, folder: Path) -> list[str]:
     for name in ("AGENTS.md", "CLAUDE.md"):
         own = Path(cwd) / name
         if own.is_file() and not own.is_symlink():
-            (folder / name).write_bytes(own.read_bytes()[:MAX_RULES_BYTES])
+            with own.open("rb") as file:
+                (folder / name).write_bytes(file.read(MAX_RULES_BYTES))
             files.append(str(folder / name))
             break
     return files

@@ -121,6 +121,11 @@ a Claude plan and nothing more (the whole comparison, the coder included:
   another address stops the run there and the search goes to the fallback, and an action
   of another kind also turns the plan off. Its search is never given beside the agent's
   tools, and a web search in any other run still stops the turn and turns the plan off.
+- Its code mode is off too. Codex's list of models now has them all reach their tools through
+  code run by a program shipped beside Codex, which none of its reports show: the agent gives
+  Codex the same list, renewed once a day (`DATA_DIR/codex/models-direct.json`), where each
+  tool is offered directly and only the agent's are, and it refuses to start Codex where that
+  program (`codex-code-mode-host`) is found.
 - A PDF, sent in the chat, returned by a tool or found on a drive, is read by the agent, not
   by Codex: its text goes in the message, its pages without text as pictures
   (`pdf_reading.py`, in a process of its own bounded in size, pages, memory and time).

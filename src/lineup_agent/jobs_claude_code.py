@@ -1,7 +1,8 @@
-"""Coding jobs run by Claude Code in the ``coder`` container (coder/app.py), on the user's
-Claude subscription. The agent only talks HTTP to that container, on an internal network:
-start a job, read its events, queue a message, interrupt. The coder holds the GitHub token
-and the Claude login; the agent's own secrets never reach it, nor its secrets the agent."""
+"""Coding jobs run in the ``coder`` container (coder/app.py) by Claude Code, Codex or
+OpenCode: which one is the coder's to say. The agent only talks HTTP to that container, on an
+internal network: start a job, read its events, queue a message, interrupt. The coder holds
+the GitHub token and the engine's login or key; the agent's own secrets never reach it, nor
+its secrets the agent."""
 
 from __future__ import annotations
 
@@ -29,6 +30,7 @@ class ClaudeCodeBackend:
         self._url = url.rstrip("/")
         self._headers = {"Authorization": f"Bearer {token}"}
         self._poll_seconds = poll_seconds
+        self._models: dict[str, str] = {}
 
     def console_url(self, session: str) -> str:
         return f"{self._url}/jobs/{session}"
@@ -72,7 +74,15 @@ class ClaudeCodeBackend:
                 "model": model,
             },
         )
-        return str(data["session"])
+        session = str(data["session"])
+        if engine := data.get("engine"):  # an older coder doesn't say
+            self._models[session] = str(data.get("model") or "")
+            log.info("job %s: %s, model %s", job_id, engine, self._models[session] or "its own")
+        return session
+
+    def model_used(self, session: str, asked: str) -> str:
+        """The model the coder said it runs the session on."""
+        return self._models.pop(session, asked)
 
     async def send(self, session: str, text: str) -> None:
         await self._call("POST", f"/jobs/{session}/messages", {"text": text})

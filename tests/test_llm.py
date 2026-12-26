@@ -156,6 +156,22 @@ async def test_gemini_gets_its_thought_signatures_back_and_nobody_else_does():
     assert "vendor" in json.dumps(history)
 
 
+@respx.mock
+async def test_another_model_at_the_same_address_never_gets_the_first_one_s_reasoning():
+    details = [{"type": "reasoning.encrypted", "data": "abc"}]
+    message = {"content": "Hi.", "reasoning_details": details}
+    route = respx.post("https://openrouter.ai/api/v1/chat/completions").respond(
+        json={"choices": [{"message": message}]}
+    )
+    client = build_llm_client("openrouter", "k")
+    ask = [{"role": "user", "content": "Hello"}]
+    answer = await client.create(model="vendor/a", max_tokens=5, messages=ask)
+    history = [*ask, {"role": "assistant", "content": answer.content}, *ask]
+    for model, kept in (("vendor/a", True), ("other/b", False)):
+        await client.create(model=model, max_tokens=5, messages=history)
+        assert (b"reasoning_details" in route.calls.last.request.content) == kept
+
+
 def test_what_a_message_asks_back_is_kept_with_its_first_block():
     details = [{"type": "reasoning.encrypted", "data": "abc"}]
     message = {"content": "Let me look.", "reasoning_details": details}
@@ -337,7 +353,7 @@ def test_codex_as_the_coder_never_gets_a_claude_model(monkeypatch):
     monkeypatch.delenv("JOBS_ENGINE")
     monkeypatch.delenv("JOBS_MODEL_COMPLEX")
     settings = provider_env(monkeypatch, LLM_API_KEY="sk-test")
-    assert settings.jobs_engine == "claude"
+    assert settings.jobs_engine == ""  # the coder's to say, and to fit the model
     assert settings.jobs_model_simple.startswith("claude-")
 
 

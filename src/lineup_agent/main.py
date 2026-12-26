@@ -1220,7 +1220,7 @@ def build_registry(
                 model=settings.web_search_model,
                 max_results=settings.web_search_results,
                 language=settings.language,
-                provider=provider_search(settings, http),
+                provider=provider_search(settings, http) if settings.search_by_provider else None,
             )
         )
     registry.extend(build_document_side_tools(settings, http, llm, drives))
@@ -1555,7 +1555,8 @@ def build_watches(
             language=settings.language,
             country=settings.home_country,
         )
-        search = SearchUrls(engine=engine, provider=provider_search(settings, http))
+        own = provider_search(settings, http) if settings.search_by_provider else None
+        search = SearchUrls(engine=engine, provider=own)
     elif settings.web_search_enabled:
         search = SearchUrls(
             llm=llm,
@@ -2549,7 +2550,8 @@ def build_job_runner(settings: Settings, http: httpx.AsyncClient) -> JobRunner |
         log.warning("Job %s reported before the app was up", job.id)
 
     if settings.jobs_runner == "claude_code":
-        log.info("coding jobs: on, run by claude_code (%s in the coder)", settings.jobs_engine)
+        engine = settings.jobs_engine or "the engine it has a sign-in or a key for"
+        log.info("coding jobs: on, run by claude_code (%s in the coder)", engine)
     else:
         log.info("coding jobs: on, run by %s", settings.jobs_runner)
     return JobRunner(

@@ -295,7 +295,9 @@ def test_the_pin_script_hashes_codex_s_archives_and_the_program_inside(monkeypat
     monkeypatch.setattr(pins, "fetch_json", lambda url: release)
     monkeypatch.setattr(pins, "fetch", lambda url: archives[url.split("codex-")[1][:-7]])
     assert pins.main(["codex", "0.175.0"]) == 0
-    printed = capsys.readouterr().out
+    printed, told = capsys.readouterr()
+    # What a bump must check by hand.
+    assert "code_mode_host" in told and "codex-code-mode-host" in told
     for target, data in archives.items():
         inside = sha(f"codex for {target}".encode())
         assert f'"{target}": ("{sha(data)}", {len(data)}, "{inside}")' in printed

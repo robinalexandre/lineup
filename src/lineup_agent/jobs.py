@@ -438,6 +438,8 @@ class JobRunner:
             branch,
             model,
         )
+        if used := getattr(self._backend, "model_used", None):
+            model = used(session, model)
         job = Job(job_id, title, request, session, repo, model=model, created_at=now(), quiet=quiet)
         self._store.put(job)
         if announce and not quiet:

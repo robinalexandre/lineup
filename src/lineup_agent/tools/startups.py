@@ -76,6 +76,9 @@ MAX_ROUNDS = 12
 # With the assistant's own web tools, each round is only a few searches or pages.
 MAX_OWN_ROUNDS = 60
 MAX_FOUND_CHARS = 30_000
+# All that such a run may bring back: each round sends the whole of it again.
+MAX_RUN_CHARS = 600_000
+MAX_RUN_PICTURE_BYTES = 8 * 1024 * 1024
 # The subscription's run: searches, fetches and file reads, then the memo.
 SUBSCRIPTION_TURNS = 60
 # Under what the API takes without streaming (ten minutes).
@@ -528,20 +531,39 @@ class WebRun:
         # The startup's name is in every query, and in the addresses that matter.
         self._name = set(_words(name))
         self._searches, self._fetches = max_searches, max_fetches
+        self._chars, self._bytes = MAX_RUN_CHARS, MAX_RUN_PICTURE_BYTES
         self.checks = 0
 
     async def call(self, name: str, args: dict[str, Any]) -> tuple[Any, bool]:
         try:
+            if self._chars <= 0:
+                raise ToolError("This run has read all it may: conclude with what you have.")
             if name == OWN_SEARCH["name"]:
-                return await self._search(str(args.get("query") or "").strip()), False
+                return self._room(await self._search(str(args.get("query") or "").strip())), False
             if name == OWN_FETCH["name"]:
-                return await self._fetch(str(args.get("url") or "").strip()), False
+                return self._room(await self._fetch(str(args.get("url") or "").strip())), False
         except ToolError as exc:
             return str(exc), True
         except Exception as exc:
             log.warning("A review's %s failed: %r", name, exc)
             return "This call failed: go on without it.", True
         return "Unknown tool.", True
+
+    def _room(self, found: Any) -> Any:
+        """The result, cut to what the run may still bring back."""
+        if isinstance(found, str):
+            found, self._chars = found[: self._chars], self._chars - len(found)
+            return found
+        kept = []
+        for block in found:
+            if block["type"] == "text":
+                kept.append({**block, "text": self._room(block["text"]) or "[cut]"})
+            elif (size := len(block["source"].get("data") or "")) <= self._bytes:
+                self._bytes -= size
+                kept.append(block)
+            else:
+                kept.append({"type": "text", "text": "[picture left out: too many in this run]"})
+        return kept
 
     async def _search(self, query: str) -> str:
         if self._searches <= 0:

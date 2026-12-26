@@ -778,6 +778,7 @@ class Settings(BaseSettings):
     web_search_backend: Literal["auto", "native", "duckduckgo", "searxng", "brave", "tavily"] = (
         "auto"
     )
+    _search_auto: bool = PrivateAttr(default=False)
     web_search_url: str | None = None
     web_search_api_key: SecretStr | None = None
     # Empty: a small Claude model with anthropic, LLM_MODEL with the other providers.
@@ -1488,17 +1489,11 @@ class Settings(BaseSettings):
     # claude_code: who codes in the coder container. "claude", Claude Code on a Claude plan
     # (CLAUDE_CODE_OAUTH_TOKEN); "codex", Codex on a ChatGPT plan (signed in once with a
     # device code, the login kept in the coder's volume) or on JOBS_OPENAI_API_KEY;
-    # "opencode", OpenCode on any other provider (JOBS_LLM_*). Empty: the first of the three
-    # the user has what it needs for (coder/app.py engine_of decides the same way). Also read
-    # by compose/coder.yml, which hands it to the coder.
+    # "opencode", OpenCode on any other provider (JOBS_LLM_*). Empty: the coder takes the
+    # first of the three it has what it needs for (coder/app.py engine_of) and says which with
+    # each job. compose/coder.yml hands it to the coder, with JOBS_OPENAI_API_KEY and
+    # JOBS_LLM_*, which are not read here.
     jobs_engine: Literal["", "claude", "codex", "opencode"] = ""
-    # What the coder's engine runs on, handed to it by compose/coder.yml and kept apart from
-    # the agent's own key; read here only to tell which engine that makes.
-    jobs_openai_api_key: SecretStr | None = None
-    jobs_llm_provider: str | None = None
-    jobs_llm_api_key: SecretStr | None = None
-    jobs_llm_base_url: str | None = None
-    jobs_llm_model: str = ""
     # claude_code: where the coder container is (set by compose/coder.yml) and the secret
     # both share.
     coder_url: str | None = None
@@ -2015,19 +2010,9 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _jobs_models_fit_the_engine(self) -> "Settings":
-        """The engine when none is named, and its models: no other engine than Claude Code
-        runs a Claude model by that name, so one left from the defaults means its own."""
-        if not self.jobs_engine:
-            if self.claude_code_oauth_token:
-                self.jobs_engine = "claude"
-            elif self.jobs_openai_api_key or self.engine == "chatgpt-subscription":
-                self.jobs_engine = "codex"
-            elif self.jobs_llm_api_key or self.jobs_llm_base_url:
-                self.jobs_engine = "opencode"
-            else:
-                self.jobs_engine = "claude"
-        claude_api = self.jobs_engine == "opencode" and self.jobs_llm_provider == ANTHROPIC
-        if self.jobs_engine != "claude" and not claude_api:
+        """Codex can't run a Claude model: one left from the defaults means Codex's own. The
+        coder does the same with whichever engine it runs (coder/app.py model_of)."""
+        if self.jobs_engine == "codex":
             for name in ("jobs_model_simple", "jobs_model_normal", "jobs_model_complex"):
                 if getattr(self, name).startswith("claude-"):
                     setattr(self, name, "")
@@ -2045,11 +2030,18 @@ class Settings(BaseSettings):
             raise ValueError("MEMORY_STORE=github needs GITHUB_TOKEN and MEMORY_REPO, or NOTES_DIR")
         return self
 
+    @property
+    def search_by_provider(self) -> bool:
+        """Whether the provider's search API, billed on the user's key, takes the searches the
+        engine refuses: only with WEB_SEARCH_BACKEND left alone, never against a choice."""
+        return self._search_auto
+
     @model_validator(mode="after")
     def _search_is_usable(self) -> "Settings":
         # A ChatGPT plan searches with Codex's own hosted search (tools/web.py).
         native = self.llm_provider in WEB_SEARCH_PROVIDERS or self.chatgpt_enabled
         if self.web_search_backend == "auto":
+            self._search_auto = True
             self.web_search_backend = "native" if native else "duckduckgo"
         if not self.web_search_enabled:
             return self

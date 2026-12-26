@@ -189,6 +189,9 @@ developer instructions) and the repository's own `AGENTS.md`.
   ([chatgpt-subscription.md](chatgpt-subscription.md#codex-downloaded-at-the-first-start)):
   the version and SHA-256s of `src/lineup_agent/engine_cli.py`, checked before it runs and
   at each start, kept in `/work/.engines` on the volume. The image carries no copy.
+- Codex is given its own list of models with the tools offered directly
+  (`/work/.codex/models-direct.json`, once a day): in the original, the models reach the shell
+  and the edits through a program that is not in the pinned download, and would have no tool.
 - The models: `JOBS_MODEL_*` left at Claude's defaults mean Codex's own default for your
   plan; set them to Codex models to pick by complexity.
 - Not with Codex: Remote Control, the list of the coder's sessions and answering one
@@ -217,7 +220,8 @@ rules are the same as with Codex, and so is the freedom inside the container.
 
 - **The key never reaches OpenCode, nor the commands it runs**: a turn's requests go through a
   small proxy of the jobs service, open on the container's loopback for that turn only, which
-  adds the key and sends them to that provider alone (`coder/model_proxy.py`). A command run
+  adds the key and sends them to that provider alone, and only the requests that ask a model
+  or list them (`coder/model_proxy.py`). A command run
   by a job could ask the model things through it while the turn lasts; it can't take the key.
 - **The repository doesn't configure OpenCode**: an `opencode.json`, a plugin, a tool or an MCP
   server committed there is not loaded. Its `AGENTS.md` (or `CLAUDE.md`) at the root is read as
@@ -387,7 +391,7 @@ push channel is set. By hand:
 |---|---|---|
 | `JOBS_RUNNER` | `off` | `claude_code`, `managed` or `off`. |
 | `CODER_URL`, `CODER_TOKEN` | set by `compose/coder.yml`, unset | Where the coder container is, and the secret both share. |
-| `JOBS_ENGINE` | empty | `claude_code`: `claude` (Claude Code), `codex` (Codex) or `opencode` (OpenCode) codes in the coder. Empty: the first of the three you gave what it needs for. |
+| `JOBS_ENGINE` | empty | `claude_code`: `claude` (Claude Code), `codex` (Codex) or `opencode` (OpenCode) codes in the coder. Empty: the first of the three the coder has what it needs for, a Claude login kept on its volume included; it says which with each job (the agent's log). |
 | `JOBS_OPENAI_API_KEY` | unset | `JOBS_ENGINE=codex`: an OpenAI API key instead of the ChatGPT sign-in, for the coder only. |
 | `JOBS_LLM_PROVIDER`, `JOBS_LLM_API_KEY`, `JOBS_LLM_MODEL`, `JOBS_LLM_BASE_URL` | unset | `JOBS_ENGINE=opencode`: the provider, its key, the model, and a server's address, for the coder only. |
 | `JOBS_GITHUB_TOKEN` | unset | The coder's GitHub token: its scope is what a job can touch. |

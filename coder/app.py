@@ -62,8 +62,8 @@ CLAUDE, CODEX, OPENCODE = "claude", "codex", "opencode"
 
 
 def engine_of(env: Mapping[str, str]) -> str:
-    """Who codes: JOBS_ENGINE, else the first the user has what it needs for, as the agent
-    reads it (Settings.jobs_engine). A Claude login kept on the volume counts too."""
+    """Who codes: JOBS_ENGINE, else the first the user has what it needs for, a Claude login
+    kept on the volume included. Only the coder decides: the agent follows what it answers."""
     asked = env.get("CODER_ENGINE", "").strip().lower()
     if asked in (CLAUDE, CODEX, OPENCODE):
         return asked
@@ -77,6 +77,14 @@ def engine_of(env: Mapping[str, str]) -> str:
     if env.get(opencode.API_KEY) or env.get(opencode.BASE_URL):
         return OPENCODE
     return CLAUDE
+
+
+def model_of(engine: str, asked: str) -> str:
+    """The model a job runs on: the agent names Claude models by default, which only Claude
+    Code knows by those names; empty, the engine's own default."""
+    if engine == OPENCODE:
+        return opencode.chosen(asked)
+    return "" if engine == CODEX and asked.startswith("claude-") else asked
 
 
 ENGINE = engine_of(os.environ)
@@ -676,14 +684,15 @@ async def start_job(body: StartRequest, request: Request) -> dict[str, Any]:
     if body.branch and not _BRANCH.match(body.branch):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "bad branch name")
     folder = WORK / body.id
-    job = JobState(body.id, body.title, body.repo, body.branch, cwd=str(folder), model=body.model)
+    model = model_of(ENGINE, body.model)
+    job = JobState(body.id, body.title, body.repo, body.branch, cwd=str(folder), model=model)
     if body.repo:
         job.cwd = str(await clone(body.repo, body.branch, folder))
     else:
         await asyncio.to_thread(folder.mkdir, parents=True, exist_ok=True)
     jobs.put(job)
     jobs.start_turn(job, body.brief)
-    return {"session": job.id, "status": job.status}
+    return {"session": job.id, "status": job.status, "engine": ENGINE, "model": job.model}
 
 
 @app.get("/jobs/{job_id}/events", dependencies=[Depends(require_token)])

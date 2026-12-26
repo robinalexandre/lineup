@@ -1,6 +1,6 @@
 ---
 source: docs/setup.md
-source-sha256: e7894e92bc9d0323a6a732b36aa80e9aaa7071d0ee0d913ce81c42b063a45122
+source-sha256: 75e3defdcde4ed47ef9a25356288a9cba1e37ddb2594a2558e897c676ac3b4f1
 ---
 
 # L'installation, pas à pas
@@ -199,7 +199,9 @@ une clé d'API, et décide à quoi un forfait peut servir.
 - *Ollama sur une autre machine* : `LLM_BASE_URL=http://<its address>:11434/v1`.
 
 La recherche web marche avec tous les modèles, sans rien à régler : voir
-[le web](#le-web) plus bas.
+[le web](#le-web) plus bas. Avec une clé OpenAI, Gemini, Mistral ou OpenRouter, les recherches
+que DuckDuckGo refuse vont alors à la recherche de votre fournisseur, facturées sur cette clé,
+sauf si vous choisissez un `WEB_SEARCH_BACKEND` ([web.md](web.md#recherche)).
 
 ## 3. La maison
 

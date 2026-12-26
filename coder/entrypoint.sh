@@ -36,4 +36,4 @@ python -s -m coder.remote_control &
 if [ -n "$llm_key" ]; then
   export CODER_LLM_API_KEY="$llm_key"
 fi
-exec python -s -m uvicorn coder.app:app --host 0.0.0.0 --port 8100
+exec python -s -m coder

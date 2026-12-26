@@ -569,7 +569,8 @@ def ask_search(p: Prompter, env: dict[str, str], *, docker: bool) -> None:
         return
     p.say("  Web search: your model writes the answer, a search engine finds the pages.")
     p.say("  DuckDuckGo needs nothing but often refuses a server's searches: a key at Brave")
-    p.say("  or Tavily, or your own SearXNG, answers every time.")
+    p.say("  or Tavily, or your own SearXNG, answers every time. What you pick here is all")
+    p.say("  that is used: your provider's own search, billed on your key, only if you pick it.")
     own = env["LLM_PROVIDER"] in NATIVE_SEARCH
     choices = {**SEARCH, "native": NATIVE_SEARCH_HELP} if own else SEARCH
     backend = p.pick("Search with", choices, "duckduckgo")
