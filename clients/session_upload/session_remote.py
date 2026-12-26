@@ -10922,7 +10922,8 @@ TERMINAL_LOST = 150.0  # the hub not answering
 TERMINAL_INPUT_WAIT = 20
 TERMINAL_READ = 4096
 TERMINAL_HOLD_MAX = 4096
-TERMINAL_LINE_MAX = 8192  # of the current line (or key block), to redact what comes next
+TERMINAL_LINE_MAX = 8192  # of the last lines, to redact what comes next
+TERMINAL_KEY_MAX = 65536  # of a private key, masked until its end
 TERMINAL_FLUSH = 0.25
 TERMINAL_SEND = 32_000
 TERMINAL_OFF = "Terminals are off on this computer: run session_remote.py terminal on there."
@@ -10943,10 +10944,18 @@ _TERMINAL_TOKEN = (
     + r")|(?<![0-9])[0-9]{8,10}:)"
 )
 # What may be opening a secret at the end of the last word: such a token, a `NAME=`, a URL's
-# user part, an XML element, a long run with a digit in it.
+# user part, an XML element, a `user:password` (no port, no time), a long run with a digit in
+# it. One with separators must also mix capitals and small letters and not start as a path or
+# a flag does, or every folder typed would wait.
+_TERMINAL_MIXED = (
+    r"(?<![A-Za-z0-9_+/=.~\-])(?=[^0-9]*[0-9])(?=(?:[^A-Z]*[A-Z]){3})(?=[^a-z]*[a-z])"
+    r"(?=[A-Za-z0-9])[A-Za-z0-9_+/=.\-]"
+)
 _TERMINAL_OPEN = re.compile(
     _TERMINAL_TOKEN + r"|[A-Za-z_][A-Za-z0-9_.\-]*[\"']?=|://[^/\s@]*$|<[^<>\s]+>[^<\s]*$"
+    r"|(?:^|(?<=[\"']))[A-Za-z0-9_.+\-]+:(?=[^0-9/:\s]|[0-9]+[^0-9:\s])[^/:\s]*$"
     r"|(?=[A-Za-z_]*[0-9])[A-Za-z0-9_+\-]{12,}$"
+    rf"|{_TERMINAL_MIXED}{{16,}}$"
 )
 # What is most likely an unfinished one: a token with some of its body, a URL's password (no
 # port), a long run that is no hexadecimal digest.
@@ -10955,15 +10964,25 @@ _TERMINAL_UNFINISHED = re.compile(
     r"|(?P<url>://[^/\s@:]*:)(?![0-9]{1,5}$)[^/\s@]+$|(?P<user>://)(?=[A-Za-z]*[0-9])[A-Za-z0-9]{12,}$"
     r"|(?P<run>(?<![A-Za-z0-9_+]))(?=[A-Za-z0-9_+]*[0-9])(?=[A-Za-z0-9_+]*[G-Zg-z])"
     r"[A-Za-z0-9_+]{20,}$"
+    rf"|(?P<mixed>){_TERMINAL_MIXED}{{20,}}$"
 )
-_TERMINAL_BLOCK = re.compile(r"-----BEGIN|Private-Lines:")
-_TERMINAL_BLOCK_END = re.compile(r"-----END|Private-MAC")
-
-
-def _terminal_block(text: str) -> int:
-    """Where a private key still being printed starts in ``text``, else -1."""
-    opened = [found.start() for found in _TERMINAL_BLOCK.finditer(text)]
-    return -1 if not opened or _TERMINAL_BLOCK_END.search(text, opened[-1]) else opened[-1]
+# A private key's first line (its line break may be written out, in JSON), a line inside it
+# and its last one.
+_KEY_BREAK = r"(?:\r*\n|\\r\\n|\\n)"
+_KEY_OPEN = re.compile(
+    r"(?:-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----|Private-Lines: ?[0-9]+)[ \t]*"
+    + _KEY_BREAK
+)
+_KEY_LINE = re.compile(
+    r"[A-Za-z0-9+/=]{12,}|(?:Proc-Type|DEK-Info|Version|Comment|Hash|Charset): [^\r\n]*|"
+)
+_KEY_WORD = re.compile(r"[A-Za-z0-9+/=]+")
+_KEY_PART = re.compile(
+    r"[A-Za-z0-9+/=]*|[A-Z][A-Za-z]*-[A-Za-z]*"
+    r"|(?:Proc-Type|DEK-Info|Version|Comment|Hash|Charset):[^\r\n]*"
+)
+_KEY_CLOSE = re.compile(r"-----END [A-Z0-9 ]{0,60}-----|Private-MAC: ?[0-9a-f]*(?=\s|\\)")
+_KEY_CLOSING = ("-----END ", "Private-MAC:")
 
 
 class TerminalStream:
@@ -10971,7 +10990,8 @@ class TerminalStream:
     redacted with the lines it goes on, so a secret is masked wherever a read cut it. A last
     word that may be opening a secret waits for the next chunk, a quarter of a second at most;
     anything else goes at once. What still looks like an unfinished secret then goes masked,
-    and is written out if the end of the word shows it is none."""
+    and is written out if the end of the word shows it is none. Inside a private key nothing
+    goes until its end, or a line no key holds."""
 
     def __init__(self) -> None:
         self.decoder = codecs.getincrementaldecoder("utf-8")("replace")
@@ -10979,15 +10999,70 @@ class TerminalStream:
         self.held_at = 0.0
         self.line = ""  # what was released of the current line, as the shell printed it
         self.shown = ""  # the same, redacted
+        self.key: str | None = None  # inside a private key: what of it is not judged yet
+        self.key_size = 0
 
     def feed(self, raw: bytes, now: float) -> str:
-        whole = self.line + self.held + self.decoder.decode(raw)
+        said, text = [], self.decoder.decode(raw)
+        while text:
+            if self.key is not None:
+                masked, text = self._in_key(self.key + text)
+                said.append(masked)
+                continue
+            whole = self.line + self.held + text
+            opened = [m.end() for m in _KEY_OPEN.finditer(whole) if m.end() > len(self.line)]
+            if not opened or _KEY_CLOSE.search(whole, opened[-1]):
+                said.append(self._judge(whole, now))
+                break
+            text = whole[opened[-1] :]
+            said.append(self._release(whole[: opened[-1]]))
+            self.held = self.line = self.shown = self.key = ""
+            self.key_size = 0
+        return "".join(said)
+
+    def _in_key(self, text: str) -> tuple[str, str]:
+        """``text`` inside a private key: the mask, said once for all its lines, and what comes
+        after it. What cannot be judged yet waits in ``key``."""
+        said = ""
+        while self.key_size + len(text) < TERMINAL_KEY_MAX or re.search(_KEY_BREAK, text):
+            closed = _KEY_CLOSE.match(text)
+            if closed:
+                said += "" if self.key_size else su.MASK
+                text = text[closed.end() :]
+                break
+            found = re.search(_KEY_BREAK, text)
+            if found is None:
+                last = text.strip().rstrip("\\")
+                if _KEY_PART.fullmatch(last) or any(
+                    last.startswith(c) or c.startswith(last) for c in _KEY_CLOSING
+                ):
+                    self.key = text
+                    return said, ""
+                break
+            line, after = text[: found.start()].strip(), text[found.end() :]
+            if not _KEY_LINE.fullmatch(line):
+                if not _KEY_WORD.fullmatch(line):
+                    break
+                # A key's last line may be short: only what follows tells it from a word.
+                if not after:
+                    self.key = text
+                    return said, ""
+                if not any(c.startswith(after[: len(c)]) for c in _KEY_CLOSING):
+                    break
+            if line and not self.key_size:
+                said += f"{su.MASK}\r\n"
+            if line or self.key_size:
+                self.key_size += found.end()
+            if self.key_size > TERMINAL_KEY_MAX:
+                break
+            text = after
+        self.key = None
+        return said, text
+
+    def _judge(self, whole: str, now: float) -> str:
         word = max(whole.rfind(blank) for blank in " \t\r\n") + 1
         opening = _TERMINAL_OPEN.search(whole[word:])
-        cut = word + opening.start() if opening else len(whole)
-        if _terminal_block(whole) >= 0:
-            cut = min(cut, whole.rfind("\n") + 1)
-        cut = max(cut, len(self.line))
+        cut = max(word + opening.start(), len(self.line)) if opening else len(whole)
         if len(whole) - cut > TERMINAL_HOLD_MAX:
             cut = len(whole)
         if not self.held:
@@ -11008,11 +11083,8 @@ class TerminalStream:
         safe = self._safe(whole)
         new = safe[len(os.path.commonprefix([self.shown, safe])) :]
         self.line, self.shown = whole, safe
-        # This line and the two before (a name there, its value here), or the open key block.
+        # This line and the two before: a name there, its value here.
         start = len(whole) - len("\n".join(whole.split("\n")[-3:]))
-        block = _terminal_block(whole)
-        if block >= 0:
-            start = min(start, block)
         start = max(start, len(whole) - TERMINAL_LINE_MAX)
         if start:
             self.line = whole[start:]
@@ -11022,9 +11094,6 @@ class TerminalStream:
     @staticmethod
     def _safe(text: str) -> str:
         safe = su.redact(text)
-        last = safe.rfind("\n") + 1
-        if _terminal_block(text) >= 0 and last and last < len(safe):
-            return safe if safe.endswith(su.MASK) else safe[:last] + su.MASK
         found = _TERMINAL_UNFINISHED.search(safe, max(safe.rfind(b) for b in " \t\r\n") + 1)
         if not found or su.MASK in found.group():
             return safe

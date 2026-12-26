@@ -231,6 +231,57 @@ def test_a_secret_that_comes_character_by_character_is_masked(pause):
         assert secret[:8] not in said and secret[8:] not in said, said
 
 
+def body_lines(count: int, short: bool = True) -> list[str]:
+    lines = [f"Zx{number:04d}" + "aB3dE7gH9k" * 5 + "+/Qw3rTy" for number in range(count)]
+    return [*lines, "Qw=="] if short else lines
+
+
+@pytest.mark.parametrize("size", [1024, 4096, 100, 8192])
+@pytest.mark.parametrize("stalled", [False, True])
+@pytest.mark.parametrize("eol", ["\r\n", "\\n"], ids=["lines", "written out"])
+def test_a_long_private_key_is_masked_to_its_end(size, stalled, eol):
+    lines = body_lines(300)
+    key = ["-----BEGIN RSA PRIVATE KEY-----", *lines, "-----END RSA PRIVATE KEY-----"]
+    printed = f"$ show{eol}{eol.join(key)}{eol}after the key\r\n$ ".encode()
+    assert len(printed) > 2 * sr.TERMINAL_LINE_MAX
+    for shift in (0, 7, 40, 63):
+        stream, said = sr.TerminalStream(), ""
+        starts = [0, *range(shift or size, len(printed), size), len(printed)]
+        for number, (start, end) in enumerate(zip(starts, starts[1:], strict=False)):
+            said += stream.feed(printed[start:end], number)
+            said += stream.flush(number + 0.9) if stalled else ""
+        said += stream.flush(9e9, force=True)
+        assert not any(line in said for line in lines) and "aB3dE7gH9k" not in said
+        assert "Qw==" not in said and 1 <= said.count(su.MASK) <= 2
+        assert said.startswith("$ show") and said.endswith("after the key\r\n$ ")
+
+
+def test_a_key_s_first_line_alone_hides_nothing_of_what_follows():
+    for after in ("total 12\r\nnotes.txt\r\n$ ", "src\r\ndocs\r\n$ ", "\r\n$ ", "sam@mac ~ % "):
+        stream = sr.TerminalStream()
+        said = stream.feed(b"$ grep\r\n-----BEGIN PRIVATE KEY-----\r\n", 0.0)
+        for char in after:
+            said += stream.feed(char.encode(), 1.0)
+        assert said.replace("\r\n", "").endswith(after.replace("\r\n", "")), said
+    # Nor does one that never ends.
+    stream = sr.TerminalStream()
+    stream.feed(b"-----BEGIN PRIVATE KEY-----\r\n", 0.0)
+    endless = "\r\n".join(body_lines(1200, short=False)) + "\r\n"
+    stream.feed(endless.encode(), 1.0)
+    assert stream.key is None and "hello" in stream.feed(b"\r\nhello\r\n", 2.0)
+
+
+def test_a_user_and_password_or_a_run_with_separators_waits_too():
+    for held in ("jane:hunter2x", "wJalrXUtnFEMI/K7MDENG/bPxRfiCY", "Zx9qLm27.VbTr84=KdPw"):
+        stream = sr.TerminalStream()
+        assert stream.feed(f"$ {held}".encode(), 0.0) == "$ ", held
+    line = "$ curl https://jane:hunter2x@db.example.com/ -u jane:hunter2x "
+    for cut in range(1, len(line)):
+        stream = sr.TerminalStream()
+        said = stream.feed(line[:cut].encode(), 0.0) + stream.feed(line[cut:].encode(), 0.1)
+        assert "hunter2x" not in said, cut
+
+
 def test_a_word_that_may_open_a_secret_waits_a_moment():
     stream = sr.TerminalStream()
     assert stream.feed(b"prompt$ ghp_a1", 10.0) == "prompt$ "
@@ -254,6 +305,11 @@ def test_ordinary_typing_and_multibyte_characters_pass_at_once():
         "ls",
         "git commit -m 'fix the login page' --no-verify",
         "cd ~/dev/my-long-folder",
+        "/usr/local/Cellar/Python3.12/lib",
+        "src/lineup_agent/v2/hub.py",
+        "./Apps/MyApp2/Main.swift",
+        "docker run -p 8080:3000 --rm --max-count 12 localhost:3000",
+        "at 10:30",
     ):
         stream = sr.TerminalStream()
         assert [stream.feed(char.encode(), 0.0) for char in typed] == list(typed)
