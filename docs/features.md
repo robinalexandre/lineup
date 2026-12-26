@@ -275,7 +275,7 @@ Scheduled tasks that stay quiet when there is nothing new, reminders on your pho
 
 Search with any model, pages read from site to site, hostile pages caught, investigations, and a real Chrome for the sites behind your login.
 
-- **Web search**: answers from the web with any model: Claude's own search, DuckDuckGo, Brave or Tavily. _Built in._ [More](web.md#search) <!-- tools: web -->
+- **Web search**: answers from the web with any model: your provider's own search, DuckDuckGo, SearXNG, Brave or Tavily. _Built in._ [More](web.md#search) <!-- tools: web, provider_search -->
 - **Your own search engine**: a SearXNG container next to the agent. _Optional: Docker._ [More](web.md#search)
 - **Web pages**: public pages and documents read, from site to site. _Built in._ [More](web.md#reading-pages) <!-- tools: web_pages; hub: web_pages -->
 - **Pages that refuse servers**: a page the reader doesn't get is asked of Anthropic's web fetch, before the remote browser. _Optional: the Anthropic API._ [More](web.md#reading-pages) <!-- tools: outside_fetch -->
@@ -310,7 +310,7 @@ For people who code: your Claude Code sessions followed and driven from your pho
 - **Pull requests waiting for you**: on GitHub, in the briefing or when you ask. _Optional: a GitHub token._ [More](tasks.md#the-notes-repository) <!-- tools: github -->
 - **Your repositories read**: listed, browsed and searched. _Optional: a GitHub token and repository reading turned on._ [More](tasks.md#reading-your-repositories) <!-- tools: repos -->
 - **Flawed dependencies found**: lockfiles of npm, pnpm, Composer, Poetry, uv, Pipfile or pinned requirements checked against OSV.dev. _Optional: repository reading._ [More](tasks.md#reading-your-repositories) <!-- tools: vulnerabilities -->
-- **Coding jobs**: a fix or a feature on one of your repositories, done by Claude Code or Codex, ending in a pull request; asked, followed and stopped from the chat. _Optional: a GitHub token and a Claude plan, a ChatGPT plan or Anthropic's API._ [More](jobs.md) <!-- tools: jobs -->
+- **Coding jobs**: a fix or a feature on one of your repositories, done by Claude Code, Codex or OpenCode, ending in a pull request; asked, followed and stopped from the chat. _Optional: a GitHub token and a Claude plan, a ChatGPT plan or an API key of any provider._ [More](jobs.md) <!-- tools: jobs -->
 - **The right model per job**: a model picked by how hard the job is, progress lines if you want them, a spending cap on Anthropic's runner. _Optional: coding jobs._ [More](jobs.md#how-it-works)
 - **Tasks allowed to start jobs**: a scheduled task you allowed starts jobs on the repositories you named, a few per run. _Optional: coding jobs._ [More](jobs.md#tasks-allowed-to-start-jobs)
 - **Security watch**: a dependency with a critical, high or malicious flaw upgraded to OSV.dev's fix, one pull request per repository. _Optional: coding jobs, repository reading and a task allowed to start jobs._ [More](jobs.md#tasks-allowed-to-start-jobs) <!-- tools: vulnerabilities -->

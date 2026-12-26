@@ -1,6 +1,6 @@
 ---
 source: docs/setup.md
-source-sha256: 9b8d7c90b5331d5514d6ab3d00fe848e789a9f88c0936f28adac90a51e2ca833
+source-sha256: e7894e92bc9d0323a6a732b36aa80e9aaa7071d0ee0d913ce81c42b063a45122
 ---
 
 # L'installation, pas à pas
@@ -165,6 +165,13 @@ ainsi que l'agent lit un agenda ou allume une lumière.
 C'est le modèle propre au serveur. Avec le hub, d'autres peuvent être ajoutés plus tard
 depuis l'app Lineup et choisis là, sans toucher à `.env` ([models.md](../models.md)).
 
+**Vous n'avez qu'un compte d'outil de code** (Cursor, GitHub Copilot, OpenCode, Gemini
+CLI) : ce n'est pas un modèle pour l'assistant, qui n'a aucun moyen de répondre par lui. Deux
+façons de commencer sans payer : une clé Gemini de
+[Google AI Studio](https://aistudio.google.com), qui a une offre gratuite (Google peut
+utiliser ce qu'une clé gratuite envoie : lisez ses conditions), ou votre propre modèle avec
+Ollama, sur une machine qui a la mémoire pour.
+
 Les noms des modèles changent souvent, donc seul Anthropic a une valeur par défaut :
 copiez le nom depuis la liste des modèles de votre fournisseur. Les petits modèles locaux
 appellent les outils moins sûrement que les grands modèles hébergés ; si l'agent répond
@@ -175,8 +182,8 @@ connecté à votre forfait, et répond avec les outils et les règles de l'agent
 ordinateur avec un navigateur, lancez `claude setup-token` et collez le jeton (le choix
 « claude-subscription » de l'assistant d'installation). Chaque réponse lance un processus
 Claude Code : très bien dans une discussion ou pour un point du matin, lent pour un
-assistant vocal. Il ne sait pas lire un fichier que vous envoyez ; si vous avez aussi une
-clé d'API, l'API prend ces tours-là et les réponses parlées (`SUBSCRIPTION_DISPLAYS`).
+assistant vocal. Si vous avez aussi une clé d'API, l'API prend les fichiers que vous envoyez
+et les réponses parlées (`SUBSCRIPTION_DISPLAYS`).
 Ne comptez pas sur le forfait seul : Anthropic demande aux produits comme celui-ci d'utiliser
 une clé d'API, et décide à quoi un forfait peut servir.
 [subscription.md](subscription.md) donne les détails.

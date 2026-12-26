@@ -1,6 +1,6 @@
 ---
 source: docs/subscription.md
-source-sha256: b05ecf5a2a80b38a33a8b174cdd6c0a7ed725b25e4f7ae8eafa0c4b016782934
+source-sha256: cb0d328627bbc2c28e2ac9b33d0a8346cfc6751dc55c0ba200b8fc7923cdc27d
 ---
 
 # Claude avec votre abonnement Claude
@@ -31,7 +31,7 @@ modèle.
 | Coût | à la requête | compris dans votre abonnement, dans ses limites d'utilisation |
 | Délai avant le début d'une réponse | une seconde ou deux | quelques secondes de plus : un processus Claude Code démarre à chaque échange |
 | Bon pour | tout, la voix comprise | une discussion, un point du matin ; lent pour un assistant vocal |
-| Un fichier que vous envoyez (PDF, photo) | lu | pas lu : l'API prend cet échange, s'il y a une clé |
+| Un fichier que vous envoyez (PDF, photo) | lu | lu par l'API s'il y a une clé, sinon par Claude Code |
 | Limites | votre crédit d'API | les limites de votre abonnement, partagées avec vos propres sessions Claude Code, par périodes de quelques heures |
 | Bac à sable de code (`CODE_EXECUTION_ENABLED`) | oui | API seulement |
 
@@ -148,9 +148,10 @@ Un échange n'est jamais fait deux fois : si l'abonnement échoue alors qu'un de
 l'agent a déjà tourné, cette demande échoue plutôt que de recommencer sur l'API.
 
 **Sans clé d'API** : l'abonnement répond pour tous les affichages, et rien ne peut prendre
-le relais. Pour un fichier que vous envoyez, ou pendant une limite d'utilisation ou une
-erreur, l'agent répond par une phrase qui le dit, et rien n'est perdu : le fichier est
-gardé sous son nom, la conversation continue. La recherche sur le web et les PDF scannés
+le relais. Une photo ou un PDF que vous envoyez est lu par l'outil Read de Claude Code, sur
+ce fichier seulement. Pendant une limite d'utilisation ou une erreur, l'agent répond par une
+phrase qui le dit, et rien n'est perdu : un fichier est gardé sous son nom, la conversation
+continue. La recherche sur le web et les PDF scannés
 d'un espace de stockage marchent avec l'abonnement seul, et échouent avec un message clair
 tant qu'il n'est pas disponible. Le bac à sable de code n'est pas proposé.
 

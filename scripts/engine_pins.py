@@ -4,6 +4,7 @@ from the checksums its vendor publishes. Standard library only.
 
     python3 scripts/engine_pins.py claude-code 2.1.340
     python3 scripts/engine_pins.py codex 0.175.0
+    python3 scripts/engine_pins.py opencode 2.6.8
     python3 scripts/engine_pins.py claude-code --latest [--min-age-days 2]
 
 Claude Code: the release's manifest.json on downloads.claude.ai, the same file Anthropic's
@@ -11,8 +12,9 @@ installer checks against. Its version goes with the SDK release that bundles it
 (_cli_version.py): --latest finds the newest SDK out for that many days and writes every pin
 of the pair (engine_cli.py, pyproject.toml, coder/Dockerfile), or nothing when it is there.
 
-Codex: GitHub's own SHA-256 digest of each release archive; each archive is then downloaded
-(some 120 MB each), checked against that digest, and the program inside is hashed too.
+Codex, OpenCode: GitHub's own SHA-256 digest of each release archive; each archive is then
+downloaded (some 120 MB each), checked against that digest, and the program inside is hashed
+too.
 """
 
 from __future__ import annotations
@@ -41,6 +43,8 @@ PLATFORMS = (
     "darwin-x64",
 )
 CODEX_RELEASE = "https://api.github.com/repos/openai/codex/releases/tags/rust-v{version}"
+OPENCODE_RELEASE = "https://api.github.com/repos/anomalyco/opencode/releases/tags/v{version}"
+OPENCODE_PLATFORMS = ("linux-x64", "linux-arm64")
 CODEX_TARGETS = (
     "x86_64-unknown-linux-musl",
     "aarch64-unknown-linux-musl",
@@ -84,18 +88,31 @@ def program_sha256(archive: bytes, member: str) -> str:
 
 
 def codex(version: str) -> str:
-    release = fetch_json(CODEX_RELEASE.format(version=version))
+    names = {target: f"codex-{target}" for target in CODEX_TARGETS}
+    return github_pins("CODEX = _codex(", version, CODEX_RELEASE, names)
+
+
+def opencode(version: str) -> str:
+    names = dict.fromkeys(OPENCODE_PLATFORMS, "opencode")
+    return github_pins("OPENCODE = _opencode(", version, OPENCODE_RELEASE, names, "opencode-")
+
+
+def github_pins(
+    start: str, version: str, release_url: str, members: dict[str, str], prefix: str = "codex-"
+) -> str:
+    """members: per target, the program's name inside its archive."""
+    release = fetch_json(release_url.format(version=version))
     assets = {asset["name"]: asset for asset in release.get("assets", [])}
-    lines = [f'CODEX = _codex(\n    "{version}",\n    {{']
-    for target in CODEX_TARGETS:
-        asset = assets[f"codex-{target}.tar.gz"]
+    lines = [f'{start}\n    "{version}",\n    {{']
+    for target, member in members.items():
+        asset = assets[f"{prefix}{target}.tar.gz"]
         digest = str(asset.get("digest") or "").removeprefix("sha256:")
         if not re.fullmatch(r"[0-9a-f]{64}", digest):
             raise SystemExit(f"{target}: GitHub gives no SHA-256 for the archive")
         archive = fetch(asset["browser_download_url"])
         if hashlib.sha256(archive).hexdigest() != digest or len(archive) != asset["size"]:
             raise SystemExit(f"{target}: the archive doesn't match GitHub's digest")
-        inside = program_sha256(archive, f"codex-{target}")
+        inside = program_sha256(archive, member)
         lines.append(f'        "{target}": ("{digest}", {asset["size"]}, "{inside}"),')
     lines.append("    },\n)")
     return "\n".join(lines)
@@ -192,7 +209,7 @@ def latest(root: Path, min_age: timedelta) -> str | None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("program", choices=["claude-code", "codex"])
+    parser.add_argument("program", choices=["claude-code", "codex", "opencode"])
     parser.add_argument("version", nargs="?", default="", help="an exact version, e.g. 2.1.340")
     parser.add_argument("--latest", action="store_true", help="write the newest pair's pins")
     parser.add_argument("--min-age-days", type=float, default=2)
@@ -205,7 +222,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if not re.fullmatch(VERSION, args.version):
         parser.error("an exact version, like 2.1.340")
-    print(claude_code(args.version) if args.program == "claude-code" else codex(args.version))
+    pins = {"claude-code": claude_code, "codex": codex, "opencode": opencode}
+    print(pins[args.program](args.version))
     print("\nThen run `ruff format src/lineup_agent/engine_cli.py`.", file=sys.stderr)
     return 0
 

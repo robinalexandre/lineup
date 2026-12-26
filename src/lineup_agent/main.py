@@ -103,7 +103,7 @@ from lineup_agent.drive_content import (
     build_drive_contents,
     model_ocr,
 )
-from lineup_agent.engine import ClaudeCodeEngine, NoApi, SubscriptionFirst
+from lineup_agent.engine import NoApi, SubscriptionFirst
 from lineup_agent.engine_cli import CLAUDE_CODE
 from lineup_agent.engines import (
     check_subscription,
@@ -297,6 +297,7 @@ from lineup_agent.lineup_web import router as lineup_web_router
 from lineup_agent.llm import (
     ANTHROPIC,
     DEFAULT_ANTHROPIC_SEARCH_MODEL,
+    DOCUMENT_PROVIDERS,
     WEB_SEARCH_PROVIDERS,
     LLMClient,
     LLMError,
@@ -495,6 +496,7 @@ from lineup_agent.tools.pdf_forms import build_pdf_form_tools
 from lineup_agent.tools.pdf_pages import build_pdf_page_tools
 from lineup_agent.tools.place_names import NEIGHBOURHOOD_M, PlaceNamer
 from lineup_agent.tools.proposals import build_proposal_tools
+from lineup_agent.tools.provider_search import ProviderSearch, build_provider_search
 from lineup_agent.tools.qonto import build_qonto_tools
 from lineup_agent.tools.qonto_transfers import (
     TRANSFER_ACTION,
@@ -510,6 +512,7 @@ from lineup_agent.tools.startups import (
     FAILURES,
     VERDICTS,
     MemoStore,
+    OwnWeb,
     StartupReviews,
     build_startup_tools,
 )
@@ -526,6 +529,7 @@ from lineup_agent.tools.vulnerabilities import (
     build_vulnerability_tools,
 )
 from lineup_agent.tools.wake import build_wake_tools
+from lineup_agent.tools.web import SearchEngine
 from lineup_agent.tools.whatsapp_chats import build_whatsapp_chat_tools
 from lineup_agent.tools.whereabouts import build_where_away
 from lineup_agent.tools.withings import (
@@ -1184,10 +1188,14 @@ def build_registry(
                 timezone=settings.timezone,
                 language=settings.language,
                 engine=plan_for(llm, subscription_engine(settings, settings.web_search_model)),
-                # On a ChatGPT plan, OpenAI's API has no search tool: DuckDuckGo's results.
-                fallback=None
-                if settings.llm_provider in WEB_SEARCH_PROVIDERS
-                else build_search_engine("duckduckgo", http),
+                # The other providers' chat has no search tool: their search API, then
+                # DuckDuckGo's results.
+                fallback=native_fallback(settings, http),
+                provider=provider_search(settings, http),
+                # Its results answered on the plan first: a plan alone has no other model.
+                writer=SubscriptionFirst(
+                    subscription_engine(settings, settings.web_search_model), llm
+                ),
             )
         )
     elif settings.web_search_enabled:
@@ -1208,9 +1216,12 @@ def build_registry(
                 model=settings.web_search_model,
                 max_results=settings.web_search_results,
                 language=settings.language,
+                provider=provider_search(settings, http),
             )
         )
     registry.extend(build_document_side_tools(settings, http, llm, drives))
+    if settings.code_execution_enabled and registry.get("run_code") is None:
+        registry.unavailable["run_code"] = NO_SANDBOX
     registry.extend_group("pictures", picture_tools(settings, http))
     # What the agent keeps: facts about the user, how-tos, alerts turned down, the journal.
     kept = kept or build_kept(settings, http)
@@ -1254,6 +1265,7 @@ def build_registry(
             settings.llm_model,
             max_steps=settings.browser_run_max_steps,
             language=settings.language,
+            engine=subscription_engine(settings, settings.subscription_model or settings.llm_model),
         )
         if browser is not None
         else None
@@ -1282,7 +1294,7 @@ def build_registry(
         build_security_bump_tools(registry.vulnerabilities, registry.job_runner, settings.language)
     )
     # Startup reviews (docs/startup-reviews.md): lifespan gives them where they report.
-    registry.startup_reviews = build_startup_reviews(settings, llm)
+    registry.startup_reviews = build_startup_reviews(settings, llm, registry)
     registry.extend(build_startup_tools(registry.startup_reviews, startup_sites(settings)))
     # Every Claude Code session of the coder container, the ones the user opened too
     # (coder_sessions.py): with the jobs, and only where the coder runs them.
@@ -1486,6 +1498,26 @@ def build_folder_suggestions(
     )
 
 
+def provider_search(settings: Settings, http: httpx.AsyncClient | None) -> ProviderSearch | None:
+    """The search API of the model's provider, when it has one (tools/provider_search.py)."""
+    key = settings.llm_api_key
+    return build_provider_search(
+        settings.llm_provider,
+        key.get_secret_value() if key else None,
+        settings.web_search_model,
+        settings.llm_base_url,
+        http,
+    )
+
+
+def native_fallback(settings: Settings, http: httpx.AsyncClient | None) -> SearchEngine | None:
+    """WEB_SEARCH_BACKEND=native: the engine for what the plan or the search API can't take;
+    none where the provider's chat has a search tool."""
+    if settings.llm_provider in WEB_SEARCH_PROVIDERS:
+        return None
+    return build_search_engine("duckduckgo", http)
+
+
 def build_watches(
     settings: Settings,
     http: httpx.AsyncClient | None,
@@ -1519,12 +1551,14 @@ def build_watches(
             language=settings.language,
             country=settings.home_country,
         )
-        search = SearchUrls(engine=engine)
+        search = SearchUrls(engine=engine, provider=provider_search(settings, http))
     elif settings.web_search_enabled:
         search = SearchUrls(
             llm=llm,
             model=settings.web_search_model,
             plan=plan_for(llm, subscription_engine(settings, settings.web_search_model)),
+            provider=provider_search(settings, http),
+            fallback=native_fallback(settings, http),
         )
     bridge = next((c for c in connectors or [] if c.name == settings.watches_computer), None)
     if settings.watches_computer and bridge is None:
@@ -1645,6 +1679,13 @@ def build_meals(
     return store
 
 
+NO_SANDBOX = (
+    "Calculations and charts in a code sandbox (CODE_EXECUTION_ENABLED) run at Anthropic: they "
+    "need LLM_PROVIDER=anthropic and its API key in the server's settings; no other provider "
+    "nor a plan alone has them here."
+)
+
+
 def build_document_side_tools(
     settings: Settings, http: httpx.AsyncClient, llm: LLMClient, drives: list[RcloneDrive]
 ) -> list[Tool]:
@@ -1664,10 +1705,11 @@ def build_document_side_tools(
         bank = http if settings.exercise_photos_enabled else None
         tools += build_illustration_tools(bank, fonts, language=language)
     if settings.code_execution_enabled:
-        # Anthropic only: the other providers have no sandbox, so run_code stays off.
+        # Anthropic only: code never runs on this server, and no other provider's sandbox is
+        # wired here (docs/documents.md), so run_code stays off.
         files = getattr(llm, "files", None) if settings.llm_provider == ANTHROPIC else None
         if files is None:
-            log.warning("CODE_EXECUTION_ENABLED needs LLM_PROVIDER=anthropic: run_code is off")
+            log.warning("CODE_EXECUTION_ENABLED: run_code is off. %s", NO_SANDBOX)
         model = settings.code_execution_model or settings.llm_model
         tools += build_code_tools(llm, files, model, language=language)
     return tools
@@ -1772,16 +1814,11 @@ def add_drives(
     registry.jobs += [drive.keep_index_fresh for drive in drives]
     if not settings.drive_content:
         return drives
-    if settings.drive_ocr == "model" and not settings.drive_ocr_enabled:
-        log.warning(
-            "DRIVE_OCR=model needs a provider that reads PDFs, not %s: scanned PDFs stay "
-            "listed by name, only text layers are indexed.",
-            settings.llm_provider,
-        )
     ocr = None
     if settings.drive_ocr_enabled:
         plan = plan_for(llm, subscription_engine(settings, settings.drive_ocr_model))
-        ocr = model_ocr(llm, settings.drive_ocr_model, plan)
+        takes_pdfs = settings.llm_provider in DOCUMENT_PROVIDERS
+        ocr = model_ocr(llm, settings.drive_ocr_model, plan, takes_pdfs=takes_pdfs)
     contents = build_drive_contents(drives, data, ocr)
     registry.extend(build_drive_content_tools(contents, ocr=ocr is not None))
     for drive in drives:
@@ -2647,10 +2684,13 @@ def startup_sites(settings: Settings) -> list[str]:
     return hosts
 
 
-def build_startup_reviews(settings: Settings, llm: LLMClient) -> StartupReviews | None:
-    """The startup reviews' analyst runs (docs/startup-reviews.md): on the Claude
-    subscription first, else Anthropic's API, the only ones with the web search and fetch
-    they need; and the documents extra, which writes their memos as PDFs."""
+def build_startup_reviews(
+    settings: Settings, llm: LLMClient, registry: ToolRegistry | None = None
+) -> StartupReviews | None:
+    """The startup reviews' analyst runs (docs/startup-reviews.md): on the user's plan first,
+    else the API. Claude brings its web search and fetch; any other model gets the
+    assistant's own (``registry``'s web_search, and the page reader without the remote
+    browser). They need the documents extra, which writes their memos as PDFs."""
     if not settings.startup_reviews_enabled:
         return None
     if not can_write_pdfs():
@@ -2658,11 +2698,17 @@ def build_startup_reviews(settings: Settings, llm: LLMClient) -> StartupReviews 
         return None
     model = settings.startup_review_model or settings.subscription_model or settings.llm_model
     engine = subscription_engine(settings, model)
-    if not isinstance(engine, ClaudeCodeEngine):
-        engine = None
-    if engine is None and settings.llm_provider not in WEB_SEARCH_PROVIDERS:
-        log.warning("startup reviews: off, they need the Claude subscription or Anthropic's API")
-        return None
+    web = None
+    if settings.llm_provider not in WEB_SEARCH_PROVIDERS:
+        search = registry.get("web_search") if registry is not None else None
+        if search is None or not settings.web_pages_enabled:
+            log.warning(
+                "startup reviews: off, they need web search and web pages "
+                "(WEB_SEARCH_ENABLED, WEB_PAGES_ENABLED)"
+            )
+            return None
+        pages = WebPages(trusted_domains(settings.home_country, settings.web_trusted_domains))
+        web = OwnWeb(search.handler, build_web_page_tools(pages)[0].handler)
     return StartupReviews(
         llm,
         model=settings.startup_review_model or settings.llm_model,
@@ -2672,6 +2718,7 @@ def build_startup_reviews(settings: Settings, llm: LLMClient) -> StartupReviews 
         max_fetches=settings.startup_review_max_fetches,
         memos=MemoStore(Path(settings.data_dir) / "startup-memos.json"),
         engine=engine,
+        web=web,
     )
 
 

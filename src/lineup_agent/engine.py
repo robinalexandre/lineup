@@ -12,7 +12,8 @@ the agent drops from memory after a reply (emails, pages) is gone for good here 
 
 What the subscription can't take, the API does (lineup_agent.agent): a turn with
 a file to read, a usage limit (the engine pauses until it may be over), any error. Without
-an API key (NoApi) the user is told so instead. A run that would bill an API key instead of
+an API key (NoApi) Claude Code reads the file itself (files_to_read), and the user is told
+of the rest instead. A run that would bill an API key instead of
 the subscription is refused and disables the engine.
 
 The SDK is an optional dependency (the ``subscription`` extra): it is imported on first
@@ -21,6 +22,7 @@ use, and :func:`sdk_installed` says whether the feature can be there at all.
 
 from __future__ import annotations
 
+import base64
 import contextlib
 import importlib
 import importlib.util
@@ -37,6 +39,7 @@ from typing import Any, Protocol
 
 from lineup_agent.engine_cli import Program
 from lineup_agent.llm import LLMClient, LLMError, LLMResponse
+from lineup_agent.pdf_reading import pdf_of, without_pdfs
 from lineup_agent.sign_ins import REFUSED, TOKENS, fingerprint, renewal_link
 
 log = logging.getLogger(__name__)
@@ -122,14 +125,14 @@ class NoApiKey(LLMError):
 
     def __init__(self) -> None:
         super().__init__(
-            "This needs the Anthropic API, and no API key is set: the Claude subscription "
-            "couldn't take it (a usage limit, an error, or something only the API does)."
+            "The user's plan couldn't take this (a usage limit, an error, or something it "
+            "doesn't do here), and no API key is set to take it instead (LLM_API_KEY)."
         )
 
 
 class NoApi:
-    """Stands where the API client goes when ENGINE=subscription runs without an API key:
-    whatever the subscription can't take fails with a sentence that says why."""
+    """Stands where the API client goes when a plan answers without an API key: whatever the
+    plan can't take fails with a sentence that says why."""
 
     async def create(self, **kwargs: Any) -> LLMResponse:
         raise NoApiKey
@@ -367,6 +370,14 @@ class ClaudeCodeEngine:
             raise SubscriptionUnavailable("no answer")
         return turn.text
 
+    def files_to_read(
+        self, messages: list[dict[str, Any]]
+    ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+        """The messages with the new one's files as names, and what run_turn needs for Claude
+        Code to read them (its Read, on those files only)."""
+        messages, files = files_apart(messages)
+        return messages, {"builtin": ["Read"], "files": files} if files else {}
+
     @contextlib.contextmanager
     def _folder(self, files: dict[str, bytes] | None) -> Iterator[tuple[Path, str]]:
         """Where the run works: the config folder, or a folder of its own holding the files
@@ -552,15 +563,75 @@ class SubscriptionFirst:
         return await self._env_create(self._api, kwargs)
 
     async def _env_create(self, api: LLMClient, kwargs: dict[str, Any]) -> LLMResponse:
-        prompt = None if kwargs.get("tools") else _one_prompt(kwargs.get("messages") or [])
-        if prompt is None:
+        asked = plan_request(kwargs, files=isinstance(api, NoApi))
+        if asked is None:
             return await api.create(**kwargs)
 
         async def on_subscription(engine: ClaudeCodeEngine) -> LLMResponse:
-            answer = await engine.complete(_system_text(kwargs.get("system")), prompt)
+            answer = await engine.complete(_system_text(kwargs.get("system")), **asked)
             return LLMResponse("end_turn", [{"type": "text", "text": answer}])
 
         return await subscription_first(self._engine, on_subscription, lambda: api.create(**kwargs))
+
+
+# Rounds a plan's run gets to open the files it was given, then answer.
+READ_TURNS = 6
+
+
+def plan_request(kwargs: dict[str, Any], *, files: bool) -> dict[str, Any] | None:
+    """A model call as an engine's ``complete`` takes it: one prompt, no tools; None for any
+    other. files: with the pictures and PDFs it holds too, when no API could take them."""
+    messages = kwargs.get("messages") or []
+    if kwargs.get("tools"):
+        return None
+    if (prompt := _one_prompt(messages)) is not None:
+        return {"text": prompt}
+    if not files or len(messages) != 1:
+        return None
+    named, found = files_apart(messages)
+    prompt = _one_prompt(named)
+    if prompt is None or not found:
+        return None
+    return {"text": prompt, "builtin": ["Read"], "files": found, "max_turns": READ_TURNS}
+
+
+EXTENSIONS = {
+    "image/png": ".png",
+    "image/jpeg": ".jpg",
+    "image/gif": ".gif",
+    "image/webp": ".webp",
+    "application/pdf": ".pdf",
+}
+
+
+def files_apart(
+    messages: list[dict[str, Any]],
+) -> tuple[list[dict[str, Any]], dict[str, bytes]]:
+    """The messages with the pictures and PDFs of the last one taken out, each named in its
+    place, and those files by name. A file of another kind stays where it is."""
+    if not messages or not isinstance(messages[-1]["content"], list):
+        return messages, {}
+    files: dict[str, bytes] = {}
+    content = []
+    for block in messages[-1]["content"]:
+        source = block.get("source") if isinstance(block, dict) else None
+        extension = EXTENSIONS.get(str((source or {}).get("media_type")))
+        if block.get("type") not in ("image", "document") or extension is None:
+            content.append(block)
+            continue
+        if (data := pdf_of(block)) is None:
+            if source.get("type") != "base64":
+                content.append(block)
+                continue
+            data = base64.b64decode(source.get("data") or "")
+        # Named by the code: the user's own name for it is only words.
+        name = f"file-{len(files) + 1}{extension}"
+        files[name] = data
+        title = f", which they call {json.dumps(block['title'])}" if block.get("title") else ""
+        content.append({"type": "text", "text": f"[The user attached {name}{title}.]"})
+    if not files:
+        return messages, {}
+    return [*messages[:-1], {**messages[-1], "content": content}], files
 
 
 def _one_prompt(messages: list[dict[str, Any]]) -> str | None:
@@ -587,7 +658,8 @@ def _bridge(sdk: Any, definition: dict[str, Any], call: ToolCall) -> Any:
 
     async def handler(args: Any) -> dict[str, Any]:
         content, is_error = await call(name, dict(args or {}))
-        result: dict[str, Any] = {"content": _mcp_content(content)}
+        # MCP carries no document: a PDF a tool read goes in as text and pictures.
+        result: dict[str, Any] = {"content": _mcp_content(await without_pdfs(content))}
         if is_error:
             result["is_error"] = True
         return result
@@ -626,9 +698,9 @@ def _mcp_content(content: Any) -> list[dict[str, Any]]:
 
 
 def render_prompt(messages: list[dict[str, Any]], prefix: str = PREFIX) -> str:
-    """The history and the new message as one prompt. A file in the new message can't be
-    read here: the turn goes to the API. prefix: how the engine names the agent's tools
-    (Claude Code's MCP prefix; none for Codex)."""
+    """The history and the new message as one prompt. A file still in the new message (the
+    engine took none out, files_apart) can't be read here: the turn goes to the API. prefix:
+    how the engine names the agent's tools (Claude Code's MCP prefix; none for Codex)."""
     if not messages:
         raise SubscriptionUnavailable("nothing to say")
     *history, current = messages

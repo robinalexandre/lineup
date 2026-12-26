@@ -20,6 +20,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from coder.hidden import CODEX_KEY, LLM_KEY
+
 log = logging.getLogger("coder.remote_control")
 
 CONFIG = Path(os.environ.get("CLAUDE_CONFIG_DIR", "/work/.claude"))
@@ -37,6 +39,8 @@ DROPPED = (
     "ANTHROPIC_BASE_URL",
     "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC",
 )
+# The keys of the coder's other engines: nothing a session here needs.
+OTHERS = (CODEX_KEY, LLM_KEY)
 
 
 def command() -> list[str]:
@@ -45,7 +49,7 @@ def command() -> list[str]:
 
 
 def environment() -> dict[str, str]:
-    return {k: v for k, v in os.environ.items() if k not in DROPPED}
+    return {k: v for k, v in os.environ.items() if k not in (*DROPPED, *OTHERS)}
 
 
 def login_state() -> dict[str, Any]:

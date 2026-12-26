@@ -11,10 +11,11 @@ exactly as on the API. If Codex ever asks to run a command or edit a file anyway
 is refused and the engine stays off until the agent restarts: something offered it a tool
 it must not have. The server's own runs get what Claude Code's do (engine.BuiltinGuard),
 where nothing runs on the server: a web search run gets Codex's hosted web search (OpenAI
-runs it, and the run sees only the query), a run that looks at a picture gets the picture
-attached to its message. It starts in an empty folder of its own, with an environment that holds
-nothing of the agent's (no key, no token), and only the ChatGPT sign-in is accepted: an API
-key login is refused and turns the engine off.
+runs it, and the run sees only the query), a run that looks at a picture or a PDF gets the
+pictures, or the PDF's text and scanned pages, attached to its message, as a chat turn does
+with the files the user sent. It starts in an empty folder of its own, with an environment
+that holds nothing of the agent's (no key, no token), and only the ChatGPT sign-in is
+accepted: an API key login is refused and turns the engine off.
 
 The sign-in is Codex's device code: the first turn without one starts it and the user gets
 the address and the code in the reply; Codex keeps the login (auth.json, refreshed by
@@ -25,6 +26,7 @@ the history in its prompt; nothing is kept between turns (an ephemeral thread).
 from __future__ import annotations
 
 import asyncio
+import base64
 import contextlib
 import json
 import logging
@@ -49,12 +51,14 @@ from lineup_agent.engine import (
     SubscriptionUnavailable,
     ToolCall,
     ToolSource,
+    files_apart,
     not_ready,
     render_prompt,
     urls_in,
     wire_schema,
 )
 from lineup_agent.engine_cli import Program
+from lineup_agent.pdf_reading import as_blocks, without_pdfs
 from lineup_agent.sign_ins import CHATGPT, REFUSED
 
 log = logging.getLogger(__name__)
@@ -125,8 +129,8 @@ ALLOWED_ITEMS = {"userMessage", "agentMessage", "reasoning", "dynamicToolCall", 
 # Claude Code's own tools a server run may ask for (engine.ClaudeCodeEngine's builtin), and
 # what stands for them here, running nothing on the server: WebSearch is Codex's hosted web
 # search (OpenAI runs it; only in a run without the agent's tools, which sees only the
-# query, as Claude's does; held by a WebGuard); Read of a picture is the picture attached
-# to the message. Anything else (a PDF to read, WebFetch) goes to the API.
+# query, as Claude's does; held by a WebGuard); Read of a picture or a PDF is its content
+# attached to the message (_attached). Anything else (WebFetch) goes to the API.
 WEB_SEARCH = "WebSearch"
 READ = "Read"
 WEB_SEARCH_ITEM = "webSearch"
@@ -136,8 +140,19 @@ LIVE_SEARCH = 'web_search="live"'
 SEARCH_ACTIONS = {"search"}
 PAGE_ACTIONS = {"openPage", "open_page", "findInPage", "find_in_page"}
 MAX_PAGES = 20
+# Told so, Codex answers from its results; left alone it often opens one, which WebGuard
+# stops, and the search is lost (Codex 0.180.0).
+SEARCH_ONLY = (
+    "Use searches only, and answer from what their results say. Never open a page nor look "
+    "for words inside one, unless the question itself gives its address: the run would be "
+    "stopped."
+)
 PICTURES = {".png", ".jpg", ".jpeg", ".gif", ".webp"}
+# Of one PDF: as many as the drives' OCR takes (drive_content.MAX_OCR_PAGES).
+MAX_SCANNED_PAGES = 40
 TURN_SECONDS = 600
+USUAL_ROUNDS = 30
+ROUND_SECONDS = 30
 LOGIN_SECONDS = 15 * 60
 RPC_LIMIT = 64 * 1024 * 1024
 
@@ -325,6 +340,34 @@ def _output(content: Any) -> list[dict[str, str]]:
     return items or [{"type": "inputText", "text": ""}]
 
 
+async def _attached(prompt: str, files: dict[str, bytes]) -> tuple[str, dict[str, bytes]]:
+    """The prompt and the pictures that go with it, in their order: a PDF becomes its text in
+    the prompt and its scanned pages as pictures (pdf_reading.py)."""
+    pictures: dict[str, bytes] = {}
+    listed: list[str] = []
+    documents: list[str] = []
+
+    def attach(label: str, extension: str, data: bytes) -> None:
+        listed.append(f"- picture {len(pictures) + 1}: {label}")
+        pictures[f"{len(pictures) + 1}{extension}"] = data
+
+    for name, data in files.items():
+        if Path(name).suffix.lower() != ".pdf":
+            attach(Path(name).name, Path(name).suffix.lower(), data)
+            continue
+        label = name
+        for block in await as_blocks(name, data, MAX_SCANNED_PAGES):
+            if block["type"] == "text":
+                documents.append(block["text"])
+                label = block["text"].strip("[:]")
+            else:
+                attach(label, ".jpg", base64.b64decode(block["source"]["data"]))
+    parts = [prompt, *documents]
+    if listed:
+        parts.append("Pictures attached, in this order:\n" + "\n".join(listed))
+    return "\n\n".join(parts), pictures
+
+
 class CodexEngine:
     def __init__(
         self,
@@ -385,15 +428,18 @@ class CodexEngine:
         max_fetches: int = 20,
     ) -> EngineTurn:
         """builtin and files are Claude Code's (engine.ClaudeCodeEngine): Read of pictures
-        is the pictures attached; anything else goes to the API. Codex's web search is never
-        given beside the agent's tools: its pages are only seen once opened, so a turn that
-        holds the conversation and the tools must not open any."""
+        and PDFs is their content attached; anything else goes to the API. So are the files of
+        the new message. Codex's web search is never given beside the agent's tools: its pages
+        are only seen once opened, so a turn that holds the conversation and the tools must
+        not open any."""
         if WEB_SEARCH in builtin:
             raise SubscriptionUnavailable("Codex searches the web only in a run of its own")
+        messages, sent = files_apart(messages)
+        files = {**(files or {}), **sent}
         self._check(builtin, files)
-        prompt = render_prompt(messages, prefix="")
+        prompt, pictures = await _attached(render_prompt(messages, prefix=""), files)
         return await self._run(
-            system, prompt, tools.definitions(), call, max_turns, progress, files=files
+            system, prompt, tools.definitions(), call, max_turns, progress, files=pictures
         )
 
     async def complete(
@@ -406,7 +452,10 @@ class CodexEngine:
         max_turns: int = 1,
     ) -> str:
         web = self._check(builtin, files)
-        turn = await self._run(system, text, [], None, max_turns, None, web=web, files=files)
+        if web:
+            system = f"{system}\n\n{SEARCH_ONLY}".strip()
+        prompt, pictures = await _attached(text, files or {})
+        turn = await self._run(system, prompt, [], None, max_turns, None, web=web, files=pictures)
         if not turn.text:
             raise SubscriptionUnavailable("no answer")
         return turn.text
@@ -422,8 +471,8 @@ class CodexEngine:
             raise SubscriptionUnavailable(f"Codex has nothing here for {sorted(other)}")
         if READ in builtin and not files:
             raise SubscriptionUnavailable("Codex has no file to read here")
-        if files and not all(Path(name).suffix.lower() in PICTURES for name in files):
-            raise SubscriptionUnavailable("Codex reads only pictures here")
+        if files and not all(Path(name).suffix.lower() in {*PICTURES, ".pdf"} for name in files):
+            raise SubscriptionUnavailable("Codex reads only pictures and PDFs here")
         return WEB_SEARCH in builtin
 
     def _argv(self, web: bool = False) -> list[str]:
@@ -510,7 +559,9 @@ class CodexEngine:
                 picture = folder / f"picture-{len(given)}{Path(name).suffix.lower()}"
                 picture.write_bytes(data)
                 given.append({"type": "localImage", "path": str(picture)})
-            async with self._codex(folder, self._turn_seconds, web=web) as codex:
+            # A run of many rounds (a startup review, a long navigation) gets longer.
+            seconds = self._turn_seconds + ROUND_SECONDS * max(0, max_turns - USUAL_ROUNDS)
+            async with self._codex(folder, seconds, web=web) as codex:
                 await self._account(codex)
                 started = await codex.call(
                     "thread/start",
@@ -670,11 +721,9 @@ class CodexEngine:
         await state.called(call_id, name, args)
         content, is_error = await call(name, args)
         state.result(call_id, content, is_error)
+        items = _output(await without_pdfs(content))
         await codex.send(
-            {
-                "id": message["id"],
-                "result": {"success": not is_error, "contentItems": _output(content)},
-            }
+            {"id": message["id"], "result": {"success": not is_error, "contentItems": items}}
         )
 
     def _ended(self, turn: dict[str, Any]) -> None:

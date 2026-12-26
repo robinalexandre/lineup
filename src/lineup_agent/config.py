@@ -39,8 +39,8 @@ from lineup_agent.llm import (
     CUSTOM,
     DEFAULT_ANTHROPIC_MODEL,
     DEFAULT_ANTHROPIC_SEARCH_MODEL,
-    DOCUMENT_PROVIDERS,
     PROVIDERS,
+    SEARCH_APIS,
     WEB_SEARCH_PROVIDERS,
     needs_key,
 )
@@ -771,9 +771,10 @@ class Settings(BaseSettings):
 
     # --- Web search (a separate model request that only sees the query) ----------------
     web_search_enabled: bool = True
-    # native: the provider's own search tool (anthropic). duckduckgo (no key), searxng
-    # (WEB_SEARCH_URL), brave or tavily (WEB_SEARCH_API_KEY): results fetched by the
-    # agent, answer written by the model. auto: native where it exists, else duckduckgo.
+    # native: the provider's own search tool (anthropic), or its search API
+    # (llm.SEARCH_APIS). duckduckgo (no key), searxng (WEB_SEARCH_URL), brave or tavily
+    # (WEB_SEARCH_API_KEY): results fetched by the agent, answer written by
+    # the model. auto: native for Claude and a ChatGPT plan, else duckduckgo.
     web_search_backend: Literal["auto", "native", "duckduckgo", "searxng", "brave", "tavily"] = (
         "auto"
     )
@@ -1465,8 +1466,8 @@ class Settings(BaseSettings):
     drive_trash_max_total_mb: int = Field(5120, ge=0)
     # Index the text inside the files (PDF, office, text) for search by content.
     drive_content: bool = True
-    # Scanned PDFs: "model" has the model read them (a few per hour, each a paid request;
-    # needs a provider that takes PDFs, anthropic today), "off" lists them by name only.
+    # Scanned PDFs: "model" has the model read them (a few per hour, each a paid request; it
+    # must be a model that sees pictures), "off" lists them by name only.
     drive_ocr: Literal["off", "model"] = "off"
     # Empty: a small Claude model with anthropic.
     drive_ocr_model: str = ""
@@ -1480,9 +1481,18 @@ class Settings(BaseSettings):
     jobs_runner: Literal["off", "claude_code", "managed"] = "off"
     # claude_code: who codes in the coder container. "claude", Claude Code on a Claude plan
     # (CLAUDE_CODE_OAUTH_TOKEN); "codex", Codex on a ChatGPT plan (signed in once with a
-    # device code, the login kept in the coder's volume) or on JOBS_OPENAI_API_KEY. Also
-    # read by compose/coder.yml, which hands it to the coder.
-    jobs_engine: Literal["claude", "codex"] = "claude"
+    # device code, the login kept in the coder's volume) or on JOBS_OPENAI_API_KEY;
+    # "opencode", OpenCode on any other provider (JOBS_LLM_*). Empty: the first of the three
+    # the user has what it needs for (coder/app.py engine_of decides the same way). Also read
+    # by compose/coder.yml, which hands it to the coder.
+    jobs_engine: Literal["", "claude", "codex", "opencode"] = ""
+    # What the coder's engine runs on, handed to it by compose/coder.yml and kept apart from
+    # the agent's own key; read here only to tell which engine that makes.
+    jobs_openai_api_key: SecretStr | None = None
+    jobs_llm_provider: str | None = None
+    jobs_llm_api_key: SecretStr | None = None
+    jobs_llm_base_url: str | None = None
+    jobs_llm_model: str = ""
     # claude_code: where the coder container is (set by compose/coder.yml) and the secret
     # both share.
     coder_url: str | None = None
@@ -1504,8 +1514,8 @@ class Settings(BaseSettings):
     jobs_git_name: str | None = None
     jobs_git_email: str | None = None
     # claude_code: the coder's model, chosen by the agent per job from the request's
-    # complexity. managed: the model in agents/coder.md applies. With JOBS_ENGINE=codex a
-    # Claude model left here means Codex's own default for the plan.
+    # complexity. managed: the model in agents/coder.md applies. With another engine than
+    # Claude Code, a Claude model left here means Codex's own default, or JOBS_LLM_MODEL.
     jobs_model_simple: str = "claude-sonnet-5-6"
     jobs_model_normal: str = "claude-opus-5-6"
     jobs_model_complex: str = "claude-fable-5-2"
@@ -1869,9 +1879,7 @@ class Settings(BaseSettings):
 
     @property
     def drive_ocr_enabled(self) -> bool:
-        """Scans are only read where the provider takes a PDF as a document; elsewhere
-        DRIVE_OCR=model falls back to the text layers alone (main logs it)."""
-        return self.drive_ocr == "model" and self.llm_provider in DOCUMENT_PROVIDERS
+        return self.drive_ocr == "model"
 
     @field_validator("llm_provider")
     @classmethod
@@ -2001,8 +2009,19 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _jobs_models_fit_the_engine(self) -> "Settings":
-        """Codex can't run a Claude model: one left from the defaults means Codex's own."""
-        if self.jobs_engine == "codex":
+        """The engine when none is named, and its models: no other engine than Claude Code
+        runs a Claude model by that name, so one left from the defaults means its own."""
+        if not self.jobs_engine:
+            if self.claude_code_oauth_token:
+                self.jobs_engine = "claude"
+            elif self.jobs_openai_api_key or self.engine == "chatgpt-subscription":
+                self.jobs_engine = "codex"
+            elif self.jobs_llm_api_key or self.jobs_llm_base_url:
+                self.jobs_engine = "opencode"
+            else:
+                self.jobs_engine = "claude"
+        claude_api = self.jobs_engine == "opencode" and self.jobs_llm_provider == ANTHROPIC
+        if self.jobs_engine != "claude" and not claude_api:
             for name in ("jobs_model_simple", "jobs_model_normal", "jobs_model_complex"):
                 if getattr(self, name).startswith("claude-"):
                     setattr(self, name, "")
@@ -2028,10 +2047,13 @@ class Settings(BaseSettings):
             self.web_search_backend = "native" if native else "duckduckgo"
         if not self.web_search_enabled:
             return self
-        if self.web_search_backend == "native" and not native:
+        # A search API of the provider's own (tools/provider_search.py), at its usual address.
+        by_api = self.llm_provider in SEARCH_APIS and self.llm_base_url is None
+        if self.web_search_backend == "native" and not (native or by_api):
+            known = ", ".join(sorted(WEB_SEARCH_PROVIDERS | SEARCH_APIS))
             raise ValueError(
                 f"WEB_SEARCH_BACKEND=native needs a provider with its own search tool "
-                f"({', '.join(sorted(WEB_SEARCH_PROVIDERS))}) or ENGINE={CHATGPT_ENGINE}, "
+                f"({known}, at its usual address) or ENGINE={CHATGPT_ENGINE}, "
                 f"not {self.llm_provider}"
             )
         if self.web_search_backend == "searxng" and not self.web_search_url:

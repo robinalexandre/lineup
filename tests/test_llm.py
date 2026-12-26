@@ -97,6 +97,97 @@ def test_a_cut_answer_is_reported_as_max_tokens():
     )
 
 
+GEMINI = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+
+
+def signed_call(call_id: str, signature: str | None = None) -> dict:
+    """A tool call as Gemini's OpenAI-compatible API gives it (shape from its users' reports
+    and its documentation: no key to record one)."""
+    signed = {"extra_content": {"google": {"thought_signature": signature}}} if signature else {}
+    function = {"name": "get_weather", "arguments": '{"city": "Paris"}'}
+    return {**signed, "function": function, "id": call_id, "type": "function"}
+
+
+@respx.mock
+async def test_gemini_gets_its_thought_signatures_back_and_nobody_else_does():
+    # Parallel calls: only the first is signed.
+    calls = [signed_call("call_1", "SigA=="), signed_call("call_2")]
+    message = {"role": "assistant", "content": None, "tool_calls": calls}
+    route = respx.post(GEMINI).respond(
+        json={"choices": [{"finish_reason": "tool_calls", "message": message}]}
+    )
+    gemini = build_llm_client("gemini", "k")
+    ask = {"model": "m", "max_tokens": 5, "tools": TOOLS}
+    history = [{"role": "user", "content": "Weather in Paris?"}]
+    answer = await gemini.create(**ask, messages=history)
+    assert [b["id"] for b in answer.content] == ["call_1", "call_2"]
+
+    results = [
+        {"type": "tool_result", "tool_use_id": b["id"], "content": "18"} for b in answer.content
+    ]
+    # As it comes back from the conversation saved on disk.
+    history += json.loads(
+        json.dumps(
+            [{"role": "assistant", "content": answer.content}, {"role": "user", "content": results}]
+        )
+    )
+    await gemini.create(**ask, messages=history)
+    assert json.loads(route.calls.last.request.content)["messages"][1]["tool_calls"] == calls
+
+    # The model changed in the middle of the conversation: another provider sees none of it.
+    other = respx.post("https://api.mistral.ai/v1/chat/completions").respond(
+        json={"choices": [{"message": {"content": "ok"}}]}
+    )
+    await build_llm_client("mistral", "k").create(**ask, messages=history)
+    assert b"SigA" not in other.calls.last.request.content
+
+    seen = {}
+
+    class Messages:
+        async def create(self, **kwargs):
+            seen.update(kwargs)
+            raise RuntimeError
+
+    claude = AnthropicClient("sk-test")
+    claude._messages = Messages()
+    with pytest.raises(RuntimeError):
+        await claude.create(**ask, messages=history)
+    assert "vendor" not in json.dumps(seen["messages"])
+    assert "vendor" in json.dumps(history)
+
+
+def test_what_a_message_asks_back_is_kept_with_its_first_block():
+    details = [{"type": "reasoning.encrypted", "data": "abc"}]
+    message = {"content": "Let me look.", "reasoning_details": details}
+    message["tool_calls"] = [signed_call("c", "SigB")]
+    answer = from_chat_choice({"message": message}, "https://openrouter.ai/x")
+    turn = [{"role": "assistant", "content": answer.content}]
+    (sent,) = to_chat_messages(None, turn, "https://openrouter.ai/x")
+    assert sent["reasoning_details"] == details and "SigB" in json.dumps(sent["tool_calls"])
+    (elsewhere,) = to_chat_messages(None, turn, "https://api.example/x")
+    assert set(elsewhere) == {"role", "content", "tool_calls"}
+    assert set(elsewhere["tool_calls"][0]) == {"id", "type", "function"}
+
+
+@respx.mock
+async def test_a_model_that_cannot_see_still_answers_a_conversation():
+    refusal = httpx.Response(400, json={"error": "image input is not supported"})
+    ok = httpx.Response(200, json={"choices": [{"message": {"content": "I can't see it."}}]})
+    route = respx.post(f"{BASE}/chat/completions").mock(side_effect=[refusal, ok])
+    image = {"type": "base64", "media_type": "image/png", "data": "aW1n"}
+    content = [{"type": "image", "source": image}, {"type": "text", "text": "What is this?"}]
+    ask = {"model": "m", "max_tokens": 5, "messages": [{"role": "user", "content": content}]}
+    client = OpenAICompatibleClient(BASE)
+    answer = await client.create(**ask, tools=TOOLS)
+    assert answer.content[0]["text"] == "I can't see it."
+    sent = json.loads(route.calls.last.request.content)["messages"][0]["content"]
+    assert "can't see pictures" in sent and sent.endswith("What is this?")
+    # A call made to look at the picture: a guess would be worse than the error.
+    route.mock(side_effect=[refusal])
+    with pytest.raises(LLMError, match="not supported"):
+        await client.create(**ask)
+
+
 @respx.mock
 async def test_a_request_round_trip():
     route = respx.post(f"{BASE}/chat/completions").respond(

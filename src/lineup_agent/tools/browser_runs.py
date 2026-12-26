@@ -34,6 +34,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from lineup_agent.conversations import Attachment, Conversation
+from lineup_agent.engine import NoApiKey, SubscriptionUnavailable
 from lineup_agent.i18n import strings
 from lineup_agent.llm import LLMClient
 from lineup_agent.tools.base import (
@@ -134,9 +135,12 @@ class BrowserRuns:
         language: str = "en",
         report: Reporter | None = None,
         tracker: Any = None,
+        engine: Any = None,
     ) -> None:
+        """engine: the user's plan, which takes the runs when no API key is set."""
         self.browser = browser
         self.llm = llm
+        self.engine = engine
         self.model = model
         self.max_steps = max(1, max_steps)
         self.language = language
@@ -289,13 +293,18 @@ class BrowserRuns:
         ]
         for step in range(self.max_steps):
             run.steps = step + 1
-            response = await self.llm.create(
-                model=self.model,
-                max_tokens=MAX_TOKENS,
-                system=system,
-                tools=tools,
-                messages=messages,
-            )
+            try:
+                response = await self.llm.create(
+                    model=self.model,
+                    max_tokens=MAX_TOKENS,
+                    system=system,
+                    tools=tools,
+                    messages=messages,
+                )
+            except NoApiKey as exc:
+                if step or self.engine is None or not self.engine.available:
+                    raise ToolError(str(exc)) from exc
+                return await self._on_plan(run, ctx, registry, system, messages)
             content = response.content
             if response.stop_reason == "max_tokens":
                 _add_note(messages[-1], CUT_OFF)
@@ -318,6 +327,33 @@ class BrowserRuns:
             messages=messages,
         )
         return _text_of(response.content)
+
+    async def _on_plan(
+        self,
+        run: BrowserRun,
+        ctx: ToolContext,
+        registry: ToolRegistry,
+        system: str,
+        messages: list[dict[str, Any]],
+    ) -> str:
+        """The run on the user's plan, whose engine calls the tools back one at a time."""
+        run.steps = 0
+
+        async def call(name: str, args: dict[str, Any]) -> tuple[Any, bool]:
+            run.steps += 1
+            ctx.begin_batch()
+            result = await self._call(registry, {"id": "", "name": name, "input": args}, ctx)
+            return result["content"], bool(result.get("is_error"))
+
+        try:
+            turn = await self.engine.run_turn(
+                system, messages, registry, call, max_turns=self.max_steps
+            )
+        except SubscriptionUnavailable as exc:
+            raise ToolError(f"The plan could not take this run: {exc}") from exc
+        if turn.out_of_rounds:
+            run.status, run.error = "stopped", "steps"
+        return turn.text
 
     async def _call(
         self, registry: ToolRegistry, block: dict[str, Any], ctx: ToolContext

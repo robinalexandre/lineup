@@ -349,10 +349,11 @@ rules; with `ENGINE=chatgpt-subscription`, Codex on your ChatGPT plan. A provide
 With the hub, more models are added from the Lineup app and the one that answers is picked
 there, from the next message on ([models.md](docs/models.md)).
 
-A few features need something only some providers have, and say so: web search uses
-Anthropic's own tool with Claude and a search engine of your choice with the others; the
-code sandbox and reading scanned PDFs of a drive need Anthropic's API; coding jobs are run
-by Claude whatever model answers you.
+Files, web search, startup reviews and coding jobs work with every provider: web search uses
+the provider's own tool or a search engine of your choice, a PDF goes as its text and its
+scanned pages to the models that take none, and coding jobs are run by Claude Code, Codex or
+OpenCode, whichever you have a plan or a key for. One feature needs something only one
+provider has, and says so: the code sandbox runs at Anthropic.
 
 ## Development
 

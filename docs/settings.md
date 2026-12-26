@@ -226,7 +226,7 @@ All *(Compose)*; [setup.md, step 4](setup.md#4-reaching-the-agent).
 | `DRIVE_INDEX_HOURS` | `24` | How old the index of file names may get. |
 | `DRIVE_TRASH_DAYS`, `DRIVE_TRASH_MAX_ITEM_MB`, `DRIVE_TRASH_MAX_TOTAL_MB` | `30`, `1024`, `5120` | The local copies of what the agent deletes from a drive. |
 | `DRIVE_CONTENT` | `true` | Search inside the files. |
-| `DRIVE_OCR`, `DRIVE_OCR_MODEL` | `off`, a small model | `model`: scanned PDFs read by the model (Anthropic's API only today). |
+| `DRIVE_OCR`, `DRIVE_OCR_MODEL` | `off`, a small model | `model`: scanned PDFs read by the model, which must see pictures. |
 | `DOCUMENTS_ENABLED` | `true` | PDFs, forms, pages, zips, drawings (the `documents` extra; Pango for the PDFs written from HTML). |
 | `PAPER_SIZE` | `auto` | `a4`, `letter`, or by `HOME_COUNTRY`. |
 | `PDF_FONT_DIR` | DejaVu Sans | A folder of fonts for PDFs, forms and drawings; its family comes first in a PDF. |
@@ -252,7 +252,7 @@ All *(Compose)*; [setup.md, step 4](setup.md#4-reaching-the-agent).
 | Setting | Default | What it does |
 |---|---|---|
 | `WEB_SEARCH_ENABLED` | `true` | Web search. |
-| `WEB_SEARCH_BACKEND` | `auto` | `native` (Anthropic's own tool; Codex's own on a ChatGPT plan), or `duckduckgo`, `searxng`, `brave`, `tavily` with any model. `auto`: `native` with Anthropic or a ChatGPT plan, `duckduckgo` otherwise. |
+| `WEB_SEARCH_BACKEND` | `auto` | `native` (Anthropic's own tool; Codex's own on a ChatGPT plan; the search API of OpenAI, Gemini, Mistral or OpenRouter on their key), or `duckduckgo`, `searxng`, `brave`, `tavily` with any model. `auto`: `native` with Anthropic or a ChatGPT plan, `duckduckgo` otherwise. |
 | `WEB_SEARCH_URL`, `WEB_SEARCH_API_KEY` | unset | Your SearXNG's address; a Brave or Tavily key. |
 | `SEARXNG_SECRET` *(Compose)* | required with `compose/searxng.yml` | The secret of the SearXNG container. |
 | `WEB_SEARCH_MODEL` | a small Claude model with `native`, else `LLM_MODEL` | The model that writes the answer. |
@@ -533,7 +533,7 @@ Everything is under `DATA_DIR`, readable by the agent's user only:
 | `BANKING_STORE_KEY` | unset | A Fernet key that keeps the bank sessions encrypted in `DATA_DIR/banking.json`; required. |
 | `BANKING_CONSENT_DAYS` | `90` | How long a consent asked of the bank lasts (1 to 180 days). |
 | `BANKING_SYNC_MINUTES` | `360` | How often every account is read in the background for the alert rules (many banks allow four unattended reads a day). |
-| `STARTUP_REVIEWS_ENABLED` | `false` | Startup reviews ([startup-reviews.md](startup-reviews.md)): a deal's documents checked on the web, a verdict and a PDF memo; needs the `documents` extra and the Claude subscription or Anthropic's API. |
+| `STARTUP_REVIEWS_ENABLED` | `false` | Startup reviews ([startup-reviews.md](startup-reviews.md)): a deal's documents checked on the web, a verdict and a PDF memo; needs the `documents` extra and, with another model than Claude, web search and web pages on. |
 | `STARTUP_REVIEW_MODEL` | `SUBSCRIPTION_MODEL`, else `LLM_MODEL` | The analyst's model. |
 | `STARTUP_REVIEW_PLATFORM`, `STARTUP_REVIEW_SITES` | unset | The club or platform you invest through, and its sites: only their pages, among the sites you are logged into, and their downloads go with a review, besides the files you send. |
 | `STARTUP_REVIEW_MAX_SEARCHES`, `STARTUP_REVIEW_MAX_FETCHES` | `25`, `20` | The analyst's web searches and pages opened, per review. |
@@ -591,13 +591,14 @@ Everything is under `DATA_DIR`, readable by the agent's user only:
 
 | Setting | Default | What it does |
 |---|---|---|
-| `JOBS_RUNNER` | `off` | `claude_code` (the coder container, on your Claude subscription) or `managed` (Anthropic Managed Agents, on the API). Jobs need a chat channel or `NTFY_URL`. |
+| `JOBS_RUNNER` | `off` | `claude_code` (the coder container: Claude Code, Codex or OpenCode) or `managed` (Anthropic Managed Agents, on the API). Jobs need a chat channel or `NTFY_URL`. |
 | `CODER_URL`, `CODER_TOKEN` | set by `compose/coder.yml`, unset | `claude_code`: where the coder is, and the secret both share. |
-| `JOBS_ENGINE` | `claude` | `claude_code`: who codes in the coder, `claude` (Claude Code on your Claude plan) or `codex` (Codex on your ChatGPT plan or an OpenAI API key). [jobs.md](jobs.md#codex-in-the-coder). |
+| `JOBS_ENGINE` | empty | `claude_code`: who codes in the coder, `claude` (Claude Code on your Claude plan), `codex` (Codex on your ChatGPT plan or an OpenAI API key) or `opencode` (OpenCode on any other provider). Empty: the first of the three you gave what it needs for (`CLAUDE_CODE_OAUTH_TOKEN`; `JOBS_OPENAI_API_KEY` or `ENGINE=chatgpt-subscription`; `JOBS_LLM_API_KEY` or `JOBS_LLM_BASE_URL`), else `claude`. [jobs.md](jobs.md#codex-in-the-coder). |
 | `JOBS_OPENAI_API_KEY` *(Compose)* | unset | `JOBS_ENGINE=codex`: an OpenAI API key for Codex, given to the coder only; unset, the ChatGPT sign-in. |
+| `JOBS_LLM_PROVIDER`, `JOBS_LLM_API_KEY`, `JOBS_LLM_MODEL`, `JOBS_LLM_BASE_URL` *(Compose)* | unset | `JOBS_ENGINE=opencode`: the provider (as `LLM_PROVIDER`), its key, the model, and the address of a server of your own (`/v1`), given to the coder only. [jobs.md](jobs.md#opencode-in-the-coder). |
 | `JOBS_GITHUB_TOKEN` | unset | The coder's GitHub token: its scope is what a job can touch. |
 | `JOBS_GIT_NAME`, `JOBS_GIT_EMAIL` | unset | The identity of the coder's commits. |
-| `JOBS_MODEL_SIMPLE`, `JOBS_MODEL_NORMAL`, `JOBS_MODEL_COMPLEX` | `claude-sonnet-5-6`, `claude-opus-5-6`, `claude-fable-5-2` | `claude_code`: the coder's model by complexity; with `JOBS_ENGINE=codex`, a Claude model means Codex's own default. |
+| `JOBS_MODEL_SIMPLE`, `JOBS_MODEL_NORMAL`, `JOBS_MODEL_COMPLEX` | `claude-sonnet-5-6`, `claude-opus-5-6`, `claude-fable-5-2` | `claude_code`: the coder's model by complexity; with Codex, a Claude model means Codex's own default, and with OpenCode `JOBS_LLM_MODEL`. |
 | `JOBS_PROGRESS_UPDATES` | `false` | You hear of a job only when it ends or waits for your answer; `true` adds a ⏳ line about each quarter of its estimate. |
 | `CODER_MAX_BUDGET_USD`, `CODER_RC_NAME`, `CODER_SYNC_REPOS` *(Compose)* | `15`, `Home agent code`, `false` | `claude_code`: runaway guard per job; Remote Control's name and whether repositories are kept cloned. |
 | `CODER_AUTO_PAIR` | `true` | `claude_code`: with the hub on and `PUBLIC_URL` in https, the agent pairs the coder's session uploader and runner with the hub, turns the runner on and allows its cloned repositories ([sessions.md](sessions.md)); `false` leaves the pairing to you. |

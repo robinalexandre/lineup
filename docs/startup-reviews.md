@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **What it does** | Reviews a startup you may invest in: an analyst run reads the deal's documents (deck, business plan, financial model, terms, captures of the deal's page), checks the claims, the market, the competitors and the state of the technology on the web, and sends a verdict (invest, dig deeper, pass) with a PDF memo in the chat a few minutes later. Compares deals reviewed earlier and splits a budget between them. An analysis for you: it never invests, signs or pays. |
-| **What you need** | The `documents` extra (the memo is a PDF; the Docker image has it), and the Claude subscription (`ENGINE=subscription`) or Anthropic's API (`LLM_PROVIDER=anthropic`): the analyst needs web search and web fetch. A chat, or `NTFY_URL` for the verdict alone. Optional: the [remote browser](browser.md), to read a deal on the platform you invest through. |
+| **What you need** | The `documents` extra (the memo is a PDF; the Docker image has it), and any model: Claude brings its own web search and web fetch; the others need the assistant's web search and web pages on ([web.md](web.md)), and a [search key](web.md#search) makes them dependable. A chat, or `NTFY_URL` for the verdict alone. Optional: the [remote browser](browser.md), to read a deal on the platform you invest through. |
 | **Settings** | `STARTUP_REVIEWS_ENABLED`, `STARTUP_REVIEW_MODEL`, `STARTUP_REVIEW_PLATFORM`, `STARTUP_REVIEW_SITES`, `STARTUP_REVIEW_MAX_SEARCHES`, `STARTUP_REVIEW_MAX_FETCHES`; the wizard's `startups` item, or the app's switch and Configure sheet. |
 | **Check it works** | The startup log says `startup reviews: on`; `review_startup` and `compare_startups` are in its tools. Send a deck and ask "should I invest in this startup?": the agent says it started, and a 📈 line with the memo comes a few minutes later. |
-| **Verified** | Ported from a private deployment, where it ran on real deals through the subscription and the API. From this repository it ran only against a scripted model and a scripted subscription run, never against the real services. |
+| **Verified** | Ported from a private deployment, where it ran on real deals through the subscription and the API. From this repository it ran only against a scripted model and a scripted subscription run, never against the real services; with another model than Claude, against stand-ins only. |
 
 "Should I invest in this startup?", "compare these three deals and split 5 000 between
 them": the agent hands the documents to a separate analyst run and goes on with the
@@ -27,8 +27,11 @@ STARTUP_REVIEW_SITES=club.example.com        # optional: its sites
    screens), Word, Excel, PowerPoint and OpenDocument files as their text.
 2. What the deal's page says (round, valuation, minimum ticket, the platform's own
    analysis) goes with them, as the agent copied it.
-3. The analyst runs in the background, on the Claude subscription first, else on
-   Anthropic's API, with web search and web fetch: the company register, the founders'
+3. The analyst runs in the background, on your plan first, else on the API, with web search
+   and web fetch (Claude's own, or the assistant's for any other model: each search and page
+   in a request of its own, only at addresses the documents, a search or a page gave, and no
+   further than the documents and the searches' sources once a page looks hostile): the
+   company register, the founders'
    past, press, customers, patents, competitors and their funding, market size from other
    sources than the deck. It scores an eight-part grid (team, problem, technology, market,
    competition, traction and financials, deal, risks), says for each key claim whether it

@@ -43,8 +43,10 @@ from lineup_agent.hub import (
 )
 from lineup_agent.hub_messages import localize
 from lineup_agent.hub_store import iso
+from lineup_agent.llm import WEB_SEARCH_PROVIDERS
 from lineup_agent.picture_notes import pictures_repo
 from lineup_agent.service_switches import ServiceSwitches
+from lineup_agent.tools.documents import can_write_pdfs
 from lineup_agent.vaults import bitwarden_ready, onepassword_ready
 
 log = logging.getLogger(__name__)
@@ -181,6 +183,15 @@ def _memory_notes_ready(settings: Settings) -> bool:
     notes repository."""
     where = kb_store.on_server(settings) or settings.notes_on
     return where and settings.memory_store != "off"
+
+
+def _startup_reviews_ready(settings: Settings) -> bool:
+    """What main.build_startup_reviews needs besides its switch: PDFs for the memos, and the
+    web, which Claude brings and the other models read through the assistant's tools."""
+    web = settings.llm_provider in WEB_SEARCH_PROVIDERS or (
+        settings.web_search_enabled and settings.web_pages_enabled
+    )
+    return web and can_write_pdfs()
 
 
 def _kb_pictures_ready(settings: Settings) -> bool:
@@ -344,13 +355,16 @@ FEATURES: tuple[Feature, ...] = (
         ),
         paths=("/handoffs/*/assistant", "/handoffs/*/scope"),
         not_in_app=_about(
-            "Coding jobs run in a container of their own or at Anthropic, set up on the server "
-            "with scripts/jobs_setup.py.",
-            "Les tâches de code tournent dans leur propre conteneur ou chez Anthropic, "
-            "installés sur le serveur avec scripts/jobs_setup.py.",
-            "Los trabajos de código se ejecutan en su propio contenedor o en Anthropic, "
-            "instalados en el servidor con scripts/jobs_setup.py.",
-            "编程任务在独立容器或 Anthropic 上运行，需在服务器上用 scripts/jobs_setup.py 设置。",
+            "Coding jobs run in a container of their own on the server, with Claude Code, "
+            "Codex or OpenCode: run its setup wizard (python scripts/setup.py).",
+            "Les tâches de code tournent dans leur propre conteneur sur le serveur, avec "
+            "Claude Code, Codex ou OpenCode : lance son assistant de configuration "
+            "(python scripts/setup.py).",
+            "Los trabajos de código se ejecutan en su propio contenedor en el servidor, con "
+            "Claude Code, Codex u OpenCode: ejecuta su asistente de configuración "
+            "(python scripts/setup.py).",
+            "编程任务在服务器上的独立容器中运行，使用 Claude Code、Codex 或 OpenCode：请运行其"
+            "配置向导（python scripts/setup.py）。",
         ),
     ),
     Feature(
@@ -1265,10 +1279,10 @@ FEATURES: tuple[Feature, ...] = (
             "zh": "初创公司分析",
         },
         _wizard(
-            "Needs STARTUP_REVIEWS_ENABLED and the documents extra",
-            "Il faut STARTUP_REVIEWS_ENABLED et l'extra documents",
-            "Necesita STARTUP_REVIEWS_ENABLED y el extra documents",
-            "需要 STARTUP_REVIEWS_ENABLED 和 documents 扩展",
+            "Needs the documents extra, and web search and web pages turned on",
+            "Il faut l'extra documents, ainsi que la recherche et les pages web activées",
+            "Necesita el extra documents, y la búsqueda y las páginas web activadas",
+            "需要 documents 扩展，并开启网页搜索和网页阅读",
         ),
         _about(
             "A deal's documents checked on the web: a verdict and a PDF memo.",
@@ -1276,7 +1290,8 @@ FEATURES: tuple[Feature, ...] = (
             "Los documentos de una operación verificados en la web: veredicto y memorando PDF.",
             "在网上核实项目文件：给出结论和 PDF 备忘录。",
         ),
-        runs=lambda s: s.startup_reviews_enabled,
+        requires=_startup_reviews_ready,
+        runs=lambda s: s.startup_reviews_enabled and _startup_reviews_ready(s),
     ),
     Feature(
         "car",
