@@ -352,6 +352,30 @@ def test_a_header_that_is_only_named_hides_nothing_else(name, size):
     assert said == expected
 
 
+@pytest.mark.parametrize("stalled", [False, True])
+@pytest.mark.parametrize("numbers", [False, True])
+def test_a_key_drawn_by_an_editor_is_masked_and_its_screen_is_not(numbers, stalled):
+    body = ["MIIEowIBAAKCAQEAuSU" + "xTq7Rz2Lw9" * 4, *CUT_KEY]
+    rows = [HEADER, *body, "-----END RSA PRIVATE KEY-----", "~"]
+    drawn = [f"{n:3d} {row}" if numbers else row for n, row in enumerate(rows, 1)]
+    screen = "".join(f"\x1b[{n};1H\x1b[K{row}" for n, row in enumerate(drawn, 1))
+    printed = f"\x1b[?1049h\x1b[H{screen}\x1b[?1049l{PROMPT}ls\r\nREADME.md\r\n{PROMPT}"
+    for cut in range(len(printed)):
+        said = said_of([printed[:cut], printed[cut:]], stalled)
+        for row in body:
+            assert not any(row[at : at + 8] in said for at in range(len(row) - 7)), (cut, said)
+        assert said.endswith(f"~\x1b[?1049l{PROMPT}ls\r\nREADME.md\r\n{PROMPT}"), (cut, said)
+        assert all(f"\x1b[{n};1H" in said for n in range(2, len(rows) + 1)), (cut, said)
+
+
+@pytest.mark.parametrize("end", ["$", "+"])
+def test_a_key_line_of_letters_first_waits_behind_a_decorated_header(end):
+    row = "MIIEowIBAAKCAQEAuSU" + "xTq7Rz2Lw9" * 4
+    printed = f"{HEADER}{end}\r\n {row}{end}\r\n"
+    for cut in range(1, len(printed)):
+        assert row[:8] not in said_of([printed[:cut], printed[cut:]], False), cut
+
+
 def test_a_key_line_behind_a_log_s_words_stays_hidden():
     lines = [HEADER, *CUT_KEY, "Qw==", "-----END RSA PRIVATE KEY-----"]
     printed = "".join(f"Dec 26 03:20 host the app wrote: {line}\r\n" for line in lines)

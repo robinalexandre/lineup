@@ -4586,7 +4586,13 @@ _ROLLOUT = re.compile(
 CODEX_SHELL_TOOLS = frozenset({"shell", "shell_command", "exec_command", "local_shell_call"})
 CODEX_EDIT_TOOLS = frozenset({"apply_patch"})
 _PATCH_FILE = re.compile(r"^\*\*\* (?:Update|Add|Delete) File: (.+)$", re.MULTILINE)
-_EXIT_CODE = re.compile(r"\AExit code: (-?[0-9]+)")
+# An output starts with "Exit code: N", or with some facts, one per line, then "Output:".
+_EXIT_CODE = re.compile(
+    r"\A(?:Exit code: (-?[0-9]+)|(?:(?!Output:).*\n)*?Process exited with code (-?[0-9]+)$)",
+    re.MULTILINE,
+)
+MAX_CODEX_CALLS = 20
+MAX_APP_PROMPTS = 50
 
 
 def codex_thread_of(name: str) -> str | None:
@@ -4620,6 +4626,30 @@ def remember_codex_id(paths: Paths, session_id: str, thread_id: str) -> None:
     known[session_id] = thread_id
     private_dir(paths.home)
     write_json(paths.codex_ids, dict(list(known.items())[-5000:]))
+
+
+def prompt_mark(text: str) -> str:
+    return hashlib.sha256(text.strip().encode("utf-8", "replace")).hexdigest()[:24]
+
+
+def app_prompts(paths: Paths) -> dict[str, list[str]]:
+    """The marks of the messages the runner gave each Codex thread for the app."""
+    data = read_json(paths.home / "codex-prompts.json", {})
+    return {
+        thread: [mark for mark in marks if isinstance(mark, str)]
+        for thread, marks in (data if isinstance(data, dict) else {}).items()
+        if isinstance(marks, list)
+    }
+
+
+def remember_app_prompt(paths: Paths, thread_id: str, text: str) -> None:
+    """Kept by the runner, which gives Codex a message through ``codex exec`` as a script
+    does: without it, nothing in the rollout tells the two apart."""
+    known, mark = app_prompts(paths), prompt_mark(text)
+    marks = [m for m in known.pop(thread_id, []) if m != mark]
+    known[thread_id] = [*marks, mark][-MAX_APP_PROMPTS:]
+    private_dir(paths.home)
+    write_json(paths.home / "codex-prompts.json", dict(list(known.items())[-500:]))
 
 
 def codex_rollouts_by_account(
@@ -4660,6 +4690,7 @@ def discover_codex(paths: Paths, days: list[str] | None = None) -> list[Source]:
     """Codex's threads (of the folders ``days``, when given), each under the id the hub knows
     it by: the hub's own for a session the runner started from the app, else the thread's id."""
     named = {thread: session for session, thread in codex_ids(paths).items()}
+    prompts = app_prompts(paths)
     found = []
     for thread, (path, root, account) in codex_rollouts_by_account(paths, days).items():
         key = "codex/" + path.relative_to(root).as_posix()
@@ -4669,7 +4700,10 @@ def discover_codex(paths: Paths, days: list[str] | None = None) -> list[Source]:
             # Codex may still be telling the runner the name of a thread it started: seen a
             # moment later, it is under the id the hub gave it.
             continue
-        found.append(Source(path, key, session_id, "main", None, "codex", native, account))
+        source = Source(path, key, session_id, "main", None, "codex", native, account)
+        if thread in prompts:
+            source.facts["app_prompts"] = prompts[thread]
+        found.append(source)
     return found
 
 
@@ -4724,6 +4758,7 @@ def _fold_codex_session(payload: dict[str, Any], meta: dict[str, Any]) -> None:
             meta[name] = value
     if isinstance(source, str) and source:
         meta["entrypoint"] = "cli" if source == "cli" else f"codex-{source}"[:40]
+    meta["codex_items"] = payload.get("history_mode") == "paginated"
     git = payload.get("git")
     branch = git.get("branch") if isinstance(git, dict) else None
     if isinstance(branch, str) and branch:
@@ -4836,7 +4871,7 @@ def _codex_ok(output: Any) -> bool:
         return True
     found = _EXIT_CODE.match(text)
     if found:
-        return found.group(1) == "0"
+        return (found.group(1) or found.group(2)) == "0"
     with contextlib.suppress(ValueError, RecursionError):
         data = json.loads(text)
         metadata = data.get("metadata") if isinstance(data, dict) else None
@@ -4844,6 +4879,36 @@ def _codex_ok(output: Any) -> bool:
         if isinstance(code, int) and not isinstance(code, bool):
             return code == 0
     return True
+
+
+def _codex_item(payload: dict[str, Any], ctx: dict[str, Any]) -> list[dict[str, Any]]:
+    """The calls a finished turn item stands for. Most models only have an ``exec`` tool, a
+    script that calls the others: what those did is in their items alone, a command or files
+    changed. The item of a call the rollout holds itself only says whether it worked."""
+    item = payload.get("item") if payload.get("type") == "item_completed" else None
+    if not isinstance(item, dict) or item.get("type") not in ("CommandExecution", "FileChange"):
+        return []
+    code = item.get("exit_code")
+    ok = code == 0 if _integer(code) else item.get("status") == "completed"
+    calls, name = ctx.get("calls") or {}, str(item.get("id"))
+    if name in calls:
+        calls[name] = ok
+        return []
+    if "scripts" not in ctx or item.get("source") == "user_shell":
+        return []
+    ctx["scripts"] = dict.fromkeys(ctx["scripts"], True)
+    if item["type"] == "CommandExecution":
+        line = _shell_line(item.get("command"))
+        return [_codex_call("Bash", {"command": line} if line else {}, ok)]
+    changes = item.get("changes")
+    files = sorted(changes) if isinstance(changes, dict) else []
+    return [_codex_call("Edit", {"file_path": path}, ok) for path in files]
+
+
+def _codex_call(name: str, tool_input: dict[str, Any], ok: bool) -> dict[str, Any]:
+    """A call already over: no result line follows, so it has no id to be matched by."""
+    tool = {"id": None, "name": name, "label": _label(tool_input)}
+    return {"role": "assistant", "kind": "tool", "tool": tool, "ok": ok}
 
 
 def _codex_plan(payload: dict[str, Any], meta: dict[str, Any], line: int) -> None:
@@ -4870,7 +4935,8 @@ def convert_codex(
     entry: Any, line: int, ctx: dict[str, Any], meta: dict[str, Any], sidechain: bool = False
 ) -> dict[str, Any] | None:
     """One rollout line as at most one message, in the shape ``convert`` gives a Claude
-    Code line; folds the thread's facts into meta."""
+    Code line; folds the thread's facts into meta. A change of several files is a call per
+    file: the first here, the others with the next lines that say nothing."""
     if not isinstance(entry, dict) or not isinstance(entry.get("payload"), dict):
         return None
     kind, payload = entry.get("type"), entry["payload"]
@@ -4894,7 +4960,9 @@ def convert_codex(
             text, images = typed[0], typed[1]
             if not text.strip() and not images:
                 return None
-            who = "sdk" if str(meta.get("entrypoint") or "").startswith("codex-exec") else "human"
+            script = str(meta.get("entrypoint") or "").startswith("codex-exec")
+            from_app = script and prompt_mark(text) in (meta.get("app_prompts") or ())
+            who = "sdk" if script and not from_app else "human"
             if not ctx.get("prompted"):
                 ctx["prompted"] = True
                 meta["scripted_hint"] = False
@@ -4910,29 +4978,41 @@ def convert_codex(
                 "role": "assistant",
                 "kind": "text",
                 "text": clean(answer),
-                "message_id": f"codex-{line}",
-                "block": 0,
             }
+        else:
+            calls = [{**call, "ts": base["ts"]} for call in _codex_item(payload, ctx)]
+            if calls:
+                ctx["more"] = (ctx.get("more") or []) + calls
     elif kind == "response_item":
         _codex_plan(payload, meta, line)
-        tool = codex_tool(payload)
-        if tool is not None:
+        tool, called = codex_tool(payload), str(payload.get("call_id"))
+        if tool is not None and tool[0] == "exec" and meta.get("codex_items"):
+            ctx["scripts"] = {**(ctx.get("scripts") or {}), called: False}
+        elif tool is not None:
             name, tool_input = tool
+            known = {**(ctx.get("calls") or {}), called: None}
+            ctx["calls"] = dict(list(known.items())[-MAX_CODEX_CALLS:])
             message = {
                 "role": "assistant",
                 "kind": "tool",
                 "tool": {"id": payload.get("call_id"), "name": name, "label": _label(tool_input)},
-                "message_id": f"codex-{line}",
-                "block": 0,
             }
         elif payload.get("type") in ("function_call_output", "custom_tool_call_output"):
-            message = {
-                "role": "tool",
-                "kind": "result",
-                "tool_use_id": payload.get("call_id"),
-                "ok": _codex_ok(payload.get("output")),
-            }
-    return {**base, **message} if message else None
+            ok = (ctx.get("calls") or {}).get(called)
+            ok = _codex_ok(payload.get("output")) if ok is None else ok
+            shown = (ctx.get("scripts") or {}).pop(called, None)
+            if shown is None:
+                call_id = payload.get("call_id")
+                message = {"role": "tool", "kind": "result", "tool_use_id": call_id, "ok": ok}
+            elif not shown:
+                message = _codex_call("exec", {}, ok)
+    if message is None and ctx.get("more"):
+        message = ctx["more"].pop(0)
+    if message is None:
+        return None
+    if message["role"] == "assistant":
+        message = {**message, "message_id": f"codex-{line}", "block": 0}
+    return {**base, **message}
 
 
 def count_codex_usage(entry: Any, line: int, meta: dict[str, Any]) -> dict[str, Any] | None:
@@ -8175,6 +8255,7 @@ WATCH_EVERY = 15.0
 # A transcript that keeps growing is sent this often; the end of a turn is sent at once.
 WATCH_UPLOAD_GAP = 45.0
 WATCH_RETRY = 60.0
+MAX_HURRIED = 3
 # How long after its last line a turn still counts as going on (the hub's own limit), and how
 # late the end of one this program never saw begin is still said.
 WORKING_FOR = 600.0
@@ -8376,6 +8457,8 @@ class AgentWatch:
         self.marks: Any = None
         # The ends of turns the hub was not told yet.
         self.untold: set[str] = set()
+        # In how many uploads each transcript that changed went.
+        self.tried: dict[str, int] = {}
 
     def _refresh(self, now: float) -> set[str]:
         """Brings ``sources`` up to date; the keys of those to look at. Every transcript now and
@@ -8441,8 +8524,11 @@ class AgentWatch:
         self.untold &= self.sources.keys()
         self.waiting = self.waiting or bool(changed)
         gap = WATCH_UPLOAD_GAP if changed else WATCH_RETRY
-        if self.waiting and (first or ended or not 0 <= now - self.sent_at < gap):
+        due = first or ended or not 0 <= now - self.sent_at < gap
+        if self.waiting and (due or self._unheard_of(changed, now)):
             self.sent_at = now
+            for source in changed:
+                self.tried[source.key] = self.tried.get(source.key, 0) + 1
             self.send()
             self.waiting = self._left(sources, now)
 
@@ -8486,6 +8572,25 @@ class AgentWatch:
         if state != "working" and told.get("reason") in _TOLD_LATER:
             self.untold.add(source.key)
         return state != "working" and told["ok"]
+
+    def _unheard_of(self, changed: list[Source], now: float) -> bool:
+        """Whether one of the transcripts just written is new to the hub: it goes at once, so
+        its session shows. Again, a few times, when it was read and had nothing to send yet;
+        never when the hub did not take it."""
+        new = [
+            source
+            for source in changed
+            if now - self.seen[source.key][0] < WATCH_UPLOAD_GAP
+            if self.tried.get(source.key, 0) < MAX_HURRIED
+        ]
+        if not new:
+            return False
+        state = load_state(self.paths)
+        records = [(s, state["streams"].get(s.key)) for s in _without(new, state)]
+        return any(
+            not record.get("sent") if record else source.key not in self.tried
+            for source, record in records
+        )
 
     def _left(self, sources: list[Source], now: float) -> bool:
         """Whether something still waits to be sent (the hub was away, the send was cut)."""

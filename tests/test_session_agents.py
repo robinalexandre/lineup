@@ -125,6 +125,73 @@ def test_a_paginated_rollout_reads_its_turn_items(tmp_path):
     assert usage == []
 
 
+def test_what_a_code_mode_script_did_is_read_from_its_items(tmp_path):
+    messages, _, _ = read(rollout(tmp_path, "rollout-code-mode.jsonl"))
+    folder = "/Users/sam/dev/widgets"
+    calls = [(m["tool"]["name"], m["tool"]["label"], m.get("ok")) for m in messages if "tool" in m]
+    assert calls == [
+        ("Bash", "ls", True),
+        ("Bash", "npm test", False),
+        ("Edit", f"{folder}/notes/a.txt", True),
+        ("Edit", f"{folder}/notes/b.txt", True),
+        ("Edit", f"{folder}/total.py", True),
+        # A call of its own, whose item is the same command: once, its result on its own line.
+        ("Bash", "make lint", None),
+        # A script that called nothing we know.
+        ("exec", None, True),
+    ]
+    results = [m for m in messages if m["kind"] == "result"]
+    assert [(m["tool_use_id"], m["ok"]) for m in results] == [("call_2", False)]
+    lines = [m["line"] for m in messages]
+    assert lines == sorted(set(lines)), "a line is one message"
+    assert "1 failing" not in json.dumps(messages) and "x = 2" not in json.dumps(messages)
+
+
+def test_an_exec_call_of_a_rollout_without_items_stays_as_it_was(tmp_path):
+    path = rollout(tmp_path, "rollout-code-mode.jsonl")
+    path.write_text(path.read_text().replace('"history_mode": "paginated"', '"x": 1'))
+    messages, _, _ = read(path)
+    assert [m["tool"]["id"] for m in messages if "tool" in m] == ["call_1", "call_2", "call_3"]
+    assert [m["tool_use_id"] for m in messages if m["kind"] == "result"] == [
+        "call_1",
+        "call_2",
+        "call_3",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("output", "ok"),
+    [
+        ("Exit code: 0\nWall time: 1\nOutput:\nx", True),
+        ("Exit code: 3\nOutput:\nx", False),
+        ("Chunk ID: a\nWall time: 0.1 seconds\nProcess exited with code 0\nOutput:\nx", True),
+        ("Chunk ID: a\nWall time: 0.1 seconds\nProcess exited with code 12\nOutput:\nx", False),
+        ("Chunk ID: a\nOutput:\nProcess exited with code 1\n", True),
+    ],
+)
+def test_an_output_s_exit_code_is_read_in_both_forms(output, ok):
+    assert su._codex_ok(output) is ok
+
+
+def test_a_message_the_runner_gave_codex_for_the_app_is_the_user_s(codex_files):
+    paths = codex_files.paths
+    rollout(paths.codex, "rollout-code-mode.jsonl")
+
+    def origin() -> str:
+        source = su.discover_codex(paths)[0]
+        run = su.Run(None, "mac", None)
+        return su._read_batch(source, {**su._fresh(source), "meta": source.facts}, run, 50)[0][0][
+            "origin"
+        ]
+
+    assert origin() == "sdk", "a script's"
+    su.remember_app_prompt(paths, THREAD, "Something else")
+    assert origin() == "sdk", "the same session, another message"
+    su.remember_app_prompt(paths, THREAD, "Tidy the notes\n")
+    assert origin() == "human"
+    assert "Tidy" not in (paths.home / "codex-prompts.json").read_text()
+
+
 def test_a_sub_agent_s_thread_is_never_a_session(tmp_path):
     messages, usage, _ = read(rollout(tmp_path, "rollout-subagent.jsonl"))
     assert messages == [] and usage == []
@@ -514,6 +581,8 @@ def test_a_codex_session_runs_end_to_end_and_can_be_answered(codex_paired, hub, 
     # The hub's id names Codex's thread from now on, for the uploader and the next message.
     assert su.codex_ids(codex_paired.paths) == {NEW: THREAD}
     assert uploads and not list(codex_paired.runs.glob("codex-*.json"))
+    # The message is known as the app's, by its mark alone.
+    assert su.app_prompts(codex_paired.paths) == {THREAD: [su.prompt_mark(done["text"])]}
 
 
 def test_a_message_to_a_codex_session_resumes_its_thread(codex_paired, hub, repo, fake_codex):

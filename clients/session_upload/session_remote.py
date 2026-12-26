@@ -5166,6 +5166,10 @@ class CodexRun(Live):
         if not SESSION_ID.fullmatch(thread) or self.thread_id == thread:
             return
         self.thread_id = thread
+        if self.first.command.get("coordinator") is None:
+            # Before the id: from then on the uploader reads the thread.
+            text = str(self.first.command.get("text") or "")
+            su.remember_app_prompt(self.runner.paths, thread, text)
         if thread != self.session_id:
             su.remember_codex_id(self.runner.paths, self.session_id, thread)
         self._save_thread()
@@ -10969,13 +10973,17 @@ _TERMINAL_UNFINISHED = re.compile(
 _ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?")
 # A program that draws its screen: the alternate one, or the cursor sent to a place.
 _SCREEN = re.compile(r"\x1b\[(?:\?(?:1049|1047|47)[hl]|[0-9;]*[Hfd])")
+_DRAWN_BREAK = re.compile(rf"\n|{_SCREEN.pattern}")
+_STYLE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
 # A private key: the shared redaction's own header and END lines. The header opens one only at
 # the end of its line (colours aside): in the middle of one it is only named.
 _KEY_HEAD = re.compile(
     rf"(?P<header>{su._PEM_BEGIN}|Private-Lines:[ \t]*[0-9]+)"
     rf"(?:[ \t\r]|\x1b\[[0-9;]*[mK])*{su._KEY_BREAK}"
 )
-_KEY_DRAWN = re.compile(rf"{su._PEM_BEGIN}(?:\x1b\[[0-9;]*[mK])*(?={_SCREEN.pattern})")
+_KEY_DRAWN = re.compile(
+    rf"(?P<header>{su._PEM_BEGIN}(?:\x1b\[[0-9;]*[mK])*)(?P<move>{_SCREEN.pattern})"
+)
 _KEY_END = re.compile(rf"{su._PEM_END_LINE}|Private-MAC:[^\n]*\n")
 # What is no key's in a line: a digest, names and the paths they make, a sentence's words.
 _NAMES = re.compile(r"/?(?:(?:[A-Z]?[a-z]+)+[0-9]{0,4}/?)+")
@@ -11042,6 +11050,7 @@ class TerminalStream:
         # whether that one already showed a run of base64, and the lines that may be no key's.
         self.header = self.key = self.aside = ""
         self.key_seen = False
+        self.drawn = 0  # after a header drawn on a screen: how many lines may hold no key
 
     def feed(self, raw: bytes, now: float) -> str:
         said, text = [], self.decoder.decode(raw)
@@ -11050,13 +11059,18 @@ class TerminalStream:
                 shown, text = self._in_key(text, now)
                 said.append(shown)
                 continue
+            if self.drawn:
+                shown, text = self._in_drawn_key(text, now)
+                said.append(self._judge(self.line + self.held + shown, now))
+                continue
             whole = self.line + self.held + text
             named = _KEY_DRAWN.search(whole)
-            if named and named.end() >= len(self.line):
+            if named and named.end("move") > len(self.line):
                 # The shared rules would take the cursor's move for the key's first line.
-                said.append(self._release(whole[: named.end()]))
-                self.held = self.line = self.shown = ""
-                text = whole[named.end() :]
+                cut = max(named.end("header"), len(self.line))
+                said += [self._release(whole[:cut]), whole[cut : named.end("move")]]
+                self.held = self.line = self.shown = self.key = ""
+                self.drawn, text = KEY_OTHER_LINES, whole[named.end("move") :]
                 continue
             head = _open_key(whole)
             # Its line's end may come in a later read: the header is masked meanwhile.
@@ -11097,12 +11111,37 @@ class TerminalStream:
                 return self._leave_key(""), text + rest
         if drawn:
             said = self._leave_key("" if self.key_seen or _holds_key(line) else line)
-            self.line = self.shown = ""
+            self.line = self.shown = self.key = ""
+            self.drawn = KEY_OTHER_LINES
             return said, rest
         if len(line) > TERMINAL_HOLD_MAX:
             self.key_seen = self.key_seen or _holds_key(line)
         self.key, self.held_at = line[-TERMINAL_HOLD_MAX:], now
         return "", ""
+
+    def _in_drawn_key(self, text: str, now: float) -> tuple[str, str]:
+        """``text`` after a header a program drew on its screen, where a move of the cursor ends
+        a line: the lines that hold a key masked, all else as it is, and what is left once the
+        END line came, or a few lines in a row that hold none."""
+        text, waiting, said = self.key + text, bool(self.key), ""
+        self.key = ""
+        while self.drawn and text:
+            ended = _DRAWN_BREAK.search(text)
+            if not ended and len(text) <= TERMINAL_HOLD_MAX:
+                self.key = text
+                self.held_at = self.held_at if waiting else now
+                return said, ""
+            line, ending = (text[: ended.start()], ended.group()) if ended else (text, "")
+            text = text[ended.end() :] if ended else ""
+            over = _KEY_END.search(line)
+            if over or _holds_key(line) or re.search(su._PEM_BEGIN, line):
+                # The END line too: the shared rules would take all before it for the key.
+                line = "".join(_STYLE.findall(line)) + su.MASK
+                self.drawn = 0 if over else KEY_OTHER_LINES
+            elif _ANSI.sub("", line).strip():
+                self.drawn -= 1
+            said += line + ending
+        return said, text
 
     def _leave_key(self, tail: str) -> str:
         whole = self.header + self.aside + tail
@@ -11113,6 +11152,9 @@ class TerminalStream:
     def _judge(self, whole: str, now: float) -> str:
         word = max(whole.rfind(blank) for blank in " \t\r\n") + 1
         opening = _TERMINAL_OPEN.search(whole[word:])
+        if not opening and re.search(su._PEM_BEGIN, whole):
+            # A key's line may start with letters only.
+            opening = re.search(r"[A-Za-z0-9+/=]{8,}$", whole[word:])
         cut = word + opening.start() if opening else len(whole)
         # A control sequence, or a written-out line break, cut by the read waits for its end.
         escape = re.search(r"(?:\x1b(?:\[[0-9;?]*)?|\\{1,3}(?:r\\{0,3})?)$", whole)
@@ -11134,6 +11176,10 @@ class TerminalStream:
             if not prompt or not waited or _holds_key(self.key) or _holds_key(self.aside, 12):
                 return ""
             return self._leave_key(self.key)
+        if self.drawn and (force or now - self.held_at >= TERMINAL_FLUSH):
+            # The start of a key's line, or of the END one, keeps waiting for the rest.
+            if not _holds_key(self.key, 4) and "---" not in self.key:
+                self.held, self.key = self.held + self.key, ""
         if not self.held or not (force or now - self.held_at >= TERMINAL_FLUSH):
             return ""
         whole, self.held = self.line + self.held, ""

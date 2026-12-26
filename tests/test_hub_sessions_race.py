@@ -211,6 +211,13 @@ def test_the_tests_result_is_read_from_the_transcript(client, app_token, runner,
         "at": "2026-12-13T10:00:02Z",
     }
     assert shown["runs"][0]["tests"] is None
+    # A command of a Codex script: no id, no result line, its own `ok`.
+    again = {**messages[1], "line": 6, "ts": "2026-12-13T10:00:06Z", "ok": True}
+    again["tool"] = {"id": None, "name": "Bash", "label": "npm test"}
+    body |= {"from_line": 5, "to_line": 6, "messages": [again]}
+    assert client.post(f"{BASE}/sessions/ingest", json=body, headers=bearer(uploader)).is_success
+    shown = get(client, app_token, f"/sessions/remote/races/{found['id']}")["race"]
+    assert shown["runs"][1]["tests"]["ok"] is True
 
 
 def test_keeping_one_stops_the_others_and_merges_nothing(client, app_token, runner):
