@@ -31,7 +31,7 @@ from pathlib import Path
 from typing import Any
 
 from coder.hidden import CODEX_KEY, HIDDEN
-from lineup_agent.engine_cli import CODEX, install
+from lineup_agent.engine_cli import CODEX, codex_catalog, install
 
 WORK = Path(os.environ.get("CODER_WORK", "/work"))
 HOME = Path(os.environ.get("CODEX_HOME", str(WORK / ".codex")))
@@ -73,11 +73,11 @@ def signed_in() -> bool:
     return bool(os.environ.get(API_KEY)) or (HOME / "auth.json").is_file()
 
 
-def argv(codex: Path, *, model: str, resume: str, rules: str) -> list[str]:
+def argv(codex: Path, *, model: str, resume: str, rules: str, catalog: str = "") -> list[str]:
     """`codex exec` for a new session, `codex exec resume` for a follow-up; the prompt
     comes on stdin (a brief may be longer than one argument may be)."""
     flags = ["--json", "--dangerously-bypass-approvals-and-sandbox", "--skip-git-repo-check"]
-    for item in CONFIG:
+    for item in (*CONFIG, *([catalog] if catalog else [])):
         flags += ["-c", item]
     if rules:
         # A TOML basic string: JSON's escapes are TOML's, non-ASCII left as it is.
@@ -173,8 +173,10 @@ async def run_turn(
         model = ""
     codex = await asyncio.to_thread(program)
     await asyncio.to_thread(HOME.mkdir, parents=True, exist_ok=True)
+    # Without it, the model would have no tool to code with (engine_cli.DIRECT_TOOLS).
+    catalog = await asyncio.to_thread(codex_catalog, [str(codex)], environment(), HOME)
     process = await asyncio.create_subprocess_exec(
-        *argv(codex, model=model, resume=resume, rules=rules),
+        *argv(codex, model=model, resume=resume, rules=rules, catalog=catalog),
         cwd=cwd,
         env=environment(),
         stdin=asyncio.subprocess.PIPE,

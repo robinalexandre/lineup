@@ -57,7 +57,7 @@ from lineup_agent.engine import (
     urls_in,
     wire_schema,
 )
-from lineup_agent.engine_cli import Program
+from lineup_agent.engine_cli import InstallError, Program, codex_catalog
 from lineup_agent.pdf_reading import as_blocks, without_pdfs
 from lineup_agent.sign_ins import CHATGPT, REFUSED
 
@@ -88,7 +88,21 @@ OFF = (
     "skill_mcp_dependency_install",
     # The auto-reviewer that may approve a request in the user's place.
     "guardian_approval",
+    # Its "functions.exec": code run by a program of its own, which no item reports.
+    "code_mode",
+    "code_mode_only",
+    "code_mode_host",
 )
+# That program, which Codex looks for beside itself and in its PATH. The install takes Codex
+# alone out of its archive; found all the same, the engine doesn't start (_no_code_mode).
+CODE_MODE_HOST = "codex-code-mode-host"
+# What a model's entry in Codex's list (engine_cli.codex_catalog) would add to the agent's
+# tools whatever OFF says: patching files, sub-agents, tools of its own.
+MODEL_TOOLS = {
+    "apply_patch_tool_type": None,
+    "multi_agent_version": None,
+    "experimental_supported_tools": [],
+}
 # The approval policy that sends every command to the client, given per thread (the config
 # key refuses this value): with Codex 0.174.0, "untrusted" asked even for ls, pwd, cat and
 # echo (each declined here), where "on-request", "never" and the granular policy ran ls
@@ -173,11 +187,15 @@ class WebGuard:
     max_pages: int = MAX_PAGES
     opened: set[str] = field(default_factory=set)
 
-    def check(self, item: dict[str, Any]) -> None:
+    def check(self, item: dict[str, Any], *, over: bool = True) -> None:
+        """over: the item is complete. One being set up says nothing yet of its action, or
+        "other"."""
         action = item.get("action")
         if action is None:
-            return  # a search being set up: its action comes with a later report
+            return
         kind = action.get("type") if isinstance(action, dict) else None
+        if kind == "other" and not over:
+            return
         if kind in SEARCH_ACTIONS:
             return
         if kind not in PAGE_ACTIONS:
@@ -388,6 +406,7 @@ class CodexEngine:
         self._program = program
         # The app-server's command line, given by the tests; the installed Codex otherwise.
         self._command = command
+        self._listing = asyncio.Lock()
         self._clock = clock
         self._turn_seconds = turn_seconds
         self._paused_until = 0.0
@@ -475,10 +494,22 @@ class CodexEngine:
             raise SubscriptionUnavailable("Codex reads only pictures and PDFs here")
         return WEB_SEARCH in builtin
 
-    def _argv(self, web: bool = False) -> list[str]:
+    def _catalog(self) -> str:
+        """The setting with the list of models (blocking), of a plan signed in."""
+        command = self._argv()[: -2 * len(CONFIG)]
+        if command[-1] == "app-server":
+            command.pop()
+        try:
+            return codex_catalog(command, self._env(), self._home, **MODEL_TOOLS)
+        except InstallError as exc:
+            raise SubscriptionUnavailable(str(exc)) from exc
+
+    def _argv(self, web: bool = False, catalog: str = "") -> list[str]:
         settings = [
             LIVE_SEARCH if web and item.startswith("web_search=") else item for item in CONFIG
         ]
+        if catalog:
+            settings.append(catalog)
         flags = [arg for item in settings for arg in ("-c", item)]
         if self._command is not None:
             return [*self._command(), *flags]
@@ -495,11 +526,25 @@ class CodexEngine:
             "RUST_LOG": "error",
         }
 
+    def _no_code_mode(self) -> None:
+        program = Path(self._argv()[0])
+        folders = {program.parent, program.resolve().parent, self._home, self._home / "bin"}
+        folders |= {Path(p) for p in self._env()["PATH"].split(":")}
+        for folder in sorted(folders):
+            if (folder / CODE_MODE_HOST).exists():
+                why = (
+                    f"{folder / CODE_MODE_HOST} lets Codex run code this server can't see: "
+                    "remove it for the ChatGPT plan to answer"
+                )
+                log.error("ChatGPT plan engine not started: %s", why)
+                raise SubscriptionUnavailable(why)
+
     @contextlib.asynccontextmanager
-    async def _codex(self, folder: Path, seconds: float, *, web: bool = False):
+    async def _codex(self, folder: Path, seconds: float, *, web: bool = False, catalog: str = ""):
         self._home.mkdir(parents=True, exist_ok=True, mode=0o700)
+        await asyncio.to_thread(self._no_code_mode)
         process = await asyncio.create_subprocess_exec(
-            *self._argv(web),
+            *self._argv(web, catalog),
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.DEVNULL,
@@ -561,7 +606,10 @@ class CodexEngine:
                 given.append({"type": "localImage", "path": str(picture)})
             # A run of many rounds (a startup review, a long navigation) gets longer.
             seconds = self._turn_seconds + ROUND_SECONDS * max(0, max_turns - USUAL_ROUNDS)
-            async with self._codex(folder, seconds, web=web) as codex:
+            async with self._listing:
+                await asyncio.to_thread(self._no_code_mode)
+                catalog = await asyncio.to_thread(self._catalog)
+            async with self._codex(folder, seconds, web=web, catalog=catalog) as codex:
                 await self._account(codex)
                 started = await codex.call(
                     "thread/start",
@@ -659,7 +707,7 @@ class CodexEngine:
             kind = item.get("type")
             if kind == WEB_SEARCH_ITEM and web is not None:
                 try:
-                    web.check(item)
+                    web.check(item, over=method == "item/completed")
                 except SubscriptionUnavailable as exc:
                     codex.stop_now = True
                     if isinstance(exc, Violation):

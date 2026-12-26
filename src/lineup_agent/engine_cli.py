@@ -17,10 +17,12 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import hashlib
+import json
 import logging
 import os
 import platform
 import shutil
+import subprocess
 import tarfile
 import time
 from collections.abc import Callable, Iterator, Mapping
@@ -162,7 +164,7 @@ def _codex(version: str, pins: dict[str, tuple[str, int, str]]) -> Cli:
 
 
 # https://github.com/openai/codex/releases/tag/rust-v<version>; scripts/engine_pins.py
-# prints a new pin.
+# prints a new pin, and what to check in engine_codex.py before taking it.
 CODEX = _codex(
     "0.174.0",
     {
@@ -188,6 +190,52 @@ CODEX = _codex(
         ),
     },
 )
+
+
+# Codex's list of models gives each the way it gets its tools. "code_mode_only", every
+# model's since late 2026, is one tool that runs code in a program shipped beside Codex
+# (codex-code-mode-host): without it, as installed here, the model is offered no tool at all,
+# neither the client's nor Codex's own. "direct" offers them one by one, as before; Responses
+# Lite, which goes with the first, would replace the hosted web search by a tool of its own.
+DIRECT_TOOLS = {"tool_mode": "direct", "use_responses_lite": False}
+CATALOG_SECONDS = 24 * 3600
+CATALOG_TIMEOUT = 60
+
+
+def codex_catalog(
+    command: list[str], env: Mapping[str, str], folder: Path, **change: object
+) -> str:
+    """The setting that gives Codex its own list of models with the tools offered directly
+    (and ``change``), written in ``folder`` once a day. ``command``: Codex. Blocking."""
+    path = folder / "models-direct.json"
+    program = Path(command[0])
+    with contextlib.suppress(OSError):
+        written = path.stat().st_mtime
+        if time.time() - CATALOG_SECONDS < written > program.stat().st_mtime:
+            return f"model_catalog_json={json.dumps(str(path))}"
+    try:
+        said = subprocess.run(  # noqa: S603 (the pinned program)
+            [*command, "debug", "models"],
+            env=dict(env),
+            cwd=folder,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            timeout=CATALOG_TIMEOUT,
+            check=True,
+        ).stdout
+        models = [{**m, **DIRECT_TOOLS, **change} for m in json.loads(said)["models"]]
+        if not models:
+            raise ValueError("no model")
+    except (OSError, subprocess.SubprocessError, ValueError, LookupError, TypeError) as exc:
+        if not path.is_file():
+            raise InstallError(f"Codex did not give its list of models: {exc!r}") from exc
+        log.warning("Codex did not give its list of models, the last one is kept: %r", exc)
+    else:
+        part = path.with_suffix(".part")
+        part.write_text(json.dumps({"models": models}))
+        part.replace(path)
+    return f"model_catalog_json={json.dumps(str(path))}"
 
 
 def _opencode(version: str, pins: dict[str, tuple[str, int, str]]) -> Cli:

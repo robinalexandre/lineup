@@ -45,6 +45,16 @@ PLATFORMS = (
 CODEX_RELEASE = "https://api.github.com/repos/openai/codex/releases/tags/rust-v{version}"
 OPENCODE_RELEASE = "https://api.github.com/repos/anomalyco/opencode/releases/tags/v{version}"
 OPENCODE_PLATFORMS = ("linux-x64", "linux-arm64")
+CODEX_CHECKS = """
+Before taking a new Codex (src/lineup_agent/engine_codex.py):
+- `codex features list`: every feature that is on and lets it act by itself is in OFF. Code
+  mode (code_mode, code_mode_only, code_mode_host) stays there: what it runs is no item.
+- signed in to a plan, with no codex-code-mode-host beside it, the new Codex calls a tool of
+  the agent's and searches the web: its list of models (`codex debug models`) says how each
+  model gets its tools, which engine_cli.codex_catalog sets back to "direct";
+- the archive still holds Codex alone, and the program that runs code for it is still named
+  codex-code-mode-host (CODE_MODE_HOST);
+- the approval policy still asks for every command, even ls (APPROVAL_POLICY)."""
 CODEX_TARGETS = (
     "x86_64-unknown-linux-musl",
     "aarch64-unknown-linux-musl",
@@ -225,6 +235,8 @@ def main(argv: list[str] | None = None) -> int:
     pins = {"claude-code": claude_code, "codex": codex, "opencode": opencode}
     print(pins[args.program](args.version))
     print("\nThen run `ruff format src/lineup_agent/engine_cli.py`.", file=sys.stderr)
+    if args.program == "codex":
+        print(CODEX_CHECKS, file=sys.stderr)
     return 0
 
 
