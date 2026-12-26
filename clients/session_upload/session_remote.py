@@ -10923,7 +10923,7 @@ TERMINAL_INPUT_WAIT = 20
 TERMINAL_READ = 4096
 TERMINAL_HOLD_MAX = 4096
 TERMINAL_LINE_MAX = 8192  # of the last lines, to redact what comes next
-TERMINAL_KEY_MAX = 65536  # of a private key, masked until its end
+KEY_OTHER_LINES = 5  # after a private key's header, these many lines with no base64: no key
 TERMINAL_FLUSH = 0.25
 TERMINAL_SEND = 32_000
 TERMINAL_OFF = "Terminals are off on this computer: run session_remote.py terminal on there."
@@ -10966,23 +10966,23 @@ _TERMINAL_UNFINISHED = re.compile(
     r"[A-Za-z0-9_+]{20,}$"
     rf"|(?P<mixed>){_TERMINAL_MIXED}{{20,}}$"
 )
-# A private key's first line (its line break may be written out, in JSON), a line inside it
-# and its last one.
-_KEY_BREAK = r"(?:\r*\n|\\r\\n|\\n)"
-_KEY_OPEN = re.compile(
-    r"(?:-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----|Private-Lines: ?[0-9]+)[ \t]*"
-    + _KEY_BREAK
-)
-_KEY_LINE = re.compile(
-    r"[A-Za-z0-9+/=]{12,}|(?:Proc-Type|DEK-Info|Version|Comment|Hash|Charset): [^\r\n]*|"
-)
-_KEY_WORD = re.compile(r"[A-Za-z0-9+/=]+")
-_KEY_PART = re.compile(
-    r"[A-Za-z0-9+/=]*|[A-Z][A-Za-z]*-[A-Za-z]*"
-    r"|(?:Proc-Type|DEK-Info|Version|Comment|Hash|Charset):[^\r\n]*"
-)
-_KEY_CLOSE = re.compile(r"-----END [A-Z0-9 ]{0,60}-----|Private-MAC: ?[0-9a-f]*(?=\s|\\)")
-_KEY_CLOSING = ("-----END ", "Private-MAC:")
+# A private key: the shared redaction's own header and END lines, and what one of its lines
+# holds. Broad on purpose: a long path after a header counts too, and is not shown.
+_KEY_HEAD = re.compile(rf"{su._PEM_BEGIN}|Private-Lines:[ \t]*[0-9]+")
+_KEY_END = re.compile(rf"{su._PEM_END_LINE}|Private-MAC:[^\n]*\n")
+_KEY_RUN = re.compile(r"[A-Za-z0-9+/=]{16,}")
+_KEY_SHORT = re.compile(r"[A-Za-z0-9+/=]{12,}")
+_ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?")
+
+
+def _holds_key(text: str) -> bool:
+    return _KEY_RUN.search(_ANSI.sub("", text)) is not None
+
+
+def _open_key(text: str) -> re.Match[str] | None:
+    """The last private key header of ``text``, when no END follows it."""
+    found = list(_KEY_HEAD.finditer(text))
+    return None if not found or _KEY_END.search(text, found[-1].end()) else found[-1]
 
 
 class TerminalStream:
@@ -10999,65 +10999,60 @@ class TerminalStream:
         self.held_at = 0.0
         self.line = ""  # what was released of the current line, as the shell printed it
         self.shown = ""  # the same, redacted
-        self.key: str | None = None  # inside a private key: what of it is not judged yet
-        self.key_size = 0
+        # Inside a private key: its header, the line being read (its end, when it is long),
+        # whether that one already showed a run of base64, and the lines that may be no key's.
+        self.header = self.key = self.aside = ""
+        self.key_seen = False
 
     def feed(self, raw: bytes, now: float) -> str:
         said, text = [], self.decoder.decode(raw)
         while text:
-            if self.key is not None:
-                masked, text = self._in_key(self.key + text)
-                said.append(masked)
+            if self.header:
+                shown, text = self._in_key(text, now)
+                said.append(shown)
                 continue
             whole = self.line + self.held + text
-            opened = [m.end() for m in _KEY_OPEN.finditer(whole) if m.end() > len(self.line)]
-            if not opened or _KEY_CLOSE.search(whole, opened[-1]):
+            head = _open_key(whole)
+            fresh = head is not None and head.end() > len(self.line)
+            if head is None or not (fresh or _holds_key(whole[head.end() :])):
                 said.append(self._judge(whole, now))
                 break
-            text = whole[opened[-1] :]
-            said.append(self._release(whole[: opened[-1]]))
-            self.held = self.line = self.shown = self.key = ""
-            self.key_size = 0
+            cut = max(head.end(), len(self.line))
+            said.append(self._release(whole[:cut]))
+            self.header, text = head.group(), whole[cut:]
+            self.key = self.aside = self.held = ""
+            self.key_seen = False
         return "".join(said)
 
-    def _in_key(self, text: str) -> tuple[str, str]:
-        """``text`` inside a private key: the mask, said once for all its lines, and what comes
-        after it. What cannot be judged yet waits in ``key``."""
-        said = ""
-        while self.key_size + len(text) < TERMINAL_KEY_MAX or re.search(_KEY_BREAK, text):
-            closed = _KEY_CLOSE.match(text)
-            if closed:
-                said += "" if self.key_size else su.MASK
-                text = text[closed.end() :]
-                break
-            found = re.search(_KEY_BREAK, text)
-            if found is None:
-                last = text.strip().rstrip("\\")
-                if _KEY_PART.fullmatch(last) or any(
-                    last.startswith(c) or c.startswith(last) for c in _KEY_CLOSING
-                ):
-                    self.key = text
-                    return said, ""
-                break
-            line, after = text[: found.start()].strip(), text[found.end() :]
-            if not _KEY_LINE.fullmatch(line):
-                if not _KEY_WORD.fullmatch(line):
-                    break
-                # A key's last line may be short: only what follows tells it from a word.
-                if not after:
-                    self.key = text
-                    return said, ""
-                if not any(c.startswith(after[: len(c)]) for c in _KEY_CLOSING):
-                    break
-            if line and not self.key_size:
-                said += f"{su.MASK}\r\n"
-            if line or self.key_size:
-                self.key_size += found.end()
-            if self.key_size > TERMINAL_KEY_MAX:
-                break
+    def _in_key(self, text: str, now: float) -> tuple[str, str]:
+        """``text`` after a private key's header: what is said of it, and what is left once the
+        key ended. A line with a run of base64 is dropped, whatever its shape. The others wait
+        ``aside``, dropped with the next such line or the END one; a few in a row mean that no
+        key follows, and go through the redaction with the header before them."""
+        text = self.key + text
+        while True:
+            end = _KEY_END.search(text)
+            if end:
+                self.header = self.line = self.shown = ""
+                return "", text[end.end() :]
+            line, broken, after = text.partition("\n")
+            if not broken:
+                self.key_seen = self.key_seen or _holds_key(line)
+                self.key, self.held_at = line[-TERMINAL_HOLD_MAX:], now
+                return "", ""
+            if self.key_seen or _holds_key(line):
+                self.aside, self.key_seen = "\r\n", False
+            else:
+                self.aside += f"{line}\n"
             text = after
-        self.key = None
-        return said, text
+            if self.aside.count("\n") > KEY_OTHER_LINES:
+                return self._leave_key(""), text
+
+    def _leave_key(self, tail: str) -> str:
+        whole = self.header + self.aside + tail
+        self.line, self.shown = self.header, self._safe(self.header)
+        self.header = ""
+        return self._release(whole)
 
     def _judge(self, whole: str, now: float) -> str:
         word = max(whole.rfind(blank) for blank in " \t\r\n") + 1
@@ -11071,6 +11066,15 @@ class TerminalStream:
         return self._release(whole[:cut])
 
     def flush(self, now: float, force: bool = False) -> str:
+        if self.header:
+            # A line that stops on a space is a prompt (the key was cut before its end, or only
+            # named), but after a quote or in what may be the END line.
+            shown = _ANSI.sub("", self.key)
+            prompt = re.fullmatch(r"(?!.*---).*[^\s\"'] ", shown) and not self.key_seen
+            waited = force or now - self.held_at >= TERMINAL_FLUSH
+            if not prompt or not waited or _KEY_SHORT.search(_ANSI.sub("", self.aside)):
+                return ""
+            return self._leave_key(self.key)
         if not self.held or not (force or now - self.held_at >= TERMINAL_FLUSH):
             return ""
         whole, self.held = self.line + self.held, ""

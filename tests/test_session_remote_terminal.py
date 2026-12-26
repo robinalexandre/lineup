@@ -6,12 +6,14 @@ app's close, the shell's exit, its idle limit or the hub's silence."""
 from __future__ import annotations
 
 import os
+import re
 import sys
 import threading
 import time
 
 import pytest
 import test_session_remote as base
+from test_redaction import MUST_MASK
 from test_session_remote import SECRET, SESSION, runner, sr, su
 from test_session_shell import transcript_of
 
@@ -231,44 +233,85 @@ def test_a_secret_that_comes_character_by_character_is_masked(pause):
         assert secret[:8] not in said and secret[8:] not in said, said
 
 
-def body_lines(count: int, short: bool = True) -> list[str]:
-    lines = [f"Zx{number:04d}" + "aB3dE7gH9k" * 5 + "+/Qw3rTy" for number in range(count)]
-    return [*lines, "Qw=="] if short else lines
+def said_of(pieces: list[str], stalled: bool) -> str:
+    stream, said = sr.TerminalStream(), ""
+    for number, piece in enumerate(pieces):
+        said += stream.feed(piece.encode(), number)
+        said += stream.flush(number + 0.9) if stalled else ""
+    return said + stream.flush(9e9, force=True)
 
 
-@pytest.mark.parametrize("size", [1024, 4096, 100, 8192])
-@pytest.mark.parametrize("stalled", [False, True])
-@pytest.mark.parametrize("eol", ["\r\n", "\\n"], ids=["lines", "written out"])
-def test_a_long_private_key_is_masked_to_its_end(size, stalled, eol):
-    lines = body_lines(300)
-    key = ["-----BEGIN RSA PRIVATE KEY-----", *lines, "-----END RSA PRIVATE KEY-----"]
-    printed = f"$ show{eol}{eol.join(key)}{eol}after the key\r\n$ ".encode()
-    assert len(printed) > 2 * sr.TERMINAL_LINE_MAX
-    for shift in (0, 7, 40, 63):
-        stream, said = sr.TerminalStream(), ""
-        starts = [0, *range(shift or size, len(printed), size), len(printed)]
-        for number, (start, end) in enumerate(zip(starts, starts[1:], strict=False)):
-            said += stream.feed(printed[start:end], number)
-            said += stream.flush(number + 0.9) if stalled else ""
-        said += stream.flush(9e9, force=True)
-        assert not any(line in said for line in lines) and "aB3dE7gH9k" not in said
-        assert "Qw==" not in said and 1 <= said.count(su.MASK) <= 2
+# Every private key of the redaction corpus that has its header, and what is of its body.
+KEYS = [
+    (case["text"], [leak for leak in case["leaks"] if "BEGIN" not in leak and "END" not in leak])
+    for case in MUST_MASK
+    if re.search(su._PEM_BEGIN + "|Private-Lines:", case["text"])
+]
+SHAPES = {
+    "as it is": lambda line, number: line,
+    "carriage returns": lambda line, number: f"{line}\r",
+    "coloured": lambda line, number: f"\x1b[33m{line}\x1b[0m\r",
+    "cat -n": lambda line, number: f"{number:6d}\t{line}\r",
+    "grep -n": lambda line, number: f"\x1b[32m{number}\x1b[m\x1b[36m:\x1b[m{line}\r",
+    "quoted": lambda line, number: f'  "{line}\\r\\n" +\r',
+}
+
+
+@pytest.mark.parametrize("shape", SHAPES)
+@pytest.mark.parametrize("stalled", [False, True], ids=["at once", "after the wait"])
+def test_a_private_key_of_the_corpus_is_masked_wherever_the_reads_cut_it(shape, stalled):
+    assert len(KEYS) > 25
+    for key, leaks in KEYS:
+        lines = enumerate(key.split("\n"), 1)
+        printed = "\n".join(SHAPES[shape](line, number) for number, line in lines) + "\n$ "
+        # Whole, the shared rules may miss a decorated one: what they hide stays hidden.
+        whole = said_of([printed], False)
+        hidden = [leak for leak in leaks if leak not in whole]
+        assert hidden or not leaks or shape != "as it is", (key, whole)
+        for cut in range(1, len(printed)):
+            said = said_of([printed[:cut], printed[cut:]], stalled)
+            assert not any(leak in said for leak in hidden), (cut, key, said)
+
+
+@pytest.mark.parametrize("shape", SHAPES)
+@pytest.mark.parametrize("size", [100, 1024, 4096])
+@pytest.mark.parametrize("stalled", [False, True], ids=["at once", "after the wait"])
+def test_a_long_private_key_is_masked_to_its_end(shape, size, stalled):
+    body = [f"Zx{number:04d}" + "aB3dE7gH9k" * 5 + "+/Qw3rTy" for number in range(1300)]
+    key = ["-----BEGIN RSA PRIVATE KEY-----", *body, "Qw==", "-----END RSA PRIVATE KEY-----"]
+    printed = "$ show\r\n"
+    printed += "\n".join(SHAPES[shape](line, number) for number, line in enumerate(key))
+    printed += "\nafter the key\r\n$ "
+    assert len(printed) > 80_000
+    for shift in (7, 63):
+        cuts = [0, *range(shift, len(printed), size), len(printed)]
+        said = said_of([printed[a:b] for a, b in zip(cuts, cuts[1:], strict=False)], stalled)
+        assert "aB3dE7gH9k" not in said and "Qw==" not in said and "Zx0" not in said
         assert said.startswith("$ show") and said.endswith("after the key\r\n$ ")
 
 
-def test_a_key_s_first_line_alone_hides_nothing_of_what_follows():
-    for after in ("total 12\r\nnotes.txt\r\n$ ", "src\r\ndocs\r\n$ ", "\r\n$ ", "sam@mac ~ % "):
-        stream = sr.TerminalStream()
-        said = stream.feed(b"$ grep\r\n-----BEGIN PRIVATE KEY-----\r\n", 0.0)
-        for char in after:
-            said += stream.feed(char.encode(), 1.0)
-        assert said.replace("\r\n", "").endswith(after.replace("\r\n", "")), said
-    # Nor does one that never ends.
-    stream = sr.TerminalStream()
-    stream.feed(b"-----BEGIN PRIVATE KEY-----\r\n", 0.0)
-    endless = "\r\n".join(body_lines(1200, short=False)) + "\r\n"
-    stream.feed(endless.encode(), 1.0)
-    assert stream.key is None and "hello" in stream.feed(b"\r\nhello\r\n", 2.0)
+def test_a_key_written_on_one_line_is_masked_to_its_end():
+    body = "\\n".join("aB3dE7gH9k" * 6 for _ in range(200))
+    key = f"-----BEGIN PRIVATE KEY-----\\n{body}\\n-----END PRIVATE KEY-----"
+    printed = f'{{"private_key": "{key}\\n", "x": 1}}\r\n'
+    assert len(printed) > sr.TERMINAL_LINE_MAX
+    for size in (100, 1024, 4096):
+        said = said_of([printed[at : at + size] for at in range(0, len(printed), size)], True)
+        assert "aB3dE7gH9k" not in said and said.endswith('"x": 1}\r\n')
+
+
+def test_a_key_s_first_line_alone_hides_little_of_what_follows():
+    for after in ("sam@mac ~ % ", "$ ", "total 12\r\nnotes.txt\r\n$ "):
+        stream, said = sr.TerminalStream(), ""
+        stream.feed(b"$ grep\r\n-----BEGIN PRIVATE KEY-----\r\n", 0.0)
+        said += stream.feed(after.encode(), 1.0) + stream.flush(1.3)
+        assert said.endswith(after.split("\n")[-1]), said
+        assert "notes.txt" in said or "notes" not in after
+        # Then typing shows again at once.
+        assert stream.feed(b"ls", 2.0) == "ls"
+    lines = [f"line {number} of a guide\r\n" for number in range(8)]
+    said = said_of(["-----BEGIN PRIVATE KEY-----\r\n", *lines], False)
+    assert all(line in said for line in lines)
 
 
 def test_a_user_and_password_or_a_run_with_separators_waits_too():
