@@ -1,0 +1,33 @@
+{
+  "version": "1.29.0",
+  "notes": {
+    "en": [
+      "Your assistant can answer with your GitHub Copilot plan alone: add it in Models, then sign in to GitHub with a code.",
+      "OpenCode joins the models, with your account's key and its credits.",
+      "Notes from your coding sessions: choose the time, how many days to look back and how much to ask your model.",
+      "Tap “Read now” to turn your sessions into notes without waiting for the morning, and choose whether work sessions are read too.",
+      "When your model reaches its limit or refuses your key, the reply says so clearly, and what was already done is not done again."
+    ],
+    "fr": [
+      "Ton assistant peut répondre avec ton seul abonnement GitHub Copilot : ajoute-le dans Modèles, puis connecte-toi à GitHub avec un code.",
+      "OpenCode rejoint les modèles, avec la clé de ton compte et ses crédits.",
+      "Fiches tirées de tes sessions de code : choisis l’heure, le nombre de jours à relire et combien demander à ton modèle.",
+      "Touche « Lire maintenant » pour transformer tes sessions en fiches sans attendre le matin, et choisis si les sessions Pro sont lues aussi.",
+      "Quand ton modèle atteint sa limite ou refuse ta clé, la réponse le dit clairement, et ce qui était déjà fait n’est pas refait."
+    ],
+    "es": [
+      "Tu asistente puede responder solo con tu plan de GitHub Copilot: añádelo en Modelos y conéctate a GitHub con un código.",
+      "OpenCode se suma a los modelos, con la clave de tu cuenta y su crédito.",
+      "Notas de tus sesiones de código: elige la hora, cuántos días revisar y cuánto pedir a tu modelo.",
+      "Toca «Leer ahora» para convertir tus sesiones en notas sin esperar a la mañana, y elige si también se leen las sesiones Pro.",
+      "Cuando tu modelo llega a su límite o rechaza tu clave, la respuesta lo dice con claridad, y lo ya hecho no se repite."
+    ],
+    "zh-Hans": [
+      "只用 GitHub Copilot 套餐，助手也能回答：在“模型”中添加，然后用验证码登录 GitHub。",
+      "模型中新增 OpenCode，使用你账户的密钥和余额。",
+      "编程会话笔记：可以选择时间、回看的天数，以及向模型请求的次数。",
+      "点按“立即读取”，无需等到早上就能把会话变成笔记，还可以选择是否读取工作会话。",
+      "当模型达到限额或拒绝你的密钥时，回复会清楚说明，已经完成的操作不会重复执行。"
+    ]
+  }
+}
