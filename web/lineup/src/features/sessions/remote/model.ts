@@ -350,6 +350,18 @@ export function hasPlanMode(agent: string): boolean {
   return !ACP_AGENT_NAMES.has(agent);
 }
 
+/** Agents that may edit and run commands without asking, whatever the mode (the hub's `ACTS_UNASKED`). */
+const ACTS_UNASKED: ReadonlySet<string> = new Set(['opencode', 'cursor']);
+
+export function actsUnasked(agent: string): boolean {
+  return ACTS_UNASKED.has(agent);
+}
+
+/** Whether Lineup can hold the agent to reading: plan mode, or a read-only mode of its own. */
+export function canReadOnly(agent: Pick<MachineAgent, 'id' | 'modes'>): boolean {
+  return hasPlanMode(agent.id) || (agent.modes ?? []).some((mode) => mode.kind === 'plan');
+}
+
 /** Who speaks in a session: "Claude" for Claude Code, the agent's own name otherwise. */
 export function speakerName(agent: string | null | undefined): string {
   return !agent || agent === 'claude' ? 'Claude' : agentName(agent);

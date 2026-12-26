@@ -128,6 +128,8 @@ describe('targets, triggers and runs in words', () => {
     expect(runWorkStatus(run({ id: 'x', status: 'started', result: { state: 'queued' } }))).toBe('idle');
     expect(runStateText(run(refusedRun))).toBe('Refused · the computer turned it off on its side');
     expect(runStateText(run({ id: 'x', status: 'skipped', code: 'still_running' }))).toBe('Skipped · the previous run wasn’t over');
+    expect(runStateText(run({ id: 'x', status: 'refused', code: 'acts_unasked' }))).toMatch(/^Refused · an event never starts an agent/);
+    expect(runStateText(run({ id: 'x', status: 'refused', code: 'no_plan_mode' }))).toMatch(/no plan mode from Lineup/);
     expect(runStateText(run({ id: 'x', status: 'refused', code: 'from_the_future', detail: 'Later reason.' }))).toBe('Refused · Later reason.');
     expect(runStateText(run({ id: 'x', result: { state: 'queued', held: 'open_in_terminal' } }))).not.toBe('Waiting for the computer');
     expect(runStateText(run({ id: 'x', result: { state: 'sleeping' } }))).toBe('Unknown state');

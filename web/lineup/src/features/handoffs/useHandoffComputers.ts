@@ -24,8 +24,11 @@ export function useHandoffComputers(): { computers: string[]; runsByItself: (mac
     staleTime: 60_000,
     retry: false,
   }).data?.computers;
+  // A computer may have the handoff runner without ever having driven a session from the app.
+  const published = (trust ?? []).filter((item) => item.published).map((item) => item.computer);
+  const computers = [...new Set([...known, ...published])];
   return {
-    computers: known.length > 0 ? known : USUAL,
+    computers: computers.length > 0 ? computers : USUAL,
     runsByItself: (machine) => !trust || trust.some((item) => item.computer === machine && item.published),
   };
 }

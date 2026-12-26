@@ -16,7 +16,16 @@ import { Dialog, FieldProblem } from '../../design/Dialog';
 import { PendingButton } from '../../design/PendingButton';
 import { commonCopy } from '../../shared/copy';
 import { useToast } from '../../shared/toast';
-import { agentName, defaultRepo, machineName, remoteErrorText, serverCode, startAgents } from '../sessions/remote/model';
+import {
+  actsUnasked,
+  agentName,
+  canReadOnly,
+  defaultRepo,
+  machineName,
+  remoteErrorText,
+  serverCode,
+  startAgents,
+} from '../sessions/remote/model';
 import { trusted, useRemoteStatus } from '../sessions/remote/queries';
 import { handoffsCopy } from './copy';
 import { startCopy as copy } from './startCopy';
@@ -34,6 +43,7 @@ function problemText(error: unknown): string {
   const code = serverCode(error);
   if (code === 'runs_by_itself') return copy.runsAlone;
   if (code === 'folder_needed') return copy.folderNeeded;
+  if (code === 'agent_unsupported') return copy.notReadOnly;
   return remoteErrorText(error);
 }
 
@@ -54,23 +64,30 @@ export function StartHandoffDialog({
   const [pickedAgent, setAgent] = useState('');
   const [pickedFolder, setFolder] = useState('');
   const [scope, setScope] = useState<HandoffScope>('read');
+  /** The agent the user accepted to let act without asking: picking another asks again. */
+  const [accepted, setAccepted] = useState('');
   const [key] = useState(newIdempotencyKey);
   const [working, setWorking] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
   const machine =
     machines.find((item) => item.machine === pickedMachine) ?? machines.find((item) => item.machine === handoff.for) ?? machines[0];
-  const agents = startAgents(machine, true).map((item) => item.id);
+  const installed = startAgents(machine, true);
+  const agents = installed.map((item) => item.id);
   const agent = agents.includes(pickedAgent) ? pickedAgent : (agents[0] ?? '');
+  const noReadOnly = scope === 'read' && installed.some((item) => item.id === agent && !canReadOnly(item));
+  const needsYes = scope !== 'read' && actsUnasked(agent);
+  const blocked = noReadOnly || (needsYes && accepted !== agent);
   const repos = machine?.repos ?? [];
   const folder = repos.some((item) => item.id === pickedFolder) ? pickedFolder : (folderFor(repos, handoff.repo) ?? defaultRepo(machine));
 
   const start = async () => {
-    if (!machine || !agent || !folder) return;
+    if (!machine || !agent || !folder || blocked) return;
+    const choice = { for: machine.machine, agent, folder, scope, ...(needsYes ? { confirm_unasked: true as const } : {}) };
     setWorking(true);
     setProblem(null);
     try {
-      const answer = await trusted(() => startHandoffSession(hub, handoff.id, { for: machine.machine, agent, folder, scope }, handoff.rev, key));
+      const answer = await trusted(() => startHandoffSession(hub, handoff.id, choice, handoff.rev, key));
       putHandoff(queryClient, handoff.id, answer.handoff);
       toast.show({ text: answer.started ? copy.started(machine.machine) : copy.already });
       onStarted(answer.session_id);
@@ -103,7 +120,7 @@ export function StartHandoffDialog({
           <button type="button" className="button" onClick={onClose}>
             {commonCopy.cancel}
           </button>
-          <PendingButton className="button--primary" pending={working} expecting="seconds" disabled={!machine} onClick={() => void start()}>
+          <PendingButton className="button--primary" pending={working} expecting="seconds" disabled={!machine || blocked} onClick={() => void start()}>
             {copy.start}
           </PendingButton>
         </>
@@ -115,6 +132,16 @@ export function StartHandoffDialog({
           {picker('agent', copy.agent, agent, agents.map((item) => [item, agentName(item)]), setAgent)}
           {picker('folder', copy.folder, folder, repos.map((item) => [item.id, item.id]), setFolder)}
           {picker('scope', copy.scope, scope, SCOPES.map((item) => [item, handoffsCopy.scope[item]]), (value) => setScope(value as HandoffScope))}
+          {actsUnasked(agent) ? <p className="field__help">{copy.actsUnasked(agentName(agent))}</p> : null}
+          {noReadOnly ? <p className="field__help">{copy.notReadOnly}</p> : null}
+          {needsYes ? (
+            <div className="form-row form-toggle">
+              <label>
+                <input type="checkbox" checked={accepted === agent} onChange={(event) => setAccepted(event.target.checked ? agent : '')} />
+                {copy.acceptUnasked}
+              </label>
+            </div>
+          ) : null}
           <FieldProblem text={problem} />
           <p className="field__help">{copy.footnote}</p>
         </div>
