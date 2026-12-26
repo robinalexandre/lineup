@@ -95,6 +95,12 @@ final class HubCapabilities {
             || (about?.features?.contains(HubFeature.sessionsHandoff.rawValue) ?? false) && offers(HubFeature.sessions)
     }
 
+    /// "Démarrer une session" on an open handoff (§6.2).
+    var startsHandoffSessions: Bool {
+        servesEverything
+            || (about?.features?.contains(HubFeature.handoffSessions.rawValue) ?? false) && offers(HubFeature.sessionsRemote)
+    }
+
     /// The strip of a session's dev servers (§8.15).
     var showsDevServers: Bool {
         servesEverything

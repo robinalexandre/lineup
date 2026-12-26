@@ -178,6 +178,7 @@ final class AppModel {
         prLinks = PrLinksStore(repository: repository, sessions: sessions, dev: dev)
         sessionManage = SessionManageStore(repository: repository, sessions: sessions)
         sessionsRemote = SessionsRemoteStore(repository: repository)
+        SessionsRemoteStore.current = sessionsRemote
         sessionsRemote.isOffered = { capabilities.offers(HubFeature.sessions) && capabilities.offers(HubFeature.sessionsRemote) }
         sessionsRemote.onAbsent = { capabilities.record(.sessionsRemote, served: false) }
         sessionChanges = SessionChangesStore(repository: repository)

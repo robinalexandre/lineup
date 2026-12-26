@@ -148,7 +148,7 @@ struct SessionSearchResults: View {
             }
         ForEach(result.hits) { hit in
             SessionListLink(target: target(for: hit, in: result.session)) {
-                SearchHitRow(hit: hit)
+                SearchHitRow(hit: hit, agent: result.session.agent)
             }
             .listRowSeparator(.hidden, edges: .top)
         }
@@ -270,6 +270,7 @@ struct SessionsScopeRow: View {
 /// One snippet under its session: "Toi · 14:02", then the text with the hit highlighted.
 struct SearchHitRow: View {
     let hit: SearchHit
+    var agent: String?
     private let ages = RelativeAge()
 
     var body: some View {
@@ -302,7 +303,7 @@ struct SearchHitRow: View {
     }
 
     private var label: String {
-        let role = SessionsCopy.role(hit.role, inAgent: hit.stream != "main")
+        let role = SessionsCopy.role(hit.role, inAgent: hit.stream != "main", agent: agent)
         guard let ts = hit.ts else { return role }
         return "\(role) · \(ages.clock(ts))"
     }

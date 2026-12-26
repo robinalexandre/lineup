@@ -1451,31 +1451,67 @@
         }
       }
     },
-    "connectedTools.secret.command" : {
+    "connectedTools.secret.agent" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Your coding agent" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Tu agente de código" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ton agent de code" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "你的编程智能体" } }
+      }
+    },
+    "connectedTools.secret.other" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Any other tool needs only the address and the header “Authorization: Bearer <token>”." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "A cualquier otra herramienta le bastan la dirección y la cabecera «Authorization: Bearer <token>»." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Pour un autre outil, l’adresse et l’en-tête « Authorization: Bearer <jeton> » suffisent." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "其他工具只需要地址和请求头“Authorization: Bearer <令牌>”。" } }
+      }
+    },
+    "connectedTools.secret.variable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Variable to set where it runs" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Variable que definir donde se ejecuta" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Variable à définir là où il tourne" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "在它运行的地方要设置的变量" } }
+      }
+    },
+    "connectedTools.secret.variable.help" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Codex reads the token from this variable each time it starts: keep it in your shell profile." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Codex lee el token de esta variable cada vez que arranca: guárdala en el perfil de tu shell." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Codex lit le jeton dans cette variable à chaque lancement : garde-la dans le profil de ton shell." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "Codex 每次启动时从这个变量读取令牌：请把它保存在你的 shell 配置文件中。" } }
+      }
+    },
+    "connectedTools.secret.command %@" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "For Claude Code"
+            "value" : "For %@"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Para Claude Code"
+            "value" : "Para %@"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pour Claude Code"
+            "value" : "Pour %@"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "用于 Claude Code"
+            "value" : "用于 %@"
           }
         }
       }

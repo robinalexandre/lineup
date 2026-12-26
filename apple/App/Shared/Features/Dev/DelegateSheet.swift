@@ -20,7 +20,11 @@ struct DelegateSheet: View {
     @State private var task: DelegateTask
     @State private var computer = DelegateDestination.mac
     /// The hub signs the note, and the computer runs it at its next sync.
-    @State private var runsByItself = true
+    @State private var wantsRun = true
+    /// The computers with the handoff runner; `nil` while the hub does not say.
+    @State private var runners: Set<String>?
+    private var canRun: Bool { runners.map { $0.contains(computer.computer ?? "") } ?? true }
+    private var runsByItself: Bool { wantsRun && canRun }
     /// The repo picked among the draft's likely ones (a reminder's folder may stand for several).
     @State private var pickedRepo: String?
     @State private var phase = Phase.loading
@@ -163,6 +167,7 @@ struct DelegateSheet: View {
             guard keptChoices == nil else { return }
             await load(force: false)
         }
+        .task { runners = await handoffs.handoffRunners() }
         .sensoryFeedback(.selection, trigger: task)
         .sensoryFeedback(.selection, trigger: computer)
         .presentationDetents([.large])
@@ -234,8 +239,8 @@ struct DelegateSheet: View {
                     .font(.footnote)
                     .foregroundStyle(computer == .assistant ? Color.hub.statusAttentionText : .secondary)
             }
-            if computer != .assistant {
-                Toggle(DevCopy.string("dev.delegate.run"), isOn: $runsByItself)
+            if computer != .assistant, canRun {
+                Toggle(DevCopy.string("dev.delegate.run"), isOn: $wantsRun)
             }
             Button {
                 create()

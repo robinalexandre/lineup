@@ -1196,25 +1196,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A run started by an event (a check, a label, a webhook) asks before acting, even in “Accept edits”: whatever Claude Code doesn’t already allow waits for your go in the app."
+            "value" : "A run started by an event (a check, a label, a webhook) asks before acting, even in “Accept edits”: whatever the agent doesn’t already allow waits for your go in the app."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Una ejecución iniciada por un evento (check, etiqueta, webhook) pregunta antes de actuar, incluso en «Aceptar las modificaciones»: lo que Claude Code no permite ya espera tu aprobación en la app."
+            "value" : "Una ejecución iniciada por un evento (check, etiqueta, webhook) pregunta antes de actuar, incluso en «Aceptar las modificaciones»: lo que el agente no permite ya espera tu aprobación en la app."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Une exécution lancée par un événement (check, étiquette, webhook) demande avant d’agir, même en « Accepter les modifications » : ce que Claude Code ne permet pas déjà attend ton accord dans l’app."
+            "value" : "Une exécution lancée par un événement (check, étiquette, webhook) demande avant d’agir, même en « Accepter les modifications » : ce que l’agent ne permet pas déjà attend ton accord dans l’app."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "由事件（检查、标签、webhook）触发的运行，即使设为“接受修改”，也会在执行前询问：Claude Code 尚未允许的操作都会在 App 中等待你的确认。"
+            "value" : "由事件（检查、标签、webhook）触发的运行，即使设为“接受修改”，也会在执行前询问：智能体尚未允许的操作都会在 App 中等待你的确认。"
           }
         }
       }
@@ -1602,25 +1602,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "What Claude should do on each run…"
+            "value" : "What the agent should do on each run…"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lo que Claude debe hacer en cada ejecución…"
+            "value" : "Lo que el agente debe hacer en cada ejecución…"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ce que Claude doit faire à chaque exécution…"
+            "value" : "Ce que l’agent doit faire à chaque exécution…"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "每次运行时 Claude 要做什么……"
+            "value" : "每次运行时智能体要做什么……"
           }
         }
       }

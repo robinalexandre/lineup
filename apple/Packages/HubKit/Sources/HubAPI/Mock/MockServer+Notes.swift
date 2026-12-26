@@ -352,6 +352,30 @@ extension MockServer {
             }
             return .json(HandoffAssistantResponse(handoff: sent, job: job, started: true))
 
+        case ("POST", 2, "session"):
+            let index = try handoffIndex(parts[0])
+            let current = db.handoffs[index]
+            guard current.state == .open else { throw .notFound }
+            if let session = current.codingSession {
+                return .json(HandoffSessionResponse(handoff: current, sessionID: session, started: false))
+            }
+            try Self.checkRev(ifMatch, current: current, rev: current.rev)
+            guard current.canStartSession else { throw .runsByItself }
+            let start = try request.decode(HandoffSessionStart.self)
+            guard let machine = db.sessionsRemote.machines.first(where: { $0.name == start.for }) else {
+                throw .server(status: 409, code: "no_runner", detail: "\(start.for) has no session runner paired.")
+            }
+            guard machine.repos.contains(where: { $0.id == start.folder }) else {
+                throw .invalid(field: "folder", detail: "\(start.for) does not offer \(start.folder).")
+            }
+            let session = UUID().uuidString.lowercased()
+            let started = updateHandoff(index) {
+                $0.for = start.for
+                $0.codingSession = session
+                $0.launchable = false
+            }
+            return .json(HandoffSessionResponse(handoff: started, sessionID: session, started: true), status: 201)
+
         default:
             throw .notFound
         }

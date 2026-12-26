@@ -375,6 +375,33 @@ final class HandoffsStore {
         }
     }
 
+    /// Starts a coding session on the note (API §6.2): sent at once, never through the outbox,
+    /// against the version shown. A `412` brings the note as it is now. `key` stays the same for
+    /// the tap sent again after a lost answer.
+    func startSession(_ id: String, _ start: HandoffSessionStart, key: String) async throws(APIError) -> HandoffSessionResponse {
+        guard !isReadOnly else { throw .upstream(detail: "read-only") }
+        do throws(APIError) {
+            let response = try await repository.client.send(
+                Routes.Handoffs.startSession(id, start, rev: handoff(id)?.rev, idempotencyKey: key))
+            replace(response.handoff)
+            return response
+        } catch {
+            if let current = error.currentItem(as: Handoff.self) {
+                replace(current)
+            } else if case .changedElsewhere = error {
+                try? await load(id: id)
+            }
+            throw error
+        }
+    }
+
+    /// The computers whose handoff runner published its key, or `nil` when the hub does not say:
+    /// only those run a note by themselves.
+    func handoffRunners() async -> Set<String>? {
+        guard let trust = try? await repository.client.send(Routes.HandoffTrust.get()) else { return nil }
+        return Set(trust.computers.filter(\.published).map(\.computer))
+    }
+
     /// Its computer, and whether it runs there by itself now or later (API §6.2): sent at once,
     /// never through the outbox, against the version shown, so a run a computer started is
     /// never moved. A `412` brings the note as it is now.

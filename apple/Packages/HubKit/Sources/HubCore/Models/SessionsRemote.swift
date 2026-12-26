@@ -227,6 +227,11 @@ public struct MachineAgent: Codable, Hashable, Sendable, Identifiable {
         return acp.contains(agent)
     }
 
+    /// Who speaks in a session: "Claude" for Claude Code, the agent's own name otherwise.
+    public static func speaker(_ agent: String?) -> String {
+        agent == nil || agent == claude ? "Claude" : name(of: agent)
+    }
+
     /// The product name people know: Claude Code, Codex, Gemini CLI, OpenCode, GitHub Copilot CLI,
     /// Cursor CLI, else the hub's id.
     public static func name(of agent: String?) -> String {

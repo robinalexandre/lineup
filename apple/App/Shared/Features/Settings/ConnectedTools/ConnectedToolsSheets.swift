@@ -162,6 +162,7 @@ struct AddConnectedToolSheet: View {
     @State private var problem: String?
     @State private var created: CreatedConnectedTool?
     @State private var copied: String?
+    @State private var agent = MachineAgent.claude
 
     init(scopes: [ConnectedToolScope], days: ConnectedToolDays) {
         self.scopes = scopes
@@ -276,12 +277,25 @@ struct AddConnectedToolSheet: View {
         copyRow("token", created.secret)
         if let endpoint = store.page?.endpoint {
             copyRow("endpoint", endpoint)
-            copyRow("command", created.command(endpoint: endpoint))
+            Section {
+                Picker(ConnectedToolsCopy.string("connectedTools.secret.agent"), selection: $agent) {
+                    ForEach(CreatedConnectedTool.agents, id: \.self) { Text(verbatim: MachineAgent.name(of: $0)).tag($0) }
+                }
+                .accessibilityIdentifier("ConnectedTools.agent")
+            } footer: {
+                Text(ConnectedToolsCopy.string("connectedTools.secret.other"))
+            }
+            if let variable = created.variable(agent: agent) {
+                copyRow("variable", variable, footnote: ConnectedToolsCopy.string("connectedTools.secret.variable.help"))
+            }
+            copyRow(
+                "command", created.command(endpoint: endpoint, agent: agent),
+                titled: ConnectedToolsCopy.string("connectedTools.secret.command \(MachineAgent.name(of: agent))"))
         }
     }
 
-    private func copyRow(_ kind: String, _ text: String) -> some View {
-        let title = ConnectedToolsCopy.named("connectedTools.secret.\(kind)")
+    private func copyRow(_ kind: String, _ text: String, titled: String? = nil, footnote: String? = nil) -> some View {
+        let title = titled ?? ConnectedToolsCopy.named("connectedTools.secret.\(kind)")
         return Section {
             Text(verbatim: text)
                 .font(.hub.footnote.monospaced())
@@ -299,6 +313,8 @@ struct AddConnectedToolSheet: View {
             .accessibilityIdentifier("ConnectedTools.copy.\(kind)")
         } header: {
             Text(title)
+        } footer: {
+            if let footnote { Text(footnote) }
         }
     }
 

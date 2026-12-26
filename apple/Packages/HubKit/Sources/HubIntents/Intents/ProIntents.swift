@@ -24,7 +24,7 @@ public struct OpenPullRequestIntent: OpenIntent {
 /// opens its transcript.
 public struct SearchSessionsIntent: AppIntent {
     public static let title: LocalizedStringResource = "Chercher dans mes sessions"
-    public static let description = IntentDescription("Cherche un mot dans les titres et les messages des sessions Claude Code.")
+    public static let description = IntentDescription("Cherche un mot dans les titres et les messages de tes sessions de code.")
     public static let supportedModes: IntentModes = .background
     /// Session titles are Pro: never spoken on a locked phone.
     public static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication

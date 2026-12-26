@@ -52,6 +52,28 @@ struct SessionsAgentsTests {
         #expect(MachineAgent.name(of: nil) == "Claude Code" && MachineAgent.name(of: "codex") == "Codex")
     }
 
+    @Test("Each agent resumes with its own command, one without a session id with none")
+    func resumeLines() {
+        #expect(SessionResumeCommand.line(sessionID: "abc", cwd: nil, agent: "gemini") == "gemini --resume abc")
+        #expect(SessionResumeCommand.line(sessionID: "abc", cwd: "/w", agent: "copilot") == "cd '/w' && copilot --resume=abc")
+        #expect(SessionResumeCommand.line(sessionID: "abc", cwd: "/w", agent: "opencode") == nil)
+        #expect(MachineAgent.speaker(nil) == "Claude" && MachineAgent.speaker("gemini") == "Gemini CLI")
+    }
+
+    @Test("A handoff's pick-up line needs Claude Code on a computer; the note is a prompt for any agent")
+    func handoffPickUp() throws {
+        let overview = try HubJSON.decode(RemoteOverview.self, from: Data(#"""
+            {"machines": [{"machine": "mac", "enabled": true, "agents": [{"id": "codex"}]},
+                          {"machine": "windows", "enabled": true, "agents": [{"id": "claude"}]}]}
+            """#.utf8))
+        let note = Handoff(id: "h", title: "Tidy up", for: "mac", body: "Do it.")
+        #expect(note.resumeCommand(on: []) == #"claude "pick up the handoff h""#)
+        #expect(note.resumeCommand(on: overview.machines) == nil)
+        #expect(Handoff(id: "h", title: "Tidy up").resumeCommand(on: overview.machines) != nil)
+        #expect(note.prompt == "# Tidy up\n\nDo it." && note.canStartSession)
+        #expect(!Handoff(id: "h", title: "Tidy up", codingSession: "s").canStartSession)
+    }
+
     @Test("A start names its agent only when it is not Claude Code")
     func startBody() {
         let codex = bodyObject(Routes.SessionsRemote.start(RemoteStart(machine: "mac", text: "Go", agent: "codex")).body)
