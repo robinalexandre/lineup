@@ -5777,7 +5777,7 @@ a changed file then has another address.
   The file is sent whole: `Range` is not supported, so an app fetches a video, then plays it.
 - The hub streams the file and keeps no copy. kb unreachable: `502 upstream`.
 
-### 14.8 `GET /kb/session-notes`, `PUT /kb/session-notes`
+### 14.8 `GET /kb/session-notes`, `PUT /kb/session-notes`, `POST /kb/session-notes/run`
 
 The notes the server writes each morning from the coding sessions (`session_notes.py`,
 [knowledge.md](knowledge.md#notes-from-your-coding-sessions)), and where they stand. Listed in
@@ -5786,12 +5786,16 @@ app shows nothing of it. The switch itself is the feature `kb_session_notes` (§
 
 ```json
 {"state": "on" | "off" | "no_sessions" | "not_ready",
- "at": "05:00",                          // KB_SESSION_NOTES_AT, the server's time zone
- "last_day": "2026-12-09" | null,        // every day of the week up to it was read whole
+ "at": "05:00",                          // limits.at.value, the server's time zone
+ "limits": {"calls": {"value": 10, "default": 10, "min": 2, "max": 100},      // model calls a run
+            "days_back": {"value": 7, "default": 7, "min": 1, "max": 30},
+            "at": {"value": "05:00", "default": "05:00", "min": "00:00", "max": "23:59"}},   // default: KB_SESSION_NOTES_AT
+ "running": false,                       // a run is under way, the morning's or one asked for
+ "last_day": "2026-12-09" | null,        // every day of days_back up to it was read whole
  "last_run_at": "2026-12-10T04:00:00Z" | null,
  "error": "…" | null,                    // why the last run did not finish, or the day left behind, one line
- "days": [{"day": "2026-12-09", "sessions": 6, "created": 2, "completed": 1}],   // newest first, 14 at most
- "professional": {"include": false, "left_out": 2},   // sessions of the last week left out
+ "days": [{"day": "2026-12-09", "sessions": 6, "created": 2, "completed": 1}],   // newest first, 30 at most
+ "professional": {"include": false, "left_out": 2},   // sessions of the last days_back left out at the last run
  "computers": [{"machine": "mac", "writer": "server" | "computer",
                 "why": "choice" | "reported" | "notes" | "default",
                 "choice": "auto" | "server" | "computer",
@@ -5804,9 +5808,21 @@ app shows nothing of it. The switch itself is the feature `kb_session_notes` (§
   them on the computer. An app reads an unknown value as `off`.
 - `why`: the user chose it here; the computer's uploader reported it (`notes`, §8.9); notes the
   server did not write already name its sessions; nothing says otherwise.
-- `PUT` takes `{"computers"?: {"mac": "auto" | "server" | "computer"}, "professional"?: bool}`,
-  a computer left out keeping its choice, and answers the same body. It counts from the next
-  morning. `422 invalid` names the bad field.
+- `PUT` takes `{"computers"?: {"mac": "auto" | "server" | "computer"}, "professional"?: bool,
+  "limits"?: {"calls"?: int | null, "days_back"?: int | null, "at"?: "HH:MM" | null}}`, a
+  computer or a limit left out keeping its value, a `null` limit going back to its default, and
+  answers the same body. It counts from the next run, and starts none: a later `at` or more
+  `calls` after the day's run wait for the next morning. `422 invalid` names the bad field
+  (`limits.calls`…), and nothing of the body is kept then.
+- With `professional.include` turned on, the sessions left out within `days_back` are read at the
+  next run.
+- `POST …/run` asks for a run now: `202` with the same body, `running` true, without waiting for
+  its end (an app reads `GET` again until `running` is false, then `error`). The run does what the
+  morning's does, with an allowance of `calls` of its own, and is made once: what fails or does not
+  fit waits for the morning or the next request. `409 already_running` while any run is under way,
+  `409 not_on` when `state` is not `on`.
+- `limits` and `running` came after 1.28.0: a hub without them ignores `limits` in `PUT` and has no
+  `POST`, so an app shows each only when the field is there.
 
 ## 15. Where the user is
 

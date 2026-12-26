@@ -1,6 +1,6 @@
 ---
 source: docs/knowledge.md
-source-sha256: d4ac2ae036ef8102002e37fcef4344ca6abf5c61aa6f985f8544d3ab9ce45ee6
+source-sha256: 0031f66996b9236eed2d575845d6fa9ee413a970ee6741062ed9e456a687b2aa
 ---
 
 # Base de connaissances
@@ -87,12 +87,23 @@ le serveur écrit les notes lui-même, sans rien à installer sur les ordinateur
   sessions de chaque jour terminé qu'il n'a pas encore lu, jusqu'à une semaine en arrière : un
   serveur resté éteint se rattrape. Une session arrivée en retard est lue le lendemain matin.
   Rien n'est lu deux fois.
+- **Des limites que vous pouvez changer** dans l'écran Savoir : l'heure (elle l'emporte alors sur
+  `KB_SESSION_NOTES_AT`), le nombre de jours relus en arrière (1 à 30) et les appels au modèle par
+  passage (2 à 100). Elles comptent dès le passage suivant. Sur un serveur venu de la
+  1.28, au-delà de deux semaines, les sessions dont il avait déjà tiré des notes sont laissées de
+  côté pour ces jours anciens. « Revenir aux valeurs par défaut »
+  rend celles du serveur.
+- **Lire maintenant**, au même endroit, n'attend pas le matin : après avoir augmenté les appels ou
+  laissé entrer les sessions professionnelles, par exemple. Le travail du matin est fait une fois,
+  avec autant d'appels de plus ; ce qui échoue ou ne tient pas attend le matin, ou la prochaine
+  demande.
 - **Quel que soit l'agent** : Claude Code, Codex, Cursor, Gemini CLI, GitHub Copilot ou OpenCode,
   lus par le modèle d'arrière-plan choisi dans Lineup ([models.md](../models.md)), chez
   n'importe quel fournisseur.
 - **Ce que ça coûte** : une journée de travail bien remplie demande quelques appels, et un matin
-  fait au plus dix appels ayant reçu une réponse ; le reste attend le suivant. Chaque appel porte
-  la liste de vos notes et 90 000 caractères au plus en tout ; quand cette liste dépasse
+  fait au plus dix appels ayant reçu une réponse, sauf si vous changez ce nombre ; le reste attend
+  le suivant. Plus d'appels consomment plus de votre forfait ou de votre clé d'API. Avec très peu
+  d'appels, une longue session est coupée en son milieu pour tenir. Chaque appel porte la liste de vos notes et 90 000 caractères au plus en tout ; quand cette liste dépasse
   60 000 caractères (environ 700 notes), l'appel grossit avec elle et contient 30 000 caractères
   de sessions : la même journée demande alors plus d'appels.
 - **Ce qui est gardé** : une décision et ses raisons, un fait durable, une règle que vous avez
@@ -112,8 +123,10 @@ le serveur écrit les notes lui-même, sans rien à installer sur les ordinateur
 - **Les sessions professionnelles sont laissées de côté** (les règles Pro de
   [hub.md](hub.md) : un type, un hôte, un dépôt, un ordinateur), jugées sur tout ce que la
   session a dit, et pour de bon quand elle est Pro : leur contenu irait à votre
-  modèle et dans vos notes. Un interrupteur de l'écran Savoir les laisse entrer ; leurs notes
-  sont alors marquées `space: pro`, et rien d'elles ne va dans une note personnelle.
+  modèle et dans vos notes. Un interrupteur de l'écran Savoir les laisse entrer dès le
+  passage suivant, y compris celles laissées de côté dans les jours relus ; le modèle
+  d'arrière-plan les lit alors, leurs notes sont marquées `space: pro`, et rien d'elles ne va
+  dans une note personnelle.
 - **Elles vont** où vont les images des discussions
   ([plus bas](#les-images-que-vous-envoyez-à-lassistant)) : les notes du serveur, le dossier
   partagé ou un dépôt privé.

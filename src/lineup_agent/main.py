@@ -3137,7 +3137,7 @@ def start_session_notes(app: FastAPI, http: httpx.AsyncClient, background: list)
         background.append(kept.run)
         log.info(
             "notes from the coding sessions: on, after %s",
-            settings.kb_session_notes_at.strftime("%H:%M"),
+            kept.at.strftime("%H:%M"),
         )
 
 

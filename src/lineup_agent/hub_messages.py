@@ -728,6 +728,17 @@ MESSAGES: dict[str, tuple[str, str, str]] = {
         "Esta incidencia no tiene un número que una sesión pueda nombrar.",
         "此问题没有会话可以引用的编号。",
     ),
+    # The notes from the coding sessions (§14.8).
+    "The notes from the coding sessions cannot be written now.": (
+        "Les fiches de tes sessions de code ne peuvent pas être écrites pour l'instant.",
+        "Las notas de tus sesiones de código no se pueden escribir ahora.",
+        "现在无法根据编程会话编写笔记。",
+    ),
+    "The coding sessions are being read already.": (
+        "Les sessions de code sont déjà en train d'être lues.",
+        "Las sesiones de código ya se están leyendo.",
+        "正在读取编程会话。",
+    ),
     # GitHub Projects (§38).
     "The GitHub token cannot use Projects: it needs the `read:project` scope to look at a "
     "board and `project` to move cards. Add it to the token (github.com/settings/tokens), "

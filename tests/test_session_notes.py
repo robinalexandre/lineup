@@ -2,6 +2,9 @@
 
 import asyncio
 import json
+import re
+import threading
+import time as clock
 from datetime import datetime, time, timedelta
 from types import SimpleNamespace
 from zoneinfo import ZoneInfo
@@ -482,6 +485,18 @@ async def test_answers_nobody_can_read_are_given_up_after_a_while(tmp_path, sess
     assert written(notes) == []
 
 
+async def test_asking_again_and_again_never_gives_a_day_up(tmp_path, sessions, notes):
+    say(sessions, 1)
+    asks = 2 * session_notes.TRIES_IN_ALL
+    model = Model(*["I cannot help"] * asks)
+    kept = keeper(tmp_path, sessions, notes, model)
+    for _ in range(asks):
+        await kept.run_asked(MORNING)
+    assert len(model.calls) == asks and kept.as_json()["error"]
+    await kept.run_asked(MORNING)
+    assert len(model.calls) == asks + 1 and kept.as_json()["error"] is None
+
+
 async def test_a_long_day_is_cut_and_the_rest_waits(tmp_path, sessions, notes, monkeypatch):
     for number in range(1, 5):
         say(sessions, number, f"Session {number} " + "word " * 500)
@@ -679,6 +694,192 @@ async def test_professional_notes_are_marked_and_never_mixed(tmp_path, sessions,
     assert "From the personal side" not in notes.read("knowledge/acme-rules.md")
 
 
+async def test_turned_on_the_next_run_reads_the_professional_sessions_left_out(
+    tmp_path, sessions, notes
+):
+    say(sessions, 1, "My own project", at="2026-12-04T10:00:00+01:00")
+    for number, day in ((2, "03"), (3, "04"), (4, "09")):
+        say(
+            sessions,
+            number,
+            f"Invoices of the {day}",
+            at=f"2026-12-{day}T10:00:00+01:00",
+            cwd="/Users/sam/dev/acme/billing",
+        )
+    model = Model()
+    kept = keeper(tmp_path, sessions, notes, model, space=rules)
+    await kept.check_once(MORNING)
+    assert len(model.calls) == 1 and kept.as_json()["professional"]["left_out"] == 3
+    kept.choose({}, True)
+    ran = await kept.run_asked(MORNING + timedelta(minutes=10))
+    assert ran.sessions == 3 and len(model.calls) == 4
+    assert all("Invoices" in material for _, material in model.calls[1:])
+    assert not any("My own project" in material for _, material in model.calls[1:])
+    assert kept.as_json()["professional"] == {"include": True, "left_out": 0}
+    # The next morning reads none of it again; turned off, what comes after stays out.
+    kept.choose({}, False)
+    say(sessions, 5, "More invoices", cwd="/Users/sam/dev/acme/billing")
+    await kept.check_once(MORNING + timedelta(days=1))
+    assert len(model.calls) == 4 and kept.as_json()["professional"]["left_out"] == 1
+
+
+# --- The limits, and a run asked for ------------------------------------------------------
+
+
+def old_and_new(sessions):
+    """A session on each of these days, back from the morning of the 10th."""
+    for number, day in enumerate(("2026-11-12", "2026-11-25", "2026-12-04", "2026-12-09"), 1):
+        say(sessions, number, f"Session of {day}", at=f"{day}T10:00:00+01:00")
+
+
+def days_asked(model) -> list[str]:
+    said = re.compile(r"\*\*User \([\d:]+\):\*\* Session of (\S+)")
+    return [day for _, material in model.calls for day in said.findall(material)]
+
+
+async def test_more_days_back_reads_the_older_days_once(tmp_path, sessions, notes):
+    old_and_new(sessions)
+    model = Model()
+    kept = keeper(tmp_path, sessions, notes, model)
+    await kept.check_once(MORNING)
+    assert days_asked(model) == ["2026-12-04", "2026-12-09"]
+    kept.choose({}, None, {"days_back": 30})
+    await kept.run_asked(MORNING)
+    everything = ["2026-12-04", "2026-12-09", "2026-11-12", "2026-11-25"]
+    assert days_asked(model) == everything
+    # Lowered, then raised again, with runs in between: nothing twice.
+    for moment, back in ((1, 1), (2, 30), (3, 7), (4, 30)):
+        kept.choose({}, None, {"days_back": back})
+        await kept.check_once(MORNING + timedelta(days=moment))
+    assert days_asked(model) == everything
+    # Nor is anything lost: what arrives late for an old day is still read.
+    say(sessions, 2, "Session of 2026-11-26", at="2026-11-26T10:00:00+01:00", start=3)
+    await kept.check_once(MORNING + timedelta(days=5))
+    assert days_asked(model) == [*everything, "2026-11-26"]
+
+
+async def test_what_an_earlier_version_read_and_forgot_is_not_read_again(tmp_path, sessions, notes):
+    old_and_new(sessions)
+    say(sessions, 5, "Session of 2026-11-13", at="2026-11-13T10:00:00+01:00")
+    say(sessions, 5, "Session of 2026-11-14", at="2026-11-14T10:00:00+01:00", start=3)
+    # It kept what it read for 14 days, and which sessions it wrote from for a year.
+    state = {
+        "read": {"2026-12-04": {sid(3): 3}, "2026-12-09": {sid(4): 3}},
+        "claimed": {sid(1): "2026-11-12", sid(3): "2026-12-04", sid(4): "2026-12-09"},
+    }
+    (tmp_path / "state.json").write_text(json.dumps(state))
+    model = Model()
+    kept = keeper(tmp_path, sessions, notes, model)
+    kept.choose({}, None, {"days_back": 30})
+    await kept.check_once(MORNING)
+    assert days_asked(model) == ["2026-11-13", "2026-11-14", "2026-11-25"]
+
+
+async def test_the_last_day_read_goes_back_with_the_days(tmp_path, sessions, notes):
+    old_and_new(sessions)
+    kept = keeper(tmp_path, sessions, notes, Model([], [], RuntimeError("LLMError: down")))
+    await kept.check_once(MORNING)
+    assert kept.as_json()["last_day"] == "2026-12-09"
+    kept.choose({}, None, {"days_back": 28})
+    await kept.run_asked(MORNING)
+    told = kept.as_json()
+    assert told["last_day"] == "2026-11-11" and "2026-11-12" in told["error"]
+
+
+async def test_the_hour_can_be_changed_and_given_back(tmp_path, sessions, notes):
+    say(sessions, 1)
+    model = Model()
+    kept = keeper(tmp_path, sessions, notes, model)
+    kept.choose({}, None, {"at": "07:30"})
+    assert await kept.check_once(MORNING) is None
+    # Kept over a restart.
+    kept = keeper(tmp_path, sessions, notes, model)
+    assert kept.as_json()["at"] == "07:30"
+    assert await kept.check_once(MORNING.replace(hour=7)) is not None
+    # Moved after the day's run: not another one the same day.
+    kept.choose({}, None, {"at": "20:00"})
+    assert await kept.check_once(MORNING.replace(hour=21)) is None
+    kept.choose({}, None, {"at": None})
+    assert kept.as_json()["at"] == "05:00"
+    assert await kept.check_once(MORNING + timedelta(days=1)) is not None
+
+
+async def test_fewer_calls_read_less_and_more_calls_wait_for_a_run(
+    tmp_path, sessions, notes, monkeypatch
+):
+    monkeypatch.setattr("kb.curate.CALL_CHARS", 1000)
+    monkeypatch.setattr("kb.curate.MATERIAL_CHARS", 3500)
+    for number in range(1, 7):
+        say(sessions, number, f"Session {number} " + "word " * 500)
+    model = Model()
+    kept = keeper(tmp_path, sessions, notes, model)
+    kept.choose({}, None, {"calls": 2})
+    await kept.check_once(MORNING)
+    assert len(model.calls) == 1
+    kept.choose({}, None, {"calls": 4})
+    assert await kept.check_once(MORNING + timedelta(hours=2)) is None
+    # The asked run has calls of its own, whatever the morning spent.
+    await kept.run_asked(MORNING + timedelta(hours=2))
+    assert len(model.calls) == 4
+    await kept.run_asked(MORNING + timedelta(hours=2))
+    asked = "".join(material for _, material in model.calls)
+    assert all(asked.count(f":** Session {number} ") == 1 for number in range(1, 7))
+
+
+async def test_a_session_too_long_for_the_calls_is_cut_not_left_for_ever(
+    tmp_path, sessions, notes, monkeypatch
+):
+    monkeypatch.setattr("kb.curate.CALL_CHARS", 1000)
+    monkeypatch.setattr("kb.curate.MATERIAL_CHARS", 3500)
+    for part in range(10):
+        say(sessions, 1, f"Part {part} " + "word " * 200, start=3 * part)
+    model = Model()
+    kept = keeper(tmp_path, sessions, notes, model)
+    kept.choose({}, None, {"calls": 2})
+    await kept.check_once(MORNING)
+    ((_, material),) = model.calls
+    assert ":** Part 0 " in material and ":** Part 5 " not in material
+    assert session_notes.LEFT_OUT in material and material.rstrip().endswith("lost before.")
+    assert kept.as_json()["last_day"] == "2026-12-09"
+
+
+async def test_an_asked_run_that_fails_is_not_tried_again(tmp_path, sessions, notes):
+    say(sessions, 1, at=(datetime.now(TZ) - timedelta(days=1)).isoformat())
+    model = Model(*[RuntimeError("LLMError: signed out")] * 9)
+    kept = keeper(tmp_path, sessions, notes, model, check_seconds=0.01)
+    # The morning's run is over, so only what is asked for runs.
+    kept.book.save(ran="2999-01-01")
+    loop = asyncio.create_task(kept.run())
+    try:
+        for asked in (1, 2):
+            assert kept.ask() and not kept.ask()
+            assert kept.as_json()["running"]
+            await asyncio.sleep(0.5)
+            assert not kept.running and len(model.calls) == asked
+        assert "signed out" in kept.as_json()["error"]
+    finally:
+        loop.cancel()
+
+
+@pytest.mark.parametrize(
+    "limits",
+    [
+        {"calls": "many", "days_back": 0, "at": "25:00"},
+        {"calls": 1000, "days_back": True, "at": 5},
+        ["calls"],
+        None,
+    ],
+)
+async def test_a_corrupt_limit_reads_as_the_default(tmp_path, sessions, notes, limits):
+    (tmp_path / "state.json").write_text(json.dumps({"limits": limits}))
+    told = keeper(tmp_path, sessions, notes, Model()).as_json()
+    assert [told["limits"][name]["value"] for name in ("calls", "days_back", "at")] == [
+        session_notes.CALLS_A_MORNING,
+        session_notes.DAYS_BACK,
+        "05:00",
+    ]
+
+
 # --- The model's call, the switch and the routes ------------------------------------------
 
 
@@ -700,6 +901,9 @@ async def test_the_background_model_is_asked_without_tools():
 def hub(env, monkeypatch):
     monkeypatch.setenv("KB_URL", "http://kb.test:8800")
     monkeypatch.setenv("KB_STORE_DIR", str(env / "kb-store"))
+    # The morning's run is over, whatever the hour these tests run at.
+    (env / "data").mkdir(exist_ok=True)
+    (env / "data" / session_notes.STATE_FILE).write_text('{"ran": "2999-01-01"}')
     get_settings.cache_clear()
     with TestClient(main.app) as client:
         yield client
@@ -736,6 +940,84 @@ def test_the_app_reads_where_it_stands_and_chooses(hub):
         refused = hub.put(f"{BASE}/kb/session-notes", json=body, headers=bearer(app))
         assert refused.status_code == 422
     assert hub.get(f"{BASE}/kb/session-notes", headers=bearer(uploader)).status_code == 403
+
+
+def test_the_app_sets_the_limits(hub):
+    app = pair(hub, "app")
+    url = f"{BASE}/kb/session-notes"
+
+    def put(limits):
+        return hub.put(url, json={"limits": limits}, headers=bearer(app))
+
+    told = get(hub, app, "/kb/session-notes")["limits"]
+    assert told == {
+        "calls": {"value": 10, "default": 10, "min": 2, "max": 100},
+        "days_back": {"value": 7, "default": 7, "min": 1, "max": 30},
+        "at": {"value": "05:00", "default": "05:00", "min": "00:00", "max": "23:59"},
+    }
+    assert put({"calls": 40, "at": "06:15"}).json()["limits"]["calls"]["value"] == 40
+    after = put({"days_back": 30}).json()
+    assert {name: limit["value"] for name, limit in after["limits"].items()} == {
+        "calls": 40,
+        "days_back": 30,
+        "at": "06:15",
+    }
+    assert after["at"] == "06:15" and after["professional"]["include"] is False
+    # An app that knows no limits changes none.
+    answer = hub.put(url, json={"professional": True}, headers=bearer(app)).json()
+    assert answer["limits"] == after["limits"]
+    refused = [
+        ({"calls": 1}, "limits.calls"),
+        ({"calls": 101}, "limits.calls"),
+        ({"calls": 5.5}, "limits.calls"),
+        ({"calls": True}, "limits.calls"),
+        ({"days_back": 0, "calls": 20}, "limits.days_back"),
+        ({"days_back": 31}, "limits.days_back"),
+        ({"at": "24:00"}, "limits.at"),
+        ({"at": "5h"}, "limits.at"),
+        ({"at": "05:00\n"}, "limits.at"),
+        ({"speed": 3}, "limits"),
+        ([], "limits"),
+    ]
+    for limits, name in refused:
+        answer = put(limits)
+        assert (answer.status_code, answer.json()["field"]) == (422, name)
+    assert get(hub, app, "/kb/session-notes")["limits"] == after["limits"]
+    back = put({"calls": None, "at": None}).json()["limits"]
+    assert (back["calls"]["value"], back["days_back"]["value"]) == (10, 30)
+    assert back["at"]["value"] == "05:00"
+
+
+def test_the_app_asks_for_a_run(hub, monkeypatch):
+    app, uploader = pair(hub, "app"), pair(hub, "uploader", "mac")
+    url = f"{BASE}/kb/session-notes/run"
+
+    def ask(token=app):
+        return hub.post(url, headers=bearer(token))
+
+    # No session reaches the server.
+    assert (ask().status_code, ask().json()["code"]) == (409, "not_on")
+    say(hub.app.state.hub_sessions, 1)
+    assert ask(uploader).status_code == 403
+    assert get(hub, app, "/kb/session-notes")["running"] is False
+    let_go = threading.Event()
+
+    async def works(now, ran):
+        await asyncio.to_thread(let_go.wait, 10)
+
+    kept = hub.app.state.session_notes
+    monkeypatch.setattr(kept, "_work", works)
+    answer = ask()
+    assert answer.status_code == 202 and answer.json()["running"] is True
+    assert (ask().status_code, ask().json()["code"]) == (409, "already_running")
+    let_go.set()
+    for _ in range(200):
+        told = get(hub, app, "/kb/session-notes")
+        if not told["running"]:
+            break
+        clock.sleep(0.02)
+    assert told["running"] is False and told["last_run_at"] and told["error"] is None
+    assert ask().status_code == 202
 
 
 def test_it_can_be_turned_off_and_asks_for_the_sessions(monkeypatch, tmp_path):

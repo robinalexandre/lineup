@@ -18,9 +18,12 @@ made from such prompts alone is (``Vouched``). A professional session (the Pro/P
 hub_space.py) is left out unless the user asks for them; its notes are then marked
 ``space: pro``, and nothing of it goes to a personal note.
 
-``DATA_DIR/kb-session-notes.json`` keeps the choices, what was read (the last line of each
-session, per day) and how the last mornings went. A day whose notes could not be written is
-tried again an hour later, then the next mornings.
+The hour, the days back and the calls of a run are the app's to change (``LIMITS``), and it can
+ask for a run now (``SessionNotes.ask``): the same work as the morning's, once, never retried.
+
+``DATA_DIR/kb-session-notes.json`` keeps the choices, the limits, what was read (the last line
+of each session, per day) and how the last mornings went. A day whose notes could not be
+written is tried again an hour later, then the next mornings.
 """
 
 from __future__ import annotations
@@ -34,8 +37,9 @@ import tempfile
 import threading
 import uuid
 from collections import Counter
-from collections.abc import Awaitable, Callable, Iterable, Mapping
-from dataclasses import dataclass, field
+from collections.abc import Awaitable, Callable, Iterable, Iterator, Mapping
+from contextlib import contextmanager
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from typing import Any
@@ -45,7 +49,16 @@ from fastapi import APIRouter, FastAPI, Request, Response
 from starlette.concurrency import run_in_threadpool
 
 from lineup_agent import curation
-from lineup_agent.hub import _MACHINE, ROUTE, AppDevice, invalid, not_found, read_json, respond
+from lineup_agent.hub import (
+    _MACHINE,
+    ROUTE,
+    AppDevice,
+    HubError,
+    invalid,
+    not_found,
+    read_json,
+    respond,
+)
 from lineup_agent.hub_sessions import CODING_AGENTS, SessionStore, _title, prompt_digest
 from lineup_agent.hub_store import iso
 from lineup_agent.picture_notes import NotesWriter
@@ -60,8 +73,14 @@ DAYS_BACK = 7
 # What one morning asks the model at most, each call with the list of all the notes: the
 # sessions left over are read the next morning. A call the provider refused is not counted.
 CALLS_A_MORNING = 10
+# What the app may set instead, lowest and highest. Two calls at least: one reads, one is kept
+# for the ranking of too many notes.
+LIMITS = {"calls": (2, 100), "days_back": (1, 30)}
+AT = re.compile(r"([01]\d|2[0-3]):[0-5]\d")
 # One endless session, cut in its middle, never takes the whole morning.
 MAX_SESSION_CHARS = 200_000
+MIN_SESSION_CHARS = 1_000
+LEFT_OUT = "[… the middle of this session is left out …]"
 MAX_TOKENS = 16_000
 RETRY_AFTER = timedelta(hours=1)
 TRIES_A_DAY = 3
@@ -72,7 +91,12 @@ TRIES_IN_ALL = 6
 # A day that failed on that many mornings no longer holds the ones after it.
 MORNINGS_HELD = 2
 CITED_WITHIN = timedelta(days=14)
-DAYS_KEPT = 14
+DAYS_KEPT = 30
+# What was read, tried and failed is kept past the farthest any choice of days back reaches,
+# whatever the choice is now: raised again, it finds what was read before.
+MARKS_KEPT = timedelta(days=2 * LIMITS["days_back"][1])
+# How long it was kept while a week back was all there was.
+MARKS_KEPT_BEFORE = timedelta(days=14)
 CLAIMS_KEPT = timedelta(days=400)
 # The computer's clock and the server's, when a prompt is placed in a run of the app's.
 CLOCKS = timedelta(minutes=1)
@@ -134,8 +158,11 @@ class Conversation:
 
 @dataclass
 class Ran:
-    """How one morning went."""
+    """How one run went. ``calls``: what it asked the model, against its allowance (a morning's
+    tries share one). ``asked``: from the app, not the morning's."""
 
+    asked: bool = False
+    calls: int = 0
     sessions: int = 0
     created: int = 0
     completed: int = 0
@@ -289,6 +316,29 @@ class SessionNotes:
         self._ready = ready
         self._check_seconds = check_seconds
         self._texts: dict[str, tuple[str, str]] = {}
+        self._wake = asyncio.Event()
+        self._asked = False
+        self._running = False
+
+    # --- The limits ---------------------------------------------------------------------
+
+    @property
+    def at(self) -> time:
+        """The app's hour, else KB_SESSION_NOTES_AT."""
+        chosen = _hour(self.book.part("limits").get("at"))
+        return self._at if chosen is None else chosen
+
+    def limit(self, name: str) -> int:
+        chosen = self.book.part("limits").get(name)
+        return chosen if _within(name, chosen) else _default(name)
+
+    def _limits_json(self) -> dict[str, Any]:
+        told: dict[str, Any] = {
+            name: {"value": self.limit(name), "default": _default(name), "min": low, "max": high}
+            for name, (low, high) in LIMITS.items()
+        }
+        at, default = (f"{hour:%H:%M}" for hour in (self.at, self._at))
+        return told | {"at": {"value": at, "default": default, "min": "00:00", "max": "23:59"}}
 
     # --- Who writes a computer's notes --------------------------------------------------
 
@@ -333,10 +383,44 @@ class SessionNotes:
     async def run(self) -> None:
         while True:
             try:
-                await self.check_once()
+                await (self.run_asked() if self._asked else self.check_once())
             except Exception as exc:
                 log.error("The notes from the coding sessions failed: %s", _logged(exc))
-            await asyncio.sleep(self._check_seconds)
+            try:
+                await asyncio.wait_for(self._wake.wait(), self._check_seconds)
+            except TimeoutError:
+                continue
+            self._wake.clear()
+
+    @property
+    def running(self) -> bool:
+        return self._running or self._asked
+
+    def ask(self) -> bool:
+        """Has ``run`` make a run now; False when one is running already."""
+        if self.running:
+            return False
+        self._asked = True
+        self._wake.set()
+        return True
+
+    async def run_asked(self, now: datetime | None = None) -> Ran:
+        """The run the app asked for: the morning's work with calls of its own. Made once: what
+        fails or does not fit waits for the morning, or for the next ask."""
+        now = now or datetime.now(self._tz)
+        ran = Ran(asked=True)
+        with self._busy():
+            await self._work(now, ran)
+            self.book.save(last=_told(now, ran))
+        return ran
+
+    @contextmanager
+    def _busy(self) -> Iterator[None]:
+        self._running, self._asked = True, False
+        try:
+            yield
+        finally:
+            self._running = False
 
     async def check_once(self, now: datetime | None = None) -> Ran | None:
         """The morning's run when it is due; None when there is nothing to do now."""
@@ -344,7 +428,7 @@ class SessionNotes:
         today = now.date().isoformat()
         if self.sessions is None or self._notes is None or self._runner is None:
             return None
-        if now.time() < self._at or str(self.book.value("ran") or "") >= today:
+        if now.time() < self.at or str(self.book.value("ran") or "") >= today:
             return None
         tried = self.book.part("tried")
         count = tried.get("count", 0) if tried.get("day") == today else 0
@@ -357,20 +441,21 @@ class SessionNotes:
         self.book.save(
             tried={"day": today, "count": count + 1, "at": now.isoformat(), "calls": calls}
         )
-        ran = Ran()
+        ran = Ran(calls=calls)
+        with self._busy():
+            await self._work(now, ran)
+            done = not ran.errors or count + 1 >= TRIES_A_DAY
+            self.book.save(last=_told(now, ran), **({"ran": today} if done else {}))
+        return ran
+
+    async def _work(self, now: datetime, ran: Ran) -> None:
         try:
+            self._note_forgotten()
             await self._settle()
             await self._catch_up(now, ran)
         except Exception as exc:
             log.warning("The notes from the coding sessions were not written: %s", _logged(exc))
             ran.errors.append(_short(exc))
-        last = {
-            "at": iso(now),
-            "sessions": ran.sessions,
-            "error": ran.errors[-1] if ran.errors else None,
-        }
-        done = not ran.errors or count + 1 >= TRIES_A_DAY
-        self.book.save(last=last, **({"ran": today} if done else {}))
         if ran.sessions:
             log.info(
                 "Notes from the coding sessions: %d read, %d note(s) created, %d completed",
@@ -378,7 +463,17 @@ class SessionNotes:
                 ran.created,
                 ran.completed,
             )
-        return ran
+
+    def _note_forgotten(self) -> None:
+        """Once, on a state an earlier version kept: before this day it no longer knows what
+        was read, only which sessions some notes were written from. Going farther back must not
+        read those twice."""
+        if self.book.part("forgotten"):
+            return
+        read = self.book.part("read")
+        before = (date.fromisoformat(max(read)) - MARKS_KEPT_BEFORE).isoformat() if read else ""
+        sessions = sorted(self.book.part("claimed")) if read else []
+        self.book.save(forgotten={"before": before, "sessions": sessions})
 
     async def _settle(self) -> None:
         """The day a stop left between its commit and its mark: its report, in the same commit
@@ -398,9 +493,12 @@ class SessionNotes:
     async def _catch_up(self, now: datetime, ran: Ran) -> None:
         left_out = 0
         in_order = True
-        for back in range(DAYS_BACK, 0, -1):
+        forgotten = self.book.part("forgotten")
+        for back in range(self.limit("days_back"), 0, -1):
             day = now.date() - timedelta(days=back)
             found = await asyncio.to_thread(self._day, day)
+            if day.isoformat() < forgotten["before"]:
+                found = [said for said in found if said.id not in forgotten["sessions"]]
             groups: dict[str, list[Conversation]] = {name: [] for name in SPACES}
             whole = True
             cited = (
@@ -417,12 +515,21 @@ class SessionNotes:
                     left_out += 1
                     continue
                 groups[said.space].append(said)
+            if in_order and any(groups.values()) and self._last_day() >= day.isoformat():
+                # More days back: one before the last day read is not whole yet.
+                self.book.save(last_day=(day - timedelta(days=1)).isoformat())
             for space, sessions in groups.items():
                 if not sessions:
                     continue
-                left = CALLS_A_MORNING - int(self.book.part("tried").get("calls", 0))
+                calls = self.limit("calls")
                 chosen = await asyncio.to_thread(
-                    _fitting, await self._read_notes(), sessions, space, self._is_pro, left
+                    _fitting,
+                    await self._read_notes(),
+                    sessions,
+                    space,
+                    self._is_pro,
+                    calls - ran.calls,
+                    calls,
                 )
                 whole = whole and len(chosen) == len(sessions)
                 if not chosen:
@@ -441,6 +548,9 @@ class SessionNotes:
             if in_order:
                 self.book.save(last_day=day.isoformat())
         self.book.save(left_out=left_out)
+
+    def _last_day(self) -> str:
+        return str(self.book.value("last_day") or "")
 
     def _held_enough(self, key: str, today: date) -> bool:
         """Notes that a day failed this morning; whether it held the others long enough."""
@@ -469,17 +579,20 @@ class SessionNotes:
                 _curate, before, sessions, day, counted, space, self._is_pro
             )
         finally:
-            tried = self.book.part("tried")
-            self.book.save(tried={**tried, "calls": tried.get("calls", 0) + counted.answered})
+            ran.calls += counted.answered
+            if not ran.asked:
+                self.book.save(tried={**self.book.part("tried"), "calls": ran.calls})
         # What only the ranking of too many notes met never loses one: the first ones stay.
         errors = [error for error in report.errors if not error.startswith("selection:")]
         nothing = bool(errors) and len(errors) >= report.batches
         if nothing and getattr(runner, "refused", 0):
             # The model is out of reach: the day waits for it, as long as it can.
             raise DayFailed(f"{day.isoformat()}: {errors[0]}")
-        self.book.save(tries={**tries, key: count} if errors else tries)
+        # An asked run that fails does not count: tapping again and again never gives a day up.
+        if not (errors and ran.asked):
+            self.book.save(tries={**tries, key: count} if errors else tries)
         if errors and (nothing or count < TRIES_BEFORE_PART):
-            if nothing and count >= TRIES_IN_ALL:
+            if nothing and count >= TRIES_IN_ALL and not ran.asked:
                 ran.errors.append(_short(f"{day.isoformat()} given up: {errors[0]}"))
                 self._mark_read(day, sessions)
                 return
@@ -708,10 +821,7 @@ class SessionNotes:
         if worker:
             # Another session wrote its prompts: they are not the user's word.
             text = text.replace("\n**User (", f"\n**{WORKER} (")
-        if len(text) > MAX_SESSION_CHARS:
-            half = MAX_SESSION_CHARS // 2
-            left_out = "[… the middle of this session is left out …]"
-            text = f"{text[:half]}\n\n{left_out}\n\n{text[-half:]}"
+        text = _shortened(text, MAX_SESSION_CHARS)
         space = "pro" if self._session_is_pro(day, row, title) else "perso"
         return Conversation(
             row["id"],
@@ -755,14 +865,19 @@ class SessionNotes:
 
     # --- For the app (docs/hub-api.md §14.8) ----------------------------------------------
 
+    def _state(self, uploads: list[Any]) -> str:
+        if not uploads:
+            return "no_sessions"
+        if not self._ready:
+            return "not_ready"
+        return "on" if self._on and self._notes is not None else "off"
+
+    def can_run(self) -> bool:
+        return self.sessions is not None and self._state(self.sessions.uploads()) == "on"
+
     def as_json(self) -> dict[str, Any]:
         uploads = self.sessions.uploads() if self.sessions is not None else []
-        if not uploads:
-            state = "no_sessions"
-        elif not self._ready:
-            state = "not_ready"
-        else:
-            state = "on" if self._on and self._notes is not None else "off"
+        state = self._state(uploads)
         reports, choices = self.book.part("reports"), self.book.part("choices")
         computers = []
         for upload in uploads:
@@ -783,7 +898,9 @@ class SessionNotes:
         days = self.book.part("days")
         return {
             "state": state,
-            "at": self._at.strftime("%H:%M"),
+            "at": self.at.strftime("%H:%M"),
+            "limits": self._limits_json(),
+            "running": self.running,
             "last_day": self.book.value("last_day"),
             "last_run_at": last.get("at"),
             "error": last.get("error"),
@@ -795,14 +912,41 @@ class SessionNotes:
             "computers": computers,
         }
 
-    def choose(self, computers: Mapping[str, str], professional: bool | None) -> None:
+    def choose(
+        self,
+        computers: Mapping[str, str],
+        professional: bool | None,
+        limits: Mapping[str, Any] | None = None,
+    ) -> None:
+        """``limits``: checked by the caller; one that is None goes back to its default."""
         choices = {**self.book.part("choices"), **computers}
         changes: dict[str, Any] = {
             "choices": {m: choice for m, choice in choices.items() if choice != "auto"}
         }
         if professional is not None:
             changes["professional"] = professional
+        if limits:
+            kept = {**self.book.part("limits"), **limits}
+            changes["limits"] = {name: value for name, value in kept.items() if value is not None}
         self.book.save(**changes)
+
+
+def _default(name: str) -> int:
+    return {"calls": CALLS_A_MORNING, "days_back": DAYS_BACK}[name]
+
+
+def _within(name: str, value: Any) -> bool:
+    low, high = LIMITS[name]
+    return type(value) is int and low <= value <= high
+
+
+def _hour(value: Any) -> time | None:
+    return time.fromisoformat(value) if isinstance(value, str) and AT.fullmatch(value) else None
+
+
+def _told(now: datetime, ran: Ran) -> dict[str, Any]:
+    error = ran.errors[-1] if ran.errors else None
+    return {"at": iso(now), "sessions": ran.sessions, "error": error}
 
 
 def _who(line: Any, sent: list[Any], agent: str) -> str | None:
@@ -864,9 +1008,11 @@ def _fitting(
     space: str,
     is_pro: Callable[[Any], bool],
     calls: int,
+    allowance: int,
 ) -> list[Conversation]:
     """The sessions ``calls`` calls can hold, as kb cuts them. Each call carries the list of
-    the notes, so a large base leaves less room; one call is kept for the ranking."""
+    the notes, so a large base leaves less room; one call is kept for the ranking. A session
+    too long for a whole run (``allowance``) is cut in its middle: it would wait for ever."""
     from kb.curate import _batches, _catalog
 
     shown, others = _split(notes, space, is_pro)
@@ -874,12 +1020,27 @@ def _fitting(
         {note.name: note for note in shown.values()},
         {note.name: note for note in others.values()} if space == "pro" else {},
     )
+
+    def needed(some: list[Conversation]) -> int:
+        blocks = [(_file(n, each), each.text) for n, each in enumerate(some, 1)]
+        return len(_batches(blocks, catalog))
+
     chosen: list[Conversation] = []
     for said in sessions:
-        blocks = [(_file(n, each), each.text) for n, each in enumerate([*chosen, said], 1)]
-        if len(_batches(blocks, catalog)) < calls:
+        size = len(said.text)
+        while size > MIN_SESSION_CHARS and needed([said]) >= allowance:
+            size = size * 3 // 4
+            said = replace(said, text=_shortened(said.text, size))
+        if needed([*chosen, said]) < calls:
             chosen.append(said)
     return chosen
+
+
+def _shortened(text: str, size: int) -> str:
+    if len(text) <= size:
+        return text
+    half = size // 2
+    return f"{text[:half]}\n\n{LEFT_OUT}\n\n{text[-half:]}"
 
 
 def _curate(
@@ -946,7 +1107,7 @@ def _drop(report: Any, name: str, why: str) -> None:
 
 
 def _oldest(day: date) -> str:
-    return (day - timedelta(days=2 * DAYS_BACK)).isoformat()
+    return (day - MARKS_KEPT).isoformat()
 
 
 def _day(value: Any) -> str | None:
@@ -995,16 +1156,44 @@ async def read_session_notes(request: Request, _: AppDevice) -> Response:
 
 @router.put("/kb/session-notes")
 async def choose_session_notes(request: Request, _: AppDevice) -> Response:
-    """Who writes each computer's notes, and whether professional sessions are read."""
+    """Who writes each computer's notes, whether professional sessions are read, the limits."""
     kept = _held(request)
     body = await read_json(request)
     computers = body.get("computers", {})
     professional = body.get("professional")
+    limits = body.get("limits")
     if not isinstance(computers, dict) or not all(
         _MACHINE.fullmatch(machine) and choice in CHOICES for machine, choice in computers.items()
     ):
         raise invalid("computers", f"computers maps a computer to one of {', '.join(CHOICES)}.")
     if professional is not None and not isinstance(professional, bool):
         raise invalid("professional", "professional is true or false.")
-    await run_in_threadpool(kept.choose, computers, professional)
+    if limits is not None:
+        _check_limits(limits)
+    await run_in_threadpool(kept.choose, computers, professional, limits)
     return respond(request, await run_in_threadpool(kept.as_json))
+
+
+def _check_limits(limits: Any) -> None:
+    if not isinstance(limits, dict) or not limits.keys() <= {*LIMITS, "at"}:
+        raise invalid("limits", f"limits holds {', '.join(LIMITS)} and at.")
+    for name, value in limits.items():
+        if value is None:
+            continue
+        if name == "at":
+            if _hour(value) is None:
+                raise invalid("limits.at", "limits.at is an hour such as 05:00.")
+        elif not _within(name, value):
+            low, high = LIMITS[name]
+            raise invalid(f"limits.{name}", f"limits.{name} goes from {low} to {high}.")
+
+
+@router.post("/kb/session-notes/run")
+async def run_session_notes(request: Request, _: AppDevice) -> Response:
+    """A run now, without waiting for the morning; the answer does not wait for it."""
+    kept = _held(request)
+    if not await run_in_threadpool(kept.can_run):
+        raise HubError(409, "not_on", "The notes from the coding sessions cannot be written now.")
+    if not kept.ask():
+        raise HubError(409, "already_running", "The coding sessions are being read already.")
+    return respond(request, await run_in_threadpool(kept.as_json), 202)

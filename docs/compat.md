@@ -489,6 +489,13 @@ route, called only for an entry a note lists. An older app skips the field and s
 text, which describes the picture; a newer app on an older hub, or a hub whose kb is older,
 finds no `media` and shows no picture, no mark and no filter.
 
+The limits of the notes from the coding sessions and a run asked for now
+([hub-api.md §14.8](hub-api.md#148-get-kbsession-notes-put-kbsession-notes-post-kbsession-notesrun))
+are two optional fields, `limits` and `running`, an optional `limits` in the `PUT`, and one new
+route. An older app skips the fields and changes no limit; a newer app on an older hub finds
+neither and shows no limit and no "Read now". An older server started on the same state file
+ignores the limits kept there.
+
 Settings that an app can now change keep working from `.env` both ways too. The accounts
 (feature `accounts`, [accounts.md](accounts.md)) are the first: `.env`'s mailboxes,
 calendars and contacts are copied into `DATA_DIR/accounts.json` at each start and never
