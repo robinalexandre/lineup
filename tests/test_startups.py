@@ -820,6 +820,28 @@ async def test_another_model_reviews_with_the_assistants_own_web():
     assert "No searches are left" in rec.fake.requests[4]["messages"][-1]["content"][0]["content"]
 
 
+async def test_a_run_brings_back_only_so_much(monkeypatch):
+    from lineup_agent.tools import startups
+
+    monkeypatch.setattr(startups, "MAX_RUN_CHARS", 100)
+    monkeypatch.setattr(startups, "MAX_RUN_PICTURE_BYTES", 10)
+
+    async def read(args, ctx):
+        return "x" * 70
+
+    run = WebRun(OwnWeb(Web().search, read), "https://acme.example/a", 9, 99, "Acme")
+    page = {"url": "https://acme.example/a"}
+    assert [len((await run.call("web_fetch", page))[0]) for _ in range(2)] == [70, 30]
+    assert await run.call("web_fetch", page) == (
+        "This run has read all it may: conclude with what you have.",
+        True,
+    )
+    run = WebRun(OwnWeb(Web().search, read), "", 9, 99)
+    picture = {"type": "image", "source": {"data": "123456"}}
+    text = {"type": "text", "text": "t"}
+    assert [b["type"] for b in run._room([text, picture, picture])] == ["text", "image", "text"]
+
+
 async def test_a_hostile_pdf_ends_what_other_pages_taught():
     from test_pdf_reading import document
 

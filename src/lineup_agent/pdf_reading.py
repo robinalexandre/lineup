@@ -19,6 +19,7 @@ import logging
 import re
 import subprocess
 import sys
+import time
 from collections import OrderedDict
 from dataclasses import dataclass, field
 from html import escape
@@ -41,12 +42,17 @@ SIDE = 1568
 SECONDS = 60
 # Rendering is work for the server's processor: one file at a time.
 _ONE_AT_A_TIME = asyncio.Semaphore(1)
-# A turn sends the same file again at each round of tools: the last ones read are kept.
+# A turn sends the same file again at each round of tools: the last ones read are kept, a
+# few minutes and a few dozen MB of them.
 _KEPT = 4
+_KEPT_BYTES = 48 * 1024 * 1024
+_KEPT_SECONDS = 300.0
 # A failure is kept too: a file that takes a minute to fail would take it at every round.
-_read: OrderedDict[tuple[str, int], Pages | Unreadable] = OrderedDict()
-# The start of a ``file`` tag, whatever is slipped before its name.
-_FENCE = re.compile(r"<(?=[^\w<>]*file\b)", re.IGNORECASE)
+_read: OrderedDict[tuple[str, int], _Kept] = OrderedDict()
+# What could close the tags a file is given between, or open others like them: the end of a
+# ``file`` element, whatever is slipped before its name, or its start with a name. Any other
+# markup is left as it is.
+_FENCE = re.compile(r"<(?=[^\w<>]*/[^\w<>]*file\b|[^\w<>]*file\b[^<>]*\bname\s*=)", re.IGNORECASE)
 
 
 class Unreadable(Exception):
@@ -60,6 +66,29 @@ class Pages:
     pages: list[tuple[int, str, bytes | None]] = field(default_factory=list)
     text_cut: bool = False
     scans_left_out: int = 0
+
+    @property
+    def size(self) -> int:
+        return sum(len(words) + len(image or b"") for _, words, image in self.pages)
+
+
+@dataclass
+class _Kept:
+    found: Pages | Unreadable
+    until: float
+
+    @property
+    def size(self) -> int:
+        return self.found.size if isinstance(self.found, Pages) else 0
+
+
+def _forget() -> None:
+    """Drops what is too old or too much, the oldest first."""
+    now = time.monotonic()
+    for key in [k for k, kept in _read.items() if kept.until <= now]:
+        del _read[key]
+    while len(_read) > _KEPT or sum(kept.size for kept in _read.values()) > _KEPT_BYTES:
+        _read.popitem(last=False)
 
 
 def _run(data: bytes, max_scans: int) -> Pages:
@@ -102,15 +131,18 @@ async def read_pdf(data: bytes, max_scans: int = MAX_SCANS) -> Pages:
         raise Unreadable(f"it is larger than {MAX_BYTES // 1024**2} MB")
     key = (hashlib.sha256(data).hexdigest(), max_scans)
     async with _ONE_AT_A_TIME:
-        if key not in _read:
+        _forget()
+        if kept := _read.pop(key, None):
+            found = kept.found
+        else:
             try:
-                _read[key] = await asyncio.to_thread(_run, data, max_scans)
+                found = await asyncio.to_thread(_run, data, max_scans)
             except Unreadable as exc:
-                _read[key] = exc
-            while len(_read) > _KEPT:
-                _read.popitem(last=False)
-        _read.move_to_end(key)
-        found = _read[key]
+                found = exc
+        _read[key] = _Kept(found, time.monotonic() + _KEPT_SECONDS)
+        _forget()
+    # No later file may come: the memory is given back all the same.
+    asyncio.get_running_loop().call_later(_KEPT_SECONDS + 1, _forget)
     if isinstance(found, Unreadable):
         raise Unreadable(str(found))
     return found

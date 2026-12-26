@@ -97,6 +97,29 @@ async def test_a_failure_is_not_read_again_and_the_cache_stays_small(monkeypatch
     assert len(pdf_reading._read) == pdf_reading._KEPT
 
 
+async def test_what_is_kept_is_bounded_in_bytes_and_in_time(monkeypatch):
+    now = [100.0]
+    monkeypatch.setattr(pdf_reading, "_read", type(pdf_reading._read)())
+    monkeypatch.setattr(pdf_reading, "_KEPT_BYTES", 250)
+    monkeypatch.setattr(pdf_reading.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(
+        pdf_reading, "_run", lambda data, _: pdf_reading.Pages(1, [(1, "", b"x" * 100)])
+    )
+    for data in (b"a", b"b", b"c"):
+        await read_pdf(data)
+    assert len(pdf_reading._read) == 2
+    now[0] += pdf_reading._KEPT_SECONDS + 1
+    pdf_reading._forget()
+    assert not pdf_reading._read
+
+
+def test_the_markup_of_other_files_reaches_the_model_as_it_is():
+    xml = '<files>\n<file>a.c</file>\n<fileset dir="src"/>\n<file path="x">\n<profile name="p">'
+    kept = pdf_reading.unfenced(xml)
+    assert kept == xml.replace("</file>", "&lt;/file>")
+    assert pdf_reading.unfenced('<file name="other.pdf" pages="2">').startswith("&lt;file")
+
+
 async def test_a_file_that_is_no_pdf_too_big_or_too_slow_is_told_not_read(monkeypatch):
     (note,) = await as_blocks("x.pdf", b"not a pdf")
     assert "x.pdf: a PDF whose content can't be shown here: it could not be read" in note["text"]
