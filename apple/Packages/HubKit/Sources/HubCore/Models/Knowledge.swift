@@ -375,6 +375,44 @@ public struct KBSessionNotes: Codable, Sendable, Hashable {
         public var id: String { machine }
     }
 
+    public struct Limit<Value: Codable & Sendable & Hashable>: Codable, Sendable, Hashable {
+        public var value: Value
+        public var standard: Value
+        public var min: Value
+        public var max: Value
+
+        enum CodingKeys: String, CodingKey {
+            case value, min, max
+            case standard = "default"
+        }
+
+        public var isChanged: Bool { value != standard }
+    }
+
+    /// What the user may set, each with its bounds; one the app cannot read is left out.
+    public struct Limits: Codable, Sendable, Hashable {
+        public var calls: Limit<Int>?
+        public var daysBack: Limit<Int>?
+        /// Hours as `05:00`, in the server's time zone.
+        public var at: Limit<String>?
+
+        enum CodingKeys: String, CodingKey {
+            case calls, at
+            case daysBack = "days_back"
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            calls = try? c.decodeIfPresent(Limit<Int>.self, forKey: .calls)
+            daysBack = try? c.decodeIfPresent(Limit<Int>.self, forKey: .daysBack)
+            at = try? c.decodeIfPresent(Limit<String>.self, forKey: .at)
+        }
+
+        public var isChanged: Bool {
+            calls?.isChanged == true || daysBack?.isChanged == true || at?.isChanged == true
+        }
+    }
+
     /// `on`, `off`, `no_sessions` or `not_ready`; an unknown one reads as `off`.
     public var state: String
     public var at: String
@@ -383,9 +421,12 @@ public struct KBSessionNotes: Codable, Sendable, Hashable {
     public var days: [Day]
     public var professional: Professional
     public var computers: [Computer]
+    /// `nil` on an older hub, which has neither limits to set nor runs to ask for.
+    public var limits: Limits?
+    public var running: Bool?
 
     enum CodingKeys: String, CodingKey {
-        case state, at, error, days, professional, computers
+        case state, at, error, days, professional, computers, limits, running
         case lastDay = "last_day"
     }
 
@@ -393,14 +434,55 @@ public struct KBSessionNotes: Codable, Sendable, Hashable {
     public var completed: Int { days.reduce(0) { $0 + $1.completed } }
 }
 
-/// `PUT /kb/session-notes`: who writes a computer's notes, and whether Pro sessions are read.
-public struct KBSessionNotesChoice: Codable, Sendable, Hashable {
+/// `PUT /kb/session-notes`: who writes a computer's notes, whether Pro sessions are read, and
+/// the limits. What is left out stays as it is.
+public struct KBSessionNotesChoice: Encodable, Sendable, Hashable {
+    public enum Limits: Encodable, Sendable, Hashable {
+        case set(LimitValues)
+        /// Every limit back to the server's own: a `null` for each.
+        case defaults
+
+        public func encode(to encoder: any Encoder) throws {
+            switch self {
+            case .set(let values):
+                try values.encode(to: encoder)
+            case .defaults:
+                var c = encoder.container(keyedBy: LimitValues.CodingKeys.self)
+                for key in LimitValues.CodingKeys.allCases { try c.encodeNil(forKey: key) }
+            }
+        }
+    }
+
+    public struct LimitValues: Encodable, Sendable, Hashable {
+        public var calls: Int?
+        public var daysBack: Int?
+        public var at: String?
+
+        public init(calls: Int? = nil, daysBack: Int? = nil, at: String? = nil) {
+            self.calls = calls
+            self.daysBack = daysBack
+            self.at = at
+        }
+
+        enum CodingKeys: String, CodingKey, CaseIterable {
+            case calls, at
+            case daysBack = "days_back"
+        }
+
+        /// These values, with `newer`'s over them.
+        public func merging(_ newer: LimitValues) -> LimitValues {
+            LimitValues(calls: newer.calls ?? calls, daysBack: newer.daysBack ?? daysBack, at: newer.at ?? at)
+        }
+    }
+
     public var computers: [String: String]
     public var professional: Bool?
+    public var limits: Limits?
 
-    public init(computers: [String: String] = [:], professional: Bool? = nil) {
+    public init(computers: [String: String] = [:], professional: Bool? = nil, limits: Limits? = nil) {
         self.computers = computers
         self.professional = professional
+        self.limits = limits
     }
 }
 

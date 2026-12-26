@@ -189,9 +189,27 @@ export interface SessionNotes {
   days: { day: LocalDay; sessions: number; created: number; completed: number }[];
   professional: { include: boolean; left_out: number };
   computers: NotesComputer[];
+  /** Absent from an older hub, which has neither limits to set nor runs to ask for. */
+  limits?: { calls?: NotesLimit<number>; days_back?: NotesLimit<number>; at?: NotesLimit<string> };
+  running?: boolean;
+}
+
+export interface NotesLimit<T> {
+  value: T;
+  default: T;
+  min: T;
+  max: T;
+}
+
+/** A limit left out keeps its value; null goes back to the server's default. */
+export interface NotesChange {
+  computers?: Record<string, NotesChoice>;
+  professional?: boolean;
+  limits?: { calls?: number | null; days_back?: number | null; at?: string | null };
 }
 
 export const sessionNotesKey = ['kb', 'session-notes'] as const;
+const RUNNING_POLL_MS = 3_000;
 
 export function sessionNotesQuery(client: HubClient) {
   return queryOptions({
@@ -199,14 +217,17 @@ export function sessionNotesQuery(client: HubClient) {
     queryFn: () => client.request<SessionNotes>('/kb/session-notes'),
     staleTime: 60_000,
     retry: false,
+    refetchInterval: (query) => (query.state.data?.running ? RUNNING_POLL_MS : false),
   });
 }
 
-export function chooseSessionNotes(
-  client: HubClient,
-  body: { computers?: Record<string, NotesChoice>; professional?: boolean },
-): Promise<SessionNotes> {
+export function chooseSessionNotes(client: HubClient, body: NotesChange): Promise<SessionNotes> {
   return client.request<SessionNotes>('/kb/session-notes', { method: 'PUT', body });
+}
+
+/** Asks for a run now; the answer says it is running, not how it went. */
+export function runSessionNotes(client: HubClient): Promise<SessionNotes> {
+  return client.request<SessionNotes>('/kb/session-notes/run', { method: 'POST' });
 }
 
 /** Never cached by the app (§14.5). */
