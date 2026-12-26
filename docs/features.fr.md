@@ -276,7 +276,7 @@ Des tâches programmées qui se taisent quand il n'y a rien de neuf, des rappels
 
 La recherche avec n'importe quel modèle, des pages lues de site en site, les pages hostiles repérées, des enquêtes, et un vrai Chrome pour les sites derrière votre connexion.
 
-- **Recherche sur le web** : des réponses du web avec n'importe quel modèle : la recherche de Claude, DuckDuckGo, Brave ou Tavily. _Intégré._ [En savoir plus](web.md#search) <!-- tools: web -->
+- **Recherche sur le web** : des réponses du web avec n'importe quel modèle : la recherche de votre fournisseur, DuckDuckGo, SearXNG, Brave ou Tavily. _Intégré._ [En savoir plus](web.md#search) <!-- tools: web, provider_search -->
 - **Votre propre moteur de recherche** : un conteneur SearXNG à côté de l'agent. _En option : Docker._ [En savoir plus](web.md#search)
 - **Pages web** : pages et documents publics lus, de site en site. _Intégré._ [En savoir plus](web.md#reading-pages) <!-- tools: web_pages; hub: web_pages -->
 - **Les pages qui refusent les serveurs** : une page que le lecteur n'obtient pas est demandée au web fetch d'Anthropic, avant le navigateur à distance. _En option : l'API d'Anthropic._ [En savoir plus](web.md#reading-pages) <!-- tools: outside_fetch -->
@@ -311,7 +311,7 @@ Pour qui code : vos sessions Claude Code suivies et pilotées depuis le téléph
 - **Les pull requests qui vous attendent** : sur GitHub, dans le point du matin ou quand vous demandez. _En option : un jeton GitHub._ [En savoir plus](tasks.md#the-notes-repository) <!-- tools: github -->
 - **Vos dépôts lus** : listés, parcourus et fouillés. _En option : un jeton GitHub et la lecture des dépôts allumée._ [En savoir plus](tasks.md#reading-your-repositories) <!-- tools: repos -->
 - **Les dépendances fragiles repérées** : les fichiers de verrouillage de npm, pnpm, Composer, Poetry, uv, Pipfile ou des requirements épinglés vérifiés auprès d'OSV.dev. _En option : la lecture des dépôts._ [En savoir plus](tasks.md#reading-your-repositories) <!-- tools: vulnerabilities -->
-- **Tâches de code** : un correctif ou une fonction sur un de vos dépôts, fait par Claude Code ou Codex, qui finit en pull request ; demandée, suivie et arrêtée depuis la discussion. _En option : un jeton GitHub et un abonnement Claude, un abonnement ChatGPT ou l'API d'Anthropic._ [En savoir plus](jobs.md) <!-- tools: jobs -->
+- **Tâches de code** : un correctif ou une fonction sur un de vos dépôts, fait par Claude Code, Codex ou OpenCode, qui finit en pull request ; demandée, suivie et arrêtée depuis la discussion. _En option : un jeton GitHub et un abonnement Claude, un abonnement ChatGPT ou une clé d'API de n'importe quel fournisseur._ [En savoir plus](jobs.md) <!-- tools: jobs -->
 - **Le bon modèle pour chaque tâche** : un modèle choisi selon la difficulté, des lignes de progression si vous voulez, un plafond de dépense sur l'exécuteur d'Anthropic. _En option : les tâches de code._ [En savoir plus](jobs.md#how-it-works)
 - **Des tâches autorisées à lancer du code** : une tâche programmée que vous avez autorisée lance des tâches de code sur les dépôts nommés, quelques-unes par passage. _En option : les tâches de code._ [En savoir plus](jobs.md#tasks-allowed-to-start-jobs)
 - **Veille de sécurité** : une dépendance avec une faille critique, haute ou malveillante montée à la version corrigée d'OSV.dev, une pull request par dépôt. _En option : les tâches de code, la lecture des dépôts et une tâche autorisée à lancer du code._ [En savoir plus](jobs.md#tasks-allowed-to-start-jobs) <!-- tools: vulnerabilities -->

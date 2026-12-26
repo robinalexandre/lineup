@@ -1,6 +1,6 @@
 ---
 source: docs/documents.md
-source-sha256: 31efa95354b964f392fa13c8f030acacec65bb2d7e837034669bac098a6daea7
+source-sha256: 1c78557dedd90abbf83d64c39b49b7adad6486c0bac13cb70c87084b42be1dc5
 ---
 
 # Documents, PDF et images
@@ -186,11 +186,16 @@ Python tourne dans le bac à sable du fournisseur du modèle, jamais sur votre m
 ne voit que la tâche et les fichiers désignés.
 
 Il faut pour cela un outil d'exécution de code et un stockage de fichiers chez le
-fournisseur, ce que seule l'API d'Anthropic propose parmi les fournisseurs pris en
-charge : avec tout autre `LLM_PROVIDER`, le réglage ne fait rien. C'est facturé sur la
-même clé que le modèle. Une exécution sur un fichier écrit par quelqu'un d'autre
-fait de la demande, comme sa lecture, une demande qui a lu un contenu extérieur (un mail,
-une page web…), dite *non sûre*.
+fournisseur, ce qui n'est branché que pour l'API d'Anthropic : avec tout autre
+`LLM_PROVIDER`, ou un abonnement seul, le réglage ne fait rien, et l'assistant le dit quand
+vous demandez ce qu'il sait faire. C'est facturé sur la même clé que le modèle. Une exécution
+sur un fichier écrit par quelqu'un d'autre fait de la demande, comme sa lecture, une demande
+qui a lu un contenu extérieur (un mail, une page web…), dite *non sûre*.
+
+Lire les fichiers que vous envoyez ne demande rien de tel, quel que soit le modèle : l'API
+d'Anthropic prend le PDF lui-même, les autres reçoivent son texte et, pour les pages qui n'en
+ont pas (un scan), leurs images : 300 pages et 20 images au plus, moins là où le fournisseur
+en prend moins. Un modèle qui ne voit pas les images ne lit que le texte.
 
 ## Ce qu'il peut faire et ce qu'il ne fait pas
 

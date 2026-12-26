@@ -1,6 +1,6 @@
 ---
 source: docs/startup-reviews.md
-source-sha256: 902f1235f4a4c35af30a6df5bd4bcb91275eb04ee8edbe82afbe3a31011becb2
+source-sha256: 9af756216d9261f50f319b5f68246e9f5ac44cd87e0336e3858f1a28b092cd8c
 ---
 
 # Analyses de startups
@@ -8,7 +8,7 @@ source-sha256: 902f1235f4a4c35af30a6df5bd4bcb91275eb04ee8edbe82afbe3a31011becb2
 | | |
 |---|---|
 | **Ce que ça fait** | Analyse une startup dans laquelle vous pourriez investir : une analyse à part lit les documents du dossier (deck, business plan, modèle financier, conditions, captures de la page du dossier), vérifie sur le web les affirmations, le marché, les concurrents et l'état de la technologie, et envoie quelques minutes plus tard un avis (investir, à creuser, passer) avec un mémo PDF dans la discussion. Compare des dossiers déjà analysés et répartit un budget entre eux. Une analyse pour vous : elle n'investit, ne signe et ne paie jamais rien. |
-| **Ce qu'il vous faut** | L'extra `documents` (le mémo est un PDF ; l'image Docker l'a), et l'abonnement Claude (`ENGINE=subscription`) ou l'API d'Anthropic (`LLM_PROVIDER=anthropic`) : l'analyse a besoin de la recherche et de la lecture web. Une discussion, ou `NTFY_URL` pour l'avis seul. En option : le [navigateur distant](../browser.md), pour lire un dossier sur la plateforme par laquelle vous investissez. |
+| **Ce qu'il vous faut** | L'extra `documents` (le mémo est un PDF ; l'image Docker l'a), et n'importe quel modèle : Claude apporte sa recherche et sa lecture web ; les autres ont besoin de la recherche et des pages web de l'assistant activées ([web.md](web.md)), et une [clé de recherche](web.md#recherche) les rend fiables. Une discussion, ou `NTFY_URL` pour l'avis seul. En option : le [navigateur distant](../browser.md), pour lire un dossier sur la plateforme par laquelle vous investissez. |
 | **Réglages** | `STARTUP_REVIEWS_ENABLED`, `STARTUP_REVIEW_MODEL`, `STARTUP_REVIEW_PLATFORM`, `STARTUP_REVIEW_SITES`, `STARTUP_REVIEW_MAX_SEARCHES`, `STARTUP_REVIEW_MAX_FETCHES` ; l'élément `startups` de l'assistant d'installation, ou l'interrupteur et la fiche Configurer de l'app. |
 | **Vérifier que ça marche** | Le journal de démarrage dit `startup reviews: on` ; `review_startup` et `compare_startups` sont dans ses outils. Envoyez un deck et demandez « est-ce que j'investis dans cette startup ? » : l'assistant dit qu'elle a démarré, et une ligne 📈 avec le mémo arrive quelques minutes plus tard. |
 | **Vérifié** | Repris d'un déploiement privé, où elle a tourné sur de vrais dossiers par l'abonnement et par l'API. Depuis ce dépôt, elle n'a tourné que face à un modèle scripté et à une exécution d'abonnement scriptée, jamais face aux vrais services. |
@@ -34,8 +34,11 @@ STARTUP_REVIEW_SITES=club.example.com        # facultatif : ses sites
    PowerPoint et OpenDocument sous forme de texte.
 2. Ce que dit la page du dossier (tour, valorisation, ticket minimum, l'analyse de la
    plateforme elle-même) les accompagne, tel que l'assistant l'a recopié.
-3. L'analyse tourne en arrière-plan, d'abord sur l'abonnement Claude, sinon sur l'API
-   d'Anthropic, avec la recherche et la lecture web : le registre des sociétés, le passé
+3. L'analyse tourne en arrière-plan, d'abord sur votre abonnement, sinon sur l'API, avec la
+   recherche et la lecture web (celles de Claude, ou celles de l'assistant pour tout autre
+   modèle : chaque recherche et chaque page dans une requête à part, seulement aux adresses
+   données par les documents, une recherche ou une page, et plus que celles des documents et
+   des sources des recherches dès qu'une page paraît hostile) : le registre des sociétés, le passé
    des fondateurs, la presse, les clients, les brevets, les concurrents et leurs levées, la
    taille du marché selon d'autres sources que le deck. Elle note une grille en huit parties
    (équipe, problème, technologie, marché, concurrence, traction et finances, conditions,

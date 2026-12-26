@@ -24,7 +24,7 @@ It is off by default and only exists with `LLM_PROVIDER=anthropic`. The wizard o
 | Cost | per request | included in your plan, within its usage limits |
 | Time before a reply starts | a second or two | a few seconds more: a Claude Code process starts for each turn |
 | Good for | everything, voice included | a chat, a briefing; slow for a voice assistant |
-| A file you send (PDF, photo) | read | not read: the API takes that turn, if there is a key |
+| A file you send (PDF, photo) | read | read by the API when there is a key, else by Claude Code |
 | Limits | your API credit | your plan's limits, shared with your own Claude Code sessions, by windows of a few hours |
 | Code sandbox (`CODE_EXECUTION_ENABLED`) | yes | API only |
 
@@ -132,9 +132,9 @@ A turn is never done twice: if the subscription fails after one of the agent's t
 already ran, that request fails rather than start again on the API.
 
 **Without an API key**: the subscription answers every display, and there is nothing to
-take over. For a file you send, or during a usage limit or an error, the agent replies with
-one sentence that says so, and nothing is lost: the file is kept by name, the conversation
-goes on. Web search and scanned PDFs on a drive work through the subscription alone, and
+take over. A photo or a PDF you send is read by Claude Code's Read, on that file only.
+During a usage limit or an error, the agent replies with one sentence that says so, and
+nothing is lost: a file is kept by name, the conversation goes on. Web search and scanned PDFs on a drive work through the subscription alone, and
 fail with a clear message while it is unavailable. The code sandbox is not offered.
 
 Web search (`WEB_SEARCH_BACKEND=native`, the default with Claude) and the reading of

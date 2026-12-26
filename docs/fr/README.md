@@ -1,6 +1,6 @@
 ---
 source: README.md
-source-sha256: 14d067bafdf3bc6706a7f646a822d4e7d9b89827abef71e585a2c17c7351f39f
+source-sha256: 7a3ed74fddf17350bb1f51efa7accc2821ea5d360dc1b11804836eb851a50e97
 ---
 
 # Lineup
@@ -382,11 +382,12 @@ classe ([AGENTS.md](../../AGENTS.md)).
 Avec le hub, d'autres modèles s'ajoutent depuis l'app Lineup et celui qui répond se choisit
 là, dès le message suivant ([models.md](../models.md)).
 
-Quelques fonctions ont besoin de ce que seuls certains fournisseurs ont, et le disent : la
-recherche web utilise l'outil propre à Anthropic avec Claude et un moteur de recherche de
-votre choix avec les autres ; la boîte à calcul et la lecture des PDF scannés d'un espace
-de stockage demandent l'API d'Anthropic ; les tâches de code sont faites par Claude, quel
-que soit le modèle qui vous répond.
+Les fichiers, la recherche web, les analyses de startups et les tâches de code marchent avec
+tous les fournisseurs : la recherche web utilise l'outil du fournisseur ou un moteur de
+recherche de votre choix, un PDF part sous forme de texte et de pages scannées vers les
+modèles qui n'en acceptent pas, et les tâches de code sont faites par Claude Code, Codex ou
+OpenCode, selon l'abonnement ou la clé que vous avez. Une fonction a besoin de ce qu'un seul
+fournisseur a, et le dit : le bac à sable de code tourne chez Anthropic.
 
 ## Développement
 

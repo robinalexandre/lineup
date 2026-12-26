@@ -273,7 +273,7 @@ iPhone、iPad 和 Mac 版已上架 App Store，网页版也可以用：「今天
 
 用任何模型搜索，在网站之间读网页，识破恶意网页，调查，还有一个真正的 Chrome，用来访问需要你登录的网站。
 
-- **网页搜索**: 用任何模型从网上找答案：Claude 自带的搜索、DuckDuckGo、Brave 或 Tavily。 _内置._ [了解更多](web.md#search) <!-- tools: web -->
+- **网页搜索**: 用任何模型从网上找答案：提供商自带的搜索、DuckDuckGo、SearXNG、Brave 或 Tavily。 _内置._ [了解更多](web.md#search) <!-- tools: web, provider_search -->
 - **你自己的搜索引擎**: 在助手旁边运行一个 SearXNG 容器。 _可选: Docker._ [了解更多](web.md#search)
 - **网页**: 读取公开网页和文档，可以从一个网站跳到另一个网站。 _内置._ [了解更多](web.md#reading-pages) <!-- tools: web_pages; hub: web_pages -->
 - **拒绝服务器访问的网页**: 阅读器读不到的网页，会先交给 Anthropic 的 web fetch 读取，再轮到远程浏览器。 _可选: Anthropic 的 API._ [了解更多](web.md#reading-pages) <!-- tools: outside_fetch -->
@@ -308,7 +308,7 @@ iPhone、iPad 和 Mac 版已上架 App Store，网页版也可以用：「今天
 - **等你处理的拉取请求**: 在 GitHub 上，出现在简报里或在你问起时。 _可选: 一个 GitHub 令牌._ [了解更多](tasks.md#the-notes-repository) <!-- tools: github -->
 - **读取你的仓库**: 列出、浏览和搜索。 _可选: 一个 GitHub 令牌，并打开仓库读取._ [了解更多](tasks.md#reading-your-repositories) <!-- tools: repos -->
 - **找出有缺陷的依赖**: 用 OSV.dev 检查 npm、pnpm、Composer、Poetry、uv、Pipfile 的锁定文件或固定版本的 requirements。 _可选: 仓库读取._ [了解更多](tasks.md#reading-your-repositories) <!-- tools: vulnerabilities -->
-- **编程任务**: 在你的某个仓库上做一个修复或一项功能，由 Claude Code 或 Codex 完成，以拉取请求收尾；在聊天里发起、跟进和停止。 _可选: 一个 GitHub 令牌，以及 Claude 订阅、ChatGPT 订阅或 Anthropic 的 API._ [了解更多](jobs.md) <!-- tools: jobs -->
+- **编程任务**: 在你的某个仓库上做一个修复或一项功能，由 Claude Code、Codex 或 OpenCode 完成，以拉取请求收尾；在聊天里发起、跟进和停止。 _可选: 一个 GitHub 令牌，以及 Claude 订阅、ChatGPT 订阅或任一提供商的 API 密钥._ [了解更多](jobs.md) <!-- tools: jobs -->
 - **每个任务配合适的模型**: 按任务难度挑选模型，需要的话显示进度，Anthropic 执行器有花费上限。 _可选: 编程任务._ [了解更多](jobs.md#how-it-works)
 - **允许启动编程任务的定时任务**: 你允许的定时任务可以在你指定的仓库上启动编程任务，每次运行启动几个。 _可选: 编程任务._ [了解更多](jobs.md#tasks-allowed-to-start-jobs)
 - **安全监测**: 把有严重、高危或恶意漏洞的依赖升级到 OSV.dev 给出的修复版本，每个仓库一个拉取请求。 _可选: 编程任务、仓库读取，以及一个允许启动编程任务的定时任务._ [了解更多](jobs.md#tasks-allowed-to-start-jobs) <!-- tools: vulnerabilities -->

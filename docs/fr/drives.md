@@ -1,6 +1,6 @@
 ---
 source: docs/drives.md
-source-sha256: 2e909692a1ab4b80fa3a25a7de1365827ee73183474ce00aa51c536f71f9a984
+source-sha256: 207a2bec82e1b2edbe1b0ff66220f49ae7ce2054fd2f6042a676e7c90e3d95c4
 ---
 
 # Espaces de stockage
@@ -379,11 +379,9 @@ plus chacun. À savoir :
 - chaque scan est une requête payante chez votre fournisseur de modèle, et le document
   quitte votre serveur pour y aller (comme tout fichier que vous demandez à l'assistant de
   lire) ;
-- **cela ne marche aujourd'hui qu'avec `LLM_PROVIDER=anthropic`** : les autres
-  fournisseurs sont joints par une API qui n'accepte pas les PDF. Avec eux,
-  `DRIVE_OCR=model` ne change rien : le journal le signale au démarrage, les scans restent
-  trouvables par leur nom, et les PDF qui ont une couche de texte sont indexés comme
-  d'habitude.
+- l'API d'Anthropic reçoit le PDF lui-même ; tout autre modèle reçoit ses pages en images,
+  cinq par requête : il faut donc un modèle qui voit les images. Avec un abonnement Claude
+  ou ChatGPT, l'abonnement les lit d'abord.
 
 ## Quand une connexion échoue
 
@@ -413,8 +411,8 @@ conteneur annexe.
 | `DRIVE_TRASH_MAX_ITEM_MB` | `1024` | Le plus gros fichier ou dossier copié avant une suppression. |
 | `DRIVE_TRASH_MAX_TOTAL_MB` | `5120` | La place maximale que peuvent prendre les copies ; le disque doit aussi garder 15 % de libre. |
 | `DRIVE_CONTENT` | `true` | La recherche dans les fichiers. |
-| `DRIVE_OCR` | `off` | `model` : le modèle lit les PDF scannés (Anthropic seulement). |
-| `DRIVE_OCR_MODEL` | un petit modèle Claude | Le modèle qui les lit. |
+| `DRIVE_OCR` | `off` | `model` : le modèle lit les PDF scannés (il doit voir les images). |
+| `DRIVE_OCR_MODEL` | un petit modèle Claude, sinon `LLM_MODEL` | Le modèle qui les lit. |
 
 Une boîte mail n'est pas un espace de stockage : les boîtes sont lues par IMAP
 (`MAIL_ACCOUNTS`).

@@ -166,9 +166,14 @@ budget, a table totalled from a CSV you sent, a chart. The Python runs in the mo
 provider's sandbox, never on your machine, and sees only the task and the files named.
 
 This needs a code execution tool and a file store on the provider's side, which only
-Anthropic's API has among the supported providers: with any other `LLM_PROVIDER` the
-setting does nothing. It is billed on the same key as the model. A run on a file written
-by someone else taints the request like reading it.
+Anthropic's API is wired for: with any other `LLM_PROVIDER`, or a plan alone, the setting
+does nothing, and the agent says so when you ask what it can do. It is billed on the same key
+as the model. A run on a file written by someone else taints the request like reading it.
+
+Reading the files you send needs nothing of the kind, whatever the model: Anthropic's API
+takes a PDF itself, and the others get its text and, for pages without any (a scan), their
+pictures: 300 pages and 20 pictures at most, less where the provider takes fewer. A model that
+doesn't see pictures reads the text only.
 
 ## What it may and may not do
 

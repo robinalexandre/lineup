@@ -55,8 +55,8 @@ figure; the project publishes none it hasn't measured. What decides the bill:
   your own Claude Code sessions share. By default only the chat goes to the plan
   (`SUBSCRIPTION_DISPLAYS=chat`); voice and the briefing stay on the API, where the wait is
   shorter. With an API key as well, the API takes over for a file you send, during a usage
-  limit (for half an hour) or after an error (for five minutes); without one, the agent
-  says it can't answer that turn. The server's own model calls (a web search answer,
+  limit (for half an hour) or after an error (for five minutes); without one, the plan
+  reads the file, and during a limit or an error the agent says it can't answer that turn. The server's own model calls (a web search answer,
   reading a scanned PDF) also go to the plan first. Anthropic decides what a plan may be
   used for and asks products like this one to use an API key: don't count on the plan alone,
   read its terms, and use an API key for anything you share with others.

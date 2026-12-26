@@ -32,6 +32,8 @@ src/lineup_agent/
                     displays (voice, notification, chat), journal hook
   llm.py            provider interface (LLMClient, LLMResponse), the Anthropic client and
                     the OpenAI-compatible one (OpenAI, Mistral, Ollama...)
+  pdf_reading.py    a PDF for a model that takes none: its text, its scanned pages as
+                    pictures, read in a bounded process of its own (pdf_child.py)
   engine.py         Claude on a Claude subscription (ENGINE=subscription): a turn run by
                     Claude Code through the Agent SDK, the tools still run by the registry;
                     subscription_first and SubscriptionFirst for the server's own model
@@ -113,7 +115,7 @@ src/lineup_agent/
   loop_watchdog.py  a stuck event loop logs every thread's stack after 30 s and ends the
                     process after 180 s, for `restart: unless-stopped` to start it again
   drive_content.py  the text inside the files of the drives (tools/drives.py), indexed
-                    for search; scanned PDFs read by the model where the provider can
+                    for search; scanned PDFs read by the model, as pages for most
   office.py         Word, Excel, PowerPoint, OpenDocument and iWork files as text or preview
   icloud_web.py     the iCloud session behind Reminders, Notes and Find My, and its
                     login by hand (python -m lineup_agent.icloud_web) or from
@@ -260,8 +262,9 @@ compose/                 one Compose file per optional container or way to reach
                          remote browser (tools/browser.py, tools/vpn.py,
                          tools/home_exit.py, docs/browser.md)
 coder/                   the coder container (its own image, compose/coder.yml): Claude
-                         Code for the coding jobs, or Codex with JOBS_ENGINE=codex
-                         (coder/codex.py); agents/coder.md holds its house rules,
+                         Code for the coding jobs, or Codex (coder/codex.py) or
+                         OpenCode (coder/opencode.py, its key kept by
+                         coder/model_proxy.py) with JOBS_ENGINE; agents/coder.md holds its house rules,
                          environments/coder.yaml the Managed Agents sandbox
 clients/session_upload/  the session uploader each computer runs as a Claude Code hook
                          (standard library, Python 3.9+, ruff's target py39 there), the
@@ -553,8 +556,11 @@ in step), and a row in the table of docs/setup.md, step 2. For another API:
    vendor's format and back;
    map the stop reason to `end_turn`, `tool_use` or `max_tokens`.
 2. Make `build_llm_client` return it, and add its name to `PROVIDERS`. Add it to
-   `WEB_SEARCH_PROVIDERS` only if it can run the
-   server-side search tool used by `tools/web.py`; otherwise web search stays off.
+   `WEB_SEARCH_PROVIDERS` only if it can run the server-side search tool used by
+   `tools/web.py`; a search in a call of its own goes in `tools/provider_search.py`
+   (`SEARCH_APIS`). Otherwise a search engine finds the pages. Add it to
+   `DOCUMENT_PROVIDERS` only if it reads a PDF itself. What an answer's blocks must bring
+   back to that vendor alone (Gemini's thought signatures) goes under `VENDOR`.
 3. Add a test with a fake vendor client covering a tool call round trip.
 
 ## The subscription engine

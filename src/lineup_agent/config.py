@@ -771,9 +771,10 @@ class Settings(BaseSettings):
 
     # --- Web search (a separate model request that only sees the query) ----------------
     web_search_enabled: bool = True
-    # native: the provider's own search tool (anthropic). duckduckgo (no key), searxng
-    # (WEB_SEARCH_URL), brave or tavily (WEB_SEARCH_API_KEY): results fetched by the
-    # agent, answer written by the model. auto: native where it exists, else duckduckgo.
+    # native: the provider's own search tool (anthropic), or its search API
+    # (llm.SEARCH_APIS). duckduckgo (no key), searxng (WEB_SEARCH_URL), brave or tavily
+    # (WEB_SEARCH_API_KEY): results fetched by the agent, answer written by
+    # the model. auto: native for Claude and a ChatGPT plan, else duckduckgo.
     web_search_backend: Literal["auto", "native", "duckduckgo", "searxng", "brave", "tavily"] = (
         "auto"
     )
