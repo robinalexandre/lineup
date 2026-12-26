@@ -15,6 +15,7 @@ from test_automations import (
     spec,
 )
 
+from lineup_agent import automations
 from lineup_agent.automations import (
     TEMPLATES,
     SpecError,
@@ -435,6 +436,28 @@ async def test_an_old_runner_starts_the_run_without_the_precheck_and_says_so(tmp
     await runner.tick(datetime(2026, 12, 12, 3, 0, tzinfo=UTC))
     (run,) = store.runs(automation["id"])
     assert run["status"] == "started" and "too old" in run["note"]
+
+
+async def test_a_run_goes_to_the_agent_its_target_names_precheck_or_not(tmp_path):
+    for extra in ({}, {"precheck": "true"}):
+        sessions = FakeSessions()
+        runner, store, _ = runner_with(tmp_path / f"n{len(extra)}", sessions=sessions)
+        on(store, spec(target={**spec()["target"], "agent": "codex", **extra}))
+        await runner.tick(datetime(2026, 12, 12, 3, 0, tzinfo=UTC))
+        assert [s["agent"] for s in sessions.started] == ["codex"]
+    # No agent named: the computer's own is picked by the queue.
+    assert "agent" not in spec()["target"]
+
+
+def test_a_target_takes_a_known_agent_and_a_mode_it_has():
+    target = {**spec()["target"], "agent": "aider"}
+    with pytest.raises(automations.SpecError) as refused:
+        automations.checked_spec(spec(target=target))
+    assert refused.value.field == "agent"
+    target = {**target, "agent": "gemini", "mode": "plan"}
+    with pytest.raises(automations.SpecError) as refused:
+        automations.checked_spec(spec(target=target))
+    assert refused.value.field == "target.mode"
 
 
 async def test_a_continue_target_sends_into_its_session_and_a_taint_asks(tmp_path):

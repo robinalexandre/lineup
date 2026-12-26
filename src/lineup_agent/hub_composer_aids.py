@@ -22,6 +22,7 @@ from fastapi import APIRouter, Depends, Request, Response
 from starlette.concurrency import run_in_threadpool
 
 from lineup_agent import redaction
+from lineup_agent.coding_agents import AGENT_NAMES
 from lineup_agent.hub import (
     ROUTE,
     HubError,
@@ -35,7 +36,7 @@ from lineup_agent.hub import (
 )
 from lineup_agent.hub_agent_mcp import requests_of
 from lineup_agent.hub_computers import is_older
-from lineup_agent.hub_session_rewind import AGENT_NAMES, _json_list
+from lineup_agent.hub_session_rewind import _json_list
 from lineup_agent.hub_sessions import session_store
 from lineup_agent.hub_space import in_scope, space_scope
 from lineup_agent.hub_store import Device, iso

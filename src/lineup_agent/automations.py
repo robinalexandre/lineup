@@ -27,7 +27,7 @@ The rules, each held by a test (tests/test_automations.py):
   is left out), and a label or a check the user named is given in the user's own spelling.
   They go under the prompt as data; nothing else of a payload is read.
 - A run started by an event is tainted, as a request that read others' content is: a
-  session runs in ``default`` mode whatever the automation says (each action Claude Code
+  session runs in ``default`` mode whatever the automation says (each action its agent
   does not already allow asks in the app, and is denied unanswered), and a job's request is
   written by the code from the user's prompt and the checked facts, as
   ``start_security_bump``'s is (tools/base.py, ``writes_from_data``).
@@ -53,6 +53,7 @@ from pathlib import Path
 from typing import Any, Protocol
 from zoneinfo import ZoneInfo
 
+from lineup_agent.coding_agents import CODING_AGENTS, NO_PLAN_MODE
 from lineup_agent.tools.base import ToolError
 
 log = logging.getLogger(__name__)
@@ -358,6 +359,11 @@ def _target(value: Any) -> dict[str, Any]:
         "branch": branch,
         "mode": _choice(value, "mode", SESSION_MODES, "default"),
     }
+    if value.get("agent") is not None:
+        # Absent: the computer's own (hub_sessions_remote's default), picked at each run.
+        found["agent"] = _choice(value, "agent", CODING_AGENTS, "")
+        if found["agent"] in NO_PLAN_MODE and found["mode"] == "plan":
+            raise SpecError("target.mode", "This agent has no plan mode from Lineup.")
     if precheck := _precheck(value.get("precheck")):
         found["precheck"] = precheck
     return found
@@ -807,6 +813,7 @@ class SessionTarget(Protocol):
         mode: str,
         by: str,
         precheck: str | None = None,
+        agent: str | None = None,
     ) -> dict[str, Any]: ...
 
     async def send(self, session_id: str, text: str, mode: str, by: str) -> dict[str, Any]: ...
@@ -1640,9 +1647,10 @@ class AutomationRunner:
         starts the run without, and the run says so."""
         assert self.sessions is not None
         precheck = target.get("precheck") if cause != "manual" else None
+        agent = target.get("agent")
         if not precheck:
             return await self.sessions.start(
-                target["machine"], target["repo"], target.get("branch"), text, mode, by
+                target["machine"], target["repo"], target.get("branch"), text, mode, by, agent=agent
             )
         run["precheck"] = precheck_digest(precheck)
         command = await self.sessions.start(
@@ -1653,6 +1661,7 @@ class AutomationRunner:
             mode,
             by,
             precheck=precheck,
+            agent=agent,
         )
         if command.get("precheck") == "unsupported":
             run["note"] = (

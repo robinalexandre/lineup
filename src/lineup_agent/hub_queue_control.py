@@ -114,7 +114,7 @@ def _editable(row: Any) -> None:
         raise ControlRefused(409, "not_queued", f"This message is {row['state']}.")
     if row["attempts"]:
         raise ControlRefused(
-            409, "claimed", "Its computer already took it: Claude may have it, it can't change."
+            409, "claimed", "Its computer already took it: the agent may have it, it can't change."
         )
 
 

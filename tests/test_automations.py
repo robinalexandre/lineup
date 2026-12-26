@@ -250,7 +250,7 @@ class FakeSessions:
         self.refuse = refuse
         self.states = {}
 
-    async def start(self, machine, repo, branch, text, mode, by, precheck=None):
+    async def start(self, machine, repo, branch, text, mode, by, precheck=None, agent=None):
         if self.refuse:
             raise TargetRefused(self.refuse, "Turn on sessions from the app for mac.")
         command = {"id": f"rc_{len(self.started):016x}", "session_id": f"s{len(self.started)}"}
@@ -263,6 +263,7 @@ class FakeSessions:
                 "mode": mode,
                 "by": by,
                 "precheck": precheck,
+                "agent": agent,
             }
         )
         self.states[command["id"]] = {"state": "queued", "session_id": command["session_id"]}

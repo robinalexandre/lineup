@@ -62,6 +62,7 @@ from lineup_agent import (
 )
 from lineup_agent import hub_queue_control as queue_control
 from lineup_agent.automations import PRECHECK_CODES, REPLY_TAIL, TargetRefused
+from lineup_agent.coding_agents import AGENT_NAMES, NO_PLAN_MODE, agent_name, preferred
 from lineup_agent.hub import (
     _MACHINE,
     ROUTE,
@@ -270,14 +271,6 @@ LATER_SUPPORTS = (
     "rewind",
     "slash",
 )
-AGENT_NAMES = {
-    "claude": "Claude Code",
-    "codex": "Codex",
-    "gemini": "Gemini CLI",
-    "opencode": "OpenCode",
-    "copilot": "GitHub Copilot CLI",
-    "cursor": "Cursor CLI",
-}
 MAX_AGENTS = 10
 # A runner that names no agent (older than 1.5) runs Claude Code, which can do everything
 # that runner knew of.
@@ -300,7 +293,7 @@ AGENT_MODE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:@/#-]{0,79}")
 AGENT_MODE_KINDS = ("ask", "plan", "edits", "skip")
 MAX_AGENT_MODES = 8
 # The agents reached through the Agent Client Protocol (runner 1.21).
-ACP_AGENTS = ("gemini", "opencode", "copilot", "cursor")
+ACP_AGENTS = NO_PLAN_MODE
 # The reasoning efforts a runner (1.14) says an agent takes, and the one a request may name.
 EFFORT = re.compile(r"[a-z]{3,8}")
 MAX_EFFORTS = 6
@@ -581,11 +574,18 @@ def mode_for(supports: dict[str, Any], mode: str) -> str:
     return mode if mode != "auto" or supports.get("auto") else "default"
 
 
-def _agent(body: dict[str, Any]) -> str:
-    value = body.get("agent", CODING_AGENTS[0])
-    if value not in CODING_AGENTS:
+def _agent(body: dict[str, Any]) -> str | None:
+    """The agent a request names; None leaves it to what the computer has (_default_agent)."""
+    value = body.get("agent")
+    if value is not None and value not in CODING_AGENTS:
         raise invalid("agent", f"agent is one of {CODING_AGENTS}.")
     return value
+
+
+def _default_agent(row: Any) -> str:
+    """The agent of a start that names none: Claude Code where the computer has it, as
+    before, else one it has."""
+    return preferred(agent.get("id") for agent in agents_of(row))
 
 
 def agents_of(row: Any) -> list[dict[str, Any]]:
@@ -1524,7 +1524,7 @@ class RemoteQueue:
         by: str,
         runners: set[str],
         images: list[tuple[str, bytes]] | None = None,
-        agent: str = CODING_AGENTS[0],
+        agent: str | None = None,
         model: str | None = None,
         done_means: str | None = None,
         base: dict[str, str] | None = None,
@@ -1537,10 +1537,13 @@ class RemoteQueue:
         title: str | None = None,
     ) -> dict[str, Any]:
         """``session_id``: the new session's own, picked by the caller that records it first
-        (hub_session_workers.py). ``title``: a short title the session shows until renamed."""
+        (hub_session_workers.py). ``title``: a short title the session shows until renamed.
+        ``agent`` None: one the computer has (_default_agent)."""
+        named = agent
 
         def work() -> dict[str, Any]:
             row = self._ready(machine, runners)
+            agent = named or _default_agent(row)
             supports = _agent_ready(row, machine, agent, bool(images))
             _plan_ready(agent, mode, machine)
             if fork is not None and not supports.get("rewind"):
@@ -1566,8 +1569,9 @@ class RemoteQueue:
                     raise Refused(
                         422,
                         "agent_unsupported",
-                        "Codex cannot ignore a repository's own configuration: a pull request "
-                        "head that may be a fork runs with Claude Code only.",
+                        f"{AGENT_NAMES.get(agent, agent)} cannot ignore a repository's own "
+                        "configuration: a pull request head that may be a fork runs with Claude "
+                        "Code only.",
                         "agent",
                     )
                 if pr is not None and pr["fork"] and first_mode == "auto":
@@ -1676,16 +1680,18 @@ class RemoteQueue:
         by: str,
         runners: set[str],
         precheck: str,
+        agent: str | None = None,
     ) -> dict[str, Any]:
         """A start whose computer runs ``precheck`` in the folder first (automations.py):
         a runner older than ``PRECHECK_RUNNER`` cannot, and its start goes without, which
         the answer says (``precheck``: "unsupported", else "queued")."""
+        named = agent
 
         def work() -> dict[str, Any]:
             row = self._ready(machine, runners)
-            agent = CODING_AGENTS[0]
+            agent = named or _default_agent(row)
             _agent_ready(row, machine, agent, False)
-            _model_ready(row, machine, agent, None, "model")
+            _plan_ready(agent, mode, machine)
             self._offered(row, machine, repo)
             command = self._start_one(
                 machine, repo, branch, text, mode, hours, by, None, agent, None
@@ -1785,13 +1791,15 @@ class RemoteQueue:
         hours: int,
         by: str,
         runners: set[str],
-        runs: list[tuple[str, str | None]],
+        runs: list[tuple[str | None, str | None]],
     ) -> dict[str, Any]:
         """The same prompt to every run, each a new session on a branch and a worktree of its
         own (``<prefix>-<n>``), all queued or none: every run passes the checks of a start."""
+        asked = runs
 
         def work() -> dict[str, Any]:
             row = self._ready(machine, runners)
+            runs = [(agent or _default_agent(row), model) for agent, model in asked]
             for index, (agent, model) in enumerate(runs):
                 try:
                     _agent_ready(row, machine, agent)
@@ -2281,12 +2289,14 @@ class RemoteQueue:
             )
             session = db.execute(
                 "SELECT repo, worktree, branch, cwd, custom_title, ai_title, agent_title, "
-                "first_prompt FROM sessions WHERE id = ?",
+                "first_prompt, agent FROM sessions WHERE id = ?",
                 (row["session_id"],),
             ).fetchone()
             found = _prompt_json(row)
-            # What the space rule reads of the session (its repository, folder, title).
+            # What the space rule reads of the session (its repository, folder, title), and
+            # who asks (``agent``).
             found["session"] = {k: session[k] for k in session.keys()} if session else {}
+            found["agent"] = found["session"].pop("agent", None)
             return found
 
         return self._locked(work)
@@ -3667,7 +3677,7 @@ async def fork_session(session_id: str, request: Request, device: AppDevice) -> 
     return await idempotent(request, "sessions.fork", create, body)
 
 
-def _race_runs(body: dict[str, Any]) -> list[tuple[str, str | None]]:
+def _race_runs(body: dict[str, Any]) -> list[tuple[str | None, str | None]]:
     value = body.get("runs")
     low, high = RACE_RUNS
     if not isinstance(value, list) or not low <= len(value) <= high:
@@ -4533,14 +4543,15 @@ def prompt_event(app: Any, prompt: dict[str, Any]) -> Event:
     settings = getattr(app.state, "settings", None)
     s = strings(getattr(settings, "language", None) or "en")
     machine = prompt["machine"]
+    who = {"agent": agent_name(prompt.get("agent")), "machine": machine}
     if prompt["kind"] == "question":
         questions = prompt.get("questions") or [{}]
-        title = s.hub_push_session_question.format(machine=machine)
+        title = s.hub_push_session_question.format(**who)
         body = str(questions[0].get("question") or "")
     elif prompt["kind"] == "plan":
-        title, body = s.hub_push_session_plan.format(machine=machine), ""
+        title, body = s.hub_push_session_plan.format(**who), ""
     else:
-        title = s.hub_push_session_prompt.format(machine=machine)
+        title = s.hub_push_session_prompt.format(**who)
         body = ": ".join(p for p in (prompt.get("tool"), prompt.get("summary")) if p)
     if prompt.get("risk", {}).get("level") == "high":
         body = f"⚠ {body}" if body else "⚠"
@@ -4579,7 +4590,7 @@ def run_end_event(app: Any, command: dict[str, Any], session: dict[str, Any], st
         "failed": ("session.failed", s.hub_push_session_failed),
         "canceled": ("session.stopped", s.hub_push_session_stopped),
     }.get(state, ("session.done", s.hub_push_session_done))
-    title = text.format(machine=machine)
+    title = text.format(agent=agent_name(command.get("agent")), machine=machine)
     named = next(
         (
             session[key]
@@ -4671,12 +4682,15 @@ class AutomationSessions:
         mode: str,
         by: str,
         precheck: str | None = None,
-        agent: str = CODING_AGENTS[0],
+        agent: str | None = None,
         model: str | None = None,
         effort: str | None = None,
         base: dict[str, str] | None = None,
         session_id: str | None = None,
+        title: str | None = None,
+        agent_mode: str | None = None,
     ) -> dict[str, Any]:
+        """``agent`` None: one the computer has (_default_agent)."""
         if mode not in PERMISSION_MODES:
             raise TargetRefused("invalid", f"{mode} is no mode a session starts in.")
         if not REPO_ID.fullmatch(repo) or (branch is not None and not valid_branch(branch)):
@@ -4685,8 +4699,11 @@ class AutomationSessions:
         arguments = (machine, repo, branch, text[:MAX_TEXT], mode, QUEUE_HOURS, by, self._runners())
         try:
             if precheck:
-                return await run_in_threadpool(queue.start_with_precheck, *arguments, precheck)
-            # The agent, model, effort, starting commit and id of a coordinator's worker.
+                return await run_in_threadpool(
+                    queue.start_with_precheck, *arguments, precheck, agent
+                )
+            # The model, effort, starting commit and id of a coordinator's worker; the title
+            # and the agent's own read-only mode of a handoff (hub_handoff_sessions.py).
             return await run_in_threadpool(
                 lambda: queue.start(
                     *arguments,
@@ -4695,6 +4712,8 @@ class AutomationSessions:
                     effort=effort,
                     base=base,
                     session_id=session_id,
+                    title=title,
+                    agent_mode=agent_mode,
                 )
             )
         except Refused as refused:

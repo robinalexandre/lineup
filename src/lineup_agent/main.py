@@ -180,6 +180,8 @@ from lineup_agent.hub_github_projects import router as hub_github_projects_route
 from lineup_agent.hub_github_sync import open_github_sync
 from lineup_agent.hub_goals import router as hub_goals_router
 from lineup_agent.hub_guides import router as hub_guides_router
+from lineup_agent.hub_handoff_sessions import router as hub_handoff_sessions_router
+from lineup_agent.hub_handoff_sessions import serve as serve_handoff_sessions
 from lineup_agent.hub_handoff_trust import router as hub_handoff_trust_router
 from lineup_agent.hub_health import router as hub_health_router
 from lineup_agent.hub_health_profile import router as hub_health_profile_router
@@ -4040,6 +4042,11 @@ def start_hub(
         workers = serve_workers(app, settings.hub_path, AutomationSessions(app), check_trusted)
         tasks.append(asyncio.create_task(workers.run()))
         features.add("sessions_workers")
+        if app.state.hub_cache is not None:
+            # A handoff started as a session, for a computer without the handoff runner
+            # (hub_handoff_sessions.py).
+            serve_handoff_sessions(app, AutomationSessions(app), check_trusted)
+            features.add("handoff_sessions")
     if {"sessions", "dev"} <= features:
         # A PR's or a run's failure offered to its session (hub_session_drafts.py).
         features |= {"dev_to_session", "dev_batch_send"}
@@ -5683,6 +5690,7 @@ app.include_router(hub_features_router)
 app.include_router(hub_feature_settings_router)
 app.include_router(hub_connector_sign_in_router)
 app.include_router(hub_handoff_trust_router)
+app.include_router(hub_handoff_sessions_router)
 app.include_router(main_channels_router)
 app.include_router(hub_cache_router)
 app.include_router(hub_notes_router)
