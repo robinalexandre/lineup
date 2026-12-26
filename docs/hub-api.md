@@ -228,7 +228,8 @@ Device = {
   each device's delivery rules, §11.3, with `HUB_PUSH` on) and `sessions_shell` (a `!` command run in a session's folder, each
   computer turning it on itself, §8.4) and `sessions_quick_commands` (saved quick commands per
   repo for that `!` mode, §8.4) and `sessions_agents` (each session's coding agent, and new
-  sessions with Codex where a computer has it, §8.4) and `sessions_status` (a session's own one-line status and phase, §8.20) and `sessions_manage` (a session renamed,
+  sessions with Codex where a computer has it, §8.4) and `handoff_sessions` (an open handoff
+  started as a session with the agent picked, §6.2, with `handoffs`) and `sessions_status` (a session's own one-line status and phase, §8.20) and `sessions_manage` (a session renamed,
   pinned, archived, annotated and deleted from the hub, §8.3) and `sessions_race` (one prompt raced by
   several agents or models, compared, one kept, §8.10) and `sessions_changes` (each session's
   changes in its folder, and the user's notes on them, §8.12) and `sessions_worktrees` (a
@@ -1333,6 +1334,7 @@ Handoff = {
   "copyable": true,
   "waits_for_you": true,
   "assistant_job": null,
+  "coding_session": null,            // feature handoff_sessions; absent on an older server
   "body": "## Goal\n…"
 }
 ```
@@ -1369,6 +1371,16 @@ Handoff = {
   coding job whose `status` is `needs-you` or `failed`.
 - `assistant_job` is the coding job the note was sent to (`POST /handoffs/{id}/assistant`),
   from the front matter field of that name.
+- **Starting a session on a note** (feature `handoff_sessions`, listed with `handoffs` when the
+  hub drives sessions; `hub_handoff_sessions.py`). For a computer without the handoff runner,
+  or an agent other than Claude Code: the open plain note goes into the session queue (§8.4) as
+  a new session, with the same switches, limits and approvals, on the computer and with the
+  agent the user picks. Trusted devices only. The scope is `read` unless asked for more, never
+  the note's own: `read` and `review` run in plan mode (an ACP agent in its own plan mode when it
+  names one), `edit` and `push` in the mode that asks before acting, on the note's branch or
+  `handoff/<id>`; `ops` is refused. The note gets `for`, `coding_session` (the session's id) and
+  a line under its Replies; it is then neither `launchable` nor sent twice. A set time still
+  needs the handoff runner: there is no "later" here.
 - **Sending to a coding job** (`hub_assistant.py`) hands the open note to a coding job as
   the chat's `start_job` does (`JobRunner.start`, complexity `normal`, its news told in
   the chat): the title, `repo` and `branch` come from the front matter (a branch that is
@@ -1489,6 +1501,7 @@ Handoff = {
 | `POST /handoffs/{id}/restore` | | `{"handoff": Handoff}` |
 | `POST /handoffs/{id}/reply` | `{"text": string (1-6000)}`, `Idempotency-Key` | `{"handoff": Handoff}`. See "Replies"; `409 runs_by_itself` on a run note that has not come back |
 | `POST /handoffs/{id}/assistant` | No body; `Idempotency-Key`, `If-Match` | `{"handoff": Handoff, "job": string, "started": bool}`. `started: false` when the note already had a job, which is answered and nothing is started. `409 runs_by_itself`, `409 needs_repo` (no `owner/name` repo), `409 ops_scope` (an `ops` note runs on a computer, never in a coding job), `422 too_long`, `503 jobs_off`, `502 upstream` when the job did not start |
+| `POST /handoffs/{id}/session` (feature `handoff_sessions`, trusted) | `{"for": string, "agent"?: string (default: one the computer has, Claude Code first), "folder"?: string (one the computer offers; default the one named after the note's repo), "scope"?: "read" (default) \| "review" \| "edit" \| "push"}`, `If-Match` (required: `428` without it), `Idempotency-Key` | `201 {"handoff": Handoff, "session_id": uuid, "started": true}`; `200` with `started: false` when the note already had its session. `422 invalid` (`for`, `agent`, `folder`, `scope`); `409 runs_by_itself` on a run note or one sent to a job, `ops_scope`, `no_runner`, `folder_needed` (no folder named after the repo: pick one), and the queue's refusals (`remote_off`, `computer_off`, `agent_unavailable`…) |
 | `POST /handoffs/{id}/scope` | `{"scope"?: "read" \| "review" \| "edit" \| "push" \| "ops", "repo"?: "owner/name" \| "none", "branch"?: string \| "none", "text"?: string (≤6000)}`, one of `scope`, `repo`, `branch` at least; `If-Match` | `{"handoff": Handoff, "replaces"?: string}`. On a note sent to a coding job: runs its job again (see "Running a job again"); `422 invalid` (`scope`) when none is given, for `ops`, or `review` without the note's `pr`; (`repo`, `branch`) for a malformed one, `none`, or the settings it already has; `409 not_rescopable` on a note with no job or a job still at work; `503 jobs_off`; `502 upstream` when the job did not start. On a run note: signs it again (see "Another scope for a run"); `422 invalid` (`scope`) for its current scope or `review` without the note's `pr`, (`repo`, `branch`) for a malformed one or the settings it already has; `409 not_rescopable` on a hub that signs nothing, a note the hub did not sign or that changed since, or a run that has not come back asking or failed |
 | `POST /handoffs/{id}/copy` | `{"repo": "owner/name", "branch"?: string \| "none", "scope"?: "read" \| "edit" \| "push" \| "ops"}`, `Idempotency-Key` | `201 {"handoff": Handoff}`: the copy (see "Copies"). `422 invalid` (`repo`) when missing, `none` or the note's own checkout, (`scope`) for `review`; `409 not_copyable` on a run note the hub did not sign, or on a hub that signs nothing |
 | `GET /repos` | | `{"repos": [string]}` |
@@ -2533,9 +2546,12 @@ whatever its entry point (a headless run says `sdk-cli`).
 `usage` sums every stream of the session, sub-agents included, from the counts its uploader
 sent (§8.2); it is `null` for a session no batch with `counts` reached (an older uploader).
 `cost_usd` prices each model's tokens with one table, `src/lineup_agent/claude_prices.py`
-(the API's list prices per million tokens, the 5-minute and 1-hour cache writes, and the
-long-context rates past a model's threshold), so a change there reprices every session at
-once. Show it as an estimate: a Claude plan is not billed by the token. The summaries of
+(the list prices per million tokens of Anthropic's, OpenAI's and Google's coding models, the
+5-minute and 1-hour cache writes, and the long-context rates past a model's threshold), so a
+change there reprices every session at once. A model the table does not list has no price,
+never a guess. Show it as an estimate: a plan is not billed by the token. `quota` is the share
+of the Claude plan and `context` the gauge of Claude's window: both are `null` for another
+agent's session. The summaries of
 `GET /dev`'s sessions (§7.1) carry `usage: null`.
 `last_reply` (feature `sessions_last_reply`) is the start of the latest text reply of Claude in
 the main stream: the stored text is already redacted, folded to one line and cut at 140
@@ -2817,7 +2833,7 @@ Prompt = {
 | `GET /sessions/remote` | | `{"machines": [RemoteMachine], "queue_hours": {"default": 48, "max": 168}, "prompt_minutes": 30, "permission_modes": ["default", "acceptEdits", "plan", "auto"], "default_permission_mode": "auto"}`: every computer that sent sessions, has a runner or a switch, by name. `default_permission_mode` (absent before the auto mode) is the mode the apps' pickers start on; an app that finds none starts on `default` and never offers a mode the list leaves out |
 | `PUT /sessions/remote/machines/{machine}` | `{"enabled": bool}` | `{"machine": RemoteMachine}`. Allowed before a runner is paired |
 | `POST /sessions/remote/send` | `{"session_id": uuid, "text": string (1-20000, line breaks kept), "permission_mode"?: "default" (default) \| "acceptEdits" \| "plan" \| "auto" (the agent's auto mode: its own reviewer decides each call; queued as `default` for an agent whose runner does not report `supports.auto`), "expires_in_hours"?: 1-168 (default 48), "attachments"?: [Image] (≤4), "now"?: bool (default false), "pausable"?: bool (default false; §8.17: a failure of this message holds back the ones behind it until Retry or Discard), "take_over"?: bool (default false; §8.17: the user accepts that the session closes in the terminal it is open in)}`, `Idempotency-Key` | `201 {"command": Command}` for the session's computer, with the session's own agent. `404` for an unknown session; `409 remote_off`, `no_runner`, `computer_off`; `409 agent_unavailable` when the computer's runner does not report the session's agent; `422 agent_unsupported` (`attachments`) for images to an agent that takes none; `422` (`attachments[i]`) for an image refused (below). `now` is kept only for an agent that can interrupt a turn (`send_now`); otherwise the message waits like any other |
-| `POST /sessions/remote/start` | `{"machine": string, "repo"?: string (a `repos[].id` of that computer; default its `default` one), "branch"?: string, "text": string (1-20000), "permission_mode"?, "expires_in_hours"?, "attachments"?: [Image] (≤4), "agent"?: "claude" (default) \| "codex" \| "gemini" \| "opencode" \| "copilot" \| "cursor" (feature `sessions_agents`; the last four through the Agent Client Protocol, runner 1.22, [sessions.md](sessions.md#agents-through-the-agent-client-protocol)), "model"?: string (feature `sessions_race`: one of that agent's `models` on the computer; `422` (`model`) otherwise), "agent_mode"?: string (an ACP agent's own mode, runner 1.23: one of that agent's `modes`, see "ACP agents' models and modes" below; `422` (`agent_mode`) otherwise), "confirm_skip_all"?: bool (with an `agent_mode` of kind `skip` only, below), "done_means"?: string (feature `sessions_manage`, one line of at most 300 characters, sent to the agent after `text` as `Done means: …` and shown on the session), "source"?: Source, "base"?: Base (feature `sessions_from_issue`, below), "title"?: string (one line, cut at 120 characters: the short title the session shows until renamed, §8.3; `422` (`title`) for anything but text)}`, `Idempotency-Key` | `201 {"command": Command}`. The new session is listed at once (`GET /sessions`: open, `interactive`, its title `title`, else its `source`'s ("#123 Export is slow"), else the title a draft of §8.5 offered with this very `text` in the last 24 hours, else the first line of `text`; its `agent`), before its computer runs it. `422` (`repo`) for a folder the computer does not offer, (`branch`) for anything but a plain branch name, (`agent`) for an agent the hub does not know; `409 no_repo` when it offers none; `409 remote_off`, `no_runner`, `computer_off`; `409 agent_unavailable` when the computer's runner does not report that agent installed (every agent but Claude Code on a runner older than 1.5); `422 agent_unsupported` (`attachments`) for images to an agent that takes none |
+| `POST /sessions/remote/start` | `{"machine": string, "repo"?: string (a `repos[].id` of that computer; default its `default` one), "branch"?: string, "text": string (1-20000), "permission_mode"?, "expires_in_hours"?, "attachments"?: [Image] (≤4), "agent"?: "claude" \| "codex" \| "gemini" \| "opencode" \| "copilot" \| "cursor" (feature `sessions_agents`; none given: Claude Code when the computer has it, else the first agent its runner reports, and the same for a race's runs and an automation; the last four through the Agent Client Protocol, runner 1.22, [sessions.md](sessions.md#agents-through-the-agent-client-protocol)), "model"?: string (feature `sessions_race`: one of that agent's `models` on the computer; `422` (`model`) otherwise), "agent_mode"?: string (an ACP agent's own mode, runner 1.23: one of that agent's `modes`, see "ACP agents' models and modes" below; `422` (`agent_mode`) otherwise), "confirm_skip_all"?: bool (with an `agent_mode` of kind `skip` only, below), "done_means"?: string (feature `sessions_manage`, one line of at most 300 characters, sent to the agent after `text` as `Done means: …` and shown on the session), "source"?: Source, "base"?: Base (feature `sessions_from_issue`, below), "title"?: string (one line, cut at 120 characters: the short title the session shows until renamed, §8.3; `422` (`title`) for anything but text)}`, `Idempotency-Key` | `201 {"command": Command}`. The new session is listed at once (`GET /sessions`: open, `interactive`, its title `title`, else its `source`'s ("#123 Export is slow"), else the title a draft of §8.5 offered with this very `text` in the last 24 hours, else the first line of `text`; its `agent`), before its computer runs it. `422` (`repo`) for a folder the computer does not offer, (`branch`) for anything but a plain branch name, (`agent`) for an agent the hub does not know; `409 no_repo` when it offers none; `409 remote_off`, `no_runner`, `computer_off`; `409 agent_unavailable` when the computer's runner does not report that agent installed (every agent but Claude Code on a runner older than 1.5); `422 agent_unsupported` (`attachments`) for images to an agent that takes none |
 | `GET /sessions/remote/commands?session_id=&machine=&active=true\|false&limit=` | `limit` 1-200 (default 50) | `{"commands": [Command]}`, newest first; `active=true` keeps `queued` and `running` |
 | `GET /sessions/remote/commands/{id}` | | `{"command": Command}` |
 | `POST /sessions/remote/commands/{id}/cancel` | | `{"command": Command}`: a queued one is `canceled`; a running one gets `stop_requested` and ends `canceled` once its computer stopped it; `409 finished` otherwise |
@@ -3760,7 +3776,7 @@ RaceDiff = {
 
 | Method + path | Request | Response |
 |---|---|---|
-| `POST /sessions/remote/races` | `{"machine": string, "repo"?: string, "branch"?: string (the runs' prefix; default `race/<6 hex>`), "text": string (1-20000), "permission_mode"?, "expires_in_hours"?, "runs": [{"agent"?: "claude" (default) \| "codex", "model"?: string}] (2-4)}`, `Idempotency-Key` | `201 {"race": Race}`. Run *n* starts on `<prefix>-<n>`. All the runs are queued or none: `422` (`runs`, `runs[i].agent`, `runs[i].model` for a model the computer does not offer for that agent, `repo`, `branch`), `409 agent_unavailable`, `no_repo`, `remote_off`, `no_runner`, `computer_off`, and the trusted-app bar (`403 untrusted_pairing`, `no_passkey`, `passkey_required`) |
+| `POST /sessions/remote/races` | `{"machine": string, "repo"?: string, "branch"?: string (the runs' prefix; default `race/<6 hex>`), "text": string (1-20000), "permission_mode"?, "expires_in_hours"?, "runs": [{"agent"?: "claude" \| "codex", "model"?: string}] (2-4)}`, `Idempotency-Key` | `201 {"race": Race}`. Run *n* starts on `<prefix>-<n>`. All the runs are queued or none: `422` (`runs`, `runs[i].agent`, `runs[i].model` for a model the computer does not offer for that agent, `repo`, `branch`), `409 agent_unavailable`, `no_repo`, `remote_off`, `no_runner`, `computer_off`, and the trusted-app bar (`403 untrusted_pairing`, `no_passkey`, `passkey_required`) |
 | `GET /sessions/remote/races?limit=` | `limit` 1-50 (default 20) | `{"races": [Race]}`, newest first, each diff without its `files` |
 | `GET /sessions/remote/races/{id}` | | `{"race": Race}` with the files. `404` for an unknown race |
 | `POST /sessions/remote/races/{id}/keep` | `{"session_id": uuid}` | `{"race": Race}`. That run is `kept`, every other `discarded`: what waits for them is canceled (a start that never ran leaves no session), what runs is asked to stop. The same run again answers the same; `409 kept` once another was kept; `422` (`session_id`) for a session that is not one of its runs. Trusted app only, as for a start |
@@ -5492,7 +5508,7 @@ hub should never put a title or a body in a relayed push: the generic alert abov
 | `GET /reminders`, `POST /reminders`, `GET`/`PUT`/`DELETE /reminders/{id}`, `POST /reminders/{id}/done`, `/snooze`, `/restore` | `app` | §6.1 |
 | `GET /handoffs`, `POST /handoffs`, `GET`/`PUT`/`DELETE /handoffs/{id}`, `POST /handoffs/{id}/done`, `/cancel`, `/restore`, `/reply`, `/copy`, `GET /repos`, `POST /handoffs/draft` | `app` | §6.2 |
 | `GET /tasks`, `POST /tasks/{id}/skip`, `/cancel`, `PUT /tasks/{id}/space` | `app` | §6.3 |
-| `POST /handoffs/{id}/assistant`, `POST /handoffs/{id}/scope` | `app` | §6.2 |
+| `POST /handoffs/{id}/assistant`, `POST /handoffs/{id}/scope`, `POST /handoffs/{id}/session` (feature `handoff_sessions`) | `app` | §6.2 |
 | `POST /handoffs/{id}/launch`, `GET /handoff-key` (with `HUB_SIGNING`) | `app` | §6.2 |
 | `GET /dev`, `GET /dev/builds/{id}`, `GET /dev/prs/{id}/checks/{name}` | `app` | §7.1 |
 | `GET /dev/prs/{id}/files` (feature `dev_pr_files`) | `app` | §7.1 |
@@ -7415,11 +7431,11 @@ coding session on one of their computers or to a coding job (`hub_automations.py
   names are read only to tell whether it names the user.
 - **Capabilities.** `capabilities` in `GET /automations` lists what this hub adds, each
   additive: `triggers` (the GitHub events below), `precheck`, `continue`, `grace`,
-  `templates`, `outcome`. A client that finds none of them asks for none of them; an older
+  `templates`, `outcome`, `agent` (a session target names its coding agent). A client that finds none of them asks for none of them; an older
   client ignores the new fields.
 - **Tainted runs.** A run started by an event (`cause` `event` or `webhook`) has `tainted:
   true`: a session target runs in `default` mode even when the automation says
-  `acceptEdits` or `auto`, so whatever Claude Code does not already allow asks in the app (and is
+  `acceptEdits` or `auto`, so whatever the agent does not already allow asks in the app (and is
   denied unanswered, §8.4).
 - **Once per event.** Each automation runs once per event id (kept 30 days): a check run
   that failed (`check:owner/name#12:<check>:<its run>`), a workflow run (`run:<its link>`),
@@ -7448,6 +7464,8 @@ Automation = {
   "enabled": false,
   "target": {"kind": "session", "machine": "mac", "repo": "widgets", "branch": "chore/deps" | null,
              "mode": "default" | "acceptEdits" | "plan" | "auto", // none given: "default"
+             "agent"?: "codex", // §8.4's agents; absent: one the computer has, picked at each run.
+                                // 422 (target.mode) for "plan" with an agent that has no plan mode
              "precheck"?: "git diff --quiet origin/main", "precheck_digest"?: "3f9a0c1e5b7d2a44"}
           | {"kind": "continue", "session_id": "uuid", "mode": "default" | "acceptEdits" | "plan" | "auto"}
           | {"kind": "job", "repo": "me/widgets", "complexity": "simple" | "normal" | "complex"},

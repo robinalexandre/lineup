@@ -147,8 +147,10 @@ public struct Handoff: Codable, Hashable, Sendable, Identifiable, SpaceScoped {
     /// What to type on a computer to pick the note up: Claude Code finds it by its id, with the
     /// handoff skill. `nil` where the computers are known and none has Claude Code.
     public func resumeCommand(on machines: [RemoteMachine]) -> String? {
-        let there = machines.filter { $0.machine == self.for }
-        let seen = there.isEmpty ? machines : there
+        // A computer without a runner does not say what it has.
+        let paired = machines.filter(\.runner)
+        let there = paired.filter { $0.machine == self.for }
+        let seen = there.isEmpty ? paired : there
         guard seen.isEmpty || seen.contains(where: { $0.agents.contains { $0.id == MachineAgent.claude } }) else { return nil }
         return "claude \"pick up the handoff \(id)\""
     }

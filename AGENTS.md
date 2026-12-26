@@ -222,7 +222,10 @@ src/lineup_agent/
                     (docs/automations.md): the store only the app's routes write
                     (hub_automations.py, §34), the cron line, the facts an event passes,
                     the runner the task runner ticks; sessions go through
-                    hub_sessions_remote.AutomationSessions, handed over by main.py
+                    hub_sessions_remote.AutomationSessions, handed over by main.py;
+                    hub_handoff_sessions.py starts one from an open handoff (§6.2)
+  coding_agents.py  the coding agents a session runs with: their ids, names, resume lines
+                    and the one a start takes when it names none
   hub_prs.py        pr-watch's rules as pure functions (waiting, attention, acks, ids);
                     hub_dev.py serves GET /dev and the writes to pr-watch's files,
                     hub_github.py the GitHub refresh and host actions, hub_github_sync.py

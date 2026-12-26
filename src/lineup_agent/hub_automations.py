@@ -181,7 +181,15 @@ async def list_automations(request: Request, _me: AppDevice) -> Response:
             # for nothing of them): the GitHub triggers with filters, a precheck, the
             # continue-a-session target, a grace for missed runs, starter templates and each
             # run's tokens, cost estimate and last reply.
-            "capabilities": ["triggers", "precheck", "continue", "grace", "templates", "outcome"],
+            "capabilities": [
+                "triggers",
+                "precheck",
+                "continue",
+                "grace",
+                "templates",
+                "outcome",
+                "agent",
+            ],
             "session_modes": list(SESSION_MODES),
             "default_session_mode": DEFAULT_SESSION_MODE,
             "complexities": list(COMPLEXITIES),

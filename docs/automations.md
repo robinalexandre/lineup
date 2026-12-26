@@ -11,8 +11,9 @@
 An automation is three things: **where** its prompt goes, **the prompt**, and **when**.
 
 - **Where.** A new session in a folder a computer offers (the computer, the folder, an
-  optional branch whose worktree it runs in, and the mode: ask before acting, accept edits,
-  plan first), queued exactly as the app's own "New session" is
+  optional branch whose worktree it runs in, the coding agent among those installed there, and
+  the mode: ask before acting, accept edits, plan first; an agent with no plan mode does not
+  offer it), queued exactly as the app's own "New session" is
   ([sessions.md](sessions.md#from-the-app)); or a coding job on a GitHub repository followed
   with coding jobs allowed ([jobs.md](jobs.md)).
 - **Or the session you already have.** "Continue this session" sends the prompt into an

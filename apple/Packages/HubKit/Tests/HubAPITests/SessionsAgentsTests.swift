@@ -63,8 +63,8 @@ struct SessionsAgentsTests {
     @Test("A handoff's pick-up line needs Claude Code on a computer; the note is a prompt for any agent")
     func handoffPickUp() throws {
         let overview = try HubJSON.decode(RemoteOverview.self, from: Data(#"""
-            {"machines": [{"machine": "mac", "enabled": true, "agents": [{"id": "codex"}]},
-                          {"machine": "windows", "enabled": true, "agents": [{"id": "claude"}]}]}
+            {"machines": [{"machine": "mac", "runner": true, "agents": [{"id": "codex"}]},
+                          {"machine": "windows", "runner": true, "agents": [{"id": "claude"}]}]}
             """#.utf8))
         let note = Handoff(id: "h", title: "Tidy up", for: "mac", body: "Do it.")
         #expect(note.resumeCommand(on: []) == #"claude "pick up the handoff h""#)
