@@ -51,6 +51,7 @@ from pydantic import BaseModel, Field
 
 from coder import claude_login, cleanup, codex, opencode, pairing, remote_control, setup_token
 from coder import sessions as claude_sessions
+from coder.hidden import CLAUDE_TOKEN, HIDDEN
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 log = logging.getLogger("coder")
@@ -79,6 +80,7 @@ def engine_of(env: Mapping[str, str]) -> str:
 
 
 ENGINE = engine_of(os.environ)
+opencode.hold_key()
 # Turns that run at once; the next ones wait their turn. Each one is a Claude Code process
 # plus whatever it starts (an npm ci takes 1 GB or more): too many at once can fill a small
 # server's memory and stop the whole host.
@@ -308,6 +310,12 @@ class Jobs:
         self.save(job)
 
 
+def hidden_environment() -> dict[str, str]:
+    """The secrets a Claude Code session of the jobs has no use for, emptied: the SDK adds to
+    the environment, it can't take away from it."""
+    return {name: "" for name in HIDDEN if name != CLAUDE_TOKEN and os.environ.get(name)}
+
+
 async def deny_background(hook_input: Any, _tool_use_id: Any, _context: Any) -> dict[str, Any]:
     """PreToolUse hook: a Bash command asked for in the background is refused, with the
     reason, so the coder runs it in the foreground instead."""
@@ -433,7 +441,7 @@ async def run_turn(
         model=model or None,
         effort=coder_effort(),
         resume=resume or None,
-        env=login_environment() if remote is not None else {},
+        env={**hidden_environment(), **(login_environment() if remote is not None else {})},
     )
     shown = remote is None
     async with ClaudeSDKClient(options) as client:
@@ -506,6 +514,7 @@ async def run_relay(address: str, text: str) -> tuple[bool, str]:
         setting_sources=[],
         model=RELAY_MODEL or None,
         max_turns=6,
+        env=hidden_environment(),
     )
     ours: set[str] = set()
     detail = "SendMessage was not called."

@@ -20,6 +20,10 @@ if [ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}" ] && renewed=$(python -s -m coder.setup_t
   export CLAUDE_CODE_OAUTH_TOKEN="$renewed"
 fi
 unset renewed
+# The model key of OpenCode's jobs is for the jobs service alone, which holds it out of its
+# own environment (coder/opencode.py hold_key): no other process of this user has it.
+llm_key="${CODER_LLM_API_KEY:-}"
+unset CODER_LLM_API_KEY
 if [ -n "${GH_TOKEN:-}" ] && [ "${CODER_SYNC_REPOS:-false}" = "true" ]; then
   python -s -m coder.sync_repos --loop &
 fi
@@ -29,4 +33,7 @@ python -s -m coder.hub_report --loop &
 # turned on in the container (docs/sessions.md, "From the app").
 python -I /app/clients/session_upload/session_remote.py run &
 python -s -m coder.remote_control &
+if [ -n "$llm_key" ]; then
+  export CODER_LLM_API_KEY="$llm_key"
+fi
 exec python -s -m uvicorn coder.app:app --host 0.0.0.0 --port 8100
