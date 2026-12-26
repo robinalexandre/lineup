@@ -4622,15 +4622,17 @@ def remember_codex_id(paths: Paths, session_id: str, thread_id: str) -> None:
     write_json(paths.codex_ids, dict(list(known.items())[-5000:]))
 
 
-def codex_rollouts_by_account(paths: Paths) -> dict[str, tuple[Path, Path, str]]:
+def codex_rollouts_by_account(
+    paths: Paths, days: list[str] | None = None
+) -> dict[str, tuple[Path, Path, str]]:
     """Each thread's rollout, root of its sessions folder and account, by thread id: the newest
     file when a thread has several (a thread rolled back writes a new one), over every Codex
-    home."""
+    home. Only of the folders ``days`` (``2026/12/26``), when given."""
     found: dict[str, tuple[float, Path, Path, str]] = {}
     for account, root in paths.codex_session_roots():
         if not root.is_dir():
             continue
-        for path in root.glob("*/*/*/rollout-*.jsonl"):
+        for path in (p for day in days or ["*/*/*"] for p in root.glob(f"{day}/rollout-*.jsonl")):
             thread = codex_thread_of(path.name)
             if thread is None:
                 continue
@@ -4654,12 +4656,12 @@ def codex_rollout(paths: Paths, thread_id: str) -> Path | None:
     return codex_rollouts(paths).get(thread_id)
 
 
-def discover_codex(paths: Paths) -> list[Source]:
-    """Codex's threads, each under the id the hub knows it by: the hub's own for a session
-    the runner started from the app, else the thread's id."""
+def discover_codex(paths: Paths, days: list[str] | None = None) -> list[Source]:
+    """Codex's threads (of the folders ``days``, when given), each under the id the hub knows
+    it by: the hub's own for a session the runner started from the app, else the thread's id."""
     named = {thread: session for session, thread in codex_ids(paths).items()}
     found = []
-    for thread, (path, root, account) in codex_rollouts_by_account(paths).items():
+    for thread, (path, root, account) in codex_rollouts_by_account(paths, days).items():
         key = "codex/" + path.relative_to(root).as_posix()
         session_id = named.get(thread, thread)
         native = thread if session_id != thread else None
@@ -5012,6 +5014,7 @@ TRANSCRIPT_AGENTS = ("gemini", "copilot", *ITEM_AGENTS)
 OWN_TRANSCRIPTS = "acp-transcripts"
 TRANSCRIPT_PREFIXES = (*(f"{agent}/" for agent in TRANSCRIPT_AGENTS), "acp/")
 MAX_TRANSCRIPT_BYTES = 200 * 1024 * 1024
+MAX_TOOL_INPUT = 4096
 _CURSOR_QUERY = re.compile(r"<user_query>\s*([\s\S]*?)\s*</user_query>")
 MAX_SEEN = 3000
 _GEMINI_SESSION = re.compile(r"session-[A-Za-z0-9._-]{1,120}\.jsonl")
@@ -5213,6 +5216,11 @@ def cursor_items(path: Path) -> bytes:
     return _item_lines(items)
 
 
+def _stamp_cursor(source: Source) -> None:
+    source.stamp = source.path.stat().st_mtime
+    source.facts["written_at"] = _iso_ms(source.stamp)
+
+
 def discover_cursor(paths: Paths) -> list[Source]:
     root = paths.cursor
     if root is None or not (root / "projects").is_dir():
@@ -5254,6 +5262,56 @@ def discover_cursor(paths: Paths) -> list[Source]:
 def _opencode_json(raw: Any) -> dict[str, Any]:
     value = parse(raw.encode("utf-8", "replace")) if isinstance(raw, str) else None
     return value if isinstance(value, dict) else {}
+
+
+def _opencode_message(message: dict[str, Any]) -> dict[str, Any]:
+    """What is used of a message: it may hold a whole diff beside."""
+    return {
+        name: message[name]
+        for name in ("role", "time", "error", "finish", "tokens", "modelID")
+        if message.get(name)
+    }
+
+
+def _opencode_part(part: dict[str, Any]) -> dict[str, Any] | None:
+    """What is used of a message's part, None when nothing is: a tool's output, a file or a
+    reasoning may be megabytes."""
+    if part.get("type") == "text":
+        used = {name: part[name] for name in ("synthetic", "ignored") if part.get(name)}
+        return {"type": "text", "text": "" if used else str(part.get("text") or ""), **used}
+    if part.get("type") != "tool":
+        return None
+    name = str(part.get("tool") or "tool")
+    state = part.get("state") if isinstance(part.get("state"), dict) else {}
+    return {
+        "type": "tool",
+        "tool": name,
+        "callID": part.get("callID"),
+        "state": {
+            "status": state.get("status"),
+            "input": {
+                key: value[:MAX_TOOL_INPUT]
+                for key, value in _tool_input(state.get("input"), name).items()
+            },
+        },
+    }
+
+
+class _Kept:
+    """The parts kept of a session as they are read, up to a transcript's size."""
+
+    def __init__(self) -> None:
+        self.size = 0
+        self.parts: dict[str, list[dict[str, Any]]] = {}
+
+    def add(self, message_id: str, raw: dict[str, Any]) -> None:
+        part = _opencode_part(raw)
+        if part is None:
+            return
+        self.size += len(part.get("text", "")) + 200
+        if self.size > MAX_TRANSCRIPT_BYTES:
+            raise ValueError("an OpenCode session too large to be read")
+        self.parts.setdefault(message_id, []).append(part)
 
 
 def _opencode_settled(message: dict[str, Any]) -> bool:
@@ -5333,15 +5391,19 @@ def _opencode_open(database: Path) -> Any:
 
 def _opencode_stored(database: Path, native: str) -> bytes:
     with contextlib.closing(_opencode_open(database)) as db:
-        parts: dict[str, list[dict[str, Any]]] = {}
+        kept = _Kept()
         rows = db.execute(
             "SELECT message_id, data FROM part WHERE session_id = ? ORDER BY id", (native,)
         )
         for message_id, data in rows:
-            parts.setdefault(message_id, []).append(_opencode_json(data))
+            kept.add(message_id, _opencode_json(data))
         return opencode_items(
             [
-                (message_id, _opencode_json(data), parts.get(message_id, []))
+                (
+                    message_id,
+                    _opencode_message(_opencode_json(data)),
+                    kept.parts.get(message_id, []),
+                )
                 for message_id, data in db.execute(
                     "SELECT id, data FROM message WHERE session_id = ? ORDER BY time_created, id",
                     (native,),
@@ -5351,16 +5413,15 @@ def _opencode_stored(database: Path, native: str) -> bytes:
 
 
 def _opencode_filed(storage: Path, native: str) -> bytes:
-    messages = []
+    messages, kept = [], _Kept()
     for path in (storage / "message" / native).glob("*.json"):
         message = read_json(path, None)
         if isinstance(message, dict):
-            parts = [
-                part
-                for file in sorted((storage / "part" / path.stem).glob("*.json"))
-                if isinstance(part := read_json(file, None), dict)
-            ]
-            messages.append((path.stem, message, parts))
+            for file in sorted((storage / "part" / path.stem).glob("*.json")):
+                part = read_json(file, None)
+                if isinstance(part, dict):
+                    kept.add(path.stem, part)
+            messages.append((path.stem, _opencode_message(message), kept.parts.get(path.stem, [])))
 
     def created(message: dict[str, Any]) -> float:
         times = message.get("time")
@@ -5370,25 +5431,41 @@ def _opencode_filed(storage: Path, native: str) -> bytes:
     return opencode_items(sorted(messages, key=lambda m: (created(m[1]), m[0])))
 
 
+def _headless(rights: Any) -> bool:
+    """Whether ``opencode run`` made the session: it refuses, for the whole of it, what would
+    need somebody to answer."""
+    rules = parse(rights.encode("utf-8", "replace")) if isinstance(rights, str) else rights
+    denied = {
+        rule.get("permission")
+        for rule in (rules if isinstance(rules, list) else [])
+        if isinstance(rule, dict) and rule.get("action") == "deny" and rule.get("pattern") == "*"
+    }
+    return {"question", "plan_enter", "plan_exit"} <= denied
+
+
 def _opencode_sessions(root: Path) -> list[tuple[str, dict[str, Any], float, Any, Path]]:
     """Each session of the user's own (never a sub-agent's): its id, its facts, when it last
     changed, what gives its lines and the file it is in."""
     database = root / "opencode.db"
     if _within(root, database):
         with contextlib.closing(_opencode_open(database)) as db:
+            # Not in the first releases that had a database.
+            columns = {row[1] for row in db.execute("PRAGMA table_info(session)")}
+            rights = "s.permission" if "permission" in columns else "NULL"
             rows = db.execute(
-                "SELECT s.id, s.directory, s.title, s.version, MAX(m.time_updated) FROM session s "
-                "JOIN message m ON m.session_id = s.id WHERE s.parent_id IS NULL GROUP BY s.id"
+                f"SELECT s.id, s.directory, s.title, s.version, {rights}, MAX(m.time_updated) "  # noqa: S608 (one of the two words above)
+                "FROM session s JOIN message m ON m.session_id = s.id "
+                "WHERE s.parent_id IS NULL GROUP BY s.id"
             ).fetchall()
         return [
             (
                 native,
-                {"cwd": cwd, "title": title, "version": version},
+                {"cwd": cwd, "title": title, "version": version, "headless": _headless(rights)},
                 (changed or 0) / 1000,
                 lambda native=native: _opencode_stored(database, native),
                 database,
             )
-            for native, cwd, title, version, changed in rows
+            for native, cwd, title, version, rights, changed in rows
         ]
     found = []
     storage = root / "storage"
@@ -5403,12 +5480,14 @@ def _opencode_sessions(root: Path) -> list[tuple[str, dict[str, Any], float, Any
                 "cwd": facts.get("directory"),
                 "title": facts.get("title"),
                 "version": facts.get("version"),
+                "headless": _headless(facts.get("permission")),
             }
             found.append((path.stem, facts, max(messages), load, path))
     return found
 
 
-def discover_opencode(paths: Paths) -> list[Source]:
+def discover_opencode(paths: Paths, unread: dict[str, str] | None = None) -> list[Source]:
+    """``unread`` takes why its sessions could not be read, when they could not."""
     root = paths.opencode
     if root is None or not root.is_dir():
         return []
@@ -5416,11 +5495,14 @@ def discover_opencode(paths: Paths) -> list[Source]:
     try:
         sessions = _opencode_sessions(root)
     except Exception as error:  # noqa: BLE001 (another agent's database: never in the way)
-        log(paths, f"opencode: its sessions were not read: {type(error).__name__}: {error}")
+        if unread is not None:
+            unread["opencode"] = f"{type(error).__name__}: {error}"
         return []
     found = []
     for native, known, changed, load, path in sessions:
-        facts = {"entrypoint": "cli"}
+        # A script's own run, as ``codex exec`` is; one the app started is not.
+        scripted = known["headless"] and native not in named
+        facts = {"entrypoint": "opencode-run" if scripted else "cli"}
         for name, value in (("cwd", known["cwd"]), ("version", known["version"])):
             if isinstance(value, str) and value:
                 facts[name] = value
@@ -5527,11 +5609,12 @@ def _once_each(
 
 
 def discover_acp_agents(
-    paths: Paths, streams: dict[str, Any] | None = None
+    paths: Paths, streams: dict[str, Any] | None = None, unread: dict[str, str] | None = None
 ) -> tuple[list[Source], list[str]]:
     """The sources of the agents above, each session once, and the key prefixes whose folder is
-    there (a record of a transcript is dropped only when its agent's folder exists and no
-    longer lists it)."""
+    there and was read (a record of a transcript is dropped only when its agent's folder no
+    longer lists it). ``unread``: why, for an agent whose sessions could not be."""
+    unread = {} if unread is None else unread
     places = (
         ("gemini/", paths.gemini),
         ("copilot/", paths.copilot),
@@ -5539,10 +5622,47 @@ def discover_acp_agents(
         ("opencode/", paths.opencode),
         ("acp/", paths.home / OWN_TRANSCRIPTS),
     )
-    present = [prefix for prefix, root in places if root is not None and root.is_dir()]
-    natives = discover_cursor(paths) + discover_opencode(paths)
-    items = _once_each(natives, discover_own_transcripts(paths), streams or {})
+    natives = discover_cursor(paths) + discover_opencode(paths, unread)
+    present = [
+        prefix
+        for prefix, root in places
+        if root is not None and root.is_dir() and prefix[:-1] not in unread
+    ]
+    written = _own_known(discover_own_transcripts(paths), streams or {}, unread)
+    items = _once_each(natives, written, streams or {})
     return discover_gemini(paths) + discover_copilot(paths) + items, present
+
+
+def _own_known(
+    written: list[Source], streams: dict[str, Any], unread: dict[str, str]
+) -> list[Source]:
+    """What the runner wrote, but for an agent whose own sessions could not be read just now:
+    it may well have the session, so only one already sent from here stays."""
+    return [s for s in written if s.kind not in unread or (streams.get(s.key) or {}).get("sent")]
+
+
+CURATION = "kb-curation-"
+
+
+def _left_out(source: Source) -> bool:
+    """A session of claude-code-kit's knowledge base curator, which runs an agent on its own in
+    a folder made for it: nobody's session."""
+    cwd = source.cwd or source.facts.get("cwd")
+    if not isinstance(cwd, str) and source.kind == "codex":
+        cwd = codex_meta(source.path).get("cwd")
+    elif not isinstance(cwd, str) and source.kind == "copilot":
+        head = _first_line(source.path)
+        data = head.get("data") if isinstance(head, dict) else None
+        context = data.get("context") if isinstance(data, dict) else None
+        cwd = context.get("cwd") if isinstance(context, dict) else None
+    elif source.kind == "claude" and f"-{CURATION}" in source.key:
+        with contextlib.suppress(OSError), source.path.open("rb") as fh:
+            heads = (parse(fh.readline(SCAN_LIMIT)) for _ in range(20))
+            cwd = next((h["cwd"] for h in heads if isinstance(h, dict) and h.get("cwd")), None)
+    if isinstance(cwd, str):
+        return re.split(r"[\\/]", cwd.rstrip("\\/"))[-1].startswith(CURATION)
+    # Cursor names a project's folder by its path, in dashes: all there is once it is gone.
+    return source.kind == "cursor" and f"-{CURATION}" in source.key
 
 
 def _parts_text(content: Any, depth: int = 0) -> str:
@@ -6807,7 +6927,17 @@ def load_state(paths: Paths) -> dict[str, Any]:
     for key in ("last_ok", "retry_reason"):
         if key in state and not isinstance(state[key], str):
             del state[key]
+    if not isinstance(state.get("unread"), dict):
+        state["unread"] = {}
+    aside = state.get("left_out")
+    state["left_out"] = [k for k in aside if isinstance(k, str)] if isinstance(aside, list) else []
     return state
+
+
+def _without(sources: list[Source], state: dict[str, Any]) -> list[Source]:
+    """The sources but those a run found to be nobody's (``_left_out``): it read each once."""
+    aside = set(state["left_out"])
+    return [source for source in sources if source.key not in aside] if aside else sources
 
 
 def _save_state(paths: Paths, state: dict[str, Any]) -> None:
@@ -6936,7 +7066,12 @@ def upload(
             known = {source.key for source in codex_sources}
             for key in [k for k in streams if k.startswith("codex/") and k not in known]:
                 del streams[key]
-        acp_sources, acp_present = discover_acp_agents(paths, streams)
+        unread: dict[str, str] = {}
+        acp_sources, acp_present = discover_acp_agents(paths, streams, unread)
+        for agent, why in unread.items():
+            if (state.get("unread") or {}).get(agent) != why:
+                log(paths, f"{agent}: its sessions were not read: {why}")
+        state["unread"] = unread
         listed = {source.key for source in acp_sources}
         for key in [
             k
@@ -6949,7 +7084,12 @@ def upload(
         # Only a run with a budget can be ended by the watchdog.
         guarded = budget is not None
         _blame_interrupted(paths, streams, sources)
-        chosen = _candidates(sources, streams, window, first, started)
+        chosen = _candidates(_without(sources, state), streams, window, first, started)
+        aside = {source.key for source in chosen if _left_out(source)}
+        if aside:
+            chosen = [source for source in chosen if source.key not in aside]
+            there = {source.key for source in sources}
+            state["left_out"] = sorted(aside | {k for k in state["left_out"] if k in there})
         error = None
         logged = False
         unreachable = False
@@ -8006,6 +8146,12 @@ WATCH_RETRY = 60.0
 # late the end of one this program never saw begin is still said.
 WORKING_FOR = 600.0
 ENDED_LATELY = 120.0
+# An end the hub could not be told is kept this long; and what may pass by itself.
+UNTOLD_FOR = 3600.0
+_TOLD_LATER = ("unreachable", "refused", "limit", "retry_later")
+# Every transcript is looked at this often, and at each look only those written this lately.
+WATCH_FULL = 600.0
+WATCH_ACTIVE = 86400.0
 TAIL_BYTES = 512 * 1024
 
 
@@ -8138,13 +8284,43 @@ def turn_of(source: Source) -> tuple[str | None, float | None]:
 
 
 def _scripted(source: Source) -> bool:
-    """A Codex run nobody sits in front of (``codex exec`` typed in a script, a coding job):
-    its turns are no news. A session the app started is one too, and stays."""
+    """A run nobody sits in front of (``codex exec`` or ``opencode run`` typed in a script, a
+    coding job): its turns are no news. A session the app started is one too, and stays."""
+    if source.facts.get("entrypoint") == "opencode-run":
+        return True
     if source.kind != "codex" or source.native_id:
         return False
     meta = codex_meta(source.path)
     exec_run = str(meta.get("entrypoint") or "").startswith("codex-exec")
     return exec_run or bool(meta.get("codex_skip"))
+
+
+def _agent_marks(paths: Paths, now: float) -> list[Any]:
+    """What changes when an agent other than Codex has a new session, without listing them: the
+    time of the folders a session is made in, of OpenCode's database and its log, and of the
+    ids the runner keeps. A folder touched in the last minute counts as changing still (the
+    transcript may come after its folder), an older OpenCode's files every minute."""
+    folders = [paths.home / OWN_TRANSCRIPTS]
+    if paths.gemini is not None:
+        folders += [paths.gemini / "tmp", *(paths.gemini / "tmp").glob("*/chats")]
+    if paths.copilot is not None:
+        folders.append(paths.copilot / "session-state")
+    if paths.cursor is not None:
+        projects = paths.cursor / "projects"
+        folders += [projects, *projects.glob("*/agent-transcripts")]
+    files = [paths.home / "acp-sessions.json"]
+    marks: list[Any] = []
+    if paths.opencode is not None:
+        database = paths.opencode / "opencode.db"
+        files += [database, database.with_name("opencode.db-wal")]
+        if not database.exists() and (paths.opencode / "storage").is_dir():
+            marks.append(int(now // 60))
+    for place in [*folders, *files]:
+        with contextlib.suppress(OSError):
+            stat = place.stat()
+            recent = place in folders and abs(now - stat.st_mtime) < 60
+            marks.append((str(place), stat.st_mtime_ns, stat.st_size, now if recent else 0))
+    return marks
 
 
 class AgentWatch:
@@ -8162,28 +8338,74 @@ class AgentWatch:
         self.seen: dict[str, tuple[float, int]] | None = None
         self.waiting = True
         self.sent_at = 0.0
+        self.sources: dict[str, Source] = {}
+        self.full_at = 0.0
+        self.marks: Any = None
+        # The ends of turns the hub was not told yet.
+        self.untold: set[str] = set()
+
+    def _refresh(self, now: float) -> set[str]:
+        """Brings ``sources`` up to date; the keys of those to look at. Every transcript now and
+        then; in between only the recent ones, Codex's new days, and the other agents' folders
+        when something was added there: a history of years costs nothing."""
+        before = self.seen or {}
+        marks = _agent_marks(self.paths, now)
+        full = not 0 <= now - self.full_at < WATCH_FULL
+        looked = {k for k in self.sources if now - before.get(k, (0.0, 0))[0] < WATCH_ACTIVE}
+        if full:
+            self.full_at = now
+            found = discover_codex(self.paths)
+        else:
+            days = [time.strftime("%Y/%m/%d", time.localtime(now + d * 86400)) for d in (-1, 0, 1)]
+            found = discover_codex(self.paths, days)
+        others = full or marks != self.marks
+        unread: dict[str, str] = {}
+        if others:
+            streams = None
+            if (self.paths.home / OWN_TRANSCRIPTS).is_dir():
+                streams = load_state(self.paths)["streams"]
+            found += discover_acp_agents(self.paths, streams, unread)[0]
+            self.marks = None if unread else marks
+        kept = {
+            key: source
+            for key, source in self.sources.items()
+            if (not full if key.startswith("codex/") else not others or source.kind in unread)
+        }
+        fresh = {source.key: source for source in found}
+        for key in looked & (kept.keys() - fresh.keys()):
+            if kept[key].kind == "cursor" and kept[key].load:
+                with contextlib.suppress(OSError):
+                    _stamp_cursor(kept[key])
+        self.sources = {**kept, **fresh}
+        return (looked & self.sources.keys()) | fresh.keys()
 
     def look(self, now: float | None = None) -> None:
         """One look: nothing is read of a transcript that did not change."""
         now = time.time() if now is None else now
         if settings(self.paths) is None:
             return
-        streams = None
-        if (self.paths.home / OWN_TRANSCRIPTS).is_dir():
-            streams = load_state(self.paths)["streams"]
-        sources = discover_codex(self.paths) + discover_acp_agents(self.paths, streams)[0]
-        signatures: dict[str, tuple[float, int]] = {}
+        looked = self._refresh(now)
+        sources = list(self.sources.values())
+        signatures = {k: v for k, v in (self.seen or {}).items() if k in self.sources}
         changed = []
-        for source in sources:
-            with contextlib.suppress(OSError):
-                signatures[source.key] = source.signature()
-                if self.seen is None or self.seen.get(source.key) != signatures[source.key]:
-                    changed.append(source)
+        for key in looked:
+            try:
+                signature = self.sources[key].signature()
+            except OSError:
+                signatures.pop(key, None)
+                continue
+            if signatures.get(key) != signature:
+                signatures[key] = signature
+                changed.append(self.sources[key])
         first, self.seen = self.seen is None, signatures
         ended = False
         for source in changed:
             if now - signatures[source.key][0] < WORKING_FOR:
                 ended = self._tell(source, now) or ended
+        for key in self.untold - {source.key for source in changed}:
+            if key in self.sources:
+                ended = self._tell(self.sources[key], now) or ended
+        self.untold &= self.sources.keys()
         self.waiting = self.waiting or bool(changed)
         gap = WATCH_UPLOAD_GAP if changed else WATCH_RETRY
         if self.waiting and (first or ended or not 0 <= now - self.sent_at < gap):
@@ -8192,8 +8414,11 @@ class AgentWatch:
             self.waiting = self._left(sources, now)
 
     def _tell(self, source: Source, now: float) -> bool:
-        """Says what the session does; whether its turn ended."""
-        if source.key.startswith("acp/") or _scripted(source):
+        """Says what the session does; whether its turn ended. An end the hub did not take is
+        said again at the next looks, for an hour."""
+        late = source.key in self.untold
+        self.untold.discard(source.key)
+        if source.key.startswith("acp/") or _scripted(source) or _left_out(source):
             return False
         try:
             state, at = turn_of(source)
@@ -8206,9 +8431,10 @@ class AgentWatch:
         if self.driven(source.session_id, at):
             return False
         last = _kept_live(self.paths)[1].get(source.session_id)
-        if last is None and (state == "idle" or (state != "working" and now - at > ENDED_LATELY)):
+        ended_late = state != "working" and now - at > ENDED_LATELY and not late
+        if last is None and (state == "idle" or ended_late):
             return False
-        if now - at > WORKING_FOR:
+        if now - at > (UNTOLD_FOR if late and state != "working" else WORKING_FOR):
             return False
         if last and last.get("state") == "needs_you" and at <= (last.get("sent_at") or 0.0):
             # Nothing was written since it asked: it still waits.
@@ -8224,13 +8450,16 @@ class AgentWatch:
             time.monotonic() + BUDGET_SECONDS,
             now,
         )
+        if state != "working" and told.get("reason") in _TOLD_LATER:
+            self.untold.add(source.key)
         return state != "working" and told["ok"]
 
     def _left(self, sources: list[Source], now: float) -> bool:
         """Whether something still waits to be sent (the hub was away, the send was cut)."""
         state = load_state(self.paths)
         since = state.get("since") or now - FIRST_RUN_WINDOW
-        return bool(_candidates(sources, state["streams"], since, None, now))
+        left = _candidates(_without(sources, state), state["streams"], since, None, now)
+        return bool(left)
 
 
 # --- Installing the hooks ----------------------------------------------------------------
@@ -8429,7 +8658,7 @@ def status(paths: Paths, check: bool = False) -> dict[str, Any]:
     sources += discover_codex(paths) + discover_acp_agents(paths, streams)[0]
     now = time.time()
     since = state.get("since") or now - FIRST_RUN_WINDOW
-    waiting = len(_candidates(sources, streams, since, None, now))
+    waiting = len(_candidates(_without(sources, state), streams, since, None, now))
     token = load_token(paths)
     retry_at = state.get("retry_at")
     pausing = retry_at is not None and retry_at > now
