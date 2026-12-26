@@ -1131,6 +1131,13 @@ public enum Routes {
             query.append(QueryItem("mode", mode.rawValue))
             return .get("/kb/search", query: query)
         }
+
+        /// The notes the server writes from the coding sessions (§14.8, feature `session_notes`).
+        public static func sessionNotes() -> Endpoint<KBSessionNotes> { .get("/kb/session-notes") }
+
+        public static func chooseSessionNotes(_ choice: KBSessionNotesChoice) -> Endpoint<KBSessionNotes> {
+            .send(.put, "/kb/session-notes", body: choice)
+        }
     }
 }
 

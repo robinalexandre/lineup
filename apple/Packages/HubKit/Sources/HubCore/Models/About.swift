@@ -488,6 +488,10 @@ public enum HubFeature: String, CaseIterable, Codable, Hashable, Sendable {
     /// (`GET /qonto`). Listed when the hub has a Qonto connector.
     case qonto
 
+    /// The notes the server writes from the coding sessions, in Savoir (§14.8). An older hub
+    /// never has them.
+    case sessionNotes = "session_notes"
+
     /// The user's health profile and their own daily targets (§43). Checked with
     /// `HubCapabilities.servesHealthProfile`.
     case healthProfile = "health_profile"

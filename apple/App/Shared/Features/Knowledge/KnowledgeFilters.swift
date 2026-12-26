@@ -91,6 +91,10 @@ struct KnowledgeFilters: View {
                 Toggle(KnowledgeCopy.key("knowledge.filter.expired"), isOn: $store.filter.showExpired)
                     .tint(Color.hub.tint)
             }
+            #if os(iOS)
+            // The Mac and the two panes show it under "Groupes", beside the map.
+            if showsGroups { KnowledgeSessionNotes() }
+            #endif
             Section {
                 Button(KnowledgeCopy.key("knowledge.filter.reset"), systemImage: "arrow.counterclockwise") {
                     store.resetFilters()

@@ -153,6 +153,8 @@ export const FEATURES = [
   'mcp_server',
   // Réglages › Comptes bancaires (§41): the read-only bank connector; absent when not configured.
   'banking',
+  // The notes the server writes from the coding sessions, on the knowledge map's panel (§14.8).
+  'session_notes',
   // The Pro hub's Qonto part: each organisation's accounts, unpaid invoices and drafts (`GET /qonto`).
   'qonto',
 ] as const;

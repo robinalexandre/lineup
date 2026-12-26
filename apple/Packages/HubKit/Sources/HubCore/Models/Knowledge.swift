@@ -346,6 +346,64 @@ public struct KBSearchResults: Codable, Sendable, Hashable {
     public var hits: [KBSearchHit]
 }
 
+/// The notes the server writes each morning from the coding sessions, and where they stand
+/// (`GET /kb/session-notes`, hub-api.md §14.8).
+public struct KBSessionNotes: Codable, Sendable, Hashable {
+    public struct Day: Codable, Sendable, Hashable {
+        public var day: String
+        public var created: Int
+        public var completed: Int
+    }
+
+    public struct Professional: Codable, Sendable, Hashable {
+        public var include: Bool
+        public var leftOut: Int
+
+        enum CodingKeys: String, CodingKey {
+            case include
+            case leftOut = "left_out"
+        }
+    }
+
+    public struct Computer: Codable, Sendable, Hashable, Identifiable {
+        public var machine: String
+        /// `server` or `computer`: who writes this computer's notes now.
+        public var writer: String
+        /// `auto`, `server` or `computer`.
+        public var choice: String
+
+        public var id: String { machine }
+    }
+
+    /// `on`, `off`, `no_sessions` or `not_ready`; an unknown one reads as `off`.
+    public var state: String
+    public var at: String
+    public var lastDay: String?
+    public var error: String?
+    public var days: [Day]
+    public var professional: Professional
+    public var computers: [Computer]
+
+    enum CodingKeys: String, CodingKey {
+        case state, at, error, days, professional, computers
+        case lastDay = "last_day"
+    }
+
+    public var created: Int { days.reduce(0) { $0 + $1.created } }
+    public var completed: Int { days.reduce(0) { $0 + $1.completed } }
+}
+
+/// `PUT /kb/session-notes`: who writes a computer's notes, and whether Pro sessions are read.
+public struct KBSessionNotesChoice: Codable, Sendable, Hashable {
+    public var computers: [String: String]
+    public var professional: Bool?
+
+    public init(computers: [String: String] = [:], professional: Bool? = nil) {
+        self.computers = computers
+        self.professional = professional
+    }
+}
+
 public enum KBSearchMode: String, Codable, Sendable, Hashable, CaseIterable {
     case auto, text, hybrid
 }

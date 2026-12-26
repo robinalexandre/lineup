@@ -10,7 +10,7 @@ import type { HubClient } from './client';
 
 /** The hub's name of a feature where the web app's differs (`/about` lists both). */
 export function hubFeatureName(feature: Feature): string {
-  if (feature === 'knowledge') return 'kb';
+  if (feature === 'knowledge' || feature === 'session_notes') return 'kb';
   // Served with the sessions (hub_features.py's `also`): switched with them.
   if (
     feature === 'sessions_remote' ||
