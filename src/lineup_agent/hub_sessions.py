@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import hashlib
 import json
 import logging
 import re
@@ -184,6 +185,11 @@ class SessionMeta:
     # its own id for the session when that is not the hub's.
     coding_agent: str | None = None
     native_id: str | None = None
+
+
+def prompt_digest(text: str) -> str:
+    """What finds a queued message again in the transcript, whatever its spaces became."""
+    return hashlib.sha256(" ".join(redact(text).split()).encode()).hexdigest()
 
 
 def session_kind(entrypoint: str | None, scripted: bool) -> str:
@@ -1297,6 +1303,14 @@ _SCHEMA = (
     # from ``source``.
     """
     ALTER TABLE sessions ADD COLUMN start_title TEXT;
+    """,
+    # Whose words a message sent through the queue is, for the notes made from the sessions
+    # (session_notes.py): ``typed`` by the user in the app, else the hub's own (a CI watch, a
+    # worker's report, an automation) or a draft that quotes others. The text goes when the
+    # message ran; its digest finds it again in the transcript.
+    """
+    ALTER TABLE remote_commands ADD COLUMN typed INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE remote_commands ADD COLUMN text_digest TEXT;
     """,
 )
 

@@ -206,9 +206,10 @@ def merge(queue: Any, ids: list[str], limit: int) -> dict[str, Any]:
                 (target["id"], offset, other),
             )
     db.execute(
-        "UPDATE remote_commands SET text = ?, attachments = ?, send_now = ?, take_over = ? "
-        "WHERE id = ?",
+        "UPDATE remote_commands SET typed = ?, text = ?, attachments = ?, send_now = ?, "
+        "take_over = ? WHERE id = ?",
         (
+            int(all(r["typed"] for r in ordered)),
             text,
             json.dumps(images),
             int(any(r["send_now"] for r in ordered)),
