@@ -5251,7 +5251,7 @@ def discover_cursor(paths: Paths) -> list[Source]:
     return found
 
 
-def _decoded(raw: Any) -> dict[str, Any]:
+def _opencode_json(raw: Any) -> dict[str, Any]:
     value = parse(raw.encode("utf-8", "replace")) if isinstance(raw, str) else None
     return value if isinstance(value, dict) else {}
 
@@ -5338,10 +5338,10 @@ def _opencode_stored(database: Path, native: str) -> bytes:
             "SELECT message_id, data FROM part WHERE session_id = ? ORDER BY id", (native,)
         )
         for message_id, data in rows:
-            parts.setdefault(message_id, []).append(_decoded(data))
+            parts.setdefault(message_id, []).append(_opencode_json(data))
         return opencode_items(
             [
-                (message_id, _decoded(data), parts.get(message_id, []))
+                (message_id, _opencode_json(data), parts.get(message_id, []))
                 for message_id, data in db.execute(
                     "SELECT id, data FROM message WHERE session_id = ? ORDER BY time_created, id",
                     (native,),
@@ -8121,7 +8121,7 @@ def _opencode_last(source: Source) -> dict[str, Any]:
                 "ORDER BY time_created DESC, id DESC LIMIT 1",
                 (native,),
             ).fetchone()
-        return _decoded(row[0]) if row else {}
+        return _opencode_json(row[0]) if row else {}
     files = (source.path.parents[2] / "message" / native).glob("*.json")
     return read_json(max(files, key=lambda f: f.stem), {})
 
