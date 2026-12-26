@@ -3965,25 +3965,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reading done."
+            "value" : "Reading done. New notes reach the map within five minutes."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lectura terminada."
+            "value" : "Lectura terminada. Las notas nuevas llegan al mapa en cinco minutos."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lecture terminée."
+            "value" : "Lecture terminée. Les nouvelles fiches arrivent sur la carte d’ici cinq minutes."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "读取完成。"
+            "value" : "读取完成。新笔记会在五分钟内出现在图谱中。"
           }
         }
       }
@@ -4110,7 +4110,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pro sessions left out: %lld"
+            "value" : "Work sessions left out: %lld"
           }
         },
         "es" : {
@@ -4313,7 +4313,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Read Pro sessions too"
+            "value" : "Read work sessions too"
           }
         },
         "es" : {
@@ -4342,7 +4342,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Once on, your background model reads your Pro sessions and writes their notes, marked Pro; those left out are read at the next run."
+            "value" : "Once on, your background model reads your work sessions and writes their notes, marked Work; those left out are read at the next run."
           }
         },
         "es" : {
@@ -4371,7 +4371,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your background model reads your Pro sessions and writes their notes, marked Pro."
+            "value" : "Your background model reads your work sessions and writes their notes, marked Work."
           }
         },
         "es" : {

@@ -38,7 +38,7 @@ const fr = {
   running: 'Lecture en cours…',
   runHint: 'Sans attendre demain matin, avec autant d’appels qu’un matin.',
   runningHint: 'Tu peux quitter cet écran : la lecture continue sur le serveur.',
-  finished: 'Lecture terminée.',
+  finished: 'Lecture terminée. Les nouvelles fiches arrivent sur la carte d’ici cinq minutes.',
   runFailed: 'La lecture n’a pas pu commencer.',
   saveFailed: 'Le choix n’a pas été enregistré.',
 };
@@ -62,10 +62,10 @@ const en: typeof fr = {
   auto: (writer) => `Automatic (${writer})`,
   server: 'The server',
   computer: 'The computer',
-  professional: 'Read Pro sessions too',
+  professional: 'Read work sessions too',
   professionalHint: (n) =>
-    `${n > 0 ? `${n} Pro ${pluralEn(n, 'session', 'sessions')} left out. ` : ''}Once on, your background model reads them and writes their notes, marked Pro; those left out are read at the next run.`,
-  professionalOn: 'Your background model reads them and writes their notes, marked Pro.',
+    `${n > 0 ? `${n} work ${pluralEn(n, 'session', 'sessions')} left out. ` : ''}Once on, your background model reads them and writes their notes, marked Work; those left out are read at the next run.`,
+  professionalOn: 'Your background model reads them and writes their notes, marked Work.',
   limits: 'Limits',
   hour: 'Time',
   daysBack: 'Days to look back',
@@ -77,7 +77,7 @@ const en: typeof fr = {
   running: 'Reading…',
   runHint: 'Without waiting for tomorrow morning, with as many calls as a morning.',
   runningHint: 'You can leave this screen: the server goes on reading.',
-  finished: 'Reading done.',
+  finished: 'Reading done. New notes reach the map within five minutes.',
   runFailed: 'The reading could not start.',
   saveFailed: 'The choice was not saved.',
 };
@@ -118,7 +118,7 @@ const es: typeof fr = {
   running: 'Leyendo…',
   runHint: 'Sin esperar a mañana por la mañana, con tantas llamadas como una mañana.',
   runningHint: 'Puedes salir de esta pantalla: el servidor sigue leyendo.',
-  finished: 'Lectura terminada.',
+  finished: 'Lectura terminada. Las notas nuevas llegan al mapa en cinco minutos.',
   runFailed: 'No se pudo iniciar la lectura.',
   saveFailed: 'No se ha guardado la elección.',
 };
@@ -155,7 +155,7 @@ const zh: typeof fr = {
   running: '正在读取…',
   runHint: '不必等到明天早上，调用数与早上的运行相同。',
   runningHint: '你可以离开此页面：服务器会继续读取。',
-  finished: '读取完成。',
+  finished: '读取完成。新笔记会在五分钟内出现在图谱中。',
   runFailed: '无法开始读取。',
   saveFailed: '选择未能保存。',
 };
