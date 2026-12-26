@@ -130,6 +130,9 @@ struct AutomationDetailScreen: View {
             } label: {
                 Label(AutomationsCopy.string("automations.form.target.header"), systemImage: AutomationsCopy.targetSymbol(automation.target))
             }
+            if let agent = automation.agent {
+                LabeledContent(SessionsRemoteCopy.string("sessions.remote.agent.label"), value: MachineAgent.name(of: agent))
+            }
             if case .session(_, _, _, let mode) = automation.target {
                 LabeledContent(AutomationsCopy.string("automations.form.mode"), value: AutomationsCopy.mode(mode))
             }

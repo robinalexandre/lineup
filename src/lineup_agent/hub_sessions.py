@@ -26,7 +26,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from fastapi import APIRouter, Depends, FastAPI, Request, Response
 from starlette.concurrency import run_in_threadpool
 
-from lineup_agent import claude_prices, claude_quota, hub_session_prs
+from lineup_agent import claude_prices, claude_quota, coding_agents, hub_session_prs
 from lineup_agent.hub import (
     ROUTE,
     HubError,
@@ -1303,7 +1303,7 @@ _SCHEMA = (
 
 # The coding agents a session may come from; the first is the one a session without a word
 # of it is (every session before this field).
-CODING_AGENTS = ("claude", "codex", "gemini", "opencode", "copilot", "cursor")
+CODING_AGENTS = coding_agents.CODING_AGENTS
 
 # How long a live state says something (API §8.7): working needs a fresh hook within
 # minutes, a wait or an ended turn holds for half a day at most.
@@ -2004,12 +2004,15 @@ class SessionStore:
 
     def _context_of(self, ids: list[str]) -> dict[str, dict[str, Any]]:
         """Each session's context window as its last response left it (API §8.3
-        ``usage.context``): the prompt that response read, and the window it counts against."""
+        ``usage.context``): the prompt that response read, and the window it counts against.
+        Claude Code's sessions only: the other agents' windows depend on the model, and no
+        uploader says them."""
         rows = self._db.execute(
             "SELECT session_id, model, input + cache_read + cache_write AS used FROM ("  # noqa: S608
             "SELECT *, ROW_NUMBER() OVER (PARTITION BY session_id "
             "ORDER BY COALESCE(at, '') DESC, line DESC) AS n FROM session_usage "
-            f"WHERE session_id IN ({_placeholders(ids)})) WHERE n = 1",
+            f"WHERE session_id IN (SELECT id FROM sessions WHERE id IN ({_placeholders(ids)}) "
+            "AND COALESCE(agent, 'claude') = 'claude')) WHERE n = 1",
             ids,
         ).fetchall()
         return {
@@ -2034,6 +2037,7 @@ class SessionStore:
             "u.session_id, u.stream, u.key, s.machine, u.at, u.model, u.input, u.output, "
             "u.cache_read, "
             "u.cache_write, u.cache_write_1h FROM session_usage u "
+            # The windows are the Claude plan's: another agent's responses never moved them.
             "JOIN sessions s ON s.id = u.session_id AND COALESCE(s.agent, 'claude') = 'claude'"
         )
         own = [

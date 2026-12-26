@@ -83,6 +83,8 @@ public struct Handoff: Codable, Hashable, Sendable, Identifiable, SpaceScoped {
     public var waitsForYou: Bool
     /// The coding job the assistant started on it (`POST /handoffs/{id}/assistant`).
     public var assistantJob: String?
+    /// The coding session started from it (`POST /handoffs/{id}/session`).
+    public var codingSession: String?
     /// Markdown, in its original language.
     public var body: String
 
@@ -93,8 +95,9 @@ public struct Handoff: Codable, Hashable, Sendable, Identifiable, SpaceScoped {
         status: HandoffRunStatus? = nil, runBy: String? = nil, started: String? = nil, ended: String? = nil,
         closed: String? = nil, editable: Bool = true, signed: Bool = false, waitsForYou: Bool = false,
         assistantJob: String? = nil, body: String = "", launchable: Bool = false, rescopable: Bool = false,
-        copyable: Bool = false
+        copyable: Bool = false, codingSession: String? = nil
     ) {
+        self.codingSession = codingSession
         self.id = id
         self.rev = rev
         self.space = space
@@ -128,9 +131,29 @@ public struct Handoff: Codable, Hashable, Sendable, Identifiable, SpaceScoped {
         case runBy = "run_by"
         case waitsForYou = "waits_for_you"
         case assistantJob = "assistant_job"
+        case codingSession = "coding_session"
     }
 
     public var runsByItself: Bool { run != nil }
+    /// An open plain note a coding session can start from: not handed to a job or a session yet.
+    public var canStartSession: Bool {
+        state == .open && !runsByItself && assistantJob == nil && codingSession == nil && scope != .ops
+    }
+    /// The note as a message for any coding agent.
+    public var prompt: String {
+        let text = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.hasPrefix("# ") ? text : "# \(title)\n\n\(text)"
+    }
+    /// What to type on a computer to pick the note up: Claude Code finds it by its id, with the
+    /// handoff skill. `nil` where the computers are known and none has Claude Code.
+    public func resumeCommand(on machines: [RemoteMachine]) -> String? {
+        // A computer without a runner does not say what it has.
+        let paired = machines.filter(\.runner)
+        let there = paired.filter { $0.machine == self.for }
+        let seen = there.isEmpty ? paired : there
+        guard seen.isEmpty || seen.contains(where: { $0.agents.contains { $0.id == MachineAgent.claude } }) else { return nil }
+        return "claude \"pick up the handoff \(id)\""
+    }
     /// An open note with a repo that no computer runs by itself, not sent yet: the assistant can start
     /// a coding job on it (the server says `needs_repo` or `runs_by_itself` otherwise). Never an
     /// `ops` note: production work runs on a computer, not in a coding job (`ops_scope`).
@@ -175,6 +198,7 @@ extension Handoff {
         copyable = try c.decodeIfPresent(Bool.self, forKey: .copyable) ?? false
         waitsForYou = try c.decode(Bool.self, forKey: .waitsForYou)
         assistantJob = try c.decodeIfPresent(String.self, forKey: .assistantJob)
+        codingSession = try c.decodeIfPresent(String.self, forKey: .codingSession)
         body = try c.text(.body)
     }
 }
@@ -190,6 +214,40 @@ public struct HandoffAssistantResponse: Codable, Hashable, Sendable {
         self.handoff = handoff
         self.job = job
         self.started = started
+    }
+}
+
+/// `POST /handoffs/{id}/session`: the computer, the agent, the folder and what the session may do.
+public struct HandoffSessionStart: Codable, Hashable, Sendable {
+    public var `for`: String
+    public var agent: String
+    public var folder: String
+    public var scope: HandoffScope
+
+    public init(for computer: String, agent: String, folder: String, scope: HandoffScope = .read) {
+        self.for = computer
+        self.agent = agent
+        self.folder = folder
+        self.scope = scope
+    }
+}
+
+/// Its answer: the note with `coding_session` set, and the session. `started` is false when the
+/// note had one already.
+public struct HandoffSessionResponse: Codable, Hashable, Sendable {
+    public var handoff: Handoff
+    public var sessionID: String
+    public var started: Bool
+
+    public init(handoff: Handoff, sessionID: String, started: Bool) {
+        self.handoff = handoff
+        self.sessionID = sessionID
+        self.started = started
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case handoff, started
+        case sessionID = "session_id"
     }
 }
 

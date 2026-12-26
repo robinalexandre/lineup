@@ -256,9 +256,9 @@ const fr = {
     approve: 'Approuver',
     copyLink: 'Copier le lien',
     copyPrompt: 'Copier le prompt',
-    delegate: 'Confier à Claude…',
-    delegateReview: 'Confier la revue à Claude…',
-    diagnose: 'Diagnostiquer avec Claude…',
+    delegate: 'Confier à un agent…',
+    delegateReview: 'Confier la revue à un agent…',
+    diagnose: 'Diagnostiquer avec un agent…',
     merge: 'Fusionner',
     open: 'Ouvrir',
     openAdo: 'Ouvrir dans Azure DevOps',
@@ -314,7 +314,7 @@ const fr = {
 
   empty: {
     prs: 'Aucune PR suivie.',
-    prsDetail: 'Les PR ouvertes avec Claude Code apparaissent ici.',
+    prsDetail: 'Les PR ouvertes avec un agent de code apparaissent ici.',
     filtered: 'Aucune PR à traiter.',
     reviews: 'Aucune revue demandée.',
     pipelines: 'Aucun pipeline récent.',
@@ -355,7 +355,7 @@ const fr = {
   },
 
   delegate: {
-    title: 'Confier à Claude',
+    title: 'Confier à un agent',
     mode: 'Mode',
     modes: { fix: 'Corriger', review: 'Relire', diagnose: 'Diagnostiquer', continue: 'Continuer' },
     computer: 'Ordinateur',
@@ -909,9 +909,9 @@ const en: typeof fr = {
     approve: 'Approve',
     copyLink: 'Copy link',
     copyPrompt: 'Copy prompt',
-    delegate: 'Hand to Claude…',
-    delegateReview: 'Hand the review to Claude…',
-    diagnose: 'Diagnose with Claude…',
+    delegate: 'Hand to an agent…',
+    delegateReview: 'Hand the review to an agent…',
+    diagnose: 'Diagnose with an agent…',
     merge: 'Merge',
     open: 'Open',
     openAdo: 'Open in Azure DevOps',
@@ -967,7 +967,7 @@ const en: typeof fr = {
 
   empty: {
     prs: 'No tracked PRs.',
-    prsDetail: 'PRs opened with Claude Code show up here.',
+    prsDetail: 'PRs opened with a coding agent show up here.',
     filtered: 'No PRs to handle.',
     reviews: 'No review requests.',
     pipelines: 'No recent pipelines.',
@@ -1008,7 +1008,7 @@ const en: typeof fr = {
   },
 
   delegate: {
-    title: 'Hand to Claude',
+    title: 'Hand to an agent',
     mode: 'Mode',
     modes: { fix: 'Fix', review: 'Review', diagnose: 'Diagnose', continue: 'Continue' },
     computer: 'Computer',
@@ -1563,9 +1563,9 @@ const es: typeof fr = {
     approve: 'Aprobar',
     copyLink: 'Copiar enlace',
     copyPrompt: 'Copiar prompt',
-    delegate: 'Encargar a Claude…',
-    delegateReview: 'Encargar la revisión a Claude…',
-    diagnose: 'Diagnosticar con Claude…',
+    delegate: 'Encargar a un agente…',
+    delegateReview: 'Encargar la revisión a un agente…',
+    diagnose: 'Diagnosticar con un agente…',
     merge: 'Fusionar',
     open: 'Abrir',
     openAdo: 'Abrir en Azure DevOps',
@@ -1621,7 +1621,7 @@ const es: typeof fr = {
 
   empty: {
     prs: 'No sigues ninguna PR.',
-    prsDetail: 'Las PR abiertas con Claude Code aparecen aquí.',
+    prsDetail: 'Las PR abiertas con un agente de código aparecen aquí.',
     filtered: 'No hay PR que atender.',
     reviews: 'No hay revisiones solicitadas.',
     pipelines: 'No hay pipelines recientes.',
@@ -1662,7 +1662,7 @@ const es: typeof fr = {
   },
 
   delegate: {
-    title: 'Encargar a Claude',
+    title: 'Encargar a un agente',
     mode: 'Modo',
     modes: { fix: 'Corregir', review: 'Revisar', diagnose: 'Diagnosticar', continue: 'Continuar' },
     computer: 'Ordenador',
@@ -2216,9 +2216,9 @@ const zh: typeof fr = {
     approve: '批准',
     copyLink: '复制链接',
     copyPrompt: '复制提示词',
-    delegate: '交给 Claude…',
-    delegateReview: '把审查交给 Claude…',
-    diagnose: '用 Claude 诊断…',
+    delegate: '交给智能体…',
+    delegateReview: '把审查交给智能体…',
+    diagnose: '用智能体诊断…',
     merge: '合并',
     open: '打开',
     openAdo: '在 Azure DevOps 中打开',
@@ -2274,7 +2274,7 @@ const zh: typeof fr = {
 
   empty: {
     prs: '没有跟踪的 PR。',
-    prsDetail: '用 Claude Code 打开的 PR 会显示在这里。',
+    prsDetail: '用编程智能体打开的 PR 会显示在这里。',
     filtered: '没有要处理的 PR。',
     reviews: '没有审查请求。',
     pipelines: '没有最近的流水线。',
@@ -2315,7 +2315,7 @@ const zh: typeof fr = {
   },
 
   delegate: {
-    title: '交给 Claude',
+    title: '交给智能体',
     mode: '模式',
     modes: { fix: '修复', review: '审查', diagnose: '诊断', continue: '继续' },
     computer: '电脑',

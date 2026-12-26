@@ -32,13 +32,13 @@ final class SheetDismissTests: XCTestCase {
         return sheet
     }
 
-    /// "Hand to Claude" from the menu of a pull request under "To handle" in Today.
+    /// "Hand to an agent" from the menu of a pull request under "To handle" in Today.
     private func handToClaude() -> XCUIApplication {
         let app = launch([])
         let row = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Paginate the order history'")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 15), app.debugDescription)
         row.rightClick()
-        let item = app.menuItems["Hand to Claude"].firstMatch
+        let item = app.menuItems["Hand to an agent"].firstMatch
         XCTAssertTrue(item.waitForExistence(timeout: 5), app.debugDescription)
         item.click()
         return app
@@ -46,16 +46,16 @@ final class SheetDismissTests: XCTestCase {
 
     func testHandToClaudeClosesWithCancel() {
         let app = handToClaude()
-        let sheet = sheet(of: app, "Hand to Claude")
+        let sheet = sheet(of: app, "Hand to an agent")
         sheet.buttons["Cancel"].click()
-        XCTAssertTrue(sheet.waitForNonExistence(timeout: 5), "Cancel left Hand to Claude open")
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: 5), "Cancel left Hand to an agent open")
     }
 
     func testHandToClaudeClosesWithEscape() {
         let app = handToClaude()
-        let sheet = sheet(of: app, "Hand to Claude")
+        let sheet = sheet(of: app, "Hand to an agent")
         app.typeKey(.escape, modifierFlags: [])
-        XCTAssertTrue(sheet.waitForNonExistence(timeout: 5), "Escape left Hand to Claude open")
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: 5), "Escape left Hand to an agent open")
     }
 
     func testRoutedSheetsCloseWithCancel() {

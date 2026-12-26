@@ -796,7 +796,7 @@ struct SessionActionsModifier: ViewModifier {
                     Task { await manage.pin(session, !pinned) }
                 })
         }
-        if let command = ResumeCommand.command(for: session.id, cwd: session.cwd) {
+        if let command = ResumeCommand.command(for: session.resumeID, cwd: session.cwd, agent: session.agent) {
             actions.append(
                 ItemAction(SessionsCopy.string("sessions.session.action.copy_resume"), symbol: "terminal", role: .primary) {
                     SessionsClipboard.copy(command)

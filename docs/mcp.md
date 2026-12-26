@@ -16,7 +16,8 @@ services' MCP servers (`MCP_SERVERS`); here other tools use Lineup's.
 1. In Settings → **Connected tools**, give the tool a name, tick what it may do, choose when
    the token expires (90 days unless you say otherwise, a year at most) and tap **Create the
    token**.
-2. The token is shown once. Copy it, or copy the whole command for Claude Code:
+2. The token is shown once. Copy it, or pick your coding agent (Claude Code, Codex, Gemini CLI,
+   OpenCode or GitHub Copilot CLI) and copy its whole command. For Claude Code:
 
    ```bash
    claude mcp add --transport http lineup https://lineup.example.com/hub/v1/mcp \

@@ -1,6 +1,6 @@
 ---
 source: docs/hub.md
-source-sha256: 8995ea6b1498f59765ac0fd0878f959d78650310bdbfa6b1f68f5586e0e042dc
+source-sha256: 8b1f33dac4566047903e466f0a375ba76a9226637e87b60ffa3343f9e266c960
 ---
 
 # Le hub : l'API de l'app Lineup
@@ -234,6 +234,15 @@ message : après qu'il a lu quelque chose écrit par d'autres, ou depuis une tâ
 il est refusé ; dans une réponse à son propre message, il attend votre oui.
 `change_handoff_scope` attend toujours votre oui et ne tourne jamais depuis une tâche
 programmée ([tasks.md](tasks.md#le-dépôt-de-notes)).
+
+**Sans l'exécuteur, avec n'importe quel agent.** L'exécuteur ci-dessus est propre à Claude Code.
+Sur un ordinateur qui n'a que Codex, Gemini CLI, OpenCode, GitHub Copilot CLI ou la CLI de
+Cursor, « Démarrer une session » sur une passation ouverte donne la note à l'agent que vous
+choisissez, comme une session pilotée depuis l'app
+([sessions.md](../sessions.md#from-the-app)) : les mêmes interrupteurs sur cet ordinateur, les
+mêmes accords, et en lecture seule sauf si vous choisissez plus. Elle démarre tout de suite,
+jamais à une heure choisie. « Copier la note en prompt » donne le même texte à coller dans un
+terminal.
 
 ## La base de connaissances
 

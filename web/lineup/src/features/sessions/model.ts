@@ -12,6 +12,7 @@ import type { SessionsFreshness } from '../../api/types';
 import type { ContextPart } from '../../design/components';
 import { agoAge, clock, parseInstant, shortDate } from '../../shared/format';
 import { sessionsCopy } from './copy';
+import { speakerName } from './remote/model';
 
 // --- A session -----------------------------------------------------------------------------
 
@@ -117,9 +118,17 @@ export function quotedFolder(folder: string): string {
   return `'${folder.replace(/'/g, `'\\''`)}'`;
 }
 
+/** What reopens a session by its id, per agent; the other CLIs take no id Lineup knows. */
+const RESUME: Record<string, string | undefined> = {
+  claude: 'claude --resume ',
+  codex: 'codex resume ',
+  gemini: 'gemini --resume ',
+  copilot: 'copilot --resume=',
+};
+
 /**
- * `claude --resume <id>` (or `codex resume <thread>` for a Codex session, its own id when the
- * hub named it first), with `cd <folder> &&` before it when the session's folder is known;
+ * `claude --resume <id>`, `codex resume <thread>`… (the agent's own id when the hub named the
+ * session first), with `cd <folder> &&` before it when the session's folder is known;
  * offered only for a real session id (a UUID), never anything else.
  */
 export function resumeCommand(
@@ -128,10 +137,11 @@ export function resumeCommand(
   agent?: string | null,
   nativeId?: string | null,
 ): string | null {
-  if (agent && agent !== 'claude' && agent !== 'codex') return null;
-  const target = agent === 'codex' && nativeId ? nativeId : id;
+  const line = RESUME[agent || 'claude'];
+  if (!line) return null;
+  const target = agent && agent !== 'claude' && nativeId ? nativeId : id;
   if (!UUID.test(target)) return null;
-  const resume = agent === 'codex' ? `codex resume ${target.toLowerCase()}` : `claude --resume ${target.toLowerCase()}`;
+  const resume = line + target.toLowerCase();
   const folder = cwd?.trim();
   return folder ? `cd ${quotedFolder(folder)} && ${resume}` : resume;
 }
@@ -158,9 +168,9 @@ export function kindLabel(kind: string): string {
   return sessionsCopy.info.kindUnknown;
 }
 
-export function roleLabel(role: MessageRole, inAgent = false): string {
+export function roleLabel(role: MessageRole, inAgent = false, agent?: string | null): string {
   if (role === 'user') return inAgent ? sessionsCopy.transcript.brief : sessionsCopy.transcript.you;
-  if (role === 'assistant') return sessionsCopy.transcript.claude;
+  if (role === 'assistant') return speakerName(agent);
   return sessionsCopy.transcript.system;
 }
 

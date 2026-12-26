@@ -19,7 +19,7 @@ import logging
 import re
 import secrets
 from collections import OrderedDict
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from datetime import UTC, datetime
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -297,14 +297,21 @@ def _sections(body: str) -> list[tuple[str, str]]:
     ]
 
 
-def job_request(path: str, title: str, body: str, scope: str, pr: str | None = None) -> str:
+def job_request(
+    path: str,
+    title: str,
+    body: str,
+    scope: str,
+    pr: str | None = None,
+    sentences: Mapping[str, str] = SCOPE_SENTENCES,
+) -> str:
     """The coder's request for a handoff: its scope as a constraint, then the note's
     sections. A note too long for one request (``MAX_REQUEST_CHARS``) loses whole sections,
     the last ones first, never its goal or next steps, and the request names what was left
     out; ``too_long`` when even those do not fit."""
     on_pr = f"The pull request: {pr}\n\n" if pr else ""
     head = (
-        f"{SCOPE_SENTENCES[scope]}\n\n{on_pr}"
+        f"{sentences[scope]}\n\n{on_pr}"
         f'This is the handoff note "{title}" ({path} in the notes repository), sent from the '
         "Lineup app. It follows as it was written."
     )

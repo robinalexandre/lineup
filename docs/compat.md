@@ -104,6 +104,12 @@ to another agent or model, and continuing one after its usage limit resets
 new routes and an optional `continuations` list on `GET /sessions/usage`: an app offers
 them only where the name is listed, an older app never calls them and ignores the list, and
 the runner is unchanged.
+An open handoff started as a session (`handoff_sessions`, listed with `handoffs`,
+[hub-api.md §6.2](hub-api.md#62-handoffs)) is one new route and an optional `coding_session`
+on a handoff, and an automation's agent (the capability `agent` in `GET /automations`) an
+optional field of its target: an app offers each only where its name is listed, an older app
+never sends them, and a start that names no agent now takes one the computer has, where it
+was refused without Claude Code.
 A coordinator session's workers (`sessions_workers`, listed with `sessions`,
 [hub-api.md §8.24](hub-api.md#824-a-coordinator-session-and-its-workers)) are new routes,
 two optional fields on a session (`worker_of`, `workers`) and on a claimed message

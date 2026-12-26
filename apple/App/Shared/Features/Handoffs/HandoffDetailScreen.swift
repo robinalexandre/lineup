@@ -92,6 +92,11 @@ struct HandoffDetail: View {
         return actions.rescope
     }
 
+    private var openSessionAction: (@MainActor () -> Void)? {
+        guard let id = handoff.codingSession else { return nil }
+        return { router.open(.sessions(.transcript(id: id, message: nil))) }
+    }
+
     var body: some View {
         Group {
             if let editDraft {
@@ -157,14 +162,17 @@ struct HandoffDetail: View {
                     handoff: handoff,
                     isPending: store.pendingIDs.contains(handoff.id),
                     hasReport: segments.contains(where: \.isReport),
-                    showsCommand: actions.canCopyCommand,
+                    command: actions.resumeCommand,
                     readReport: { readReport(in: segments) },
                     copyCommand: copyCommand,
                     restore: actions.canRestore ? actions.restore : nil,
                     isSendingToAssistant: store.sendingToAssistant.contains(handoff.id),
                     sendToAssistant: actions.canSendToAssistant ? actions.sendToAssistant : nil,
                     messageAssistant: actions.canMessageAssistant ? actions.messageAssistant : nil,
-                    rescope: rescopeAction)
+                    rescope: rescopeAction,
+                    copyPrompt: actions.canCopyPrompt && !actions.canCopyCommand ? actions.copyPrompt : nil,
+                    startSession: actions.canStartSession ? actions.startSession : nil,
+                    openSession: openSessionAction)
                     .padding(.bottom, Spacing.xs)
                     .id("state")
                 if handoff.runsByItself && handoff.state == .open {
@@ -296,6 +304,16 @@ struct HandoffDetail: View {
                 Label(HandoffsCopy.string("handoffs.action.cancel"), systemImage: "xmark.circle")
             }
             .disabled(store.isReadOnly)
+        }
+        if actions.canStartSession {
+            Button(action: actions.startSession) {
+                Label(HandoffsCopy.string("handoffs.action.start_session"), systemImage: "play.circle")
+            }
+        }
+        if actions.canCopyPrompt {
+            Button(action: actions.copyPrompt) {
+                Label(HandoffsCopy.string("handoffs.action.copy_prompt"), systemImage: "doc.on.doc")
+            }
         }
         if actions.canLaunch {
             Button(action: actions.launch) {
@@ -452,8 +470,8 @@ struct HandoffStateCard: View {
     let handoff: Handoff
     let isPending: Bool
     let hasReport: Bool
-    /// The resume command, for an open plain note the server knows.
-    let showsCommand: Bool
+    /// The resume command, for an open plain note the server knows, where an agent can take it.
+    let command: String?
     let readReport: @MainActor () -> Void
     let copyCommand: @MainActor () -> Void
     /// Nil while nothing can be written.
@@ -465,6 +483,21 @@ struct HandoffStateCard: View {
     var messageAssistant: (@MainActor () -> Void)?
     /// "Relancer avec une autre portée…", for a run the hub signed that came back.
     var rescope: (@MainActor () -> Void)?
+    /// "Copier la note en prompt", where no computer has an agent that finds it by its id.
+    var copyPrompt: (@MainActor () -> Void)?
+    /// "Démarrer une session…", for an open plain note.
+    var startSession: (@MainActor () -> Void)?
+    /// The coding session started from the note.
+    var openSession: (@MainActor () -> Void)?
+
+    private func capsule(_ title: String, symbol: String, action: @escaping @MainActor () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: symbol).font(.subheadline.weight(.semibold))
+        }
+        .buttonStyle(.bordered)
+        .buttonBorderShape(.capsule)
+        .tint(Color.hub.tint)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.m) {
@@ -506,8 +539,17 @@ struct HandoffStateCard: View {
             }
             switch handoff.actionCase {
             case .openPlain:
-                if showsCommand {
-                    CommandBlock(command: handoff.resumeCommand, copy: copyCommand)
+                if let command {
+                    CommandBlock(command: command, copy: copyCommand)
+                }
+                if let copyPrompt {
+                    capsule(HandoffsCopy.string("handoffs.action.copy_prompt"), symbol: "doc.on.doc", action: copyPrompt)
+                }
+                if let startSession {
+                    capsule(HandoffsCopy.string("handoffs.action.start_session"), symbol: "play.circle", action: startSession)
+                }
+                if let openSession {
+                    capsule(HandoffsCopy.string("handoffs.action.open_session"), symbol: "terminal", action: openSession)
                 }
                 if let sendToAssistant {
                     Button(action: sendToAssistant) {
@@ -608,7 +650,7 @@ struct HandoffStateCard: View {
         }
         guard handoff.runsByItself else {
             // Both sentences introduce the command block below them.
-            guard showsCommand else { return nil }
+            guard command != nil else { return nil }
             return handoff.waitsForYou
                 ? HandoffsCopy.string("handoffs.state.from_elsewhere.detail")
                 : HandoffsCopy.string("handoffs.state.open.detail")

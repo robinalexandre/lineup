@@ -11423,7 +11423,8 @@ report. The user sees every worker in the Lineup app, under this session.
 - `--worktree new` (the default) gives it a new branch from this session's last commit, so commit
   what it needs first: uncommitted changes are not in it. `--worktree current` works in this very
   folder: only for something that does not write where you or another worker write.
-- `--agent claude` or `--agent codex`, `--model NAME`, `--effort low|medium|high` are optional.
+- `--agent claude` or `--agent codex` (by default the one you are), `--model NAME` and
+  `--effort low|medium|high` are optional.
 
 It prints the worker's id and branch. Start only what is worth a session of its own: each one is
 a full run, there are limits (how many at once, how deep, how many in all), and past the
@@ -11845,10 +11846,13 @@ class LineupChannel:
         worktree = asked.get("worktree") or "new"
         if worktree not in ("new", "current"):
             raise LineupRefused("--worktree is new or current.")
-        agent = asked.get("agent") or "claude"
-        if agent not in LINEUP_AGENTS:
+        agent = asked.get("agent")
+        if agent not in (None, *LINEUP_AGENTS):
             raise LineupRefused(f"--agent is one of {', '.join(LINEUP_AGENTS)}.")
-        body: dict[str, Any] = {"spec": spec, "agent": agent, "worktree": worktree}
+        body: dict[str, Any] = {"spec": spec, "worktree": worktree}
+        if agent is not None:
+            # Left out, the hub picks this session's own agent.
+            body["agent"] = agent
         for name, pattern in (("model", MODEL), ("effort", re.compile(r"[a-z]{3,8}"))):
             value = asked.get(name)
             if value is not None:

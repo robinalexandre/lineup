@@ -6,6 +6,7 @@
  */
 
 import type { Handoff } from '../../api/handoffs';
+import type { RemoteMachine } from '../../api/sessionsRemote';
 import { itemStatusOf, type ItemStatus } from '../../design/components';
 import { handoffRunWorkStatus } from '../../shared/workStatus';
 import { shortDate, timeOfDay } from '../../shared/format';
@@ -238,9 +239,28 @@ export function groupedIn(handoffs: Handoff[], section: HandoffSection): Handoff
   return general ? [...named, { name: null, handoffs: general }] : named;
 }
 
-/** What a session types to pick the note up on a computer. */
-export function resumeCommand(handoff: Handoff): string {
+/**
+ * What to type on a computer to pick the note up: Claude Code finds it by its id, with the handoff
+ * skill. No other agent can, so none is offered where no computer has Claude Code (one without a
+ * runner does not say; none saying: not known); the note is then copied as a prompt (`promptOf`).
+ */
+export function resumeCommand(handoff: Handoff, machines: readonly RemoteMachine[] = []): string | null {
+  const paired = machines.filter((machine) => machine.runner);
+  const there = paired.filter((machine) => machine.machine === handoff.for);
+  const seen = there.length > 0 ? there : paired;
+  if (seen.length > 0 && !seen.some((machine) => machine.agents.some((agent) => agent.id === 'claude'))) return null;
   return `claude "pick up the handoff ${handoff.id}"`;
+}
+
+/** The note as a message for any coding agent. */
+export function promptOf(handoff: Handoff): string {
+  const body = handoff.body.trim();
+  return body.startsWith('# ') ? body : `# ${handoff.title}\n\n${body}`;
+}
+
+/** An open plain note a session can start from: not one that runs by itself or was handed over. */
+export function canStartSession(handoff: Handoff): boolean {
+  return caseOf(handoff) === 'openPlain' && !handoff.assistant_job && !handoff.coding_session;
 }
 
 // --- The body ------------------------------------------------------------------------------

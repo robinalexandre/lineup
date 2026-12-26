@@ -247,7 +247,7 @@ Aujourd'hui, Recherche and Savoir.
 | Presentation | Used for |
 |---|---|
 | Push | Every list to detail step |
-| Sheet (medium + large detents) | Create and edit forms (reminder, handoff, meal, log), effort rating, exercise sheet, ack, park, "Confier à Claude", Minuteurs, transcript outline, Réglages |
+| Sheet (medium + large detents) | Create and edit forms (reminder, handoff, meal, log), effort rating, exercise sheet, ack, park, "Confier à un agent", Minuteurs, transcript outline, Réglages |
 | Full-screen cover (Mac: own window) | Workout runner and Bilan, cooking stepper, photo viewer, onboarding |
 | Confirmation dialog | Merge, approve, rerun, stop a series, end a session, delete a self-running handoff, unpair |
 | Undo toast | Every reversible write (done, ack, park, delete of a note, meal or log) |
@@ -364,7 +364,7 @@ trapped and restored on close.
   "Lancer un minuteur… 8 min", "Chercher dans les sessions…", "Aller à Pipelines",
   "Passer en Pro", "Actualiser".
 - **Item then action**: Return opens. ⌘Return lists the item's actions (Masquer pour l'instant,
-  Reporter, Confier à Claude, Copier le prompt, Ouvrir dans le navigateur).
+  Reporter, Confier à un agent, Copier le prompt, Ouvrir dans le navigateur).
 - **Inline reminder parsing**: "rappel appeler le comptable demain 9h" prefills title,
   date and time. A preview line shows what was understood ("Rappel · demain 9 h 00 ·
   Appeler le comptable") before Return saves it.
@@ -530,7 +530,7 @@ actions. A full swipe triggers the first action.
 |---|---|---|
 | PR needing attention | Masquer pour l'instant (A) | Reporter (S), Mettre de côté (P) |
 | PR, other | Lu (E); "Marquer comme lu" in Aujourd'hui | Mettre de côté, Ne plus suivre |
-| Review request | Ouvrir (O) | Confier à Claude |
+| Review request | Ouvrir (O) | Confier à un agent |
 | Pipeline run | Masquer pour l'instant; "Marquer comme lu" when it succeeded (Nouveautés) | Relancer (dialog) |
 | Issue | Lu; "Marquer comme lu" in Aujourd'hui | Ne plus suivre |
 | Reminder, one-off | Fait (E) | Reporter, Supprimer |
@@ -630,7 +630,7 @@ own (the same steps, its own toast or inline line).
 | Dev | Prête ou brouillon, Fermer, Rouvrir | Confirmed | Dialog, then waits | §4.6 in the dialog |
 | Dev | Commenter, Répondre, Réagir | Confirmed (a person reads it) | Waits | §4.6 on Publier |
 | Dev | Approuver ou refuser un déploiement | Confirmed | §4.6 on the sheet's button | §4.6 on the sheet's button |
-| Dev | Confier à Claude, Envoyer à la session | Confirmed (Claude) | Waits | Waits |
+| Dev | Confier à un agent, Envoyer à la session | Confirmed (Claude) | Waits | Waits |
 | Dev | Notes de revue : ajouter (the card waits on the diff, fails there with Réessayer), modifier, résoudre, rouvrir, supprimer (after its dialog) | Optimistic | Helper, `queues: false` (`DevStore`) | Helper (`mutateOptimistic`) |
 | Dev | Envoyer les notes | Confirmed (Claude) | Waits | Waits |
 | Dépôts suivis | Pause, suivre tout, follow kinds, réseau local | Optimistic | Helper, `queues: false` (a host refused for the local network shows under its switch) | Helper (the same) |
@@ -860,7 +860,7 @@ Sections, in this order, collapsible, state remembered:
 | `merged`, `completed` | "Fusionnée" | quiet | done |
 | `closed` / `abandoned` | "Fermée" / "Abandonnée" | quiet | idle |
 
-**States.** No PR at all: "Aucune PR suivie." with "Les PR ouvertes avec Claude Code
+**States.** No PR at all: "Aucune PR suivie." with "Les PR ouvertes avec un agent de code
 apparaissent ici." A section filter with nothing: "Aucune PR à traiter."
 
 ### 6.3 PR detail
@@ -906,19 +906,19 @@ scrolled away; its buttons are plain, the card holds the prominent one:
   "Ouvrir".
 - Menu: Approuver, Relancer la CI, Masquer pour l'instant, Masquer pour l'instant avec une date, une note ou un
   rappel…, Réafficher, Mettre de côté… / Reprendre,
-  Confier à Claude… (Diagnostiquer avec Claude… when the CI is red), Copier le prompt,
+  Confier à un agent… (Diagnostiquer avec un agent… when the CI is red), Copier le prompt,
   Ouvrir dans le navigateur, Copier le lien, Masquer tout ce dépôt pour l'instant, Ne plus suivre.
   "Démarrer une session" is in the bar, and in this menu while the CI is red: beside
-  "Diagnostiquer avec Claude…" it would be a second way to do the same.
+  "Diagnostiquer avec un agent…" it would be a second way to do the same.
 
 **Red CI.** A failed or broken check, an optional one too, makes the CI red, whatever
 else the PR waits for (an ack, a conflict, a review). An open PR with a red CI always
-offers "Diagnostiquer avec Claude…" (`sparkles`): the state card's next step, or, when that
+offers "Diagnostiquer avec un agent…" (`sparkles`): the state card's next step, or, when that
 is "Fusionner" or "Approuver", a row under its checks in the CI section, with "Claude cherche pourquoi la CI échoue, puis corrige et pousse sur la
 branche de la PR, ou te fait seulement un rapport : tu choisis."; the menu's entry in
-place of "Confier à Claude…"; the row's swipe and context menu; and Today's row for a
+place of "Confier à un agent…"; the row's swipe and context menu; and Today's row for a
 PR whose reason is the CI to fix (or a review request that also says "CI en échec").
-It opens *Confier à Claude* with the mode `diagnose`.
+It opens *Confier à un agent* with the mode `diagnose`.
 
 **Send to the session** (`paperplane`, with the hub's `dev_to_session`, API §8.5). A
 failed check, a person's comment in Nouveautés, the conflict line and a failed run (its
@@ -1089,11 +1089,11 @@ changes. The sheet above opens from "Masquer avec une date, une note ou un rappe
 sheet has the note only. Never two entries that differ by an ellipsis alone: the menus
 of the PR and run details, and the palette's actions (⌘Return), use these words.
 - *Mettre de côté*: one field "Pourquoi ?" (optional).
-- *Confier à Claude*, top to bottom:
-  1. **Ce que Claude fera**: one inline choice, each option a sentence that says what
+- *Confier à un agent*, top to bottom:
+  1. **Ce que l’agent fera**: one inline choice, each option a sentence that says what
      Claude will do with a footnote line under it. There is no separate mode or scope:
      each option stands for the scope sent (API §6.2), the mode comes from the entry
-     point ("Diagnostiquer avec Claude…" gives `diagnose`, "Confier à Claude…" `fix` on
+     point ("Diagnostiquer avec un agent…" gives `diagnose`, "Confier à un agent…" `fix` on
      a PR that needs attention, else `review`; `diagnose` for a run, `review` for a
      review request, `continue` for a reminder or a session), except "Relire et poster
      la revue", always `review`.
@@ -1156,7 +1156,7 @@ the sync repo). Under the header: "Azure DevOps · vu par le PC il y a 3 h."
   Detail: status, pipeline, branch, trigger ("manuel" / "push"), commit, duration,
   "demandé par", then steps grouped by job with a state mark; failed steps unfold their
   error lines. Actions: Relancer (dialog), Masquer pour l'instant, Masquer pour l'instant avec une note… (§6.3),
-  Diagnostiquer avec Claude…, Ouvrir. Empty: "Aucun pipeline récent."
+  Diagnostiquer avec un agent…, Ouvrir. Empty: "Aucun pipeline récent."
 - **Runs à approuver** (with the hub's `dev_run_approvals`, API §7.5): under the deployments, the
   runs GitHub holds for an outside contributor's PR. Row: attention glyph when the user may
   approve (else waiting), "tests #8", context "`widgets #412` · Attend ton accord pour démarrer ·
@@ -1226,7 +1226,7 @@ else the tail of `where`, else "<machine> seulement", else "Général".
 - A reminder without front matter opens read-only: "Ce rappel se modifie sur un
   ordinateur."
 - Detail actions: "Marquer comme fait", or "Fait pour aujourd'hui" and "Arrêter ce
-  rappel" (dialog "Arrêter ce rappel pour de bon ?"); "Reporter"; "Confier à Claude…";
+  rappel" (dialog "Arrêter ce rappel pour de bon ?"); "Reporter"; "Confier à un agent…";
   "Déplacer vers Pro / Perso"; "Supprimer le rappel" (undo toast "Rappel supprimé ·
   Annuler"). Terminés: "Restaurer", "Supprimer".
 - Detail extras: "Prochaine fois : demain 9 h 00", "Dernière fois fait : aujourd'hui".
@@ -1291,7 +1291,7 @@ replies), selectable, in its original language.
   "Ce handoff tourne (ou va tourner) sur windows. Le supprimer n'arrête pas un run déjà
   lancé." (Supprimer quand même / Annuler).
 
-**Confier à Claude from a reminder with a folder.** The draft names the repos the folder
+**Confier à un agent from a reminder with a folder.** The draft names the repos the folder
 likely stands for (`repos`, API §6.2): with more than one, Dépôt is a picker of them, the
 likeliest chosen; the second one is then a copy of the note.
 
@@ -1303,7 +1303,7 @@ Objectif (required, 6000) · Où ça en est (optional, 6000) · Prochaines étap
 peut faire": "Seulement regarder et faire un rapport" (`read`), "Modifier et committer,
 sans pousser" (`edit`), "Committer, pousser et ouvrir une PR" (`push`), "Agir en
 production" (`ops`: a secret, a deploy or a restart, with only the commands that computer
-allows), the chosen one's line of *Confier à Claude* (§6.3) under the picker. Footnote: without a computer "Écrit depuis l'app, non signé : il ne
+allows), the chosen one's line of *Confier à un agent* (§6.3) under the picker. Footnote: without a computer "Écrit depuis l'app, non signé : il ne
 s'exécute jamais seul."; with one and Non, it waits there unsigned; with Maintenant or Plus
 tard, Lineup signs it and that computer runs it by itself at its sync (API §6.2 "Signed by
 the hub").
@@ -3225,7 +3225,7 @@ Savoir, the V1 list of §7.12.14.
 load and effort over time); pinned sessions; a "Tendances" strip in Historique;
 menu-bar-only mode; a pipeline Live Activity; an Apple Watch app; Azure DevOps host
 actions through a queue the PC executes; signed handoffs written by the server so
-"Confier à Claude" can run by itself; the V2 list of Savoir (§7.12.14). The decisions
+"Confier à un agent" can run by itself; the V2 list of Savoir (§7.12.14). The decisions
 behind this split are recorded in §18.
 
 ## 16. Coverage of the Guides PWA inventory
@@ -3359,7 +3359,7 @@ is retired: its address (`/guides/<token>/`) redirects to the Lineup web app
    `org.example.lineup`. The icon sources are in `apple/Branding/`
    (`apple/ARCHITECTURE.md` §3.1). Code names keep "Hub".
 2. **No server-signed handoffs in v1.** A note written by the app is unsigned and never
-   runs by itself; "Confier à Claude" and "Nouveau handoff" keep their footnote (§6.3,
+   runs by itself; "Confier à un agent" and "Nouveau handoff" keep their footnote (§6.3,
    §6.6). A reply from the app does not start a run again either: the reply changes the
    signed text, so the server drops the broken signature and the run waits for a computer
    to sign it and answer it there (API §6.2, §6.6 above). Giving the server a signing key
@@ -3516,7 +3516,7 @@ differs.
 | **PR detail** (§6.3) | One column: header, state card, Nouveautés, CI, votes, description | Portrait: one column, 680 pt reading width. Landscape: the detail pane; CI and Nouveautés stay stacked (side by side only from 900 pt) | The primary action by state (Fusionner `arrow.triangle.merge`, Approuver `checkmark.seal`, Masquer pour l'instant `eye.slash`, Ouvrir `safari`), then `ellipsis` with every other action |
 | **Revues demandées, Pipelines, Issues** and their details (§6.4) | List; detail pushed | Portrait: the same. Landscape: list and detail side by side | List: nothing. Detail: the primary action (Approuver, Relancer `arrow.clockwise`, Ouvrir), `ellipsis` |
 | **Rappels** list and detail (§6.5) | List with 44 pt checkboxes; detail pushed | Portrait: the same. Landscape: list and detail side by side | List: `plus` (Nouveau rappel). Detail: Fait `checkmark.circle`, `ellipsis` |
-| **Reminder form**, **New handoff**, **Masquer pour l'instant**, **Mettre de côté**, **Confier à Claude**, **Log form**, **Meal sheet**, **Corriger l'estimation** (sheets) | Sheet over the content column, one field per row; the segmented controls of "Confier à Claude" stack when they do not fit | Portrait and landscape: a centred sheet at the system's form width; the keyboard never covers the focused field | Annuler `xmark`, Enregistrer `checkmark` (or the sheet's own confirm: Créer le handoff, Noter) |
+| **Reminder form**, **New handoff**, **Masquer pour l'instant**, **Mettre de côté**, **Confier à un agent**, **Log form**, **Meal sheet**, **Corriger l'estimation** (sheets) | Sheet over the content column, one field per row; the segmented controls of "Confier à un agent" stack when they do not fit | Portrait and landscape: a centred sheet at the system's form width; the keyboard never covers the focused field | Annuler `xmark`, Enregistrer `checkmark` (or the sheet's own confirm: Créer le handoff, Noter) |
 | **Handoffs** list and detail (§6.6) | List; detail pushed, chips wrap; the reply composer is pinned above the bottom edge of the content | Portrait: the same, 680 pt reading width. Landscape: list and detail side by side, the composer in the detail pane | List: `plus` (Nouveau handoff). Detail: Terminer `checkmark.circle`, Modifier `pencil` when editable, `ellipsis` |
 | **Sessions** list and search (§6.7) | List with the search field; filter chips scroll horizontally | Portrait: the same. Landscape: list and transcript side by side | Filter menu; `plus` (Nouvelle session) with `sessions_remote` |
 | **Transcript** (§6.7) | Reading column at full width; code blocks scroll horizontally; "Sommaire" is a sheet; with `sessions_remote`, the prompt cards and the composer at the foot | Portrait: 680 pt column, "Sommaire" as a trailing sheet. Landscape: the detail pane, with "Sommaire" still a sheet; the foot under the detail pane only | Sommaire `list.bullet`, find `magnifyingglass`, `ellipsis` (with "Droits accordés") |

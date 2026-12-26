@@ -6,16 +6,20 @@
  */
 
 import { useRef, type ReactNode } from 'react';
+import { Link } from 'react-router';
 import type { Handoff } from '../../api/handoffs';
+import { paths } from '../../app/links';
 import { BottomBar, StatusGlyph } from '../../design/components';
 import { Icon, type IconName } from '../../design/Icon';
 import { Menu, type MenuItem } from '../../design/Menu';
 import { assistantCopy } from '../assistant/copy';
 import { handoffsCopy as copy } from './copy';
+import { startCopy } from './startCopy';
 import {
   bodySegments,
   canMessageAssistant,
   canSendToAssistant,
+  canStartSession,
   caseOf,
   needsSigning,
   itemStatus,
@@ -23,6 +27,7 @@ import {
   machineOf,
   noteMoment,
   noteWritten,
+  promptOf,
   resumeCommand,
   runQuestion,
   runsByItself,
@@ -30,8 +35,9 @@ import {
 } from './handoffsModel';
 import { Markdown } from './Markdown';
 import { ReplyComposer } from './ReplyComposer';
+import { remoteOffered, useRemoteStatus } from '../sessions/remote/queries';
 import { signCommand } from '../settings/trustCommands';
-import { offers } from '../../shared/assistant';
+import { lists, offers } from '../../shared/assistant';
 import { useNarrow } from '../../shared/hooks';
 import { language } from '../../shared/i18n';
 
@@ -44,6 +50,7 @@ export interface HandoffDetailActions {
   sendToAssistant: () => void;
   messageAssistant: () => void;
   copyCommand: (command: string) => void;
+  startSession: () => void;
 }
 
 export function HandoffDetail({
@@ -70,7 +77,10 @@ export function HandoffDetail({
   const editable = !readOnly && handoff.state === 'open' && handoff.editable && !runs;
   const offersAssistant = !readOnly && canSendToAssistant(handoff) && !sendingToAssistant && offers('jobs');
   const offersAssistantMessage = canMessageAssistant(handoff) && offers('requests');
-  const offersCommand = kase === 'openPlain';
+  const machines = useRemoteStatus().data?.machines;
+  const open = kase === 'openPlain';
+  const command = open ? resumeCommand(handoff, machines) : null;
+  const offersSession = !readOnly && canStartSession(handoff) && lists('handoff_sessions') && remoteOffered();
   const unsigned = needsSigning(handoff);
   // Links are live only in a note a trusted computer signed (ARCHITECTURE §7).
   const links = handoff.signed;
@@ -91,9 +101,9 @@ export function HandoffDetail({
   if (kase === 'openPlain' || kase === 'awaitingAnswer') {
     menu.push({ label: copy.action.cancel, icon: 'close', onSelect: actions.cancel, disabled: readOnly });
   }
-  if (offersCommand) {
-    menu.push({ label: copy.action.copyCommand, icon: 'terminal', onSelect: () => actions.copyCommand(resumeCommand(handoff)) });
-  }
+  if (offersSession) menu.push({ label: startCopy.action, icon: 'play', onSelect: actions.startSession });
+  if (command) menu.push({ label: copy.action.copyCommand, icon: 'terminal', onSelect: () => actions.copyCommand(command) });
+  if (open) menu.push({ label: startCopy.copyPrompt, icon: 'copy', onSelect: () => actions.copyCommand(promptOf(handoff)) });
   if (offersAssistant) menu.push({ label: copy.action.sendToAssistant, icon: 'paperplane', onSelect: actions.sendToAssistant });
   if (offersAssistantMessage) menu.push({ label: assistantCopy.action, icon: 'paperplane', onSelect: actions.messageAssistant });
   if (menu.length > 0) menu.push('divider');
@@ -143,7 +153,9 @@ export function HandoffDetail({
         now={now}
         sendingToAssistant={sendingToAssistant}
         hasReport={lastReport !== undefined}
-        command={offersCommand ? resumeCommand(handoff) : null}
+        command={command}
+        prompt={open && !command ? promptOf(handoff) : null}
+        onStartSession={offersSession ? actions.startSession : null}
         approval={unsigned ? signCommand(handoff.id) : null}
         question={kase === 'awaitingAnswer' ? runQuestion(handoff.body) : null}
         reply={
@@ -297,6 +309,8 @@ function StateCard({
   sendingToAssistant,
   hasReport,
   command,
+  prompt,
+  onStartSession,
   approval,
   question,
   reply,
@@ -313,6 +327,9 @@ function StateCard({
   sendingToAssistant: boolean;
   hasReport: boolean;
   command: string | null;
+  /** The note as a message, where no computer has an agent that picks it up by its id. */
+  prompt: string | null;
+  onStartSession: (() => void) | null;
   /** The command that approves an unsigned note, on the computer that runs it. */
   approval: string | null;
   onReadReport: () => void;
@@ -347,6 +364,24 @@ function StateCard({
         </div>
       </div>
       {command ? <CommandBlock command={command} label={copy.action.copyCommand} onCopy={onCopyCommand} /> : null}
+      {prompt ? (
+        <button type="button" className="button capsule-button" title={startCopy.promptDetail} onClick={() => onCopyCommand(prompt)}>
+          <Icon name="copy" size={14} />
+          {startCopy.copyPrompt}
+        </button>
+      ) : null}
+      {onStartSession ? (
+        <button type="button" className="button capsule-button" onClick={onStartSession}>
+          <Icon name="play" size={14} />
+          {startCopy.action}
+        </button>
+      ) : null}
+      {handoff.coding_session ? (
+        <Link className="button capsule-button" to={paths.session(handoff.coding_session)}>
+          <Icon name="terminal" size={14} />
+          {startCopy.open}
+        </Link>
+      ) : null}
       {approval ? (
         <>
           <ol className="state-card__steps">

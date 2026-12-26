@@ -248,6 +248,9 @@ FEATURES: tuple[Feature, ...] = (
             "用笔记在另一台电脑上接着做之前的工作。",
         ),
         paths=("/handoffs", "/repos"),
+        # An open handoff started as a coding session on a computer, with any agent it has
+        # (hub_handoff_sessions.py); there with the sessions too.
+        also=("handoff_sessions",),
     ),
     Feature(
         "tasks",

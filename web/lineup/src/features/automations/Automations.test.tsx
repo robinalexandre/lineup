@@ -144,6 +144,29 @@ describe('creating one', () => {
     return dialog;
   }
 
+  it('offers the computer’s agents, and sends the one picked without a plan mode it lacks', async () => {
+    const user = userEvent.setup();
+    const [mac, windows] = remoteStatus.machines;
+    aboutStore.set({ ...aboutStore.get(), features: ['automations', 'sessions', 'sessions_remote', 'sessions_agents'] });
+    const { calls } = open('/automations', {
+      ...routes({ status: 201, body: { automation: made } }),
+      'GET /hub/v1/automations': { body: listOf([nightly], { capabilities: ['agent'] }) },
+      'GET /hub/v1/sessions/remote': { body: { ...remoteStatus, machines: [{ ...mac, agents: [{ id: 'codex' }, { id: 'gemini' }] }, windows] } },
+    });
+    const dialog = await fill(user);
+    const agent = await within(dialog).findByRole('combobox', { name: 'Agent' });
+    expect(agent).toHaveValue('codex');
+    await user.selectOptions(within(dialog).getByRole('combobox', { name: 'Mode' }), 'plan');
+    await user.selectOptions(agent, 'gemini');
+    expect(within(dialog).getByRole('combobox', { name: 'Mode' })).toHaveValue('default');
+    await user.click(within(dialog).getByRole('radio', { name: 'When its webhook is called' }));
+    await user.click(within(dialog).getByRole('button', { name: /^Create/ }));
+    await waitFor(() => expect(writes(calls, '/hub/v1/automations')).toHaveLength(1));
+    expect(writes(calls, '/hub/v1/automations')[0]?.body).toMatchObject({
+      target: { kind: 'session', machine: 'mac', repo: 'widgets', mode: 'default', agent: 'gemini' },
+    });
+  });
+
   it('says it is created paused, and shows a webhook’s secret once', async () => {
     const user = userEvent.setup();
     const { calls, router } = open('/automations', routes({ status: 201, body: { automation: made, webhook_secret: 'whsec_fictional_0001' } }));

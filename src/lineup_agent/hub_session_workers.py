@@ -210,9 +210,9 @@ def _optional_name(body: dict[str, Any], key: str, pattern: re.Pattern[str]) -> 
     return value
 
 
-def _agent(body: dict[str, Any]) -> str:
-    value = body.get("agent") or WORKER_AGENTS[0]
-    if value not in WORKER_AGENTS:
+def _agent(body: dict[str, Any]) -> str | None:
+    value = body.get("agent") or None
+    if value is not None and value not in WORKER_AGENTS:
         raise invalid("agent", f"A worker runs one of {WORKER_AGENTS}: another cannot report.")
     return value
 
@@ -861,7 +861,7 @@ def _dock(workers: Workers, sessions: SessionStore, session_id: str) -> dict[str
 def _session_row(sessions: SessionStore, session_id: str) -> Any:
     with sessions.lock:
         return sessions.db.execute(
-            "SELECT machine, repo, branch, source FROM sessions WHERE id = ?", (session_id,)
+            "SELECT machine, repo, branch, source, agent FROM sessions WHERE id = ?", (session_id,)
         ).fetchone()
 
 
@@ -1065,6 +1065,8 @@ async def start_worker(request: Request, device: RunnerDevice) -> Response:
     sessions = session_store(request)
     row = await run_in_threadpool(_session_row, sessions, coordinator)
     _own(device, row)
+    # The coordinator's own agent when it names none: the one this computer surely has.
+    agent = agent or (row["agent"] if row["agent"] in WORKER_AGENTS else WORKER_AGENTS[0])
     if machine != device.machine:
         raise invalid("machine", f"This runner works for {device.machine}.")
     worker_id = str(

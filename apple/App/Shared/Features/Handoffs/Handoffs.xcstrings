@@ -233,6 +233,114 @@
         }
       }
     },
+    "handoffs.action.copy_prompt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Copy the note as a prompt" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Copiar la nota como prompt" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Copier la note en prompt" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "将交接复制为提示词" } }
+      }
+    },
+    "handoffs.action.start_session" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Start a session…" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Iniciar una sesión…" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Démarrer une session…" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "启动会话…" } }
+      }
+    },
+    "handoffs.action.open_session" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Open the session" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Abrir la sesión" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ouvrir la session" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "打开会话" } }
+      }
+    },
+    "handoffs.session.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Start this handoff" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Iniciar este handoff" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Démarrer ce handoff" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "启动这个交接" } }
+      }
+    },
+    "handoffs.session.agent" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Agent" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Agente" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Agent" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "智能体" } }
+      }
+    },
+    "handoffs.session.folder" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Folder" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Carpeta" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Dossier" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "文件夹" } }
+      }
+    },
+    "handoffs.session.footnote" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "The session runs on that computer with the agent you pick. Whatever needs your approval waits for you in Lineup." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "La sesión se ejecuta en ese ordenador con el agente que elijas. Lo que necesite tu permiso te espera en Lineup." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "La session tourne sur cet ordinateur avec l’agent choisi. Ce qui demande ton accord t’attend dans Lineup." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "会话会在那台电脑上用你选择的智能体运行。需要你批准的操作会在 Lineup 中等你。" } }
+      }
+    },
+    "handoffs.session.none" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "No computer is ready to take a session from Lineup. Turn one on in Settings › Sessions." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Ningún ordenador está listo para recibir una sesión desde Lineup. Activa uno en Ajustes › Sesiones." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Aucun ordinateur n’est prêt à recevoir une session depuis Lineup. Active-en un dans Réglages › Sessions." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "没有电脑可以接收来自 Lineup 的会话。请在“设置 › 会话”中启用一台。" } }
+      }
+    },
+    "handoffs.session.start" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Start" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Iniciar" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Démarrer" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "启动" } }
+      }
+    },
+    "handoffs.toast.prompt_copied" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Prompt copied" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Prompt copiado" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Prompt copié" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "提示词已复制" } }
+      }
+    },
+    "handoffs.toast.session_started %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Session started on %@" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Sesión iniciada en %@" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Session démarrée sur %@" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "已在 %@ 上启动会话" } }
+      }
+    },
+    "handoffs.toast.session_already" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "This handoff already had its session" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Este handoff ya tenía su sesión" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ce handoff avait déjà sa session" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "这个交接已经有会话了" } }
+      }
+    },
     "handoffs.action.copy_for_repo" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2269,25 +2377,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "What Claude can do"
+            "value" : "What the agent can do"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lo que Claude puede hacer"
+            "value" : "Lo que el agente puede hacer"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ce que Claude peut faire"
+            "value" : "Ce que l’agent peut faire"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Claude 可以做什么"
+            "value" : "智能体可以做什么"
           }
         }
       }
@@ -3284,25 +3392,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "What Claude can do"
+            "value" : "What the agent can do"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lo que Claude puede hacer"
+            "value" : "Lo que el agente puede hacer"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ce que Claude peut faire"
+            "value" : "Ce que l’agent peut faire"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Claude 可以做什么"
+            "value" : "智能体可以做什么"
           }
         }
       }

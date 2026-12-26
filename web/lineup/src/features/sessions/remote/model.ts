@@ -345,6 +345,16 @@ export function agentName(agent: string | null | undefined): string {
   return ACP_AGENT_NAMES.get(agent) ?? agent;
 }
 
+/** An agent driven over ACP has no "plan" permission mode from Lineup. */
+export function hasPlanMode(agent: string): boolean {
+  return !ACP_AGENT_NAMES.has(agent);
+}
+
+/** Who speaks in a session: "Claude" for Claude Code, the agent's own name otherwise. */
+export function speakerName(agent: string | null | undefined): string {
+  return !agent || agent === 'claude' ? 'Claude' : agentName(agent);
+}
+
 /** The session's agent: Claude Code on a hub without `sessions_agents` or when it says none. */
 export function sessionAgent(agent: string | null | undefined, offered: boolean): CodingAgent {
   return offered && agent ? agent : 'claude';
@@ -521,12 +531,13 @@ export function isShellPrompt(prompt: RemotePrompt): boolean {
   return prompt.kind === 'permission' && prompt.tool === 'Shell';
 }
 
-export function promptTitle(prompt: RemotePrompt): string {
+export function promptTitle(prompt: RemotePrompt, agent?: string | null): string {
   const copy = remoteCopy.prompt;
-  if (prompt.kind === 'question') return copy.question;
-  if (prompt.kind === 'plan') return copy.plan;
+  const speaker = speakerName(agent);
+  if (prompt.kind === 'question') return copy.question(speaker);
+  if (prompt.kind === 'plan') return copy.plan(speaker);
   if (isShellPrompt(prompt)) return remoteCopy.shell.promptTitle;
-  return prompt.tool ? copy.permission(prompt.tool) : copy.permissionAny;
+  return prompt.tool ? copy.permission(speaker, prompt.tool) : copy.permissionAny(speaker);
 }
 
 /** What a question card holds: the options ticked and the user's own words. */

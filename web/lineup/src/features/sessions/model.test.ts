@@ -19,6 +19,7 @@ import {
   plainSnippet,
   queryFilter,
   resumeCommand,
+  roleLabel,
   sessionContext,
   sessionTitle,
   spanText,
@@ -53,6 +54,17 @@ describe('Sessions model', () => {
     expect(resumeCommand('3f2a9c1e-7b4d-4c2a-9e51-0a8b6c1d2e3f; rm -rf ~')).toBeNull();
     expect(resumeCommand('agent-a7c1')).toBeNull();
     expect(resumeCommand('')).toBeNull();
+  });
+
+  it('resumes each agent’s session with its own command, by the id it knows', () => {
+    const id = '3f2a9c1e-7b4d-4c2a-9e51-0a8b6c1d2e3f';
+    const own = '0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b';
+    expect(resumeCommand(id, null, 'codex', own)).toBe(`codex resume ${own}`);
+    expect(resumeCommand(id, null, 'gemini', own)).toBe(`gemini --resume ${own}`);
+    expect(resumeCommand(id, null, 'copilot')).toBe(`copilot --resume=${id}`);
+    expect(resumeCommand(id, null, 'opencode', own)).toBeNull();
+    expect(roleLabel('assistant')).toBe('Claude');
+    expect(roleLabel('assistant', false, 'gemini')).toBe('Gemini CLI');
   });
 
   it('puts « cd <folder> && » before the resume command when the folder is known', () => {

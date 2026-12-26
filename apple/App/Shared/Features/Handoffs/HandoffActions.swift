@@ -31,7 +31,19 @@ struct HandoffActions {
     var canRestore: Bool { canWrite && !isLocal && handoff.state != .open }
     var canEdit: Bool { canWrite && !isLocal && handoff.state == .open && handoff.editable && !handoff.runsByItself }
     var canDelete: Bool { canWrite }
-    var canCopyCommand: Bool { handoff.offersResumeCommand }
+    /// What picks the note up on a computer, where one has the agent that can.
+    var resumeCommand: String? {
+        guard handoff.isPickedUpByHand else { return nil }
+        return handoff.resumeCommand(on: SessionsRemoteStore.current?.overview?.machines ?? [])
+    }
+    var canCopyCommand: Bool { resumeCommand != nil }
+    /// The note as a message, for any coding agent.
+    var canCopyPrompt: Bool { handoff.isPickedUpByHand }
+    /// "Démarrer une session…": the note given to a coding agent on one of the computers.
+    var canStartSession: Bool {
+        router != nil && canWrite && !isLocal && handoff.canStartSession
+            && (HubCapabilities.current?.startsHandoffSessions ?? false)
+    }
     /// A coding job, and a request in the chat, each only while the hub serves it.
     var canSendToAssistant: Bool {
         canWrite && !isLocal && handoff.canSendToAssistant && !store.sendingToAssistant.contains(handoff.id)
@@ -58,6 +70,8 @@ struct HandoffActions {
 
     /// "Lancer sur un ordinateur…": its computer, and whether it runs there now or later.
     func launch() { router?.open(.handoffs(.launch(id: handoff.id))) }
+
+    func startSession() { router?.open(.handoffs(.session(id: handoff.id))) }
 
     func sendToAssistant() {
         let id = handoff.id
@@ -87,8 +101,14 @@ struct HandoffActions {
     }
 
     func copyCommand() {
-        Clipboard.copy(handoff.resumeCommand)
+        guard let resumeCommand else { return }
+        Clipboard.copy(resumeCommand)
         toasts.show(ToastItem(HandoffsCopy.string("handoffs.toast.command_copied"), symbol: "terminal", duration: 2.5))
+    }
+
+    func copyPrompt() {
+        Clipboard.copy(handoff.prompt)
+        toasts.show(ToastItem(HandoffsCopy.string("handoffs.toast.prompt_copied"), symbol: "doc.on.doc", duration: 2.5))
     }
 
     // MARK: Row actions (DESIGN §4.3)
@@ -113,6 +133,12 @@ struct HandoffActions {
         }
         if canCopyCommand {
             actions.append(ItemAction(HandoffsCopy.string("handoffs.action.copy_command"), symbol: "terminal", swipes: false, perform: copyCommand))
+        }
+        if canCopyPrompt {
+            actions.append(ItemAction(HandoffsCopy.string("handoffs.action.copy_prompt"), symbol: "doc.on.doc", swipes: false, perform: copyPrompt))
+        }
+        if canStartSession {
+            actions.append(ItemAction(HandoffsCopy.string("handoffs.action.start_session"), symbol: "play.circle", swipes: false, perform: startSession))
         }
         if canLaunch {
             actions.append(ItemAction(HandoffsCopy.string("handoffs.action.launch"), symbol: "play.circle", swipes: false, perform: launch))
@@ -142,7 +168,11 @@ struct HandoffActions {
     var itemActions: ItemActions {
         var actions = ItemActions()
         if canMarkDone { actions.markDone = markDone }
-        if canCopyCommand { actions.copyAsPrompt = copyCommand }
+        if canCopyCommand {
+            actions.copyAsPrompt = copyCommand
+        } else if canCopyPrompt {
+            actions.copyAsPrompt = copyPrompt
+        }
         if canDelete { actions.delete = { delete() } }
         return actions
     }

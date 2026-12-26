@@ -858,7 +858,7 @@ private struct TranscriptContent: View {
     }
 
     private var resumeCommand: String? {
-        target.isAgent ? nil : ResumeCommand.command(for: target.sessionID, cwd: session?.cwd)
+        target.isAgent ? nil : ResumeCommand.command(for: session?.resumeID ?? target.sessionID, cwd: session?.cwd, agent: session?.agent)
     }
 
     /// ⌘C on a transcript copies its resume command, the session's "link".

@@ -243,8 +243,9 @@ per model response, its message id, its model and its token counts (input, outpu
 read, cache written for five minutes or an hour), and per file edit that worked, the lines
 it added and removed (from the edit's patch, or a new file's line count): never a file, an
 edit or a command. The hub sums them per session, sub-agents included, and prices each
-model's tokens with one table, `src/lineup_agent/claude_prices.py` (the API's list prices;
-update a row there to reprice every session). The app labels the result an API-price
+model's tokens with one table, `src/lineup_agent/claude_prices.py` (the list prices of
+Anthropic's, OpenAI's and Google's coding models, each with its source and the day it was
+read; update a row there to reprice every session). The app labels the result an API-price
 equivalent, never a bill: a subscription is not billed per session. A session sent before
 its computer counted shows no figure, or one marked partial when only its end was counted;
 a model missing from the table is counted but not priced. The other agents' tokens are counted
@@ -1051,7 +1052,7 @@ cannot keep a guard refuses the action instead of running it unguarded.
 | | Claude Code | Codex |
 |---|---|---|
 | Listed, with its transcript | `~/.claude/projects/**/*.jsonl` | `$CODEX_HOME/sessions/YYYY/MM/DD/rollout-*.jsonl` (`~/.codex` by default; compressed `.jsonl.zst` rollouts are skipped); sub-agent threads are left out |
-| Tokens counted | yes, priced | yes (cached input apart), never priced: OpenAI models are not in the price table |
+| Tokens counted | yes, priced | yes (cached input apart), priced at OpenAI's list prices; no share of the Claude plan and no context gauge |
 | Start one, send a message | `claude -p --input-format stream-json`, the process kept for the next message | `codex exec --json -` per message, `codex exec … resume <thread> -` after the first; the message on stdin |
 | Mode | `auto`, `default`, `acceptEdits`, `plan` as Claude Code has them | `auto` is Codex's own "approve for me": workspace-write sandbox, approvals on request, decided by Codex's auto-reviewer (`approvals_reviewer="auto_review"`, `features.guardian_approval=true`), every value set by the runner so no `config.toml` widens it; `default` read-only sandbox, approvals on request; `acceptEdits` workspace-write sandbox, approvals on request; `plan` read-only, no approvals. Never `danger-full-access`, `--yolo` or a bypass flag |
 | Permission prompts in the app | `PermissionRequest` hook | `PermissionRequest` hook in `$CODEX_HOME/hooks.json`, added by the one line (or `session_remote.py codex-hook install`; `codex-hook uninstall` by hand is remembered) and trusted once in Codex (`/hooks`); without it, or untrusted, `codex exec` rejects every approval request, so nothing that needs one runs. In `auto` the hook answers nothing (Codex runs hooks before its reviewer and a hook's answer wins), so the auto-reviewer decides; what it declines is declined |

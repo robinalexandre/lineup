@@ -147,8 +147,8 @@ describe('the computers’ switches', () => {
 
   it('is reached from Settings', async () => {
     open('/settings');
-    expect(await screen.findByText('Pilot Claude Code sessions from Lineup, one computer at a time.')).toBeInTheDocument();
-    expect(screen.getByText('Pilot Claude Code sessions from Lineup, one computer at a time.').closest('a')).toHaveAttribute('href', '/lineup/settings/sessions');
+    expect(await screen.findByText('Pilot your coding sessions from Lineup, one computer at a time.')).toBeInTheDocument();
+    expect(screen.getByText('Pilot your coding sessions from Lineup, one computer at a time.').closest('a')).toHaveAttribute('href', '/lineup/settings/sessions');
   });
 });
 
@@ -261,7 +261,7 @@ describe('a session from Lineup', () => {
       [`POST /hub/v1/sessions/remote/prompts/${permissionPrompt.id}/answer`]: { body: { prompt: { ...permissionPrompt, state: 'answered', decision: 'deny' } } },
     });
     const permission = await screen.findByRole('listitem', { name: 'Claude asks to use Bash' });
-    await user.type(within(permission).getByRole('textbox', { name: 'Reason (optional, told to Claude)' }), 'Not on main');
+    await user.type(within(permission).getByRole('textbox', { name: 'Reason (optional, told to the agent)' }), 'Not on main');
     await user.click(within(permission).getByRole('button', { name: 'Deny' }));
     expect(await screen.findByText('Denied.')).toBeInTheDocument();
     expect(posted(calls, `/hub/v1/sessions/remote/prompts/${permissionPrompt.id}/answer`)[0]?.body).toEqual({

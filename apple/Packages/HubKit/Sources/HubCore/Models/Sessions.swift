@@ -236,12 +236,13 @@ public struct SessionSummary: Codable, Hashable, Sendable, Identifiable, SpaceSc
     }
 
     /// `cd <folder> && claude --resume <id>` (just `claude --resume <id>` without a folder), for
-    /// "Copier la commande de reprise".
-    public var resumeCommand: String {
-        isCodex
-            ? SessionResumeCommand.line(sessionID: nativeID ?? id, cwd: cwd, agent: MachineAgent.codex)
-            : SessionResumeCommand.line(sessionID: id, cwd: cwd)
+    /// "Copier la commande de reprise"; `nil` for an agent that reopens no session by its id.
+    public var resumeCommand: String? {
+        SessionResumeCommand.line(sessionID: resumeID, cwd: cwd, agent: agent)
     }
+
+    /// The id the agent's own program knows the session by.
+    public var resumeID: String { codingAgent == MachineAgent.claude ? id : (nativeID ?? id) }
 
     /// The session's link in the Claude app: an https link on claude.ai, or nothing. The hub
     /// checks it too; a link shown to open is checked where it is shown as well.

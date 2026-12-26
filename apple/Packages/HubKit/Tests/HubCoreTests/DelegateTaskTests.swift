@@ -1,7 +1,7 @@
 import Testing
 @testable import HubCore
 
-@Suite("Confier à Claude: one task for a mode and a scope")
+@Suite("Confier à un agent: one task for a mode and a scope")
 struct DelegateTaskTests {
     let about = HandoffDraftRequest.About(kind: .pr, id: "widgets-412-117f2240")
 
@@ -78,7 +78,7 @@ struct DelegateTaskTests {
     }
 }
 
-@Suite("Confier à Claude: the assistant beside Mac and PC")
+@Suite("Confier à un agent: the assistant beside Mac and PC")
 struct DelegateDestinationTests {
     @Test("A red CI on a GitHub PR can go to the assistant, with the default fix-and-push task")
     func redCIOnAGitHubPRGoesToAssistant() {
