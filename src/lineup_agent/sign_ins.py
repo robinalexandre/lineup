@@ -25,6 +25,7 @@ log = logging.getLogger(__name__)
 FILE = "claude-tokens.json"
 YEAR = timedelta(days=365)
 CHATGPT = "chatgpt"
+COPILOT = "github-copilot"
 # A provider may refuse once by mistake.
 REFUSALS = 2
 

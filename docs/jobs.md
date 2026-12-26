@@ -36,7 +36,8 @@ Another coding agent would be one more class with the methods of `jobs.Backend`.
 
 The same model plays two roles here, with very different freedom. As **the assistant**
 (`ENGINE=subscription` or `chatgpt-subscription`) it is only the model: it runs nothing on
-your server, and everything it does goes through the agent's own tools and their rules. As
+your server, and everything it does goes through the agent's own tools and their rules. (So is
+[GitHub Copilot](copilot-subscription.md#what-copilot-may-do-here), which is never the coder.) As
 **the coder** (`JOBS_RUNNER=claude_code`) it works on its own inside the coder container,
 which is the boundary: it runs commands there freely, and nowhere else.
 

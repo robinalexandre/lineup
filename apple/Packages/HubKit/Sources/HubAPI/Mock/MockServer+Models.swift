@@ -3,7 +3,7 @@ import HubCore
 
 extension MockServer {
     /// `/models` (hub-api.md §36): the demo keeps the list and the one picked; a test answers
-    /// at once, a ChatGPT plan's sign-in gives a fixed code.
+    /// at once, a ChatGPT or GitHub Copilot plan's sign-in gives a fixed code.
     func modelsRoute(_ request: MockRequest, parts: [String]) throws(APIError) -> MockResponse {
         switch (request.method, parts.count) {
         case ("GET", 1):
@@ -54,12 +54,12 @@ extension MockServer {
             return .json(ModelTestResponse(test: ModelTest(ok: true)))
         case ("POST", 3) where parts[2] == "sign-in":
             guard let model = db.models.models.first(where: { $0.id == parts[1] }) else { throw .notFound }
-            guard model.engine == .chatGPTPlan else {
-                throw .server(status: 409, code: "not_available", detail: "Only a ChatGPT plan signs in here.")
+            guard model.engine.signInAccount != nil else {
+                throw .server(status: 409, code: "not_available", detail: "Only a ChatGPT or GitHub Copilot plan signs in here.")
             }
+            let page = model.engine == .copilotPlan ? "https://github.com/login/device" : "https://auth.openai.com/codex/device"
             return .json(
-                ModelSignInResponse(
-                    signIn: ModelSignIn(signedIn: false, url: URL(string: "https://auth.openai.com/codex/device"), code: "K7QX-4MPA")))
+                ModelSignInResponse(signIn: ModelSignIn(signedIn: false, url: URL(string: page), code: "K7QX-4MPA")))
         case ("DELETE", 2):
             guard parts[1] != "server" else {
                 try turnServer(on: false)

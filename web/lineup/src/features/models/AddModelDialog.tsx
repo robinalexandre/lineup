@@ -1,7 +1,7 @@
 /**
  * The sheet that adds a model (docs/hub-api.md §36): a provider, how it answers (its API, a
- * Claude plan, a ChatGPT plan), the model's name, and a key, a plan's token or a local
- * server's address. Test asks the model one short question before anything is kept. A key or
+ * Claude, ChatGPT or GitHub Copilot plan), the model's name, and a key, a plan's token or a
+ * local server's address. Test asks the model one short question before anything is kept. A key or
  * a token goes to the hub in the request body and is forgotten here once the model is added.
  */
 
@@ -9,13 +9,13 @@ import { useId, useRef, useState } from 'react';
 import { isHubError } from '../../api/errors';
 import { hub } from '../../api/hub';
 import { newIdempotencyKey } from '../../api/client';
-import { addModel, testNewModel, type Engine, type Model, type ModelProvider, type NewModel } from '../../api/models';
+import { addModel, signInAccount, testNewModel, type Engine, type Model, type ModelProvider, type NewModel } from '../../api/models';
 import { Dialog, FieldProblem } from '../../design/Dialog';
 import { PendingButton } from '../../design/PendingButton';
 import { commonCopy } from '../../shared/copy';
 import { FormSection } from '../settings/AssistantParts';
 import { modelsCopy as copy } from './copy';
-import { modelsErrorText, testText } from './errors';
+import { modelsErrorText, shownTest, type Tested } from './errors';
 import { engineName } from './names';
 
 type Problems = Partial<Record<'model' | 'api_key' | 'token' | 'base_url' | 'form', string>>;
@@ -33,7 +33,7 @@ export function AddModelDialog({
   const providerId = useId();
   const engineId = useId();
   const [provider, setProvider] = useState<ModelProvider | null>(providers[0] ?? null);
-  const [engine, setEngine] = useState<Engine>('api');
+  const [engine, setEngine] = useState<Engine>(providers[0]?.engines[0] ?? 'api');
   const [model, setModel] = useState('');
   const [apiKey, setApiKey] = useState('');
   const [token, setToken] = useState('');
@@ -41,13 +41,16 @@ export function AddModelDialog({
   const [label, setLabel] = useState('');
   const [busy, setBusy] = useState<'test' | 'save' | null>(null);
   const [problems, setProblems] = useState<Problems>({});
-  const [tested, setTested] = useState<{ ok: boolean; text: string } | null>(null);
+  const [tested, setTested] = useState<Tested | null>(null);
   // One key per attempt the user did not change: a retry after a lost answer is not a second model.
   const key = useRef(newIdempotencyKey());
 
   const plan = engine !== 'api';
   const keyNeeded = engine === 'api' && provider?.needs_key === true;
-  const modelNeeded = !!provider?.model_required && !(engine === 'chatgpt-subscription' && !apiKey.trim());
+  const account = signInAccount(engine);
+  // GitHub Copilot has no API: no key could take over from the plan.
+  const keyTaken = engine !== 'copilot-subscription';
+  const modelNeeded = !!provider?.model_required && !(account && !apiKey.trim());
 
   const changed = () => {
     key.current = newIdempotencyKey();
@@ -57,7 +60,7 @@ export function AddModelDialog({
   const choose = (id: string) => {
     const next = providers.find((entry) => entry.id === id) ?? null;
     setProvider(next);
-    setEngine('api');
+    setEngine(next?.engines[0] ?? 'api');
     setUrl('');
     setProblems({});
     changed();
@@ -77,7 +80,7 @@ export function AddModelDialog({
     const out: NewModel = { provider: provider.id, engine };
     if (model.trim()) out.model = model.trim();
     if (label.trim()) out.label = label.trim();
-    if (apiKey.trim()) out.api_key = apiKey.trim();
+    if (keyTaken && apiKey.trim()) out.api_key = apiKey.trim();
     if (engine === 'subscription' && token.trim()) out.token = token.trim();
     if (provider.local && url.trim()) out.base_url = url.trim();
     return out;
@@ -101,7 +104,7 @@ export function AddModelDialog({
     setTested(null);
     try {
       const result = await testNewModel(hub, sent);
-      setTested({ ok: result.ok, text: testText(result) });
+      setTested(shownTest(result, false));
     } catch (error) {
       setProblems(fieldProblem(error));
     } finally {
@@ -133,7 +136,7 @@ export function AddModelDialog({
   const defaultModel = provider?.default_model;
   const modelFooter = defaultModel
     ? copy.sheet.modelDefault(defaultModel)
-    : engine === 'chatgpt-subscription'
+    : account && !modelNeeded
       ? copy.sheet.modelPlanDefault
       : undefined;
 
@@ -197,6 +200,10 @@ export function AddModelDialog({
             </div>
           ) : null}
         </FormSection>
+        <div className="t-footnote t-secondary">
+          <p>{copy.sheet.geminiNote}</p>
+          <p>{copy.sheet.cursorNote}</p>
+        </div>
         <FormSection footer={modelFooter}>
           <Field
             label={copy.sheet.model}
@@ -239,21 +246,32 @@ export function AddModelDialog({
             <FieldProblem text={problems.token} />
           </FormSection>
         ) : null}
-        {engine === 'chatgpt-subscription' ? <p className="t-footnote t-secondary">{copy.sheet.chatgptFooter}</p> : null}
-        <FormSection footer={plan ? copy.sheet.fallbackFooter : copy.sheet.keyFooter}>
-          <Field
-            label={plan ? copy.sheet.apiKeyFallback : keyNeeded ? copy.sheet.apiKey : copy.sheet.apiKeyOptional}
-            value={apiKey}
-            type="password"
-            onChange={(value) => {
-              setApiKey(value);
-              changed();
-            }}
-          />
-          <FieldProblem text={problems.api_key} />
-        </FormSection>
+        {account ? <p className="t-footnote t-secondary">{copy.sheet.signInFooter(account)}</p> : null}
+        {engine === 'copilot-subscription' ? (
+          <p className="t-footnote t-secondary">
+            {copy.sheet.copilotNote}{' '}
+            <a className="models__link" href="https://github.com/settings/copilot" target="_blank" rel="noreferrer noopener">
+              {copy.sheet.copilotSettings}
+            </a>
+          </p>
+        ) : null}
+        {provider?.id === 'opencode' ? <p className="t-footnote t-secondary">{copy.sheet.openCodeNote}</p> : null}
+        {keyTaken ? (
+          <FormSection footer={plan ? copy.sheet.fallbackFooter : copy.sheet.keyFooter}>
+            <Field
+              label={plan ? copy.sheet.apiKeyFallback : keyNeeded ? copy.sheet.apiKey : copy.sheet.apiKeyOptional}
+              value={apiKey}
+              type="password"
+              onChange={(value) => {
+                setApiKey(value);
+                changed();
+              }}
+            />
+            <FieldProblem text={problems.api_key} />
+          </FormSection>
+        ) : null}
         {tested ? (
-          <p className={`t-footnote models__test${tested.ok ? '' : ' models__test--failed'}`} role="status">
+          <p className={tested.className} role="status">
             {tested.text}
           </p>
         ) : null}

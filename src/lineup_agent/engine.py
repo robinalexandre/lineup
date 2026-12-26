@@ -34,6 +34,7 @@ import tempfile
 import time
 from collections.abc import Awaitable, Callable, Iterator, Sequence
 from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -59,6 +60,8 @@ PREFIX = f"mcp__{SERVER}__"
 NO_API_KEY = "none"
 LIMIT_PAUSE_SECONDS = 1800
 FAILURE_PAUSE_SECONDS = 300
+# How long a limit may pause a plan when the vendor says when it ends.
+LONGEST_PAUSE = 24 * 3600
 LIMIT = re.compile(r"usage limit|rate limit|limit reached|too many requests", re.IGNORECASE)
 # How Claude Code says its token is refused or has ended (2.1.355).
 SIGNED_OUT = re.compile(r"^Failed to authenticate\b", re.IGNORECASE)
@@ -87,8 +90,63 @@ class SubscriptionUnavailable(Exception):
     """The subscription can't take this turn; the API does."""
 
 
+class PlanLimit(SubscriptionUnavailable):
+    """The plan's allowance is used up, until ``ends`` when the vendor said it."""
+
+    def __init__(self, why: str, ends: datetime | None = None) -> None:
+        super().__init__(why)
+        self.ends = ends
+
+
+class PlanEngineBase:
+    """What the engines of a plan share: their program's check, and the pause a limit asks."""
+
+    # Whose plan answers, in what the user is told (i18n).
+    plan: str
+    _clock: Callable[[], float]
+    _program: Program | None
+    _paused_until = 0.0
+    _limit: PlanLimit | None = None
+    # Whether an API key of the same provider could answer in the plan's place.
+    api_could_answer = True
+
+    def pause(self, seconds: float, why: str) -> None:
+        self._paused_until = self._clock() + seconds
+        self._limit = None
+        log.warning("%s plan engine paused for %d s: %s", self.plan, seconds, why)
+
+    def limited(self, seconds: float, why: str, *, known: bool = False) -> PlanLimit:
+        """Paused by a limit of the plan; known: the vendor said it ends in ``seconds``."""
+        self.pause(min(seconds, LONGEST_PAUSE), why)
+        ends = datetime.now(UTC) + timedelta(seconds=seconds) if known else None
+        self._limit = PlanLimit(why, ends)
+        return self._limit
+
+    @property
+    def limit(self) -> PlanLimit | None:
+        """The limit that keeps the engine paused now."""
+        if self._limit is None or self._clock() >= self._paused_until:
+            return None
+        return PlanLimit(str(self._limit), self._limit.ends)
+
+    async def settle(self) -> None:
+        """A moment for the program to be checked, when it is installed (engine_cli.py)."""
+        if self._program is not None:
+            await self._program.settle()
+
+
 class FileInMessage(SubscriptionUnavailable):
     """The new message holds a file, which only the API can read."""
+
+
+class UnknownTool(SubscriptionUnavailable):
+    """The model asked for a tool it does not have: this turn is over. The next one may go,
+    unless it happened too often and the plan is ``paused`` for half an hour."""
+
+    def __init__(self, name: str, *, paused: bool = False) -> None:
+        then = "too often, the plan is paused" if paused else "ask again"
+        super().__init__(f"the model asked for a tool it does not have ({name}): {then}")
+        self.paused = paused
 
 
 class EngineNotReady(SubscriptionUnavailable):
@@ -230,7 +288,7 @@ class BuiltinGuard:
         }
 
 
-class ClaudeCodeEngine:
+class ClaudeCodeEngine(PlanEngineBase):
     def __init__(
         self,
         *,
@@ -256,7 +314,6 @@ class ClaudeCodeEngine:
         # The token refused, if that is why the engine paused: a new one ends the pause.
         self._refused = ""
         self._broken = False
-        # Whose plan answers, in what the user is told (i18n).
         self.plan = "Claude"
 
     @property
@@ -283,9 +340,8 @@ class ClaudeCodeEngine:
         return not_ready(self._program)
 
     def pause(self, seconds: float, why: str) -> None:
-        self._paused_until = self._clock() + seconds
+        super().pause(seconds, why)
         self._refused = ""
-        log.warning("Subscription engine paused for %d s: %s", seconds, why)
 
     async def run_turn(
         self,
@@ -518,9 +574,8 @@ class ClaudeCodeEngine:
             if message.is_error:
                 error = message.result or message.subtype or "error"
                 if LIMIT.search(error):
-                    self.pause(LIMIT_PAUSE_SECONDS, error)
-                else:
-                    self.pause(FAILURE_PAUSE_SECONDS, error)
+                    raise self.limited(LIMIT_PAUSE_SECONDS, error)
+                self.pause(FAILURE_PAUSE_SECONDS, error)
                 raise SubscriptionUnavailable(error)
             if not turn.text and message.result:
                 turn.text = message.result

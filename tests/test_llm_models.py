@@ -292,6 +292,83 @@ async def test_a_chatgpt_plan_needs_no_key_nor_model_and_signs_in_only_there(rig
     assert_error(await rig.call("POST", "/models/server/sign-in"), 409, "not_available")
 
 
+COPILOT = {"provider": "github-copilot", "model": None, "api_key": None}
+
+
+async def test_github_copilot_is_a_plan_and_never_an_api(rig, tmp_path, monkeypatch):
+    listed = (await rig.call("GET", "/models")).json()["providers"]
+    offered = next(p for p in listed if p["id"] == "github-copilot")
+    assert offered["engines"] == ["copilot-subscription"] and offered["name"] == "GitHub Copilot"
+    assert not (offered["needs_key"] or offered["model_required"] or offered["local"])
+    answer = await add(rig, **COPILOT, engine="copilot-subscription")
+    assert answer.status_code == 201, answer.text
+    model = answer.json()["model"]
+    assert (model["engine"], model["signed_in"]) == ("copilot-subscription", False)
+    assert model["label"] == "GitHub Copilot" and model["model"] is None
+    # An app older than this plan sends the only engine it knows.
+    answer = await add(rig, **{**COPILOT, "model": "claude-test"}, engine="api")
+    assert answer.json()["model"]["engine"] == "copilot-subscription"
+    answer = await add(rig, **{**COPILOT, "api_key": APP_KEY}, engine="copilot-subscription")
+    assert_error(answer, 422, "invalid", "api_key")
+    answer = await add(rig, **COPILOT, engine="chatgpt-subscription")
+    assert_error(answer, 422, "invalid", "engine")
+
+    login = tmp_path / "copilot" / "signed-in"
+    login.parent.mkdir()
+    login.touch()
+    models = (await rig.call("GET", "/models")).json()["models"]
+    assert next(m for m in models if m["id"] == model["id"])["signed_in"] is True
+    signed = (await rig.call("POST", f"/models/{model['id']}/sign-in")).json()
+    assert signed.get("signed_in") is True or signed.get("sign_in", {}).get("signed_in") is True
+
+
+async def test_signing_in_to_github_gives_the_page_and_the_code(rig, monkeypatch):
+    from lineup_agent.engine import EngineNeedsLogin
+    from lineup_agent.engine_copilot import CopilotEngine
+
+    async def sign_in(self):
+        return EngineNeedsLogin("https://github.com/login/device", "ABCD-1234")
+
+    monkeypatch.setattr(CopilotEngine, "sign_in", sign_in)
+    monkeypatch.setattr(CopilotEngine, "not_ready", lambda self: None)
+    model = (await add(rig, **COPILOT, engine="copilot-subscription")).json()["model"]
+    answer = await rig.call("POST", f"/models/{model['id']}/sign-in")
+    assert "https://github.com/login/device" in answer.text and "ABCD-1234" in answer.text
+
+    runtime = ModelsRuntime(
+        rig.app.state.settings,
+        ModelStore(Path(rig.app.state.settings.data_dir) / "o.json"),
+        None,
+        lambda _: None,
+    )
+    spec = rig.app.state.models.find(model["id"])
+    test = await runtime.test(spec)
+    assert test == {"ok": False, "error": "sign_in", "detail": "Sign in to GitHub Copilot first."}
+
+    # The plan turned itself off on another engine (model): the test starts nothing.
+    home = Path(rig.app.state.settings.data_dir) / "copilot"
+    home.mkdir(exist_ok=True)
+    (home / "signed-in").touch()
+    CopilotEngine(model="other", home=home, program=None).break_down()
+    test = await runtime.test(spec)
+    detail = "the engine is off until the agent restarts"
+    assert test == {"ok": False, "error": "unavailable", "detail": detail}
+
+
+async def test_without_its_sdk_github_copilot_is_not_offered(rig, monkeypatch):
+    from dataclasses import replace
+
+    from lineup_agent import engines
+
+    plan = engines.SIGN_IN_PLANS["copilot-subscription"]
+    absent = replace(plan, installed=lambda: False)
+    monkeypatch.setitem(engines.SIGN_IN_PLANS, "copilot-subscription", absent)
+    listed = (await rig.call("GET", "/models")).json()["providers"]
+    assert "github-copilot" not in {p["id"] for p in listed}
+    answer = await add(rig, **COPILOT, engine="copilot-subscription")
+    assert_error(answer, 409, "not_available", "provider")
+
+
 async def test_the_screen_is_off_without_models_in_app(rig):
     rig.app.state.settings = rig.app.state.settings.model_copy(update={"models_in_app": False})
     assert_error(await rig.call("GET", "/models"), 404, "not_found")
@@ -323,9 +400,43 @@ async def test_a_test_before_saving_asks_the_model_and_never_repeats_the_key(rig
     assert json.loads(request.content)["max_completion_tokens"] >= 1024
     assert not (tmp_path / "other.json").exists()
 
-    respx.post(OPENAI).mock(return_value=httpx.Response(401, json={"error": "bad key"}))
-    test = (await rig.call("POST", "/models/test", body)).json()["test"]
-    assert test["ok"] is False and test["error"] == "refused"
+    # A provider's error: a sentence in the app's language, its own message and no JSON.
+    said = {"error": {"message": "Invalid API key.", "type": "AuthError"}}
+    for status, answered, french in (
+        (401, said, "Cette clé n'est pas acceptée. Le fournisseur dit : Invalid API key."),
+        (401, None, "Cette clé n'est pas acceptée."),
+        (404, [{"error": "No such model"}], "Le fournisseur a répondu 404. Il dit : No such model"),
+    ):
+        reply = httpx.Response(status, json=answered) if answered else httpx.Response(status)
+        respx.post(OPENAI).mock(return_value=reply)
+        headers = {"Accept-Language": "fr"}
+        test = (await rig.call("POST", "/models/test", body, **headers)).json()["test"]
+        assert test == {"ok": False, "error": "refused", "detail": french}
+
+
+def test_the_programs_of_the_models_picked_are_started_with_the_agent(tmp_path, monkeypatch):
+    from lineup_agent.engine_cli import Program
+
+    started: list[str] = []
+    monkeypatch.setattr(Program, "start", lambda self: started.append(self.cli.name))
+    monkeypatch.setattr(llm_models, "sdk_installed", lambda: True)
+    store = ModelStore(tmp_path / MODELS_FILE)
+    for n, (provider, engine) in enumerate(
+        [("openai", "chatgpt-subscription"), ("anthropic", "subscription"), ("openai", "api")]
+    ):
+        store.models.append(ModelSpec(id=f"mdl_{n}", provider=provider, engine=engine, model="m"))
+    server = Brain(FakeLLM([]), "server-model")
+    runtime = ModelsRuntime(env(tmp_path), store, server, lambda _: None)
+    for active, background, expected in (
+        (SERVER, None, []),
+        ("mdl_0", None, ["codex"]),
+        ("mdl_1", "mdl_0", ["claude-code", "codex"]),
+        ("mdl_2", None, []),
+    ):
+        started.clear()
+        store.active, store.background = active, background
+        runtime.start_programs()
+        assert sorted(started) == expected
 
 
 @respx.mock

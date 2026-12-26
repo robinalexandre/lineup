@@ -11,9 +11,10 @@ which takes it out of the choices, never while it answers. It answers anyway whe
 picked can't at startup, and whenever the Models feature is off. A model added in the app is
 a provider, a model name and how it answers: ``api`` (an API key, or a local server's
 address), ``subscription`` (Claude on a Claude plan, with the token ``claude setup-token``
-prints) or ``chatgpt-subscription`` (ChatGPT on a ChatGPT plan, signed in with Codex's device
-code, one login per server). A plan's model may carry an API key too: the API then takes what
-the plan can't, as with ``.env``.
+prints), ``chatgpt-subscription`` (ChatGPT on a ChatGPT plan) or ``copilot-subscription``
+(GitHub Copilot on a Copilot plan), these two signed in with a device code, one login per
+server (engines.SIGN_IN_PLANS). A plan's model may carry an API key too: the API then takes
+what the plan can't, as with ``.env``; GitHub Copilot has no API, so never.
 
 Picking one swaps the agent's model (``Agent.use``) from the next turn: the conversations,
 the memory, the tools, the tasks and the features are the server's and stay as they are.
@@ -50,7 +51,7 @@ from pydantic import SecretStr
 
 from lineup_agent import dev_providers
 from lineup_agent.agent import Brain
-from lineup_agent.config import Settings
+from lineup_agent.config import CHATGPT_ENGINE, COPILOT_ENGINE, Settings
 from lineup_agent.engine import (
     ClaudeCodeEngine,
     EngineNeedsLogin,
@@ -59,13 +60,13 @@ from lineup_agent.engine import (
     SubscriptionUnavailable,
     sdk_installed,
 )
-from lineup_agent.engine_cli import CLAUDE_CODE, CODEX
-from lineup_agent.engine_codex import CodexEngine
-from lineup_agent.engines import codex_home, config_dir, program_for
+from lineup_agent.engine_cli import CLAUDE_CODE, Program
+from lineup_agent.engines import SIGN_IN_PLANS, PlanEngine, config_dir, program_for
 from lineup_agent.llm import (
     ANTHROPIC,
     CUSTOM,
     DEFAULT_ANTHROPIC_MODEL,
+    GITHUB_COPILOT,
     OPENAI_COMPATIBLE,
     PROVIDERS,
     LLMError,
@@ -80,8 +81,7 @@ MODELS_FILE = "models.json"
 SERVER = "server"
 API = "api"
 CLAUDE_PLAN = "subscription"
-CHATGPT_PLAN = "chatgpt-subscription"
-ENGINES = (API, CLAUDE_PLAN, CHATGPT_PLAN)
+ENGINES = (API, CLAUDE_PLAN, *SIGN_IN_PLANS)
 # Providers whose address the user types (a server of their own); the others are called at
 # their usual address only.
 LOCAL = ("ollama", "lmstudio", CUSTOM)
@@ -92,8 +92,10 @@ NAMES = {
     "groq": "Groq",
     "openrouter": "OpenRouter",
     "gemini": "Google Gemini",
+    "opencode": "OpenCode",
     "ollama": "Ollama",
     "lmstudio": "LM Studio",
+    GITHUB_COPILOT: "GitHub Copilot",
     CUSTOM: "OpenAI-compatible",
 }
 MAX_MODELS = 20
@@ -405,13 +407,18 @@ def _from_json(item: dict[str, Any]) -> ModelSpec:
 # --- Who answers --------------------------------------------------------------------------------
 
 
-def plan_engine(spec: ModelSpec, settings: Settings) -> ClaudeCodeEngine | CodexEngine:
+def plan_engine(spec: ModelSpec, settings: Settings) -> PlanEngine:
     """The plan's engine of a model added in the app: the same program, the same Claude
-    Code folder and the same ChatGPT login as .env's."""
-    if spec.engine == CHATGPT_PLAN:
-        return CodexEngine(
-            model=spec.model, home=codex_home(settings), program=program_for(settings, CODEX)
-        )
+    Code folder and the same ChatGPT or GitHub login as .env's."""
+    if plan := SIGN_IN_PLANS.get(spec.engine):
+        if not plan.installed():
+            raise ModelError(
+                409,
+                "not_available",
+                f'{plan.name} needs the "subscription" extra on the server.',
+                "engine",
+            )
+        return plan.build(settings, spec.model)
     if not sdk_installed():
         raise ModelError(
             409,
@@ -450,13 +457,21 @@ def provider_engines(provider: str) -> list[str]:
     if provider == ANTHROPIC:
         return [API, CLAUDE_PLAN] if sdk_installed() else [API]
     if provider == "openai":
-        return [API, CHATGPT_PLAN]
+        return [API, CHATGPT_ENGINE]
+    if provider == GITHUB_COPILOT:
+        return [COPILOT_ENGINE] if SIGN_IN_PLANS[COPILOT_ENGINE].installed() else []
     return [API]
+
+
+def model_required(provider: str) -> bool:
+    return provider not in (ANTHROPIC, GITHUB_COPILOT)
 
 
 def providers_json() -> list[dict[str, Any]]:
     out = []
     for provider in PROVIDERS:
+        if not provider_engines(provider):
+            continue
         endpoint = OPENAI_COMPATIBLE.get(provider)
         out.append(
             {
@@ -466,7 +481,7 @@ def providers_json() -> list[dict[str, Any]]:
                 "needs_key": needs_key(provider),
                 "local": provider in LOCAL,
                 "default_url": endpoint.base_url if endpoint and provider in LOCAL else None,
-                "model_required": provider != ANTHROPIC,
+                "model_required": model_required(provider),
                 "default_model": DEFAULT_ANTHROPIC_MODEL if provider == ANTHROPIC else None,
             }
         )
@@ -496,6 +511,7 @@ class ModelsRuntime:
         self._brains: dict[str, Brain] = {}
         self._paused = False
         self._unusable: set[str] = set()
+        self._programs: list[Program] = []
 
     def _brain(self, spec: ModelSpec) -> Brain:
         if spec.id == SERVER:
@@ -593,8 +609,8 @@ class ModelsRuntime:
 
     def model_json(self, spec: ModelSpec) -> dict[str, Any]:
         signed_in: bool | None = None
-        if spec.engine == CHATGPT_PLAN:
-            signed_in = (codex_home(self.settings) / "auth.json").is_file()
+        if plan := SIGN_IN_PLANS.get(spec.engine):
+            signed_in = plan.signed_in(self.settings)
         elif spec.engine == CLAUDE_PLAN:
             signed_in = spec.token is not None
         return {
@@ -627,13 +643,22 @@ class ModelsRuntime:
         provider = body.get("provider")
         if provider not in PROVIDERS:
             raise ModelError(422, "invalid", "provider is not one this server knows.", "provider")
-        engine = body.get("engine") or API
-        if engine not in provider_engines(provider):
+        engines = provider_engines(provider)
+        if not engines:
             raise ModelError(
-                422,
-                "invalid",
-                f"engine must be one of: {', '.join(provider_engines(provider))}.",
-                "engine",
+                409,
+                "not_available",
+                f'{NAMES[provider]} needs the "subscription" extra on the server.',
+                "provider",
+            )
+        engine = body.get("engine") or API
+        if engine == API and API not in engines:
+            # An app older than this plan knows none of its engines and sends "api": the
+            # provider has one way to answer, so that one is meant.
+            engine = engines[0]
+        if engine not in engines:
+            raise ModelError(
+                422, "invalid", f"engine must be one of: {', '.join(engines)}.", "engine"
             )
         model = _text(body, "model", 200)
         if model and not _MODEL.fullmatch(model):
@@ -657,13 +682,17 @@ class ModelsRuntime:
             token = None
         elif engine == CLAUDE_PLAN and token is None:
             raise ModelError(422, "invalid", "token is required for a Claude plan.", "token")
-        elif engine == CHATGPT_PLAN:
+        elif engine in SIGN_IN_PLANS:
             token = None
+        if provider == GITHUB_COPILOT and api_key is not None:
+            raise ModelError(
+                422, "invalid", "GitHub Copilot takes no API key: it signs in.", "api_key"
+            )
         if not model:
             if provider == ANTHROPIC:
                 model = DEFAULT_ANTHROPIC_MODEL
-            elif not (engine == CHATGPT_PLAN and api_key is None):
-                # On a ChatGPT plan alone Codex picks the plan's own model.
+            elif not (engine in SIGN_IN_PLANS and api_key is None):
+                # On such a plan alone Codex and Copilot pick the plan's own model.
                 raise ModelError(422, "invalid", "model is required.", "model")
         label = _text(body, "label", 60) or ""
         return ModelSpec(
@@ -756,11 +785,14 @@ class ModelsRuntime:
             return {"ok": False, "error": "invalid", "detail": str(exc)}
         system = "You check a connection. Answer with the single word OK."
         question = "Say OK."
+        plan = getattr(brain.engine, "plan", "")
+        signed_out = {"ok": False, "error": "sign_in", "detail": f"Sign in to {plan} first."}
         try:
             if brain.engine is not None:
                 engine: Any = brain.engine
                 if getattr(engine, "signed_in", True) is False:
-                    return {"ok": False, "error": "sign_in", "detail": "Sign in to ChatGPT first."}
+                    return signed_out
+                await engine.settle()
                 if why := engine.not_ready():
                     return {"ok": False, "error": "installing", "detail": str(why)}
                 async with asyncio.timeout(PLAN_TEST_SECONDS):
@@ -778,33 +810,64 @@ class ModelsRuntime:
         except TimeoutError:
             return {"ok": False, "error": "timeout", "detail": "The model did not answer in time."}
         except EngineNeedsLogin:
-            return {"ok": False, "error": "sign_in", "detail": "Sign in to ChatGPT first."}
+            return signed_out
         except EngineNotReady as exc:
             return {"ok": False, "error": "installing", "detail": str(exc)}
         except SubscriptionUnavailable as exc:
             return {"ok": False, "error": "unavailable", "detail": str(exc)}
         except LLMError as exc:
-            return {"ok": False, "error": "refused", "detail": str(exc)}
+            return {"ok": False, "error": "refused", "detail": refusal(exc)}
         return {"ok": True}
 
+    def start_programs(self) -> None:
+        """At startup: the programs of the models picked in the app, for the chat and for the
+        background, installed or checked before the first message needs them."""
+        for model_id in {self.store.active, self.store.background}:
+            spec = self.find(model_id) if model_id else None
+            if spec is None or spec.id == SERVER or spec.engine == API:
+                continue
+            plan = SIGN_IN_PLANS.get(spec.engine)
+            if plan.installed() if plan else sdk_installed():
+                program = program_for(self.settings, plan.cli if plan else CLAUDE_CODE)
+                program.start()
+                self._programs.append(program)
+
+    async def stop_programs(self) -> None:
+        for program in self._programs:
+            await program.stop()
+
     async def sign_in(self, model_id: str) -> dict[str, Any]:
-        """ChatGPT's device code, for a model on a ChatGPT plan: the address and the code
-        to type there, or that the server is signed in already."""
+        """The device code of a model on a ChatGPT or GitHub Copilot plan: the address and the
+        code to type there, or that the server is signed in already."""
         spec = self.find(model_id)
         if spec is None:
             raise ModelError(404, "not_found", "No such model.")
-        if spec.engine != CHATGPT_PLAN:
-            raise ModelError(409, "not_available", "Only a ChatGPT plan signs in here.")
-        program = program_for(self.settings, CODEX)
-        engine = CodexEngine(model=spec.model, home=codex_home(self.settings), program=program)
+        plan = SIGN_IN_PLANS.get(spec.engine)
+        if plan is None:
+            raise ModelError(
+                409, "not_available", "Only a ChatGPT or GitHub Copilot plan signs in here."
+            )
+        engine = plan.build(self.settings, spec.model)
         if engine.signed_in:
             return {"signed_in": True}
+        await engine.settle()
         if why := engine.not_ready():
             raise ModelError(409, "installing", str(why))
         login = await engine.sign_in()
         if not login.url:
             raise ModelError(502, "upstream", f"The sign-in could not start: {login.error}")
         return {"signed_in": False, "url": login.url, "code": login.code}
+
+
+def refusal(exc: LLMError) -> str:
+    """Why a provider refused the test, with nothing of its answer but its own message; the
+    hub says it in the app's language (hub_messages.py)."""
+    if not exc.status:
+        return str(exc)
+    refused = exc.status == 401
+    what = "This key isn't accepted." if refused else f"The provider answered {exc.status}."
+    says = "The provider says" if refused else "It says"
+    return f"{what} {says}: {exc.reason}" if exc.reason else what
 
 
 def _text(body: dict[str, Any], key: str, limit: int) -> str | None:

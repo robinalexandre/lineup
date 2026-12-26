@@ -26,7 +26,6 @@ the history in its prompt; nothing is kept between turns (an ephemeral thread).
 from __future__ import annotations
 
 import asyncio
-import base64
 import contextlib
 import json
 import logging
@@ -47,6 +46,7 @@ from lineup_agent.engine import (
     EngineNeedsLogin,
     EngineNotReady,
     EngineTurn,
+    PlanEngineBase,
     Progress,
     SubscriptionUnavailable,
     ToolCall,
@@ -58,7 +58,19 @@ from lineup_agent.engine import (
     wire_schema,
 )
 from lineup_agent.engine_cli import InstallError, Program, codex_catalog
-from lineup_agent.pdf_reading import as_blocks, without_pdfs
+from lineup_agent.engine_plan import (
+    LOGIN_SECONDS,
+    OUT_OF_ROUNDS,
+    READ,
+    TURN_SECONDS,
+    Shown,
+    TurnLog,
+    attached,
+    check_files,
+    device_sign_in,
+    run_seconds,
+)
+from lineup_agent.pdf_reading import without_pdfs
 from lineup_agent.sign_ins import CHATGPT, REFUSED
 
 log = logging.getLogger(__name__)
@@ -144,9 +156,8 @@ ALLOWED_ITEMS = {"userMessage", "agentMessage", "reasoning", "dynamicToolCall", 
 # what stands for them here, running nothing on the server: WebSearch is Codex's hosted web
 # search (OpenAI runs it; only in a run without the agent's tools, which sees only the
 # query, as Claude's does; held by a WebGuard); Read of a picture or a PDF is its content
-# attached to the message (_attached). Anything else (WebFetch) goes to the API.
+# attached to the message (engine_plan.attached). Anything else (WebFetch) goes to the API.
 WEB_SEARCH = "WebSearch"
-READ = "Read"
 WEB_SEARCH_ITEM = "webSearch"
 LIVE_SEARCH = 'web_search="live"'
 # What a webSearch item may do: search, or open (and look inside) a page whose address the
@@ -161,13 +172,6 @@ SEARCH_ONLY = (
     "for words inside one, unless the question itself gives its address: the run would be "
     "stopped."
 )
-PICTURES = {".png", ".jpg", ".jpeg", ".gif", ".webp"}
-# Of one PDF: as many as the drives' OCR takes (drive_content.MAX_OCR_PAGES).
-MAX_SCANNED_PAGES = 40
-TURN_SECONDS = 600
-USUAL_ROUNDS = 30
-ROUND_SECONDS = 30
-LOGIN_SECONDS = 15 * 60
 RPC_LIMIT = 64 * 1024 * 1024
 
 
@@ -277,66 +281,6 @@ class Codex:
         await self.send({"method": method, **({"params": params} if params else {})})
 
 
-@dataclass
-class _Login:
-    url: str
-    code: str
-    expires: float
-    task: asyncio.Task[None]
-
-
-# The sign-in under way, per CODEX_HOME.
-_LOGINS: dict[str, _Login] = {}
-
-
-class _Turn:
-    """What a turn said and did, as API messages (engine.EngineTurn)."""
-
-    def __init__(self, progress: Progress | None) -> None:
-        self.turn = EngineTurn("")
-        self.said: list[str] = []
-        self.progress = progress
-        self.calls = 0
-
-    def text(self, text: str) -> None:
-        if text.strip():
-            self.said.append(text.strip())
-            self.turn.text = text.strip()
-
-    async def called(self, call_id: str, name: str, args: dict[str, Any]) -> None:
-        content: list[dict[str, Any]] = [{"type": "text", "text": t} for t in self.said]
-        if self.said and self.progress:
-            try:
-                await self.progress(" ".join(self.said))
-            except Exception:
-                log.warning("Could not send a progress update", exc_info=True)
-        self.said = []
-        content.append({"type": "tool_use", "id": call_id, "name": name, "input": args})
-        self.turn.messages.append({"role": "assistant", "content": content})
-
-    def result(self, call_id: str, content: Any, is_error: bool) -> None:
-        self.turn.messages.append(
-            {
-                "role": "user",
-                "content": [
-                    {
-                        "type": "tool_result",
-                        "tool_use_id": call_id,
-                        "content": content,
-                        **({"is_error": True} if is_error else {}),
-                    }
-                ],
-            }
-        )
-
-    def finish(self) -> EngineTurn:
-        text = " ".join(self.said) or self.turn.text or "(stopped)"
-        self.turn.messages.append(
-            {"role": "assistant", "content": [{"type": "text", "text": text}]}
-        )
-        return self.turn
-
-
 def _output(content: Any) -> list[dict[str, str]]:
     """A tool's result as the app-server's content items: text, and pictures as data URLs."""
     if isinstance(content, str):
@@ -358,35 +302,7 @@ def _output(content: Any) -> list[dict[str, str]]:
     return items or [{"type": "inputText", "text": ""}]
 
 
-async def _attached(prompt: str, files: dict[str, bytes]) -> tuple[str, dict[str, bytes]]:
-    """The prompt and the pictures that go with it, in their order: a PDF becomes its text in
-    the prompt and its scanned pages as pictures (pdf_reading.py)."""
-    pictures: dict[str, bytes] = {}
-    listed: list[str] = []
-    documents: list[str] = []
-
-    def attach(label: str, extension: str, data: bytes) -> None:
-        listed.append(f"- picture {len(pictures) + 1}: {label}")
-        pictures[f"{len(pictures) + 1}{extension}"] = data
-
-    for name, data in files.items():
-        if Path(name).suffix.lower() != ".pdf":
-            attach(Path(name).name, Path(name).suffix.lower(), data)
-            continue
-        label = name
-        for block in await as_blocks(name, data, MAX_SCANNED_PAGES):
-            if block["type"] == "text":
-                documents.append(block["text"])
-                label = block["text"].strip("[:]")
-            else:
-                attach(label, ".jpg", base64.b64decode(block["source"]["data"]))
-    parts = [prompt, *documents]
-    if listed:
-        parts.append("Pictures attached, in this order:\n" + "\n".join(listed))
-    return "\n\n".join(parts), pictures
-
-
-class CodexEngine:
+class CodexEngine(PlanEngineBase):
     def __init__(
         self,
         *,
@@ -411,7 +327,6 @@ class CodexEngine:
         self._turn_seconds = turn_seconds
         self._paused_until = 0.0
         self._broken = False
-        self._login_lock = asyncio.Lock()
         self.plan = PLAN
 
     @property
@@ -424,10 +339,6 @@ class CodexEngine:
 
     def not_ready(self) -> EngineNotReady | None:
         return not_ready(self._program)
-
-    def pause(self, seconds: float, why: str) -> None:
-        self._paused_until = self._clock() + seconds
-        log.warning("ChatGPT plan engine paused for %d s: %s", seconds, why)
 
     @property
     def signed_in(self) -> bool:
@@ -456,7 +367,7 @@ class CodexEngine:
         messages, sent = files_apart(messages)
         files = {**(files or {}), **sent}
         self._check(builtin, files)
-        prompt, pictures = await _attached(render_prompt(messages, prefix=""), files)
+        prompt, pictures = await attached(render_prompt(messages, prefix=""), files)
         return await self._run(
             system, prompt, tools.definitions(), call, max_turns, progress, files=pictures
         )
@@ -473,7 +384,7 @@ class CodexEngine:
         web = self._check(builtin, files)
         if web:
             system = f"{system}\n\n{SEARCH_ONLY}".strip()
-        prompt, pictures = await _attached(text, files or {})
+        prompt, pictures = await attached(text, files or {})
         turn = await self._run(system, prompt, [], None, max_turns, None, web=web, files=pictures)
         if not turn.text:
             raise SubscriptionUnavailable("no answer")
@@ -488,10 +399,7 @@ class CodexEngine:
             raise SubscriptionUnavailable("the engine is paused")
         if other := set(builtin) - {WEB_SEARCH, READ}:
             raise SubscriptionUnavailable(f"Codex has nothing here for {sorted(other)}")
-        if READ in builtin and not files:
-            raise SubscriptionUnavailable("Codex has no file to read here")
-        if files and not all(Path(name).suffix.lower() in {*PICTURES, ".pdf"} for name in files):
-            raise SubscriptionUnavailable("Codex reads only pictures and PDFs here")
+        check_files(LABEL, builtin, files)
         return WEB_SEARCH in builtin
 
     def _catalog(self) -> str:
@@ -594,7 +502,7 @@ class CodexEngine:
         runs = self._home / "runs"
         runs.mkdir(parents=True, exist_ok=True)
         folder = Path(tempfile.mkdtemp(prefix="run-", dir=runs))
-        state = _Turn(progress)
+        state = TurnLog(progress)
         guard = WebGuard(set(urls_in(prompt)), MAX_PAGES) if web else None
         given: list[dict[str, Any]] = [{"type": "text", "text": prompt}]
         try:
@@ -604,8 +512,7 @@ class CodexEngine:
                 picture = folder / f"picture-{len(given)}{Path(name).suffix.lower()}"
                 picture.write_bytes(data)
                 given.append({"type": "localImage", "path": str(picture)})
-            # A run of many rounds (a startup review, a long navigation) gets longer.
-            seconds = self._turn_seconds + ROUND_SECONDS * max(0, max_turns - USUAL_ROUNDS)
+            seconds = run_seconds(self._turn_seconds, max_turns)
             async with self._listing:
                 await asyncio.to_thread(self._no_code_mode)
                 catalog = await asyncio.to_thread(self._catalog)
@@ -655,7 +562,7 @@ class CodexEngine:
             raise SubscriptionUnavailable(str(exc)) from exc
         finally:
             shutil.rmtree(folder, ignore_errors=True)
-        self._ended(outcome["turn"])
+        await self._ended(outcome["turn"])
         return state.finish()
 
     async def _account(self, codex: Codex) -> None:
@@ -676,7 +583,7 @@ class CodexEngine:
         self,
         codex: Codex,
         message: dict[str, Any],
-        state: _Turn,
+        state: TurnLog,
         call: ToolCall | None,
         max_turns: int,
         thread: str,
@@ -737,7 +644,7 @@ class CodexEngine:
         codex: Codex,
         message: dict[str, Any],
         params: dict[str, Any],
-        state: _Turn,
+        state: TurnLog,
         call: ToolCall,
         max_turns: int,
         thread: str,
@@ -754,9 +661,7 @@ class CodexEngine:
                     "id": message["id"],
                     "result": {
                         "success": False,
-                        "contentItems": [
-                            {"type": "inputText", "text": "Out of rounds: answer now."}
-                        ],
+                        "contentItems": [{"type": "inputText", "text": OUT_OF_ROUNDS}],
                     },
                 }
             )
@@ -774,7 +679,7 @@ class CodexEngine:
             {"id": message["id"], "result": {"success": not is_error, "contentItems": items}}
         )
 
-    def _ended(self, turn: dict[str, Any]) -> None:
+    async def _ended(self, turn: dict[str, Any]) -> None:
         if turn.get("status") in {"completed", "interrupted"}:
             return
         error = turn.get("error") or {}
@@ -783,36 +688,19 @@ class CodexEngine:
         if info == "unauthorized":
             (self._home / "auth.json").unlink(missing_ok=True)
             REFUSED.refused(CHATGPT)
-            raise SubscriptionUnavailable(f"the ChatGPT sign-in no longer works: {why}")
+            log.warning("The ChatGPT sign-in no longer works: %s", why)
+            raise await self.sign_in()
         if info in {"usageLimitExceeded", "rateLimitExceeded"} or LIMIT.search(why):
-            self.pause(LIMIT_PAUSE_SECONDS, why)
-        else:
-            self.pause(FAILURE_PAUSE_SECONDS, why)
+            raise self.limited(LIMIT_PAUSE_SECONDS, why)
+        self.pause(FAILURE_PAUSE_SECONDS, why)
         raise SubscriptionUnavailable(why)
 
     async def sign_in(self) -> EngineNeedsLogin:
-        """The device code sign-in: started once, its code given to whoever asks while it
-        is valid; Codex writes the login in CODEX_HOME when the user has typed the code."""
-        async with self._login_lock:
-            # One sign-in per CODEX_HOME, whichever engine (model) asks.
-            login = _LOGINS.get(str(self._home))
-            if login is not None and not login.task.done() and self._clock() < login.expires:
-                return EngineNeedsLogin(login.url, login.code)
-            if login is not None:
-                login.task.cancel()
-            shown: asyncio.Future[tuple[str, str]] = asyncio.get_running_loop().create_future()
-            task = asyncio.create_task(self._device_login(shown))
-            try:
-                url, code = await asyncio.wait_for(asyncio.shield(shown), 60)
-            except Exception as exc:
-                task.cancel()
-                log.warning("The ChatGPT sign-in could not start: %s", exc)
-                return EngineNeedsLogin(error=str(exc) or type(exc).__name__)
-            _LOGINS[str(self._home)] = _Login(url, code, self._clock() + LOGIN_SECONDS, task)
-            log.info("ChatGPT sign-in started: the code is in the reply to the user")
-            return EngineNeedsLogin(url, code)
+        """The device code sign-in; Codex writes the login in CODEX_HOME when the user has
+        typed the code."""
+        return await device_sign_in(PLAN, self._home, self._clock, self._device_login)
 
-    async def _device_login(self, shown: asyncio.Future[tuple[str, str]]) -> None:
+    async def _device_login(self, shown: Shown) -> None:
         folder = self._home / "runs" / "login"
         folder.mkdir(parents=True, exist_ok=True)
         try:

@@ -4,7 +4,8 @@
 one-time page as the coder's login: the agent runs the command (setup_token.py), tries the new
 token, and only then puts it in the old one's place, in the coder too. ``SignInWatch`` tells
 the user a month before a Claude token ends, and when a provider keeps refusing a key, a token
-or the ChatGPT sign-in. Its messages are the code's own: a model signed out can't write them.
+or the ChatGPT or GitHub Copilot sign-in. Its messages are the code's own: a model signed out
+can't write them.
 """
 
 from __future__ import annotations
@@ -25,10 +26,20 @@ from lineup_agent.claude_login import SignInLinks, sign_in_address
 from lineup_agent.hub_cache import write_atomically
 from lineup_agent.i18n import strings
 from lineup_agent.setup_token import SetupToken
-from lineup_agent.sign_ins import CHATGPT, REFUSED, TOKENS, ClaudeTokens, Refusals, fingerprint
+from lineup_agent.sign_ins import (
+    CHATGPT,
+    COPILOT,
+    REFUSED,
+    TOKENS,
+    ClaudeTokens,
+    Refusals,
+    fingerprint,
+)
 from lineup_agent.when import say_day
 
 log = logging.getLogger(__name__)
+
+PLANS = {CHATGPT: "ChatGPT", COPILOT: "GitHub Copilot"}
 
 
 @dataclass(frozen=True)
@@ -177,8 +188,9 @@ class SignInWatch:
             if self._refused.lasting(name):
                 said = s.model_key_refused_app if key.from_app else s.model_key_refused_server
                 news.setdefault(f"refused {name}", said.format(model=key.label))
-        if self._refused.any(CHATGPT):
-            news["chatgpt"] = s.chatgpt_signed_out
+        for name, plan in PLANS.items():
+            if self._refused.any(name):
+                news[name] = s.plan_signed_out.format(plan=plan)
         for account_id, label in self._accounts().items():
             news[f"account {account_id}"] = s.account_signed_out.format(account=label)
         return news

@@ -56,10 +56,16 @@ OPENAI_COMPATIBLE: dict[str, Endpoint] = {
     "groq": Endpoint("https://api.groq.com/openai/v1", max_images=5),
     "openrouter": Endpoint("https://openrouter.ai/api/v1"),
     "gemini": Endpoint("https://generativelanguage.googleapis.com/v1beta/openai"),
+    # OpenCode Console's pay-as-you-go API, which serves its text models in this format whoever
+    # makes them. Never its Go plan's address: that one is for coding agents (docs/models.md).
+    "opencode": Endpoint("https://opencode.ai/inference/openai/v1"),
     "ollama": Endpoint("http://localhost:11434/v1", needs_key=False),
     "lmstudio": Endpoint("http://localhost:1234/v1", needs_key=False),
 }
-PROVIDERS = (ANTHROPIC, *OPENAI_COMPATIBLE, CUSTOM)
+# A plan without an API of its own: only ENGINE=copilot-subscription answers with it
+# (engine_copilot.py), never a key.
+GITHUB_COPILOT = "github-copilot"
+PROVIDERS = (ANTHROPIC, *OPENAI_COMPATIBLE, GITHUB_COPILOT, CUSTOM)
 # Providers that run the server-side web search tool used by tools/web.py.
 WEB_SEARCH_PROVIDERS = {ANTHROPIC}
 # Those that search in a call of their own instead (tools/provider_search.py).
@@ -79,13 +85,30 @@ MESSAGE_EXTRAS = ("extra_content", "reasoning_details")
 
 
 def needs_key(provider: str) -> bool:
-    if provider == CUSTOM:
+    if provider in (CUSTOM, GITHUB_COPILOT):
         return False
     return provider == ANTHROPIC or OPENAI_COMPATIBLE[provider].needs_key
 
 
 class LLMError(Exception):
-    """The provider refused the request or answered something unusable."""
+    """The provider refused the request or answered something unusable. ``status`` is its HTTP
+    answer's, ``reason`` what it says of it, when there are any."""
+
+    def __init__(self, text: str = "", *, status: int = 0, reason: str = "") -> None:
+        super().__init__(text)
+        self.status, self.reason = status, reason
+
+
+def said_by_provider(body: object) -> str:
+    """The message in a provider's error, whichever shape it has; "" when it has none."""
+    if isinstance(body, list) and body:
+        return said_by_provider(body[0])
+    if isinstance(body, str):
+        return " ".join(body.split())[:300]
+    if not isinstance(body, dict):
+        return ""
+    found = (said_by_provider(body.get(name)) for name in ("error", "message", "detail"))
+    return next((text for text in found if text), "")
 
 
 @dataclass
@@ -125,7 +148,11 @@ class AnthropicClient:
             if exc.status_code == 401:
                 REFUSED.refused(self._key)
             # The API says why (a wrong key, an unknown model, no credit), never the key.
-            raise LLMError(f"Anthropic's API answered {exc.status_code}: {exc.message}") from exc
+            raise LLMError(
+                f"Anthropic's API answered {exc.status_code}: {exc.message}",
+                status=exc.status_code,
+                reason=said_by_provider(exc.body),
+            ) from exc
         except APIError as exc:
             raise LLMError(f"Anthropic's API can't be reached: {type(exc).__name__}") from exc
         REFUSED.worked(self._key)
@@ -185,11 +212,18 @@ class OpenAICompatibleClient:
         elif self._key is not None and response.is_success:
             REFUSED.worked(self._key)
         if response.status_code >= 400:
+            status = response.status_code
             if self._quiet:
-                raise LLMError(f"The model server answered {response.status_code}.")
+                raise LLMError(f"The model server answered {status}.", status=status)
             # The body says why (unknown model, no tool support...), never the key.
+            try:
+                reason = said_by_provider(response.json())
+            except ValueError:
+                reason = ""
             raise LLMError(
-                f"The model server answered {response.status_code}: {response.text[:300]}"
+                f"The model server answered {status}: {reason or response.text[:300]}",
+                status=status,
+                reason=reason,
             )
         try:
             choice = response.json()["choices"][0]
@@ -440,6 +474,10 @@ def build_llm_client(
         if not base_url:
             raise ValueError("LLM_PROVIDER=openai-compatible needs LLM_BASE_URL")
         return OpenAICompatibleClient(base_url, api_key, http=http, quiet=quiet)
+    if provider == GITHUB_COPILOT:
+        raise ValueError(
+            "GitHub Copilot has no API: it answers with ENGINE=copilot-subscription only"
+        )
     try:
         endpoint = OPENAI_COMPATIBLE[provider]
     except KeyError:

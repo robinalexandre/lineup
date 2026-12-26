@@ -33,8 +33,22 @@ export function modelsErrorText(error: unknown, off: string = copy.off): string 
   }
 }
 
-/** What a test found, in words; the provider's own reason is shown as it came. */
-export function testText(result: TestResult): string {
+/** A test's words and their class. A program still being installed is a wait, not a failure. */
+export interface Tested {
+  text: string;
+  className: string;
+}
+
+export function shownTest(result: TestResult, added: boolean): Tested {
+  const look = result.ok ? '' : isInstalling(result.error) ? ' models__test--waiting' : ' models__test--failed';
+  return { text: testText(result, added), className: `t-footnote models__test${look}` };
+}
+
+export const isInstalling = (code: string) => code === 'installing';
+
+/** What a test found, in words; the provider's own reason is shown as it came. `added`: the
+ * model is in the list already, with its sign-in button beside the words. */
+function testText(result: TestResult, added: boolean): string {
   if (result.ok) return copy.testOk;
   switch (result.error) {
     case 'refused':
@@ -42,7 +56,7 @@ export function testText(result: TestResult): string {
     case 'timeout':
       return copy.testError.timeout;
     case 'sign_in':
-      return copy.testError.sign_in;
+      return added ? copy.testError.sign_in_added : copy.testError.sign_in;
     case 'installing':
       return copy.testError.installing;
     case 'unavailable':

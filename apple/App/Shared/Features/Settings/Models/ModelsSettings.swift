@@ -101,8 +101,9 @@ final class ModelsModel {
 }
 
 /// Réglages › Modèles: the models that may answer, the server's own first and shown like the
-/// others, the one answering marked; each can be used, tested, signed in (ChatGPT) or removed (the
-/// server's own turned off and on, its settings being the server's), and Ajouter un modèle.
+/// others, the one answering marked; each can be used, tested, signed in (ChatGPT, GitHub
+/// Copilot) or removed (the server's own turned off and on, its settings being the server's), and
+/// Ajouter un modèle.
 struct ModelsSettings: View {
     @Environment(AppModel.self) private var model
     @State private var models: ModelsModel?
@@ -286,7 +287,7 @@ struct ModelRow: View {
                         .foregroundStyle(Color.hub.statusAttention)
                 }
                 if let result {
-                    Text(ModelsCopy.test(result))
+                    Text(ModelsCopy.test(result, added: true))
                         .font(.footnote)
                         .foregroundStyle(result.ok ? Color.hub.statusOk : Color.hub.statusAttention)
                 }
@@ -314,7 +315,7 @@ struct ModelRow: View {
                 Button(ModelsCopy.string("models.use"), systemImage: "checkmark.circle", action: use)
             }
             if model.needsSignIn {
-                Button(ModelsCopy.string("models.sign_in"), systemImage: "person.badge.key", action: signIn)
+                Button(ModelsCopy.signIn(model), systemImage: "person.badge.key", action: signIn)
             }
             Button(ModelsCopy.string("models.test"), systemImage: "stethoscope", action: runTest)
             if model.isServers {

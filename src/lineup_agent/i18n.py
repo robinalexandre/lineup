@@ -22,14 +22,29 @@ class Strings:
     stopped_reply: str
     subscription_no_file: str
     subscription_unavailable: str
-    # Codex's ChatGPT sign-in (engine_codex.py): the address and code to type, or why it
-    # couldn't start.
+    # The sign-in of a ChatGPT or GitHub Copilot plan (engine_plan.py): the address and code to
+    # type, or why it couldn't start, with what to look at first for that plan.
     engine_sign_in: str
     engine_sign_in_failed: str
+    engine_sign_in_hints: dict[str, str]
     # The engine's program ({engine}, e.g. Claude Code) is downloaded at the first start
     # (engine_cli.py): still on its way, or it failed (the log says why).
     engine_installing: str
     engine_install_failed: str
+    # The plan's model asked for a tool that doesn't exist: the turn stopped there; and, too
+    # often within an hour, the plan is left alone for half an hour.
+    engine_unknown_tool: str
+    engine_unknown_tools: str
+    # A plan that stopped in the middle of a turn, after some tools ran.
+    engine_cut: str
+    # A plan whose limit is reached: that, then when it ends ({when}: "today at 15:30") or to
+    # try later, then, after some tools ran, that what they did stays.
+    engine_limit: str
+    engine_limit_ends: str
+    engine_limit_later: str
+    engine_done: str
+    # Another failure of a plan that no API key could replace.
+    engine_unavailable: str
     closing_words: frozenset[str]
     briefing_request: str
     recap_request: str
@@ -230,7 +245,7 @@ class Strings:
     claude_plan_how_server: str
     model_key_refused_app: str
     model_key_refused_server: str
-    chatgpt_signed_out: str
+    plan_signed_out: str
     account_signed_out: str
     # File drives (tools/drives.py): how a write reads in the list of what waits. A place
     # is a drive's label and a path; an item of the local trash is where it was.
@@ -815,14 +830,30 @@ LANGUAGES: dict[str, Strings] = {
         "alone: that takes an API key (LLM_API_KEY).",
         subscription_unavailable="Your {plan} subscription can't answer right now (a usage "
         "limit or an error), and there is no API key to take over. Try again later.",
-        engine_sign_in="To answer on your ChatGPT plan, I need you to sign in once: open "
+        engine_sign_in="To answer on your {plan} plan, I need you to sign in once: open "
         "{url} and enter the code {code} (valid 15 minutes). Then ask me again.",
-        engine_sign_in_failed="I couldn't start the ChatGPT sign-in ({error}). Device code "
-        "sign-in must be allowed in your ChatGPT account's security settings.",
+        engine_sign_in_failed="I couldn't start the {plan} sign-in ({error}).",
+        engine_sign_in_hints={
+            "ChatGPT": "Device code sign-in must be allowed in your ChatGPT account's "
+            "security settings."
+        },
         engine_installing="{engine} is still being installed on the server (its first "
         "start, a few hundred MB). Try again in a minute or two.",
         engine_install_failed="{engine} couldn't be installed on the server, so I can't "
         "answer on your plan. The agent's log says why; restarting the agent tries again.",
+        engine_unknown_tool="The model of your {plan} plan asked for a tool it doesn't have, so I "
+        "stopped there. Anything I had already done stays done. Ask me again.",
+        engine_unknown_tools="The model of your {plan} plan keeps asking for tools it doesn't "
+        "have, maybe because of something it read, so I'm leaving that plan alone for half an "
+        "hour. Anything I had already done stays done.",
+        engine_cut="Your {plan} subscription stopped on an error before I was done. What I had "
+        "already done stays done. Ask me to go on in a while.",
+        engine_limit="Your {plan} subscription has reached its usage limit.",
+        engine_limit_ends="It can answer again {when}.",
+        engine_limit_later="Try again later.",
+        engine_done="What I had already done stays done.",
+        engine_unavailable="Your {plan} subscription can't answer right now. Try again in a few "
+        "minutes; the server's log says why.",
         closing_words=frozenset(
             "no thanks thank you that's all bye goodbye ok okay fine great perfect "
             "cool nothing else stop cheers done good".split()
@@ -1064,8 +1095,8 @@ LANGUAGES: dict[str, Strings] = {
             "🔑 The provider refuses the API key of {model}: put a new one in the server's "
             "settings (LLM_API_KEY)."
         ),
-        chatgpt_signed_out=(
-            "🔑 The server is signed out of ChatGPT: sign in again in Settings, Models."
+        plan_signed_out=(
+            "🔑 The server is signed out of {plan}: sign in again in Settings, Models."
         ),
         account_signed_out=(
             "🔑 The account {account} is signed out, so I can't read it any more: sign in again in "
@@ -2093,17 +2124,32 @@ LANGUAGES: dict[str, Strings] = {
         subscription_unavailable="Ton abonnement {plan} ne peut pas répondre pour l'instant "
         "(limite d'usage ou erreur), et aucune clé d'API ne prend le relais. Réessaie "
         "plus tard.",
-        engine_sign_in="Pour répondre avec ton abonnement ChatGPT, il faut te connecter une "
+        engine_sign_in="Pour répondre avec ton abonnement {plan}, il faut te connecter une "
         "fois : ouvre {url} et saisis le code {code} (valable 15 minutes). Puis "
         "redemande-moi.",
-        engine_sign_in_failed="Je n'ai pas pu lancer la connexion à ChatGPT ({error}). La "
-        "connexion par code d'appareil doit être autorisée dans les réglages de sécurité de "
-        "ton compte ChatGPT.",
+        engine_sign_in_failed="Je n'ai pas pu lancer la connexion à {plan} ({error}).",
+        engine_sign_in_hints={
+            "ChatGPT": "La connexion par code d'appareil doit être autorisée dans les réglages "
+            "de sécurité de ton compte ChatGPT."
+        },
         engine_installing="{engine} est encore en cours d'installation sur le serveur "
         "(premier démarrage, quelques centaines de Mo). Réessaie dans une minute ou deux.",
         engine_install_failed="{engine} n'a pas pu être installé sur le serveur : je ne "
         "peux pas répondre avec ton abonnement. Le journal de l'agent dit pourquoi ; "
         "redémarrer l'agent réessaie.",
+        engine_unknown_tool="Le modèle de ton abonnement {plan} a demandé un outil qu'il n'a pas : "
+        "je me suis arrêté là. Ce que j'avais déjà fait reste fait. Redemande-moi.",
+        engine_unknown_tools="Le modèle de ton abonnement {plan} demande sans cesse des outils "
+        "qu'il n'a pas, peut-être à cause d'un texte qu'il a lu : je laisse cet abonnement de "
+        "côté une demi-heure. Ce que j'avais déjà fait reste fait.",
+        engine_cut="Ton abonnement {plan} s'est arrêté sur une erreur avant que j'aie fini. Ce "
+        "que j'avais déjà fait reste fait. Demande-moi de continuer dans un moment.",
+        engine_limit="Ton abonnement {plan} a atteint sa limite d'usage.",
+        engine_limit_ends="Il pourra répondre à nouveau {when}.",
+        engine_limit_later="Réessaie plus tard.",
+        engine_done="Ce que j'avais déjà fait reste fait.",
+        engine_unavailable="Ton abonnement {plan} ne peut pas répondre pour l'instant. Réessaie "
+        "dans quelques minutes ; le journal du serveur dit pourquoi.",
         closing_words=frozenset(
             "non merci beaucoup c'est tout bon rien d'autre stop ok d'accord ça ira parfait "
             "super nickel top cool au revoir pour moi".split()
@@ -2365,8 +2411,8 @@ LANGUAGES: dict[str, Strings] = {
             "🔑 Le fournisseur refuse la clé API de {model} : mets-en une autre dans les réglages "
             "du serveur (LLM_API_KEY)."
         ),
-        chatgpt_signed_out=(
-            "🔑 Le serveur est déconnecté de ChatGPT : reconnecte-toi dans Réglages, Modèles."
+        plan_signed_out=(
+            "🔑 Le serveur est déconnecté de {plan} : reconnecte-toi dans Réglages, Modèles."
         ),
         account_signed_out=(
             "🔑 Le compte {account} est déconnecté, je ne peux plus le lire : reconnecte-toi dans "
@@ -3453,17 +3499,33 @@ LANGUAGES: dict[str, Strings] = {
         "envías: hace falta una clave de API (LLM_API_KEY).",
         subscription_unavailable="Tu suscripción {plan} no puede responder ahora mismo (un "
         "límite de uso o un error) y no hay clave de API que tome el relevo. Inténtalo más tarde.",
-        engine_sign_in="Para responder con tu plan de ChatGPT, necesito que inicies sesión una "
+        engine_sign_in="Para responder con tu plan de {plan}, necesito que inicies sesión una "
         "vez: abre {url} e introduce el código {code} (válido 15 minutos). Luego vuelve a "
         "preguntarme.",
-        engine_sign_in_failed="No he podido iniciar la conexión con ChatGPT ({error}). El "
-        "inicio de sesión con código de dispositivo debe estar permitido en los ajustes de "
-        "seguridad de tu cuenta de ChatGPT.",
+        engine_sign_in_failed="No he podido iniciar la conexión con {plan} ({error}).",
+        engine_sign_in_hints={
+            "ChatGPT": "El inicio de sesión con código de dispositivo debe estar permitido en "
+            "los ajustes de seguridad de tu cuenta de ChatGPT."
+        },
         engine_installing="{engine} aún se está instalando en el servidor (su primer arranque, "
         "unos cientos de MB). Vuelve a intentarlo en un minuto o dos.",
         engine_install_failed="No se ha podido instalar {engine} en el servidor, así que no "
         "puedo responder con tu plan. El registro del agente dice por qué; reiniciar el agente "
         "lo vuelve a intentar.",
+        engine_unknown_tool="El modelo de tu plan de {plan} ha pedido una herramienta que no "
+        "tiene, así que me he detenido ahí. Lo que ya había hecho queda hecho. Vuelve a "
+        "preguntarme.",
+        engine_unknown_tools="El modelo de tu plan de {plan} no deja de pedir herramientas que no "
+        "tiene, quizá por algo que ha leído, así que dejo ese plan de lado media hora. Lo que ya "
+        "había hecho queda hecho.",
+        engine_cut="Tu suscripción {plan} se ha detenido por un error antes de que terminara. Lo "
+        "que ya había hecho queda hecho. Pídeme que siga dentro de un rato.",
+        engine_limit="Tu suscripción {plan} ha llegado a su límite de uso.",
+        engine_limit_ends="Podrá volver a responder {when}.",
+        engine_limit_later="Inténtalo más tarde.",
+        engine_done="Lo que ya había hecho queda hecho.",
+        engine_unavailable="Tu suscripción {plan} no puede responder ahora mismo. Inténtalo de "
+        "nuevo en unos minutos; el registro del servidor dice por qué.",
         closing_words=frozenset(
             "no gracias muchas eso es todo nada vale ok okay perfecto genial adiós "
             "adios hasta luego listo bien bueno de acuerdo chao chau guay estupendo".split()
@@ -3722,8 +3784,8 @@ LANGUAGES: dict[str, Strings] = {
             "🔑 El proveedor rechaza la clave de API de {model}: pon otra en los ajustes del "
             "servidor (LLM_API_KEY)."
         ),
-        chatgpt_signed_out=(
-            "🔑 El servidor está desconectado de ChatGPT: vuelve a iniciar sesión en Ajustes, "
+        plan_signed_out=(
+            "🔑 El servidor está desconectado de {plan}: vuelve a iniciar sesión en Ajustes, "
             "Modelos."
         ),
         account_signed_out=(
@@ -4796,17 +4858,33 @@ LANGUAGES: dict[str, Strings] = {
             "也没有 API 密钥可以接手。请稍后再试。"
         ),
         engine_sign_in=(
-            "要用你的 ChatGPT 套餐回答，需要你先登录一次：打开 {url}，"
+            "要用你的 {plan} 套餐回答，需要你先登录一次：打开 {url}，"
             "输入代码 {code}（15 分钟内有效）。然后再问我一次。"
         ),
-        engine_sign_in_failed=(
-            "我没能启动 ChatGPT 登录（{error}）。你的 ChatGPT 账户的"
-            "安全设置中必须允许设备代码登录。"
-        ),
+        engine_sign_in_failed="我没能启动 {plan} 登录（{error}）。",
+        engine_sign_in_hints={"ChatGPT": "你的 ChatGPT 账户的安全设置中必须允许设备代码登录。"},
         engine_installing=("{engine} 还在服务器上安装（首次启动，几百 MB）。过一两分钟再试。"),
         engine_install_failed=(
             "{engine} 没能在服务器上安装，所以我无法用你的套餐回答。"
             "代理的日志里写了原因；重启代理会再试一次。"
+        ),
+        engine_unknown_tool=(
+            "你的 {plan} 套餐的模型请求了一个它没有的工具，所以我停在了那里。"
+            "之前已经做完的不会撤销。请再问我一次。"
+        ),
+        engine_unknown_tools=(
+            "你的 {plan} 套餐的模型一直在请求它没有的工具，可能是受了它读到的内容影响，"
+            "所以我会暂停使用这个套餐半小时。之前已经做完的不会撤销。"
+        ),
+        engine_cut=(
+            "你的 {plan} 订阅在我做完之前因出错停下了。之前已经做完的不会撤销。过一会儿再让我继续。"
+        ),
+        engine_limit="你的 {plan} 订阅已达到用量上限。",
+        engine_limit_ends="{when}之后可以再次回答。",
+        engine_limit_later="请稍后再试。",
+        engine_done="之前已经做完的不会撤销。",
+        engine_unavailable=(
+            "你的 {plan} 订阅现在无法回答。请过几分钟再试；服务器的日志里写了原因。"
         ),
         closing_words=frozenset(
             "不用了 不用 不了 谢谢 谢谢你 谢啦 多谢 不用了谢谢 好的谢谢 好 好的 好吧 "
@@ -5020,7 +5098,7 @@ LANGUAGES: dict[str, Strings] = {
         model_key_refused_server=(
             "🔑 提供商拒绝了 {model} 的 API 密钥：请在服务器设置中换一个新的（LLM_API_KEY）。"
         ),
-        chatgpt_signed_out="🔑 服务器已退出 ChatGPT 登录：请在“设置”的“模型”中重新登录。",
+        plan_signed_out="🔑 服务器已退出 {plan} 登录：请在“设置”的“模型”中重新登录。",
         account_signed_out=(
             "🔑 账户 {account} 已退出登录，我无法再读取它：请在“设置”的“账户”中重新登录。"
         ),

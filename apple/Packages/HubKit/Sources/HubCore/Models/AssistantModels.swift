@@ -1,13 +1,27 @@
 import Foundation
 
-/// How a model answers (hub-api.md §36): the provider's API, a Claude plan, a ChatGPT plan.
+/// How a model answers (hub-api.md §36): the provider's API, a Claude plan, a ChatGPT plan, a
+/// GitHub Copilot plan.
 public enum ModelEngine: String, LenientEnum, CaseIterable {
     case api
     case claudePlan = "subscription"
     case chatGPTPlan = "chatgpt-subscription"
+    case copilotPlan = "copilot-subscription"
     case unknown
 
     public static var unknownValue: ModelEngine { .unknown }
+
+    /// The account a plan signs in to with a code, one login per server; `nil` for the others.
+    public var signInAccount: String? {
+        switch self {
+        case .chatGPTPlan: "ChatGPT"
+        case .copilotPlan: "GitHub"
+        case .api, .claudePlan, .unknown: nil
+        }
+    }
+
+    /// GitHub Copilot has no API: no key could take over from the plan.
+    public var takesAPIKey: Bool { self != .copilotPlan }
 }
 
 /// A provider a model may be added for, as this hub can run it.
@@ -41,7 +55,12 @@ public struct ModelProvider: Codable, Hashable, Identifiable, Sendable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id)
         name = (try? c.decodeIfPresent(String.self, forKey: .name)) ?? nil ?? id
-        let engines = ((try? c.decodeIfPresent([ModelEngine].self, forKey: .engines)) ?? nil ?? []).filter { $0 != .unknown }
+        let listed = (try? c.decodeIfPresent([ModelEngine].self, forKey: .engines)) ?? nil ?? []
+        let engines = listed.filter { $0 != .unknown }
+        guard listed.isEmpty || !engines.isEmpty else {
+            throw DecodingError.dataCorruptedError(
+                forKey: .engines, in: c, debugDescription: "Answers only in ways a later version of the app knows.")
+        }
         self.engines = engines.isEmpty ? [.api] : engines
         needsKey = (try? c.decodeIfPresent(Bool.self, forKey: .needsKey)) ?? nil ?? false
         local = (try? c.decodeIfPresent(Bool.self, forKey: .local)) ?? nil ?? false
@@ -127,8 +146,8 @@ public struct AssistantModel: Codable, Hashable, Identifiable, Sendable {
 
     public var isServers: Bool { source == "server" }
 
-    /// A ChatGPT plan whose login the server does not have yet.
-    public var needsSignIn: Bool { engine == .chatGPTPlan && signedIn == false }
+    /// A ChatGPT or GitHub Copilot plan whose login the server does not have yet.
+    public var needsSignIn: Bool { engine.signInAccount != nil && signedIn == false }
 }
 
 /// `GET /models`: the server's model first, the one answering, the providers this hub runs.
@@ -241,7 +260,7 @@ public struct ModelTestResponse: Codable, Hashable, Sendable {
     }
 }
 
-/// ChatGPT's device code: the page to open and the code to type there, or that the server is
+/// A ChatGPT or GitHub Copilot plan's device code: the page to open and the code to type there, or that the server is
 /// signed in already.
 public struct ModelSignIn: Codable, Hashable, Sendable {
     public var signedIn: Bool

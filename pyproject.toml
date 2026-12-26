@@ -115,7 +115,10 @@ onepassword = ["onepassword-sdk>=0.3"]
 # it installs at its first start (engine_cli.py, pinned to the version this SDK was
 # released with), never the one the SDK's wheels carry: the Dockerfile installs the SDK
 # from its source package, without it. Without the extra the API answers.
-subscription = ["claude-agent-sdk==0.2.202"]
+# GitHub Copilot on a Copilot plan (ENGINE=copilot-subscription, docs/copilot-subscription.md)
+# the same way, through GitHub's Copilot SDK: one pure Python wheel of 1.5 MB (some 8 MB
+# unpacked) that carries no CLI; pinned to the release made for the CLI engine_cli.py pins.
+subscription = ["claude-agent-sdk==0.2.202", "microsoft-copilot-sdk==2.0.16"]
 # Voice messages sent in a chat, transcribed on the server (WHISPER_MODEL, docs/chat.md).
 # Without it a voice message gets a line asking to write instead. PyAV 19 dropped an
 # argument faster-whisper 1.2.1 still passes to av.open.
@@ -154,6 +157,8 @@ dev = [
     "srptools==1.0.1",
     # The bitwarden extra, so the vault's decryption is tested (an Argon2id account too).
     "argon2-cffi>=23.1",
+    # Of the subscription extra, so the Copilot engine is tested behind GitHub's real SDK.
+    "microsoft-copilot-sdk==2.0.16",
     # The investments extra, so the read-only guard is tested on pytr's real client.
     "pytr==0.4.10",
     # The documents extra, so its tests run (the PDF ones skip without Pango).

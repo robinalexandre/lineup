@@ -19,7 +19,8 @@ by hand from there.
   them: [a server at home](#a-server-at-home).
 - An API key for the model you choose (step 2 of [setup.md](setup.md#2-the-model)), or a
   local model. A subscription to a chat app is not an API key
-  ([a Claude plan](subscription.md), [a ChatGPT plan](chatgpt-subscription.md)).
+  ([a Claude plan](subscription.md), [a ChatGPT plan](chatgpt-subscription.md),
+  [a GitHub Copilot plan](copilot-subscription.md)).
 
 ## How big a server
 
@@ -237,8 +238,9 @@ At `https://<the server's address>/setup`, in English, French, Spanish or Simpli
 (the browser's language), phone or computer:
 
 1. **You**: the assistant's name, your first name, its language, your time zone.
-2. **The AI**: an API key (Anthropic, OpenAI, Mistral, Gemini, Groq, OpenRouter, with a
-   link to where each is made), your **Claude subscription**, as far as
+2. **The AI**: an API key (Anthropic, OpenAI, Mistral, Gemini, Groq, OpenRouter,
+   OpenCode, with a link to where each is made), your ChatGPT or GitHub Copilot subscription
+   (nothing to paste), your **Claude subscription**, as far as
    Anthropic's terms allow (run `claude setup-token` on
    a computer with a browser and paste the token, as in the terminal), a model on the
    server with Ollama (not on the Hostinger path), or any OpenAI-compatible server.

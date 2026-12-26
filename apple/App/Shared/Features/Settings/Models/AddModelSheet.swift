@@ -3,8 +3,8 @@ import HubCore
 import HubDesign
 import SwiftUI
 
-/// Ajouter un modèle: a provider, how it answers (its API, a Claude plan, a ChatGPT plan), the
-/// model's name, and a key, a plan's token or a local server's address. Tester asks the model
+/// Ajouter un modèle: a provider, how it answers (its API, a Claude, ChatGPT or GitHub Copilot
+/// plan), the model's name, and a key, a plan's token or a local server's address. Tester asks the model
 /// one short question before anything is kept. The key and the token go to the hub in the body
 /// and are cleared here once the model is added.
 struct AddModelSheet: View {
@@ -29,7 +29,7 @@ struct AddModelSheet: View {
     private var plan: Bool { engine != .api }
     private var keyNeeded: Bool { engine == .api && provider?.needsKey == true }
     private var modelNeeded: Bool {
-        provider?.modelRequired == true && !(engine == .chatGPTPlan && trimmed(apiKey).isEmpty)
+        provider?.modelRequired == true && !(engine.signInAccount != nil && trimmed(apiKey).isEmpty)
     }
 
     var body: some View {
@@ -48,6 +48,11 @@ struct AddModelSheet: View {
                             }
                         }
                     }
+                } footer: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        SettingsFooter(ModelsCopy.string("models.sheet.gemini"))
+                        SettingsFooter(ModelsCopy.string("models.sheet.cursor"))
+                    }
                 }
                 Section {
                     TextField(ModelsCopy.string("models.sheet.model"), text: $name, prompt: Text(provider?.defaultModel ?? "gpt-5, llama3.1:8b…"))
@@ -56,7 +61,7 @@ struct AddModelSheet: View {
                 } footer: {
                     if let fallback = provider?.defaultModel {
                         SettingsFooter(ModelsCopy.string("models.sheet.model.default \(fallback)"))
-                    } else if engine == .chatGPTPlan {
+                    } else if engine.signInAccount != nil, !modelNeeded {
                         SettingsFooter(ModelsCopy.string("models.sheet.model.plan_default"))
                     }
                 }
@@ -78,16 +83,27 @@ struct AddModelSheet: View {
                         SettingsFooter(ModelsCopy.string("models.sheet.token.footer"))
                     }
                 }
-                Section {
-                    SecureField(apiKeyTitle, text: $apiKey)
-                } footer: {
-                    SettingsFooter(ModelsCopy.string(plan ? "models.sheet.fallback.footer" : "models.sheet.key.footer"))
-                }
-                if engine == .chatGPTPlan {
+                if engine.takesAPIKey {
                     Section {
-                        Text(ModelsCopy.string("models.sheet.chatgpt.footer"))
-                            .font(.hub.footnote)
-                            .foregroundStyle(Color.hub.rowSecondary)
+                        SecureField(apiKeyTitle, text: $apiKey)
+                    } footer: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            SettingsFooter(ModelsCopy.string(plan ? "models.sheet.fallback.footer" : "models.sheet.key.footer"))
+                            if provider?.id == "opencode" {
+                                SettingsFooter(ModelsCopy.string("models.sheet.opencode.footer"))
+                            }
+                        }
+                    }
+                }
+                if let account = engine.signInAccount {
+                    Section {
+                        note(ModelsCopy.string("models.sheet.sign_in.footer \(account)"))
+                        if engine == .copilotPlan {
+                            note(ModelsCopy.string("models.sheet.copilot.footer"))
+                            if let settings = URL(string: "https://github.com/settings/copilot") {
+                                Link(ModelsCopy.string("models.sheet.copilot.settings"), destination: settings)
+                            }
+                        }
                     }
                 }
                 if let problem {
@@ -97,7 +113,7 @@ struct AddModelSheet: View {
                 }
                 if let tested {
                     Section {
-                        Label(ModelsCopy.test(tested), systemImage: tested.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                        Label(ModelsCopy.test(tested, added: false), systemImage: tested.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                             .foregroundStyle(tested.ok ? Color.hub.statusOk : Color.hub.statusAttention)
                     }
                 }
@@ -123,7 +139,7 @@ struct AddModelSheet: View {
                 }
             }
             .onChange(of: providerID) {
-                engine = .api
+                engine = provider?.engines.first ?? .api
                 url = ""
                 changed()
             }
@@ -139,6 +155,12 @@ struct AddModelSheet: View {
         #if os(macOS)
         .frame(minWidth: 480, idealWidth: 520, minHeight: 560, idealHeight: 620)
         #endif
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(text)
+            .font(.hub.footnote)
+            .foregroundStyle(Color.hub.rowSecondary)
     }
 
     private var apiKeyTitle: String {
@@ -176,7 +198,8 @@ struct AddModelSheet: View {
         problem = nil
         func value(_ text: String) -> String? { trimmed(text).isEmpty ? nil : trimmed(text) }
         return NewModel(
-            provider: provider.id, engine: engine, model: value(name), label: value(label), apiKey: value(apiKey),
+            provider: provider.id, engine: engine, model: value(name), label: value(label),
+            apiKey: engine.takesAPIKey ? value(apiKey) : nil,
             token: engine == .claudePlan ? value(token) : nil, baseURL: provider.local ? value(url) : nil)
     }
 
@@ -221,8 +244,8 @@ private extension View {
     }
 }
 
-/// ChatGPT's device code for a model on a ChatGPT plan: the hub starts Codex's sign-in and
-/// answers a page and a code to type there. One login per server, for every ChatGPT model.
+/// The device code of a model on a ChatGPT or GitHub Copilot plan: the hub starts the sign-in and
+/// answers a page and a code to type there. One login per server and plan, for every model on it.
 struct ModelSignInSheet: View {
     let client: any HubClientProtocol
     let model: AssistantModel
@@ -241,10 +264,10 @@ struct ModelSignInSheet: View {
                     }
                 } else if let found {
                     if found.signedIn {
-                        Section { Text(ModelsCopy.string("models.sign_in.done")) }
+                        Section { Text(ModelsCopy.string("models.sign_in.done \(ModelsCopy.account(model))")) }
                     } else if let code = found.code {
                         Section {
-                            Text(ModelsCopy.string("models.sign_in.step"))
+                            Text(ModelsCopy.string("models.sign_in.step \(ModelsCopy.account(model))"))
                             Text(verbatim: code)
                                 .font(.system(.largeTitle, design: .monospaced).weight(.semibold))
                                 .textSelection(.enabled)
@@ -266,7 +289,7 @@ struct ModelSignInSheet: View {
                 }
             }
             .formStyle(.grouped)
-            .navigationTitle(ModelsCopy.string("models.sign_in"))
+            .navigationTitle(ModelsCopy.signIn(model))
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button(CommonCopy.close) { done() }

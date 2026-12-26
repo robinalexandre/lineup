@@ -32,6 +32,13 @@
 .models__test--failed {
   color: var(--status-attention-text);
 }
+.models__test--waiting {
+  color: var(--label-secondary);
+}
+.models__link {
+  color: var(--tint);
+  text-decoration: underline;
+}
 .models__actions {
   flex-wrap: wrap;
   justify-content: flex-end;

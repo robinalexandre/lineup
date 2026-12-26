@@ -93,10 +93,12 @@ PROVIDERS = [
     wizard.SUBSCRIPTION,
     "openai",
     wizard.CHATGPT,
+    wizard.COPILOT,
     "mistral",
     "gemini",
     "groq",
     "openrouter",
+    "opencode",
     "ollama",
     "openai-compatible",
 ]
@@ -287,6 +289,9 @@ def build_env(
             if not name:
                 raise BadAnswer("model_name")
             steps += [("choose", ["chat"]), ("ask", name)]
+        steps.append(("ask", name))
+    elif provider == wizard.COPILOT:
+        # Nor here: the GitHub sign-in code comes in the chat, and there is no key to give.
         steps.append(("ask", name))
     else:
         if provider == "openai-compatible":
@@ -665,6 +670,7 @@ class Setup:
             "providers": self.providers,
             "subscription": wizard.SUBSCRIPTION,
             "chatgpt": wizard.CHATGPT,
+            "copilot": wizard.COPILOT,
             "keyless": sorted(wizard.KEYLESS),
             "address": self.address,
             "groups": groups_offered(self.unavailable),

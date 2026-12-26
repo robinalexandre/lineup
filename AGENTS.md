@@ -42,7 +42,10 @@ src/lineup_agent/
                     (version and SHA-256) and checked (scripts/engine_pins.py bumps a pin);
                     engine_codex.py is the same on a ChatGPT plan (ENGINE=
                     chatgpt-subscription): Codex's app-server, every tool of its own off,
-                    the agent's tools as its dynamic tools (docs/chatgpt-subscription.md)
+                    the agent's tools as its dynamic tools (docs/chatgpt-subscription.md);
+                    engine_copilot.py the same on a GitHub Copilot plan (ENGINE=
+                    copilot-subscription) through GitHub's Copilot SDK
+                    (docs/copilot-subscription.md); engine_plan.py is what those two share
   llm_models.py     several models, added from the app (an API key, a plan's sign-in, a
                     local server's URL) beside .env's, tested, removed, and the one that
                     answers picked: Agent.use swaps it from the next turn; hub_models.py
@@ -516,7 +519,8 @@ folder, with `LOCATION_ENABLED`: `location.json`, `places.json`,
 broker's session, encrypted), `whisper/` (the speech model),
 `claude/` (Claude Code's own files with `ENGINE=subscription`), `engines/` (the program a
 subscription engine runs, fetched at the first start: engine_cli.py), `codex/` (Codex's own
-files and the ChatGPT login with `ENGINE=chatgpt-subscription`), `drive-trash/` (copies of
+files and the ChatGPT login with `ENGINE=chatgpt-subscription`), `copilot/` (the Copilot CLI's
+files and the GitHub login with `ENGINE=copilot-subscription`), `drive-trash/` (copies of
 what was deleted from a drive). docs/settings.md lists them for the user: add yours there.
 A feature that keeps a file follows the same pattern: written through a temporary file,
 mode 600, named by the code and never by what a client or a model sent. What must reach
@@ -598,6 +602,18 @@ allow one. Claude Code's `builtin` map to what runs nothing on the server: `WebS
 Codex's hosted search (`web_search="live"` and `webSearch` items, in that run only), `Read`
 of pictures to `localImage` input; anything else raises `SubscriptionUnavailable`. Its tests
 run `tests/fake_codex.py` in place of the app-server.
+
+`ENGINE=copilot-subscription` is the same on a GitHub Copilot plan, with no API behind it:
+`engine_copilot.CopilotEngine` drives the Copilot CLI through GitHub's SDK in its "empty" mode,
+with the agent's tools and only those (`custom:*`). Whatever Copilot does by itself (`ACTS`, a
+tool that ran elsewhere, a permission) kills it and turns the engine off: never allow one. A
+model that only asks for a tool it was not given ends the turn (`UnknownTool`), and pauses the
+plan at the third time within an hour. Both hold for every model of the sign-in (`_HOMES`). Its
+tests run
+the real SDK (in the `dev` extra) with `tests/fake_copilot.py` in place of the CLI;
+`tests/copilot_live.py` runs the real CLI against a stand-in model, by hand, before a bump of
+the pins. A plan signed in with a device code is one entry of `engines.SIGN_IN_PLANS`: the
+settings, the app's models and the sign-in read that table.
 
 ## Adding an outdoor activity
 

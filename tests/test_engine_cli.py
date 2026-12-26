@@ -8,6 +8,7 @@ import io
 import re
 import stat
 import tarfile
+import time
 from pathlib import Path
 
 import httpx
@@ -234,7 +235,7 @@ def test_the_pins_are_exact_and_on_the_vendors_own_host():
 
 def test_claude_code_is_pinned_to_the_version_the_pinned_sdk_was_released_with():
     pyproject = (ROOT / "pyproject.toml").read_text()
-    assert f'subscription = ["claude-agent-sdk=={engine_cli.CLAUDE_AGENT_SDK}"]' in pyproject
+    assert f'subscription = ["claude-agent-sdk=={engine_cli.CLAUDE_AGENT_SDK}", ' in pyproject
     try:
         from claude_agent_sdk._cli_version import __cli_version__
         from claude_agent_sdk._version import __version__
@@ -264,6 +265,24 @@ def test_codex_is_pinned_to_its_github_release_with_the_program_inside_checked_t
         "release-assets.githubusercontent.com",
         "objects.githubusercontent.com",
     }
+
+
+def test_copilot_is_pinned_for_every_platform_with_the_program_inside_checked_too():
+    from lineup_agent.engine_cli import CODEX, COPILOT
+
+    base = f"https://github.com/github/copilot-cli/releases/download/v{COPILOT.version}/copilot-"
+    assert {key: d.url.removeprefix(base) for key, d in COPILOT.downloads.items()} == {
+        "linux-x64": "linux-x64.tar.gz",
+        "linux-arm64": "linux-arm64.tar.gz",
+        "linux-x64-musl": "linuxmusl-x64.tar.gz",
+        "linux-arm64-musl": "linuxmusl-arm64.tar.gz",
+        "darwin-arm64": "darwin-arm64.tar.gz",
+        "darwin-x64": "darwin-x64.tar.gz",
+    }
+    sums = [s for d in COPILOT.downloads.values() for s in (d.sha256, d.program_sha256)]
+    assert len(set(sums)) == 12 and all(re.fullmatch(r"[0-9a-f]{64}", s) for s in sums)
+    assert all(d.member == "copilot" and d.size > 0 for d in COPILOT.downloads.values())
+    assert COPILOT.hosts == CODEX.hosts
 
 
 def load_pins():
@@ -422,6 +441,32 @@ async def test_the_program_installs_in_the_background_and_says_how_far_it_is(tmp
     program.start()
     await asyncio.sleep(0)
     assert calls == ["1.2.3"]
+
+
+async def test_a_program_only_being_checked_is_waited_for_a_download_is_not(tmp_path, monkeypatch):
+    def slow_install(cli, root):
+        time.sleep(0.2)
+        return root / "tool"
+
+    monkeypatch.setattr(engine_cli, "install", slow_install)
+    absent = Program(bare(), tmp_path)
+    started = time.monotonic()
+    await absent.settle()
+    assert not absent.ready and time.monotonic() - started < 0.15
+
+    there = tmp_path / "tool" / "1.2.3" / "tool"
+    there.parent.mkdir(parents=True)
+    there.write_bytes(PROGRAM)
+    installed = Program(bare(), tmp_path)
+    await installed.settle()
+    assert installed.ready
+
+    # Never longer than a few seconds.
+    monkeypatch.setattr(Program, "SETTLE_SECONDS", 0.01)
+    busy = Program(bare(), tmp_path)
+    await busy.settle()
+    assert not busy.ready
+    assert await busy.ensure()
 
 
 async def test_a_relative_data_dir_still_gives_a_path_runnable_from_another_folder(

@@ -10,9 +10,11 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import {
   modelsQuery,
+  needsSignIn,
   pickModel,
   removeModel,
   setBackgroundModel,
+  signInAccount,
   testModel,
   turnServerModel,
   type Model,
@@ -27,7 +29,7 @@ import { AssistantPage, AssistantProblem } from '../settings/AssistantParts';
 import { AddModelDialog } from './AddModelDialog';
 import { SignInDialog } from './SignInDialog';
 import { modelsCopy as copy } from './copy';
-import { modelsErrorText, testText } from './errors';
+import { modelsErrorText, shownTest, type Tested } from './errors';
 import { modelLine } from './names';
 import './models.css';
 
@@ -41,7 +43,7 @@ export function ModelsScreen() {
   const [removing, setRemoving] = useState<Model | null>(null);
   const [signingIn, setSigningIn] = useState<Model | null>(null);
   const [busy, setBusy] = useState<{ id: string; action: ModelAction } | null>(null);
-  const [tests, setTests] = useState<Record<string, { ok: boolean; text: string }>>({});
+  const [tests, setTests] = useState<Record<string, Tested>>({});
 
   const failed = (error: unknown) => toast.show({ text: modelsErrorText(error) });
   const store = (next: Models) => queryClient.setQueryData(modelsQuery(hub).queryKey, next);
@@ -62,7 +64,7 @@ export function ModelsScreen() {
     setBusy({ id: model.id, action: 'test' });
     try {
       const result = await testModel(hub, model.id);
-      setTests((current) => ({ ...current, [model.id]: { ok: result.ok, text: testText(result) } }));
+      setTests((current) => ({ ...current, [model.id]: shownTest(result, true) }));
     } catch (error) {
       failed(error);
     } finally {
@@ -149,7 +151,7 @@ export function ModelsScreen() {
             setAdding(false);
             toast.show({ text: copy.added });
             void queryClient.invalidateQueries({ queryKey: modelsQuery(hub).queryKey });
-            if (model.engine === 'chatgpt-subscription' && model.signed_in === false) setSigningIn(model);
+            if (needsSignIn(model)) setSigningIn(model);
           }}
         />
       ) : null}
@@ -226,14 +228,14 @@ function ModelCard({
   model: Model;
   busy: boolean;
   action: ModelAction | null;
-  test: { ok: boolean; text: string } | undefined;
+  test: Tested | undefined;
   onPick: () => void;
   onTest: () => void;
   onSignIn: () => void;
   onRemove: () => void;
   onTurn: (on: boolean) => void;
 }) {
-  const needsSignIn = model.engine === 'chatgpt-subscription' && model.signed_in === false;
+  const signedOut = needsSignIn(model);
   const server = model.source === 'server';
   return (
     <section className="models__model" aria-label={model.label} data-testid={`model-${model.id}`}>
@@ -246,13 +248,13 @@ function ModelCard({
         <span className="models__chips">
           {model.active ? <span className="chip models__chip models__chip--active">{copy.answering}</span> : null}
           {model.off ? <span className="chip models__chip">{copy.offChip}</span> : null}
-          {needsSignIn ? <span className="chip models__chip models__chip--attention">{copy.notSignedIn}</span> : null}
+          {signedOut ? <span className="chip models__chip models__chip--attention">{copy.notSignedIn}</span> : null}
         </span>
       </div>
       {server ? <p className="t-footnote t-secondary">{copy.serverSettings}</p> : null}
       {model.has_api_key && !server ? <p className="t-footnote t-secondary">{copy.keyKept}</p> : null}
       {test ? (
-        <p className={`t-footnote models__test${test.ok ? '' : ' models__test--failed'}`} role="status">
+        <p className={test.className} role="status">
           {test.text}
         </p>
       ) : null}
@@ -267,9 +269,9 @@ function ModelCard({
             {copy.turnOn}
           </PendingButton>
         ) : null}
-        {needsSignIn ? (
+        {signedOut ? (
           <button type="button" className="button" onClick={onSignIn} disabled={busy}>
-            {copy.signIn}
+            {copy.signIn(signInAccount(model.engine) ?? model.provider_name)}
           </button>
         ) : null}
         <PendingButton onClick={onTest} pending={action === 'test'} expecting="seconds" disabled={busy && action !== 'test'}>

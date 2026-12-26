@@ -177,6 +177,9 @@ struct MockDatabase: Sendable {
                 defaultModel: "claude-sonnet-5-6"),
             ModelProvider(id: "openai", name: "OpenAI", engines: [.api, .chatGPTPlan]),
             ModelProvider(id: "mistral", name: "Mistral"),
+            ModelProvider(id: "opencode", name: "OpenCode"),
+            ModelProvider(
+                id: "github-copilot", name: "GitHub Copilot", engines: [.copilotPlan], needsKey: false, modelRequired: false),
             ModelProvider(id: "ollama", name: "Ollama", needsKey: false, local: true, defaultURL: "http://localhost:11434/v1"),
         ],
         models: [

@@ -1,6 +1,6 @@
 ---
 source: docs/setup.md
-source-sha256: 75e3defdcde4ed47ef9a25356288a9cba1e37ddb2594a2558e897c676ac3b4f1
+source-sha256: 28401cc772d868d4c676e495126b8b202770d6a6b7cef5b92df74ff17dbca42f
 ---
 
 # L'installation, pas à pas
@@ -49,7 +49,7 @@ ordre que cette page, et [settings.md](../settings.md) en est le tableau de réf
 | Étape | Choix |
 |---|---|
 | [1. Où il tourne](#1-où-il-tourne) | un ordinateur ou un serveur à la maison, un Raspberry Pi ou un NAS, un VPS ; avec Docker ou en Python seul |
-| [2. Le modèle](#2-le-modèle) | Claude (clé d'API, ou votre abonnement Claude), OpenAI (clé d'API, ou votre abonnement ChatGPT), Mistral, Gemini, Groq, OpenRouter, un modèle local (Ollama, LM Studio), tout serveur compatible OpenAI |
+| [2. Le modèle](#2-le-modèle) | Claude (clé d'API, ou votre abonnement Claude), OpenAI (clé d'API, ou votre abonnement ChatGPT), votre abonnement GitHub Copilot, Mistral, Gemini, Groq, OpenRouter, OpenCode, un modèle local (Ollama, LM Studio), tout serveur compatible OpenAI |
 | [3. La maison](#3-la-maison) | où vous habitez ; la maison pilotée par les appareils directement (sans box en plus), par Home Assistant, les deux, ou aucun |
 | [4. Joindre l'agent](#4-joindre-lagent) | cette machine seulement, le réseau de la maison, Tailscale, Tailscale Funnel, Cloudflare Tunnel, votre propre domaine (Caddy, Traefik, un autre proxy) |
 | [5. Lui parler](#5-lui-parler) | Siri, Home Assistant Assist, Google Home, Alexa, la discussion de l'app Lineup, WhatsApp, Telegram, les notifications push, un planificateur, votre propre client |
@@ -130,7 +130,7 @@ LINEUP_IMAGE_TAG=1.2.3
 La commande devient `scripts/dc up -d` : l'agent est téléchargé au lieu d'être construit.
 Attention :
 
-- L'image a les documents, Claude sur votre abonnement et le pilote du navigateur distant
+- L'image a les documents, Claude ou GitHub Copilot sur votre abonnement et le pilote du navigateur distant
   (`EXTRAS=documents,subscription,browser`, pas de `SYSTEM_PACKAGES`). Pour les messages vocaux,
   les bibliothèques des appareils de la maison, iCloud, les placements ou `adb`, la
   variante `full` a toutes les parties : `AGENT_VARIANT=full` (l'assistant d'installation
@@ -154,10 +154,12 @@ ainsi que l'agent lit un agenda ou allume une lumière.
 | Claude, votre abonnement Claude | `LLM_PROVIDER=anthropic`, `ENGINE=subscription`, `CLAUDE_CODE_OAUTH_TOKEN=`, `EXTRAS=documents,subscription` | Seulement dans la limite des conditions d'Anthropic ; quelques secondes de plus par réponse. Voir plus bas. |
 | OpenAI | `LLM_PROVIDER=openai`, `LLM_API_KEY=`, `LLM_MODEL=` | |
 | OpenAI, votre abonnement ChatGPT | `LLM_PROVIDER=openai`, `ENGINE=chatgpt-subscription` | Pas de facture d'API ; quelques secondes de plus par réponse ; vous vous connectez depuis la discussion. [chatgpt-subscription.md](chatgpt-subscription.md). |
+| GitHub Copilot, votre abonnement Copilot | `LLM_PROVIDER=github-copilot`, `ENGINE=copilot-subscription`, `EXTRAS=documents,subscription` | Pas de clé ; quelques secondes de plus par réponse ; vous vous connectez depuis la discussion. GitHub peut entraîner ses modèles sur vos échanges, sauf si vous le désactivez. [copilot-subscription.md](copilot-subscription.md). |
 | Mistral | `LLM_PROVIDER=mistral`, `LLM_API_KEY=`, `LLM_MODEL=` | |
 | Google Gemini | `LLM_PROVIDER=gemini`, `LLM_API_KEY=`, `LLM_MODEL=` | Par le point d'accès de Google compatible OpenAI. |
 | Groq | `LLM_PROVIDER=groq`, `LLM_API_KEY=`, `LLM_MODEL=` | |
 | OpenRouter | `LLM_PROVIDER=openrouter`, `LLM_API_KEY=`, `LLM_MODEL=vendor/model` | Beaucoup de modèles derrière une seule clé. |
+| OpenCode | `LLM_PROVIDER=opencode`, `LLM_API_KEY=`, `LLM_MODEL=` | Beaucoup de modèles sur le crédit de votre compte OpenCode, jamais son abonnement Go. [models.md](../models.md#opencode). |
 | Ollama (local) | `LLM_PROVIDER=ollama`, `LLM_MODEL=` | Pas de clé, rien ne quitte la machine. Voir plus bas. |
 | LM Studio (local) | `LLM_PROVIDER=lmstudio`, `LLM_MODEL=` | Lancez d'abord le serveur de LM Studio. |
 | Tout autre serveur | `LLM_PROVIDER=openai-compatible`, `LLM_BASE_URL=http://.../v1`, `LLM_MODEL=` | llama.cpp, vLLM, LocalAI, la passerelle d'une entreprise. Une clé seulement s'il en demande une. |
@@ -165,9 +167,11 @@ ainsi que l'agent lit un agenda ou allume une lumière.
 C'est le modèle propre au serveur. Avec le hub, d'autres peuvent être ajoutés plus tard
 depuis l'app Lineup et choisis là, sans toucher à `.env` ([models.md](../models.md)).
 
-**Vous n'avez qu'un compte d'outil de code** (Cursor, GitHub Copilot, OpenCode, Gemini
-CLI) : ce n'est pas un modèle pour l'assistant, qui n'a aucun moyen de répondre par lui. Deux
-façons de commencer sans payer : une clé Gemini de
+**Vous n'avez qu'un compte d'outil de code** : GitHub Copilot et OpenCode conviennent, comme
+ci-dessus. La connexion de Gemini CLI, non, Google interdit à un autre logiciel de s'en servir :
+prenez une clé de Google AI Studio. Celle de Cursor non plus, Cursor n'ayant pas d'API pour ses
+modèles : prenez une des clés ci-dessus, ou Ollama. Deux façons de commencer sans payer : une
+clé Gemini de
 [Google AI Studio](https://aistudio.google.com), qui a une offre gratuite (Google peut
 utiliser ce qu'une clé gratuite envoie : lisez ses conditions), ou votre propre modèle avec
 Ollama, sur une machine qui a la mémoire pour.

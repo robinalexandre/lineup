@@ -1,6 +1,6 @@
 ---
 source: docs/subscription.md
-source-sha256: cb0d328627bbc2c28e2ac9b33d0a8346cfc6751dc55c0ba200b8fc7923cdc27d
+source-sha256: 29340b306dfe843a94d182255f8dcd6cc262cfb4ceda5659c49f150339b2354c
 ---
 
 # Claude avec votre abonnement Claude
@@ -145,7 +145,8 @@ quelques secondes de silence avant chaque réponse ne vous gênent pas.
 - toute erreur (Claude Code absent ou en échec) : laissé de côté pendant cinq minutes.
 
 Un échange n'est jamais fait deux fois : si l'abonnement échoue alors qu'un des outils de
-l'agent a déjà tourné, cette demande échoue plutôt que de recommencer sur l'API.
+l'agent a déjà tourné, la réponse le dit plutôt que de recommencer sur l'API, et la conversation
+garde ce qui a été fait : redemander ne le refait pas.
 
 **Sans clé d'API** : l'abonnement répond pour tous les affichages, et rien ne peut prendre
 le relais. Une photo ou un PDF que vous envoyez est lu par l'outil Read de Claude Code, sur

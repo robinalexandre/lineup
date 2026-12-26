@@ -15,6 +15,7 @@
         ["secrets", "Secrets", "Secrets"],
         ["subscription", "Claude subscription", "Abonnement Claude"],
         ["chatgpt-subscription", "ChatGPT subscription", "Abonnement ChatGPT"],
+        ["copilot-subscription", "GitHub Copilot subscription", "Abonnement GitHub Copilot"],
         ["models", "Several models", "Plusieurs modèles"]
       ]
     },

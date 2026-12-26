@@ -155,6 +155,6 @@ a Claude plan and nothing more (the whole comparison, the coder included:
 - `I couldn't start the ChatGPT sign-in`: device code sign-in is not allowed on your account
   (step 1), or Codex could not reach OpenAI.
 - `Engine unavailable, the API takes this turn: ...` in the log: the reason follows (a usage
-  limit, a sign-in that no longer works: the next message gets a new code).
+  limit, an error). A sign-in that no longer works gets a new code in the reply.
 - `Codex is signed in with apiKey, not a ChatGPT plan`: something put an API key login in
   `DATA_DIR/codex`; delete `auth.json` there and restart.

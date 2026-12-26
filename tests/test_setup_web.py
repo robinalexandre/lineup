@@ -641,6 +641,20 @@ def test_the_chatgpt_plan_takes_no_secret_on_the_page():
     assert wizard.CHATGPT in web.COMPOSE_ONLY_PROVIDERS
 
 
+def test_the_copilot_plan_takes_no_secret_either_and_forgets_a_key_typed_before():
+    env = web.build_env(
+        {"model": {"provider": wizard.COPILOT, "api_key": "typed-for-another"}}, address=ADDRESS
+    )
+    assert (env["LLM_PROVIDER"], env["ENGINE"]) == ("github-copilot", "copilot-subscription")
+    assert not {"LLM_API_KEY", "LLM_MODEL", "SUBSCRIPTION_MODEL"} & set(env)
+    assert "subscription" in env["EXTRAS"]
+    env = web.build_env(
+        {"model": {"provider": wizard.COPILOT, "model": "gpt-plan"}}, address=ADDRESS
+    )
+    assert env["SUBSCRIPTION_MODEL"] == "gpt-plan"
+    assert wizard.COPILOT in web.COMPOSE_ONLY_PROVIDERS
+
+
 @pytest.mark.parametrize(
     ("model", "field"),
     [

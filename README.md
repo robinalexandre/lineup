@@ -131,7 +131,7 @@ model costs, what leaves your server, the hardware and platforms it runs on.
 Everything is off until you configure it, and the assistant only knows about what is on.
 
 <!-- features:start -->
-325 features in 18 categories, each in a line here:
+326 features in 18 categories, each in a line here:
 
 - **It gets to know you** (13): Over time it learns how you live and work, does more before you ask and asks you less: a thought each morning, habits it checks against what you really did, ideas, small jobs it offers to do by itself once you keep saying yes, a portrait of you that you read and adopt or drop. All of it stays on your computer.<br><img src="docs/images/features/learns.webp" width="420" alt="It gets to know you">
 - **It remembers, and you see it all** (16): It remembers what you tell it, keeps track of your past conversations and searches your own notes before it says it doesn't know. Everything it knows sits in files you can read and tidy, and in the app as a map.<br><img src="docs/images/features/memory.webp" width="420" alt="It remembers, and you see it all">
@@ -150,9 +150,9 @@ Everything is off until you configure it, and the assistant only knows about wha
 - **Money** (9): Your investments, read-only, Qonto and its paperwork, your rentals, and any bank or accounting tool that has an MCP server.
 - **Apps & services** (4): Apple Notes and the iCloud login, any service with an MCP server.
 - **Security** (13): Enforced in the code, whatever the model is told: what it reads can't make it act, every write is shown first, word for word, and locks, deletes and the outside world wait for your yes.<br><img src="docs/images/features/security.webp" width="420" alt="Security">
-- **Self-hosting** (21): A wizard, the AI model you choose, Docker anywhere, Tailscale or your own domain, secrets in Doppler, updates and backups in one command.
+- **Self-hosting** (22): A wizard, the AI model you choose, Docker anywhere, Tailscale or your own domain, secrets in Doppler, updates and backups in one command.
 
-**[All 325 features, one line each](docs/features.md)**, also on [lineup-agent.tech](https://lineup-agent.tech/en/features/).
+**[All 326 features, one line each](docs/features.md)**, also on [lineup-agent.tech](https://lineup-agent.tech/en/features/).
 <!-- features:end -->
 
 The native app for iPhone, iPad and Mac is
@@ -289,7 +289,7 @@ Environment variables, usually in `.env`. The wizard writes the common ones,
 | Setting | Default | What it does |
 |---|---|---|
 | `AGENT_API_TOKEN` | required | Bearer token every client sends. |
-| `LLM_PROVIDER` | `anthropic` | `anthropic`, `openai`, `mistral`, `gemini`, `groq`, `openrouter`, `ollama`, `lmstudio`, `openai-compatible`. |
+| `LLM_PROVIDER` | `anthropic` | `anthropic`, `openai`, `mistral`, `gemini`, `groq`, `openrouter`, `opencode`, `github-copilot`, `ollama`, `lmstudio`, `openai-compatible`. |
 | `LLM_API_KEY` | required, except local servers and a subscription | The provider's key. |
 | `LLM_MODEL` | `claude-sonnet-5-6` with Anthropic, else required | It must support tool calling. |
 | `LLM_BASE_URL` | the provider's | An OpenAI-compatible server's address. |
@@ -344,9 +344,10 @@ with your hub as in [hub.md](docs/hub.md#pairing-the-first-device).
 The agent loop and the tools speak one message format and call the model through a small
 interface (`LLMClient` in `llm.py`). Two clients are shipped: **Anthropic**, and
 **OpenAI-compatible** for every server that speaks the Chat Completions API (OpenAI,
-Mistral, Gemini, Groq, OpenRouter, Ollama, LM Studio, llama.cpp, vLLM, a gateway). With
-`ENGINE=subscription`, Claude Code answers on your Claude plan through the same tools and
-rules; with `ENGINE=chatgpt-subscription`, Codex on your ChatGPT plan. A provider with another API is one class ([AGENTS.md](AGENTS.md)).
+Mistral, Gemini, Groq, OpenRouter, OpenCode, Ollama, LM Studio, llama.cpp, vLLM, a gateway).
+With `ENGINE=subscription`, Claude Code answers on your Claude plan through the same tools and
+rules; with `ENGINE=chatgpt-subscription`, Codex on your ChatGPT plan; with
+`ENGINE=copilot-subscription`, your GitHub Copilot plan. A provider with another API is one class ([AGENTS.md](AGENTS.md)).
 With the hub, more models are added from the Lineup app and the one that answers is picked
 there, from the next message on ([models.md](docs/models.md)).
 

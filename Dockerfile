@@ -17,9 +17,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 # Always installed: "crypt" (git-crypt repositories) and "hub" (the Lineup app's pushes
 # straight to Apple). Optional parts of the agent (pyproject.toml): "documents" for PDFs, forms and drawings.
 # Add "video" for MP4 animations (some 40 MB more): --build-arg EXTRAS=documents,video.
-# Add "subscription" for Claude on a Claude plan (docs/subscription.md): the Agent SDK
-# only, under 1 MB; Claude Code itself is fetched at the first start into the data volume,
-# pinned and checked (engine_cli.py): EXTRAS=documents,subscription.
+# Add "subscription" for Claude on a Claude plan (docs/subscription.md) or GitHub Copilot on a
+# Copilot plan (docs/copilot-subscription.md): their SDKs only, under 10 MB; Claude Code or the
+# Copilot CLI itself is fetched at the first start into the data volume, pinned and checked
+# (engine_cli.py): EXTRAS=documents,subscription.
 # "voice" transcribes the voice messages sent in a chat (docs/chat.md).
 # Add "investments" for a Trade Republic portfolio, read-only (docs/investments.md).
 # Empty for the smallest image: --build-arg EXTRAS= --build-arg FONT_PACKAGES=

@@ -18,6 +18,32 @@ LANGUAGES = ("fr", "es", "zh")
 
 # English -> (fr, es, zh). Keep "{}" where the English has a value.
 MESSAGES: dict[str, tuple[str, str, str]] = {
+    # The test of a model: what its provider answered (§36).
+    "This key isn't accepted.": (
+        "Cette clé n'est pas acceptée.",
+        "Esta clave no se acepta.",
+        "此密钥未被接受。",
+    ),
+    "The provider answered {}.": (
+        "Le fournisseur a répondu {}.",
+        "El proveedor ha respondido {}.",
+        "提供商返回了 {}。",
+    ),
+    "This key isn't accepted. The provider says: {}": (
+        "Cette clé n'est pas acceptée. Le fournisseur dit : {}",
+        "Esta clave no se acepta. El proveedor dice: {}",
+        "此密钥未被接受。提供商的说明：{}",
+    ),
+    "The provider answered {}. It says: {}": (
+        "Le fournisseur a répondu {}. Il dit : {}",
+        "El proveedor ha respondido {}. Dice: {}",
+        "提供商返回了 {}。它的说明：{}",
+    ),
+    "The model server can't be reached: {}": (
+        "Le serveur du modèle est injoignable : {}",
+        "No se puede contactar con el servidor del modelo: {}",
+        "无法连接到模型服务器：{}",
+    ),
     # Asking a computer to run what the hub signs (§6.2).
     "for is a computer's sync name, such as mac.": (
         "for est le nom de synchro d'un ordinateur, comme mac.",

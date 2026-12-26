@@ -27,7 +27,7 @@ from lineup_agent.llm import LLMError, OpenAICompatibleClient
 from lineup_agent.prompts import PromptConfig
 from lineup_agent.setup_token import SetupToken
 from lineup_agent.sign_in_watch import CoderToken, Secret, SignInWatch, TokenLogin
-from lineup_agent.sign_ins import CHATGPT, ClaudeTokens, Refusals, fingerprint
+from lineup_agent.sign_ins import CHATGPT, COPILOT, ClaudeTokens, Refusals, fingerprint
 from lineup_agent.tools import ToolError, ToolRegistry
 
 OLD = "sk-ant-oat01-" + "o" * 60
@@ -321,12 +321,13 @@ async def test_refusals_are_told_once_they_last_and_again_if_they_come_back(tmp_
     for name in (OLD, "sk-app", "sk-env", "sk-only-tested-in-the-app"):
         watched.refused.refused(fingerprint(name))
     watched.refused.refused(CHATGPT)
+    watched.refused.refused(COPILOT)
     told = await watched.once()
-    assert len(told) == 4
+    assert len(told) == 5
     assert "Claude no longer accepts" in told[0]
     assert "Mistral" in told[1] and "remove it" in told[1]
     assert "OpenAI" in told[2] and "LLM_API_KEY" in told[2]
-    assert "ChatGPT" in told[3]
+    assert "signed out of ChatGPT" in told[3] and "signed out of GitHub Copilot" in told[4]
     assert not any("sk-" in text for text in told)
     assert await watched.once() == []
 

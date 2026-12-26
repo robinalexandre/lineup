@@ -39,6 +39,7 @@ from lineup_agent.llm import (
     CUSTOM,
     DEFAULT_ANTHROPIC_MODEL,
     DEFAULT_ANTHROPIC_SEARCH_MODEL,
+    GITHUB_COPILOT,
     PROVIDERS,
     SEARCH_APIS,
     WEB_SEARCH_PROVIDERS,
@@ -47,8 +48,15 @@ from lineup_agent.llm import (
 from lineup_agent.speech import DEFAULT_MODEL, DEFAULT_VOICE_ID
 
 CsvList = Annotated[list[str], NoDecode]
-# ENGINE's value for Codex on a ChatGPT plan (docs/chatgpt-subscription.md).
+# ENGINE's values for the plans signed in with a code, from the chat or the app: Codex on a
+# ChatGPT plan (docs/chatgpt-subscription.md), Copilot on a GitHub Copilot plan
+# (docs/copilot-subscription.md). engines.SIGN_IN_PLANS runs them.
 CHATGPT_ENGINE = "chatgpt-subscription"
+COPILOT_ENGINE = "copilot-subscription"
+SIGN_IN_ENGINES = {
+    CHATGPT_ENGINE: ("Codex on a ChatGPT plan", "openai"),
+    COPILOT_ENGINE: ("Copilot on a GitHub Copilot plan", GITHUB_COPILOT),
+}
 # Same rule as tools.ridexp.ID_PATTERN: the id goes into RideXP API paths and links.
 RideXPId = Annotated[str, Field(pattern=r"^[0-9A-Za-z_-]{1,64}$")]
 
@@ -493,7 +501,8 @@ class Settings(BaseSettings):
 
     # --- Language model ----------------------------------------------------------------
     # anthropic, one of the Chat Completions endpoints known by name (openai, mistral, groq,
-    # openrouter, gemini, ollama, lmstudio), or openai-compatible with LLM_BASE_URL.
+    # openrouter, gemini, opencode, ollama, lmstudio), openai-compatible with LLM_BASE_URL, or
+    # github-copilot with ENGINE=copilot-subscription.
     llm_provider: str = ANTHROPIC
     # Not needed by a local server (ollama, lmstudio, openai-compatible).
     llm_api_key: SecretStr | None = Field(
@@ -522,7 +531,10 @@ class Settings(BaseSettings):
     # "chatgpt-subscription", only with LLM_PROVIDER=openai: Codex on the user's ChatGPT
     # plan (docs/chatgpt-subscription.md), signed in from the chat with a device code; the
     # same SUBSCRIPTION_MODEL, SUBSCRIPTION_DISPLAYS and API key rules.
-    engine: Literal["api", "subscription", "chatgpt-subscription"] = "api"
+    # "copilot-subscription", only with LLM_PROVIDER=github-copilot: Copilot on the user's
+    # GitHub Copilot plan (docs/copilot-subscription.md), signed in the same way. It has no
+    # API to fall back on: the plan answers everything.
+    engine: Literal["api", "subscription", "chatgpt-subscription", "copilot-subscription"] = "api"
     # The token `claude setup-token` prints (valid a year).
     claude_code_oauth_token: SecretStr | None = None
     # Empty: LLM_MODEL.
@@ -1874,9 +1886,13 @@ class Settings(BaseSettings):
         return self.engine == CHATGPT_ENGINE
 
     @property
+    def copilot_enabled(self) -> bool:
+        return self.engine == COPILOT_ENGINE
+
+    @property
     def plan_enabled(self) -> bool:
-        """A plan answers instead of the API: Claude's or ChatGPT's."""
-        return self.subscription_enabled or self.chatgpt_enabled
+        """A plan answers instead of the API: Claude's, ChatGPT's or GitHub Copilot's."""
+        return self.subscription_enabled or self.engine in SIGN_IN_ENGINES
 
     @property
     def drive_ocr_enabled(self) -> bool:
@@ -1903,13 +1919,19 @@ class Settings(BaseSettings):
                 raise ValueError(
                     "ENGINE=subscription needs CLAUDE_CODE_OAUTH_TOKEN (run `claude setup-token`)"
                 )
-        elif self.engine == CHATGPT_ENGINE:
-            # Checked first too: with it, OpenAI needs no API key.
-            if self.llm_provider != "openai":
+        elif self.engine in SIGN_IN_ENGINES:
+            # Checked first too: with them, no API key is needed.
+            what, provider = SIGN_IN_ENGINES[self.engine]
+            if self.llm_provider != provider:
                 raise ValueError(
-                    "ENGINE=chatgpt-subscription is Codex on a ChatGPT plan: it needs "
-                    f"LLM_PROVIDER=openai, not {self.llm_provider}"
+                    f"ENGINE={self.engine} is {what}: it needs LLM_PROVIDER={provider}, "
+                    f"not {self.llm_provider}"
                 )
+        elif self.llm_provider == GITHUB_COPILOT:
+            raise ValueError(
+                "LLM_PROVIDER=github-copilot is a GitHub Copilot plan, which has no API: it "
+                f"needs ENGINE={COPILOT_ENGINE}"
+            )
         elif needs_key(self.llm_provider) and self.llm_api_key is None:
             raise ValueError(f"LLM_PROVIDER={self.llm_provider} needs LLM_API_KEY")
         if self.engine != "api":
@@ -1921,8 +1943,13 @@ class Settings(BaseSettings):
                 )
         if self.llm_provider == CUSTOM and not self.llm_base_url:
             raise ValueError("LLM_PROVIDER=openai-compatible needs LLM_BASE_URL")
-        # On a ChatGPT plan alone, no model is needed: Codex picks the plan's own default.
-        plan_alone = self.engine == CHATGPT_ENGINE and self.llm_api_key is None
+        if self.copilot_enabled and (self.llm_api_key is not None or self.llm_base_url):
+            raise ValueError(
+                f"ENGINE={COPILOT_ENGINE} answers on the GitHub Copilot plan alone: remove "
+                "LLM_API_KEY and LLM_BASE_URL"
+            )
+        # On such a plan alone, no model is needed: Codex and Copilot pick the plan's default.
+        plan_alone = self.engine in SIGN_IN_ENGINES and self.llm_api_key is None
         if not self.llm_model and not plan_alone:
             if self.llm_provider != ANTHROPIC:
                 raise ValueError(f"set LLM_MODEL to a model of {self.llm_provider}")

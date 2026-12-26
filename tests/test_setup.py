@@ -1145,6 +1145,27 @@ def test_chatgpt_on_a_plan_asks_no_secret_and_names_no_model_without_a_key(tmp_p
     assert queue == [] and "CODE_EXECUTION_ENABLED" not in env
 
 
+def test_github_copilot_asks_no_secret_and_says_what_the_user_must_know(tmp_path):
+    answers = essentials(model=("github-copilot", ""))
+    env, output = run_with(tmp_path, answers, [])
+    assert (env["LLM_PROVIDER"], env["ENGINE"]) == ("github-copilot", "copilot-subscription")
+    assert not {"LLM_API_KEY", "LLM_MODEL", "SUBSCRIPTION_MODEL"} & set(env)
+    # GitHub's SDK comes with the extra; the Copilot CLI is fetched at the first start.
+    assert "subscription" in env["EXTRAS"].split(",") and "Still empty" not in output
+    said = " ".join(output.split())
+    assert "uses your plan's allowance" in said
+    assert "may train its models" in said and "https://github.com/settings/copilot" in said
+    env, _ = run_with(tmp_path / "model", essentials(model=("github-copilot", "gpt-plan")), [])
+    assert env["SUBSCRIPTION_MODEL"] == "gpt-plan"
+
+
+def test_opencode_takes_the_account_s_key_and_never_the_go_plan(tmp_path):
+    answers = essentials(model=("opencode", "kimi-test"))
+    env, output = run_with(tmp_path, answers, ["oc_sk_1"])
+    assert (env["LLM_PROVIDER"], env["LLM_API_KEY"]) == ("opencode", "oc_sk_1")
+    assert env["LLM_MODEL"] == "kimi-test" and "Go subscription is for coding agents" in output
+
+
 def test_alerts_are_offered_only_with_a_push_and_for_what_can_be_judged():
     from lineup_agent.config import LIVE_WIND_SOURCES
 
@@ -1373,12 +1394,14 @@ def test_the_search_question_offers_the_provider_s_own_and_a_plan_needs_none():
     assert "Codex searches" in ask(env, []) and "WEB_SEARCH_BACKEND" not in env
 
 
-def test_a_coding_tool_s_sign_in_alone_is_said_not_to_be_enough(tmp_path):
+def test_the_sign_ins_that_cannot_be_used_are_said_with_what_to_take_instead(tmp_path):
     _, output = run_with(tmp_path, essentials(), ["key"])
-    assert "Cursor, Copilot, OpenCode, Gemini CLI" in output and "aistudio.google.com" in output
+    assert "Gemini CLI login can't be used" in output and "aistudio.google.com" in output
+    assert "Cursor login can't be used" in output
     strings = json.loads((ROOT / "scripts/setup_web/strings.json").read_text())
     for language, words in strings.items():
-        assert "Gemini CLI" in words["model_text"] and "Ollama" in words["model_text"], language
+        for name in ("Gemini CLI", "Google AI Studio", "Cursor", "Ollama", "GitHub Copilot"):
+            assert name in words["model_text"], (language, name)
 
 
 def test_coding_jobs_need_a_chat_or_a_push_for_their_reports(monkeypatch):

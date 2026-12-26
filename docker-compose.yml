@@ -15,7 +15,8 @@ services:
         # Optional parts of the agent (the Dockerfile's EXTRAS). In .env, e.g.
         # EXTRAS=documents,devices adds the libraries of some home devices
         # (docs/home-devices.md), EXTRAS=documents,subscription Claude Code for a
-        # Claude subscription (docs/subscription.md).
+        # Claude subscription (docs/subscription.md) or Copilot for a GitHub Copilot one
+        # (docs/copilot-subscription.md).
         # EXTRAS=documents,icloud is Apple Reminders, Notes and Find My (docs/apple.md).
         EXTRAS: "${EXTRAS:-documents}"
         # Debian packages a feature needs, e.g. SYSTEM_PACKAGES=adb for the TV navigator.

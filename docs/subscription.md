@@ -129,7 +129,8 @@ seconds of silence before each answer are fine for you.
 - any error (Claude Code missing or failing): left alone for five minutes.
 
 A turn is never done twice: if the subscription fails after one of the agent's tools
-already ran, that request fails rather than start again on the API.
+already ran, the reply says so rather than start again on the API, and the conversation keeps
+what was done, so that asking again doesn't do it twice.
 
 **Without an API key**: the subscription answers every display, and there is nothing to
 take over. A photo or a PDF you send is read by Claude Code's Read, on that file only.

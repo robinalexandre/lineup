@@ -1,4 +1,4 @@
-"""The programs a subscription engine runs (Claude Code, Codex) and those of the coder
+"""The programs a subscription engine runs (Claude Code, Codex, Copilot) and those of the coder
 (Codex, OpenCode), fetched at the agent's first start, or at a first job, into
 DATA_DIR/engines/<name>/<version>/ instead of being baked into the image.
 
@@ -293,6 +293,70 @@ OPENCODE = _opencode(
 )
 
 
+def _copilot(version: str, pins: dict[str, tuple[str, int, str]]) -> Cli:
+    """pins: per vendor target, the archive's SHA-256 (the release's SHA256SUMS.txt, GitHub's
+    own digest of the asset too), its size, and the SHA-256 of the program inside."""
+    base = f"https://github.com/github/copilot-cli/releases/download/v{version}"
+
+    def key(target: str) -> str:
+        system, _, arch = target.partition("-")
+        return f"linux-{arch}-musl" if system == "linuxmusl" else target
+
+    return Cli(
+        name="copilot",
+        label="GitHub Copilot",
+        version=version,
+        program="copilot",
+        hosts=CODEX.hosts,
+        downloads={
+            key(target): Download(f"{base}/copilot-{target}.tar.gz", *pin, member="copilot")
+            for target, pin in pins.items()
+        },
+    )
+
+
+# The SDK the "subscription" extra pins (pyproject.toml), and the Copilot CLI it was released
+# for (its _cli_version.py): the two are bumped together.
+# https://github.com/github/copilot-cli/releases/tag/v<version>; scripts/engine_pins.py prints
+# a new pin, and what to check in engine_copilot.py before taking it.
+COPILOT_SDK = "2.0.16"
+COPILOT = _copilot(
+    "1.0.129",
+    {
+        "linux-x64": (
+            "b505a3226876543e5f24a20fe00916b80ece8d349a78e7ab6d37dcb368bddf87",
+            188981323,
+            "d1eadd609a339dfd7131a677b375885dee1eeedf27fffe93c06a40d1db0a5bb3",
+        ),
+        "linux-arm64": (
+            "cf54443fc1a324fa72eb1a5a94f22f622252b54bf43af7c9d8e892f155ea6701",
+            182604262,
+            "c32e59c1b1b881c8110b4fd6a80d3cb0069374a5f21741fb6e0fe75fa8016d71",
+        ),
+        "linuxmusl-x64": (
+            "e89a2420568d3596f476c25b6093ff9fce313635bb0c38c2be1f82872f4646c3",
+            191757564,
+            "3480683d79e3ccf6cc29e2a86c57ae1a4e90c438a83af5e6d9b383c910e4638e",
+        ),
+        "linuxmusl-arm64": (
+            "0fb981542876c915b352628fdee195b1992b487d8baa4d1435ce792f6c2913ea",
+            176527702,
+            "c04c6176e669f55b2a9577606d52d0fd284d4248a671987bab8796ad3df9b752",
+        ),
+        "darwin-arm64": (
+            "27bfe735803d9b3aabfe1d56a56467e25b651314219c57f7c4657742d6cf1397",
+            172653518,
+            "cb3ed7c1687351480be40134599f4802a7b3823e1a9e594747ce7a383a269b06",
+        ),
+        "darwin-x64": (
+            "43244295147a8cd36826374d5869d2b81bbf54feab27632fc54ac0dc0c6dc4db",
+            181439134,
+            "28a6504779f9f9c35c6c0f184520121e3889558c518d54e0504ff9b29a18e2aa",
+        ),
+    },
+)
+
+
 def platform_key() -> str:
     """This machine as the vendors name their builds: linux-x64, linux-arm64-musl,
     darwin-arm64..."""
@@ -459,6 +523,7 @@ class Program:
     RETRY_SECONDS; a checksum that doesn't match is not, until the agent restarts."""
 
     RETRY_SECONDS = 600
+    SETTLE_SECONDS = 8
 
     def __init__(self, cli: Cli, root: Path, clock: Callable[[], float] = time.monotonic) -> None:
         self.cli = cli
@@ -485,6 +550,15 @@ class Program:
         if self.state == "failed" and (self._retry_at is None or self._clock() < self._retry_at):
             return
         self._task = asyncio.get_running_loop().create_task(self.ensure())
+
+    async def settle(self) -> None:
+        """Waits a little for a program installed already, which is only being checked: a
+        download is not worth waiting for."""
+        target = self.root / self.cli.name / self.cli.version / self.cli.program
+        if self.path is None and target.is_file():
+            self.start()
+            if self._task is not None:
+                await asyncio.wait({self._task}, timeout=self.SETTLE_SECONDS)
 
     async def stop(self) -> None:
         if self._task is not None and not self._task.done():

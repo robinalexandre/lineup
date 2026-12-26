@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 
-from lineup_agent import engine_codex
+from lineup_agent import engine_codex, engine_plan
 from lineup_agent.engine import (
     LIMIT_PAUSE_SECONDS,
     EngineNeedsLogin,
@@ -68,7 +68,7 @@ def make(tmp_path: Path, scenario: dict[str, Any], *, signed_in: bool = True, **
     (home / "fake-models.json").write_text(json.dumps(MODELS))
     if signed_in:
         (home / "auth.json").write_text("{}")
-    engine_codex._LOGINS.clear()
+    engine_plan.LOGINS.clear()
     return CodexEngine(
         model=kwargs.pop("model", "gpt-test"),
         home=home,
@@ -311,7 +311,7 @@ async def test_without_a_sign_in_the_user_gets_a_device_code(tmp_path):
     assert again.value.code == "ABCD-1234"
     assert len(requests(tmp_path, "account/login/start")) == 1
     assert requests(tmp_path, "account/login/start")[0]["params"] == {"type": "chatgptDeviceCode"}
-    for task in [login.task for login in engine_codex._LOGINS.values()]:
+    for task in [login.task for login in engine_plan.LOGINS.values()]:
         task.cancel()
 
 
@@ -327,7 +327,7 @@ async def test_once_signed_in_the_login_is_kept_on_the_server_only(tmp_path):
     )
     with pytest.raises(EngineNeedsLogin):
         await engine.complete("s", "Hi")
-    login = next(iter(engine_codex._LOGINS.values()))
+    login = next(iter(engine_plan.LOGINS.values()))
     await login.task
     auth = tmp_path / "codex" / "auth.json"
     assert auth.exists() and oct(auth.stat().st_mode & 0o777) == "0o600"
@@ -352,7 +352,7 @@ async def test_a_relative_data_folder_signs_in_and_answers(tmp_path, monkeypatch
     )
     login = await engine.sign_in()
     assert login.code == "WXYZ", login.error
-    await next(iter(engine_codex._LOGINS.values())).task
+    await next(iter(engine_plan.LOGINS.values())).task
     assert await engine.complete("s", "Hi") == "Signed in."
 
 
@@ -375,7 +375,7 @@ async def test_a_login_codex_no_longer_has_starts_a_new_sign_in(tmp_path):
     with pytest.raises(EngineNeedsLogin):
         await engine.complete("s", "Hi")
     assert not (tmp_path / "codex" / "auth.json").exists()
-    for login in engine_codex._LOGINS.values():
+    for login in engine_plan.LOGINS.values():
         login.task.cancel()
 
 
@@ -412,11 +412,16 @@ async def test_a_signed_out_plan_drops_its_login(tmp_path):
                 "status": "failed",
                 "error": {"message": "refresh token expired", "codexErrorInfo": "unauthorized"},
             },
+            "login": {"url": "https://auth.example.com/device", "code": "ABCD-1234"},
         },
     )
-    with pytest.raises(SubscriptionUnavailable, match="no longer works"):
+    # The code to sign in again comes in the same reply.
+    with pytest.raises(EngineNeedsLogin) as caught:
         await engine.complete("s", "Hi")
+    assert caught.value.code == "ABCD-1234"
     assert not (tmp_path / "codex" / "auth.json").exists()
+    for login in engine_plan.LOGINS.values():
+        login.task.cancel()
 
 
 async def test_a_turn_out_of_rounds_is_said(tmp_path):

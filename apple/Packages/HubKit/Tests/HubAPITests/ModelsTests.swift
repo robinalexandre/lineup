@@ -52,7 +52,9 @@ struct ModelsTests {
             {"active": "mdl_1a2b3c4d",
              "providers": [{"id": "openai", "name": "OpenAI", "engines": ["api", "chatgpt-subscription", "later"],
                             "needs_key": true, "local": false, "default_url": null, "model_required": true, "default_model": null},
-                           {"id": "new"}],
+                           {"id": "new"},
+                           {"id": "github-copilot", "engines": ["copilot-subscription"], "needs_key": false, "model_required": false},
+                           {"id": "later", "engines": ["quantum"]}],
              "models": [{"id": "server", "label": "Anthropic (Claude) claude-sonnet-5-6", "provider": "anthropic",
                          "provider_name": "Anthropic (Claude)", "engine": "api", "model": "claude-sonnet-5-6", "base_url": null,
                          "source": "server", "active": false, "has_api_key": true, "signed_in": null, "removable": false},
@@ -68,8 +70,23 @@ struct ModelsTests {
         #expect(page.models[0].isServers && !page.models[0].removable && !page.models[0].active)
         #expect(page.models[1].needsSignIn && page.models[1].model == nil)
         #expect(page.models[2].engine == .unknown)
-        #expect(page.providers.map(\.engines) == [[.api, .chatGPTPlan], [.api]])
+        // One that answers only in ways this version doesn't know is left out, never offered as an API.
+        #expect(page.providers.map(\.id) == ["openai", "new", "github-copilot"])
+        #expect(page.providers.map(\.engines) == [[.api, .chatGPTPlan], [.api], [.copilotPlan]])
         #expect(page.hasChoice)
+    }
+
+    @Test("A GitHub Copilot plan signs in to GitHub and takes no key")
+    func copilot() async throws {
+        #expect(ModelEngine.copilotPlan.signInAccount == "GitHub" && !ModelEngine.copilotPlan.takesAPIKey)
+        #expect(ModelEngine.chatGPTPlan.signInAccount == "ChatGPT" && ModelEngine.chatGPTPlan.takesAPIKey)
+        #expect(ModelEngine.api.signInAccount == nil && ModelEngine.claudePlan.signInAccount == nil)
+        let mock = fixedMock()
+        let added = try await mock.send(Routes.Models.add(NewModel(provider: "github-copilot", engine: .copilotPlan))).model
+        #expect(added.needsSignIn && added.model == nil)
+        let signIn = try await mock.send(Routes.Models.signIn(added.id)).signIn
+        #expect(signIn.url?.host == "github.com" && signIn.code != nil)
+        await #expect(throws: APIError.self) { try await mock.send(Routes.Models.signIn("server")) }
     }
 
     @Test("Who does what: roles read when the server sends them, null sent as such to follow the chat")
