@@ -95,6 +95,7 @@ WORKER = "Another agent of the user"
 SPEAKER = re.compile(
     rf"(?:\*\*|__)(?=[\W_]*(?:{USER}|Assistant|{RELAYED}|{WORKER})(?![A-Za-z0-9]))", re.I
 )
+LINE_ENDS = re.compile("\r\n?|[\x0b\x0c\x1c-\x1e\x85\u2028\u2029]")
 HEADER = re.compile(r"^(?=[^\S\n]*(?:-{3,}[^\S\n]*$|session:|## \d{3}-))", re.I | re.M)
 # A turn rendered as the user's, marked as somebody else's by ``_conversation``.
 MARKED = re.compile(r"\*\*User \((\d\d:\d\d)\):\*\* ((?:\[\d+ pictures? pasted\] )?)\x00")
@@ -622,7 +623,8 @@ class SessionNotes:
                 "AND archived_at IS NULL AND (kind = 'interactive' "
                 "OR (entrypoint = 'codex-vscode' AND scripted = 0) "
                 "OR EXISTS (SELECT 1 FROM remote_commands c WHERE c.session_id = s.id "
-                "AND c.kind != 'shell' AND c.state != 'canceled')) ORDER BY started_at, id",
+                "AND c.kind != 'shell' AND (c.state != 'canceled' OR c.started_at IS NOT NULL))) "
+                "ORDER BY started_at, id",
                 (start, end),
             ).fetchall()
             for row in rows:
@@ -641,7 +643,7 @@ class SessionNotes:
                 sent = db.execute(
                     "SELECT message_uuid, text_digest, typed, started_at, finished_at "
                     "FROM remote_commands WHERE session_id = ? AND kind != 'shell' "
-                    "AND state != 'canceled'",
+                    "AND (state != 'canceled' OR started_at IS NOT NULL)",
                     (row["id"],),
                 ).fetchall()
                 found.append((row, lines, sent))
@@ -833,7 +835,8 @@ def _during(ts: str, command: Any) -> bool:
 def _quoted(text: str) -> str:
     """A message may quote a page that holds a line made to look like the user's turn, or like
     the start of another session: such a line must not pass for one."""
-    return HEADER.sub(r"\\", SPEAKER.sub(r"\\*\\*", text.replace("\x00", "")))
+    text = LINE_ENDS.sub("\n", text.replace("\x00", ""))
+    return HEADER.sub(r"\\", SPEAKER.sub(r"\\*\\*", text))
 
 
 def _file(number: int, said: Conversation) -> str:
@@ -903,7 +906,8 @@ def _curate(
         # With an index there, kb takes the day as extracted and reads no computer's files.
         (folder / "index.md").write_text(f"# Coding sessions of {day.isoformat()}\n")
         for number, said in enumerate(sessions, 1):
-            (folder / _file(number, said)).write_text(said.text, encoding="utf-8")
+            file = folder / _file(number, said)
+            file.write_text(said.text, encoding="utf-8", newline="\n")
         report = curate_day(
             day, root, vouched, transcripts_dir=material, readonly_roots=[linked], sync_dir=folder
         )

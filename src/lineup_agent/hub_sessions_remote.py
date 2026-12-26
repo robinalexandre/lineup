@@ -2126,11 +2126,14 @@ class RemoteQueue:
             )
         return self._command_json(self._command(command_id))
 
+    def reads_as_typed(self, text: str) -> bool:
+        """A message that quotes something (a drafted one with a log, a comment, a transcript)
+        is not the user's word alone."""
+        return not QUOTES.search(text) and self.offered_title(text) is None
+
     def note_typed(self, command_id: str, text: str) -> None:
-        """Only the app's own routes say it: a message is the user's word when they typed it.
-        One that quotes something (a drafted message with a log, a comment, a transcript) is
-        not theirs alone, and stays unsaid."""
-        if QUOTES.search(text) or self.offered_title(text) is not None:
+        """Only the app's own routes say it: a message is the user's word when they typed it."""
+        if not self.reads_as_typed(text):
             return
         self._locked(
             lambda: self.store.db.execute(

@@ -121,7 +121,11 @@ def _editable(row: Any) -> None:
 def edit(queue: Any, command_id: str, text: str) -> dict[str, Any]:
     row = _row(queue, command_id)
     _editable(row)
-    queue.store.db.execute("UPDATE remote_commands SET text = ? WHERE id = ?", (text, command_id))
+    # A message of the hub's own stays so once edited; one the user typed is checked again.
+    typed = int(bool(row["typed"]) and queue.reads_as_typed(text))
+    queue.store.db.execute(
+        "UPDATE remote_commands SET text = ?, typed = ? WHERE id = ?", (text, typed, command_id)
+    )
     return queue._command_json(queue._command(command_id))
 
 
