@@ -1,6 +1,6 @@
 ---
 source: docs/web.md
-source-sha256: a497988d0606127ee4ef87394dba3580a05301a71b6d908eec6550c97609b71b
+source-sha256: c1614c78ff2b497a8702bf368088ae57af07f1c2d0b2a22c3f4975edd9b1f92b
 ---
 
 # Le web : recherche, pages, enquêtes
@@ -31,9 +31,9 @@ Aucune ne demande de compte, sauf un moteur de recherche à clé d'API si vous e
 
 | `WEB_SEARCH_BACKEND` | Il faut | Remarques |
 |---|---|---|
-| `auto` (par défaut) | rien | `native` avec Anthropic ou un abonnement ChatGPT, `duckduckgo` avec les autres. |
+| `auto` (par défaut) | rien | `native` avec Anthropic ou un abonnement ChatGPT, `duckduckgo` avec les autres. Avec OpenAI, Gemini, Mistral ou OpenRouter, leur API de recherche prend alors les recherches que DuckDuckGo refuse, **facturées sur votre clé** : mettez `WEB_SEARCH_BACKEND=duckduckgo` pour ne jamais l'utiliser. |
 | `native` | `LLM_PROVIDER=anthropic`, `openai`, `gemini`, `mistral` ou `openrouter` (à son adresse habituelle), ou `ENGINE=chatgpt-subscription` | L'outil de recherche d'Anthropic lui-même (celui de Claude Code sur un abonnement Claude) ; sur un abonnement ChatGPT, la recherche hébergée de Codex ; avec les autres, leur API de recherche sur la même clé, facturée chez eux. Les résultats de DuckDuckGo prennent le relais quand l'abonnement ou cette API ne peut pas prendre une recherche. |
-| `duckduckgo` | rien | Sans compte. Au mieux : il lit une page web qui peut changer, et refuse beaucoup de recherches d'affilée ; l'API de recherche d'OpenAI, Gemini, Mistral ou OpenRouter prend alors le relais, si votre modèle est l'un des leurs. Pour compter sur la recherche, prenez l'un des trois suivants, ou `native`. |
+| `duckduckgo` | rien | Sans compte. Au mieux : il lit une page web qui peut changer, et refuse beaucoup de recherches d'affilée. Choisi par son nom, rien d'autre n'est utilisé. Pour compter sur la recherche, prenez l'un des trois suivants, ou `native`. |
 | `searxng` | `WEB_SEARCH_URL`, ou `compose/searxng.yml` et `SEARXNG_SECRET` | Votre propre moteur de recherche, sans compte nulle part. Le choix gratuit sur lequel compter. |
 | `brave` | `WEB_SEARCH_API_KEY` de brave.com/search/api | |
 | `tavily` | `WEB_SEARCH_API_KEY` de tavily.com | |

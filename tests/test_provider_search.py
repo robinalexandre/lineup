@@ -138,7 +138,7 @@ def openai_settings(monkeypatch, **env):
 @respx.mock
 async def test_the_provider_searches_when_duckduckgo_refuses(monkeypatch, ctx):
     settings = openai_settings(monkeypatch)
-    assert settings.web_search_backend == "duckduckgo"
+    assert settings.web_search_backend == "duckduckgo" and settings.search_by_provider
     respx.post(DUCK).respond(202)
     respx.post(OPENAI).respond(json=OPENAI_ANSWER)
     async with httpx.AsyncClient() as http:
@@ -149,6 +149,19 @@ async def test_the_provider_searches_when_duckduckgo_refuses(monkeypatch, ctx):
         respx.post(OPENAI).respond(400)
         with pytest.raises(ToolError, match="WEB_SEARCH_BACKEND"):
             await registry.get("web_search").handler({"query": "again"}, ctx)
+
+
+@respx.mock
+async def test_a_search_engine_picked_by_name_never_bills_the_provider(monkeypatch, ctx, tmp_path):
+    settings = openai_settings(monkeypatch, WEB_SEARCH_BACKEND="duckduckgo")
+    assert not settings.search_by_provider
+    respx.post(DUCK).respond(202)
+    billed = respx.post(OPENAI).respond(json=OPENAI_ANSWER)
+    async with httpx.AsyncClient() as http:
+        tool = main.build_registry(settings, None, http, FakeLLM([])).get("web_search")
+        with pytest.raises(ToolError, match="limits automated searches"):
+            await tool.handler({"query": "latest version"}, ctx)
+    assert not billed.called
 
 
 @respx.mock

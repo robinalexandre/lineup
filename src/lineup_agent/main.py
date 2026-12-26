@@ -1214,7 +1214,7 @@ def build_registry(
                 model=settings.web_search_model,
                 max_results=settings.web_search_results,
                 language=settings.language,
-                provider=provider_search(settings, http),
+                provider=provider_search(settings, http) if settings.search_by_provider else None,
             )
         )
     registry.extend(build_document_side_tools(settings, http, llm, drives))
@@ -1549,7 +1549,8 @@ def build_watches(
             language=settings.language,
             country=settings.home_country,
         )
-        search = SearchUrls(engine=engine, provider=provider_search(settings, http))
+        own = provider_search(settings, http) if settings.search_by_provider else None
+        search = SearchUrls(engine=engine, provider=own)
     elif settings.web_search_enabled:
         search = SearchUrls(
             llm=llm,

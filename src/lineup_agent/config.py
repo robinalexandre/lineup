@@ -778,6 +778,7 @@ class Settings(BaseSettings):
     web_search_backend: Literal["auto", "native", "duckduckgo", "searxng", "brave", "tavily"] = (
         "auto"
     )
+    _search_auto: bool = PrivateAttr(default=False)
     web_search_url: str | None = None
     web_search_api_key: SecretStr | None = None
     # Empty: a small Claude model with anthropic, LLM_MODEL with the other providers.
@@ -2039,11 +2040,18 @@ class Settings(BaseSettings):
             raise ValueError("MEMORY_STORE=github needs GITHUB_TOKEN and MEMORY_REPO, or NOTES_DIR")
         return self
 
+    @property
+    def search_by_provider(self) -> bool:
+        """Whether the provider's search API, billed on the user's key, takes the searches the
+        engine refuses: only with WEB_SEARCH_BACKEND left alone, never against a choice."""
+        return self._search_auto
+
     @model_validator(mode="after")
     def _search_is_usable(self) -> "Settings":
         # A ChatGPT plan searches with Codex's own hosted search (tools/web.py).
         native = self.llm_provider in WEB_SEARCH_PROVIDERS or self.chatgpt_enabled
         if self.web_search_backend == "auto":
+            self._search_auto = True
             self.web_search_backend = "native" if native else "duckduckgo"
         if not self.web_search_enabled:
             return self

@@ -178,7 +178,10 @@ one to use an API key, and decides what a plan may be used for.
   `OLLAMA_HOST=0.0.0.0`); nothing to set without Docker.
 - *Ollama on another machine*: `LLM_BASE_URL=http://<its address>:11434/v1`.
 
-Web search works with every model with nothing to set: see [the web](#the-web) below.
+Web search works with every model with nothing to set: see [the web](#the-web) below. With an
+OpenAI, Gemini, Mistral or OpenRouter key, the searches DuckDuckGo refuses then go to your
+provider's own search, billed on that key, unless you choose a `WEB_SEARCH_BACKEND`
+([web.md](web.md#search)).
 
 ## 3. The home
 
