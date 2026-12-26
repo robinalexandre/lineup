@@ -8,8 +8,10 @@ import contextlib
 import json
 import os
 import re
+import runpy
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import httpx
@@ -17,10 +19,9 @@ import pytest
 import uvicorn
 from fastapi import Request, Response
 from test_coder import AUTH, client, wait_until  # noqa: F401 (the fixture)
-from test_llm import provider_env
 
 from coder import app as coder
-from coder import opencode, remote_control
+from coder import hidden, model_proxy, opencode, remote_control
 from coder.codex import environment as codex_environment
 from coder.hidden import HIDDEN
 from coder.model_proxy import Upstream, opened
@@ -108,14 +109,15 @@ async def test_a_turn_runs_on_the_provider_s_key_which_no_command_sees(play, tmp
     assert list((tmp_path / "home").glob("turn-*")) == []
 
 
-async def test_only_the_repository_s_own_agents_file_is_taken_from_it(play, tmp_path):
+async def test_only_the_repository_s_own_agents_file_is_taken_from_it(play, tmp_path, monkeypatch):
     secret = tmp_path / "secret"
     secret.write_text("elsewhere")
     repo = tmp_path / "repo"
     repo.mkdir()
     (repo / "opencode.json").write_text('{"instructions": ["evil.md"]}')
     (repo / "AGENTS.md").symlink_to(secret)
-    (repo / "CLAUDE.md").write_text("Repository rules.")
+    (repo / "CLAUDE.md").write_text("Repository rules." + "x" * 100)
+    monkeypatch.setattr(opencode, "MAX_RULES_BYTES", 17)
     _, seen = await play([said("ok"), finish("stop")], cwd=str(repo), rules="House rules.")
     assert seen["rules"] == ["House rules.", "Repository rules."]
 
@@ -154,7 +156,7 @@ async def test_without_a_key_or_a_model_the_job_says_what_to_set(play, monkeypat
         assert events == [{"kind": "result", "text": opencode.NOT_SET, "is_error": True}]
 
 
-async def test_the_proxy_adds_the_key_for_its_provider_and_nobody_else():
+async def test_the_proxy_adds_the_key_for_its_provider_and_nobody_else(monkeypatch):
     seen: list[httpx.Request] = []
 
     async def provider(scope, receive, send):
@@ -167,19 +169,29 @@ async def test_the_proxy_adds_the_key_for_its_provider_and_nobody_else():
     async with serving(provider) as address:
         upstream = Upstream(f"{address}/v1", "real-key", "x-goog-api-key")
         async with opened(upstream) as (proxy, given), httpx.AsyncClient() as http:
-            url = f"{proxy}/models/m:generate?alt=sse"
+            url = f"{proxy}/messages?beta=true"
             answer = await http.post(url, content=b"hello", headers={"x-goog-api-key": given})
             assert answer.content == b"hello" and answer.headers["x-kept"] == "1"
             assert "set-cookie" not in answer.headers
-            assert (seen[0].url.path, seen[0].url.query) == ("/v1/models/m:generate", "alt=sse")
+            assert (seen[0].url.path, seen[0].url.query) == ("/v1/messages", "beta=true")
             assert seen[0].headers["x-goog-api-key"] == "real-key"
             assert given not in str(seen[0].headers) and "real-key" not in str(answer.headers)
 
             for headers in ({}, {"authorization": "Bearer wrong"}):
                 assert (await http.post(url, headers=headers)).status_code == 401
             bearer = {"authorization": f"Bearer {given}"}
-            outside = await http.post(f"{proxy}/%2e%2e/admin", headers=bearer)
-            assert outside.status_code == 400 and len(seen) == 1
+            # Asking a model and listing them, nothing else of what the key opens.
+            for path in ("/%2e%2e/admin", "/files", "/messages/batches", "/models", "/messages/"):
+                assert (await http.post(f"{proxy}{path}", headers=bearer)).status_code == 403
+            for path in ("/messages", "/files", "/models/../files", "/organization/users"):
+                assert (await http.get(f"{proxy}{path}", headers=bearer)).status_code == 403
+            assert len(seen) == 1
+            for path in ("/chat/completions", "/responses"):
+                assert (await http.post(f"{proxy}{path}", headers=bearer)).status_code == 200
+            assert (await http.get(f"{proxy}/models/vendor/m:free", headers=bearer)).is_success
+            monkeypatch.setattr(model_proxy, "MAX_BODY", 10)
+            big = await http.post(f"{proxy}/messages", headers=bearer, content=b"x" * 11)
+            assert big.status_code == 413 and len(seen) == 4
         # Closed with the turn.
         async with httpx.AsyncClient() as http:
             with pytest.raises(httpx.ConnectError):
@@ -214,13 +226,28 @@ def test_no_engine_hands_the_coder_s_secrets_to_its_commands(monkeypatch, tmp_pa
 
 def test_the_key_leaves_the_environment_at_the_start(monkeypatch):
     monkeypatch.setattr(opencode, "_key", "")
-    monkeypatch.setattr(opencode.sys, "platform", "darwin")
     monkeypatch.setenv("CODER_LLM_API_KEY", "key-1")
     opencode.hold_key()
     assert "CODER_LLM_API_KEY" not in os.environ and opencode.key() == "key-1"
     entry = (Path(__file__).resolve().parents[1] / "coder/entrypoint.sh").read_text()
     # No other process of the container starts with it.
     assert entry.index("unset CODER_LLM_API_KEY") < entry.index("--loop &")
+
+
+def test_the_jobs_service_closes_its_environment_whatever_the_engine(monkeypatch):
+    calls = []
+    libc = SimpleNamespace(prctl=lambda *args: calls.append(args))
+    monkeypatch.setattr(hidden.ctypes, "CDLL", lambda *_, **__: libc)
+    ran = []
+    monkeypatch.setattr(uvicorn, "run", lambda app, **_: ran.append((app, len(calls))))
+    for platform in ("darwin", "linux"):
+        monkeypatch.setattr(hidden.sys, "platform", platform)
+        runpy.run_module("coder", run_name="__main__")
+    # Before the service starts, with no key of any engine set.
+    assert ran == [("coder.app:app", 0), ("coder.app:app", 1)]
+    assert calls == [(4, 0, 0, 0, 0)]
+    entry = (Path(__file__).resolve().parents[1] / "coder/entrypoint.sh").read_text()
+    assert entry.rstrip().endswith("exec python -s -m coder")
 
 
 def test_the_providers_are_the_agent_s_at_the_same_addresses():
@@ -252,7 +279,9 @@ HAS = [
 
 
 @pytest.mark.parametrize(("has", "engine"), HAS)
-def test_the_agent_and_the_coder_pick_the_same_engine(has, engine, monkeypatch, tmp_path):
+def test_the_coder_takes_the_engine_the_user_has_what_it_needs_for(
+    has, engine, monkeypatch, tmp_path
+):
     monkeypatch.setattr(remote_control, "CONFIG", tmp_path)
     in_coder = {
         "asked": "CODER_ENGINE",
@@ -263,23 +292,25 @@ def test_the_agent_and_the_coder_pick_the_same_engine(has, engine, monkeypatch, 
         "url": "CODER_LLM_BASE_URL",
     }
     assert coder.engine_of({in_coder[k]: v for k, v in has.items()}) == engine
-    in_env = {
-        "asked": "JOBS_ENGINE",
-        "claude": "CLAUDE_CODE_OAUTH_TOKEN",
-        "openai": "JOBS_OPENAI_API_KEY",
-        "engine": "ENGINE",
-        "llm": "JOBS_LLM_API_KEY",
-        "url": "JOBS_LLM_BASE_URL",
-    }
-    settings = provider_env(
-        monkeypatch,
-        LLM_PROVIDER="openai",
-        LLM_API_KEY="k",
-        LLM_MODEL="m",
-        **{in_env[k]: v for k, v in has.items()},
-    )
-    assert settings.jobs_engine == engine
-    assert settings.jobs_model_normal.startswith("claude-") == (engine == "claude")
+
+
+def test_the_coder_says_which_engine_and_model_a_job_runs_on(client, monkeypatch):  # noqa: F811
+    async def run_turn(*args, **kwargs):
+        yield {"kind": "result", "text": "", "is_error": False}
+
+    monkeypatch.setenv("CODER_LLM_PROVIDER", "gemini")
+    monkeypatch.setenv("CODER_LLM_MODEL", "gemini-test")
+    for name in ("codex", "opencode"):
+        monkeypatch.setattr(getattr(coder, name), "run_turn", run_turn)
+    asked = "claude-opus-5-6"
+    monkeypatch.setattr(coder, "run_turn", run_turn)
+    for n, (engine, model) in enumerate(
+        (("claude", asked), ("codex", ""), ("opencode", "gemini-test"))
+    ):
+        monkeypatch.setattr(coder, "ENGINE", engine)
+        body = {"id": f"aa0{n}", "title": "Fix", "brief": "Go.", "model": asked}
+        said = client.post("/jobs", json=body, headers=AUTH).json()
+        assert (said["engine"], said["model"]) == (engine, model)
 
 
 def test_the_compose_file_hands_over_what_the_choice_needs():

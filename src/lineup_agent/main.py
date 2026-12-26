@@ -2544,7 +2544,8 @@ def build_job_runner(settings: Settings, http: httpx.AsyncClient) -> JobRunner |
         log.warning("Job %s reported before the app was up", job.id)
 
     if settings.jobs_runner == "claude_code":
-        log.info("coding jobs: on, run by claude_code (%s in the coder)", settings.jobs_engine)
+        engine = settings.jobs_engine or "the engine it has a sign-in or a key for"
+        log.info("coding jobs: on, run by claude_code (%s in the coder)", engine)
     else:
         log.info("coding jobs: on, run by %s", settings.jobs_runner)
     return JobRunner(
