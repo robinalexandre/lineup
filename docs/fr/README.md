@@ -1,6 +1,6 @@
 ---
 source: README.md
-source-sha256: 14d067bafdf3bc6706a7f646a822d4e7d9b89827abef71e585a2c17c7351f39f
+source-sha256: c30091f7ab5f2484cb5bf477e69b7be940500deecd15f76ad41f94c6b807fd87
 ---
 
 # Lineup
@@ -149,7 +149,7 @@ Tout est éteint tant que vous ne l'avez pas configuré, et l'assistant ne conna
 qui est allumé.
 
 <!-- features:start -->
-323 fonctions en 18 catégories, chacune en une ligne ici :
+324 fonctions en 18 catégories, chacune en une ligne ici :
 
 - **Il apprend à vous connaître** (13) : Avec le temps, il apprend comment vous vivez et travaillez, en fait plus avant que vous demandiez et vous demande moins : une pensée chaque matin, des habitudes qu'il vérifie face à ce que vous avez vraiment fait, des idées, de petites tâches qu'il propose de faire seul quand vous dites toujours oui, un portrait de vous que vous lisez puis adoptez ou écartez. Tout reste sur votre ordinateur.<br><img src="../images/features/learns.webp" width="420" alt="Il apprend à vous connaître">
 - **Il se souvient, et vous voyez tout** (15) : Il retient ce que vous lui dites, garde la trace de vos conversations passées et cherche dans vos propres notes avant de dire qu'il ne sait pas. Tout ce qu'il sait tient dans des fichiers que vous pouvez lire et ranger, et dans l'app sous forme de carte.<br><img src="../images/features/memory.webp" width="420" alt="Il se souvient, et vous voyez tout">
@@ -164,13 +164,13 @@ qui est allumé.
 - **Alimentation et santé** (18) : Un journal alimentaire à partir d'une photo, des programmes d'entraînement et leur lecteur, des recettes avec minuteurs, le poids, le sommeil, le cœur et le sport de Withings, le tout gardé sur votre serveur.<br><img src="../images/features/health.webp" width="420" alt="Alimentation et santé">
 - **Rappels et tâches** (7) : Des tâches programmées qui se taisent quand il n'y a rien de neuf, des rappels sur votre téléphone, dans un dépôt ou dans Rappels d'Apple.<br><img src="../images/features/tasks.webp" width="420" alt="Rappels et tâches">
 - **Web et navigateur** (25) : La recherche avec n'importe quel modèle, des pages lues de site en site, les pages hostiles repérées, des enquêtes, et un vrai Chrome pour les sites derrière votre connexion.<br><img src="../images/features/web.webp" width="420" alt="Web et navigateur">
-- **Travail et code** (72) : Pour qui code : vos sessions Claude Code suivies et pilotées depuis le téléphone, les pull requests avec leurs fichiers et leur conversation, des déploiements à approuver, des tâches de code qui finissent en pull request, une veille de sécurité, des passations qui se lancent seules, vos serveurs.<br><img src="../images/features/code.webp" width="420" alt="Travail et code">
+- **Travail et code** (73) : Pour qui code : vos sessions Claude Code suivies et pilotées depuis le téléphone, les pull requests avec leurs fichiers et leur conversation, des déploiements à approuver, des tâches de code qui finissent en pull request, une veille de sécurité, des passations qui se lancent seules, vos serveurs.<br><img src="../images/features/code.webp" width="420" alt="Travail et code">
 - **Argent** (9) : Vos placements, en lecture seule, Qonto et sa paperasse, vos locations, et toute banque ou outil de comptabilité doté d'un serveur MCP.
 - **Apps et services** (4) : Notes d'Apple et la connexion iCloud, tout service doté d'un serveur MCP.
 - **Sécurité** (13) : Tenu par le code, quoi qu'on dise au modèle : ce qu'il lit ne peut pas le faire agir, chaque écriture est montrée d'abord, mot pour mot, et serrures, suppressions et monde extérieur attendent votre oui.<br><img src="../images/features/security.webp" width="420" alt="Sécurité">
 - **Auto-hébergement** (21) : Un assistant d'installation, le modèle d'IA de votre choix, Docker partout, Tailscale ou votre propre domaine, les secrets dans Doppler, mises à jour et sauvegardes en une commande.
 
-**[Les 323 fonctions, une ligne chacune](../features.fr.md)**, aussi sur [lineup-agent.tech](https://lineup-agent.tech/fr/features/).
+**[Les 324 fonctions, une ligne chacune](../features.fr.md)**, aussi sur [lineup-agent.tech](https://lineup-agent.tech/fr/features/).
 <!-- features:end -->
 
 L'app native pour iPhone, iPad et Mac est
@@ -477,9 +477,11 @@ encore été essayé avec le vrai service**, repris des pages des fonctions :
   `SetSuspendState` de l'exécuteur n'ont été testés qu'avec la commande simulée
   ([sessions.md](../sessions.md#sleep-from-the-app)).
 - **Gemini CLI, OpenCode, GitHub Copilot CLI et la CLI de Cursor par ACP** : l'adaptateur
-  Agent Client Protocol de l'exécuteur n'a tourné que contre une doublure sur stdio, écrit
-  d'après la spécification du protocole et la table de lancement d'un autre client ; aucun
-  des quatre n'a tourné pour de vrai
+  Agent Client Protocol de l'exécuteur a piloté le vrai OpenCode avec un modèle de
+  remplacement, et les trois autres seulement par une doublure sur stdio. Les sessions que les
+  vrais Gemini CLI, Copilot CLI et OpenCode ont écrites dans un terminal ont été listées, avec
+  un modèle de remplacement aussi ; le lecteur de Cursor n'a vu que la forme de ses fichiers,
+  et aucun n'a tourné avec un compte
   ([sessions.md](../sessions.md#agents-through-the-agent-client-protocol)).
 - **Arrêter un seul sous-agent ou une seule tâche d'une session** : la requête de contrôle
   `stop_task` de Claude Code et les signes de réponse « coupée » de son flux n'ont été testés

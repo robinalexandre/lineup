@@ -2,11 +2,11 @@
 
 | | |
 |---|---|
-| **What it does** | Your Claude Code sessions (and Codex CLI ones, and driven from the app Gemini CLI, OpenCode, GitHub Copilot CLI and Cursor's CLI, [Other coding agents](#other-coding-agents)), from every computer and from the coder, in the Lineup app: listed newest first with their repository, branch and pull requests, read as a transcript, searched by word, and the ones open now marked; Claude's plan on each session, its steps ticking as it works ([Claude's plan](#claudes-plan)); a terminal session's live state (working, needs you, done, failed) within seconds, its waits in Today's "Needs you" ([Live state of terminal sessions](#live-state-of-terminal-sessions)). Each session's estimated share of the Claude plan, its API-price equivalent and lines changed, and the plan's 5-hour and weekly gauges per computer ([The Claude plan and each session's cost](#the-claude-plan-and-each-sessions-cost)). Each computer's battery, CPU, memory, free disk and uptime, with a warning when the disk is almost full or the battery low while a session runs ([Computers at a glance](#computers-at-a-glance)). On the computers you turn on, also talked to from the app: a message to a session, a new session in a repository and a branch, its permission prompts and questions answered in the app ([From the app](#from-the-app)), one prompt raced by several agents and models in their own worktrees, compared side by side and one kept ([Racing agents on one task](#racing-agents-on-one-task)), a session started from an issue or a pull request on a base you choose ([Starting from an issue or a pull request](#starting-from-an-issue-or-a-pull-request)), and, where you allow it on the computer, a `!` shell command run in the session's folder, its output joining the transcript ([Shell commands from the app](#shell-commands-from-the-app)). |
-| **What you need** | The hub for the Lineup app ([hub.md](hub.md)): `HUB_ENABLED=true` and `PUBLIC_URL`. On each computer, Python 3.9 or later and the uploader (`clients/session_upload/session_upload.py`) paired with the hub. To talk to sessions from the app: the runner beside it (`session_remote.py`), paired and turned on, and Claude Code on that computer. |
+| **What it does** | Your coding agents' sessions (Claude Code, Codex CLI, Gemini CLI, OpenCode, GitHub Copilot CLI and Cursor, any one of them is enough: [Other coding agents](#other-coding-agents)), from every computer and from the coder, in the Lineup app: listed newest first with their repository, branch and pull requests, read as a transcript, searched by word, and the ones open now marked; Claude's plan on each session, its steps ticking as it works ([Claude's plan](#claudes-plan)); a terminal session's live state (working, needs you, done, failed) within seconds, its waits in Today's "Needs you" ([Live state of terminal sessions](#live-state-of-terminal-sessions)). Each session's estimated share of the Claude plan, its API-price equivalent and lines changed, and the plan's 5-hour and weekly gauges per computer ([The Claude plan and each session's cost](#the-claude-plan-and-each-sessions-cost)). Each computer's battery, CPU, memory, free disk and uptime, with a warning when the disk is almost full or the battery low while a session runs ([Computers at a glance](#computers-at-a-glance)). On the computers you turn on, also talked to from the app: a message to a session, a new session in a repository and a branch, its permission prompts and questions answered in the app ([From the app](#from-the-app)), one prompt raced by several agents and models in their own worktrees, compared side by side and one kept ([Racing agents on one task](#racing-agents-on-one-task)), a session started from an issue or a pull request on a base you choose ([Starting from an issue or a pull request](#starting-from-an-issue-or-a-pull-request)), and, where you allow it on the computer, a `!` shell command run in the session's folder, its output joining the transcript ([Shell commands from the app](#shell-commands-from-the-app)). |
+| **What you need** | The hub for the Lineup app ([hub.md](hub.md)): `HUB_ENABLED=true` and `PUBLIC_URL`. On each computer, Python 3.9 or later and the uploader (`clients/session_upload/session_upload.py`) paired with the hub. To talk to sessions from the app: the runner beside it (`session_remote.py`), paired and turned on, and one of the agents on that computer. |
 | **Settings** | `HUB_SESSIONS=true`; whether sessions are Pro is the rule set's kind `session` (`HUB_PRO_KINDS`, or the app's settings). All of them: [settings.md](settings.md#coding-sessions). Talking from the app has no setting: each computer is turned on in the app and on the computer. |
-| **Check it works** | Add a computer from the app ([Adding a computer](#adding-a-computer)), work a minute in Claude Code, then `python3 -I ~/.claude/hooks/session_upload.py status --check`: it names the hub and the last send. The session shows in Lineup's Sessions. For the runner: `python3 -I ~/.claude/hooks/session_remote.py status`, then `run --once` with a message waiting. |
-| **Verified** | The test suite only, against a fake hub for the uploader and simulated uploads for the hub. Ported from a private deployment where the uploader runs on several computers and the coder every day. The runner was tested against a fake hub and a stand-in for Claude Code that calls its permission hook. Against a real Claude Code (2.1.346, macOS), with the tests' fake hub: a new session started, a second message sent with "send now" interrupted the first turn in the same process and ran, the transcript kept each message's uuid (an interrupted one listed as dropped), and both ended `done`; a PNG sent with a message reached Claude, which named its colour; a Bash permission prompt went through the `PermissionRequest` hook in `-p` mode to the hub and the allow came back (the command ran); the live activity came through (tool lines, the reply's text as it streamed, the turn's end); an `AskUserQuestion` with three choices reached the hook (only once the run had `--permission-prompt-tool stdio`: without it the tool is not offered headless) and Claude got the choice back; "always for this session" on a `mkdir` prompt was taken (Claude Code's suggestions applied with destination `session`, the second `mkdir` asked nothing). Not seen working yet: the app answering a question or a prompt (the fake hub answered), a push reaching a phone, a runner killed mid-turn on a real computer, and the whole path with a real hub and the app. The runner's worktree removal was run in the tests against real git repositories (a bare remote, worktrees clean, changed, unpushed, made by hand) with a fake hub, never by a runner on a real computer yet. A new worktree's setup (copies, links, script, and the cleanup that takes the links away first) was run in the tests against real git repositories on macOS, a Node project's test passing with node in a new worktree through its linked `node_modules`; the Windows junction path only against a stand-in, never on Windows. The app's screens for it (web, iPhone, iPad, Mac) were tested against the Apple app's mock hub and the web app's test doubles only, never against a real hub and computer. The plan's gauges and the costs: the token and edit counts were checked against the shape of real transcripts (Claude Code 2.1.346) and the status line's `rate_limits` against Claude Code's documentation, in the tests only; the wrapper never ran as a real status line yet, and a headless run's `rate_limit_event` is read as the Agent SDKs document it, never seen from a real run. The live state of terminal sessions: the hooks' events as Claude Code's hooks reference documents them, run in the tests only (the uploader against a fake hub, the hub against simulated reports, the apps against their mocks); never run as real hooks of a real Claude Code yet, and the push never seen on a phone. Shared folders asking first: against a real Claude Code (2.1.346, macOS, `-p` with stream-json and `--permission-prompt-tool stdio`), the runner's `shared-guard` hook (run by the system's Python 3.9) sent `cd . && npm install left-pad --dry-run` to the `PermissionRequest` hook although an allow rule `Bash(npm install:*)` covered it, `echo ok` ran without a prompt, the command did not run on the hook's deny, and the `--append-system-prompt` note reached Claude; the same with the uploader's live-state hooks added as installed (async, `LINEUP_RUNNER=1`): the guard still asked and nothing else changed; with a stand-in `PermissionRequest` hook, not the runner with a hub and the app. Claude's plan: the parser on transcripts shaped as Claude Code 2.1.346 writes them (a to-do list, tasks numbered by their results), the runner on stand-in stream-json events, the apps against their mocks; never from a real run yet. Computers at a glance: each parser ran on recorded output of macOS, Linux and Windows as fixtures, and the whole probe on a Mac, where `pmset`, `vm_stat`, `sysctl` and `shutil.disk_usage` answered; the Linux files and the Windows ctypes calls never ran on a real Linux or Windows computer, the hub against simulated reports and a fake push, and the apps against their mocks; no push seen on a phone. Shell commands from the app: the runner ran them in the tests on a Mac (`/bin/sh`, its process group stopped at the time limit and on a stop, the second confirmation in a shared worktree) against the tests' fake hub; a real Claude Code (2.1.346, macOS) resumed a session after the runner had appended a command and its output to its transcript, and named both; the Windows path (Git's `sh`, `taskkill`) never ran on Windows, and the apps' `!` mode only against their mocks. Codex ([Other coding agents](#other-coding-agents)): never run for real. The rollout and `codex exec --json` formats were read from the Codex source (rust-v0.177.4) and written as hand-made fixtures; the runner ran against a stand-in `codex` that calls the installed hook, with the tests' fake hub; the apps against their mocks only. Racing agents: never run for real; the runner's worktree diff and model flags in the tests against real git repositories and a stand-in Claude Code with the tests' fake hub, the hub against simulated runners, the apps against their mocks. |
+| **Check it works** | Add a computer from the app ([Adding a computer](#adding-a-computer)), work a minute in your agent, then `python3 -I ~/.claude/hooks/session_upload.py status --check`: it names the hub and the last send. The session shows in Lineup's Sessions. For the runner: `python3 -I ~/.claude/hooks/session_remote.py status`, then `run --once` with a message waiting. |
+| **Verified** | The test suite only, against a fake hub for the uploader and simulated uploads for the hub. Ported from a private deployment where the uploader runs on several computers and the coder every day. The runner was tested against a fake hub and a stand-in for Claude Code that calls its permission hook. Against a real Claude Code (2.1.346, macOS), with the tests' fake hub: a new session started, a second message sent with "send now" interrupted the first turn in the same process and ran, the transcript kept each message's uuid (an interrupted one listed as dropped), and both ended `done`; a PNG sent with a message reached Claude, which named its colour; a Bash permission prompt went through the `PermissionRequest` hook in `-p` mode to the hub and the allow came back (the command ran); the live activity came through (tool lines, the reply's text as it streamed, the turn's end); an `AskUserQuestion` with three choices reached the hook (only once the run had `--permission-prompt-tool stdio`: without it the tool is not offered headless) and Claude got the choice back; "always for this session" on a `mkdir` prompt was taken (Claude Code's suggestions applied with destination `session`, the second `mkdir` asked nothing). Not seen working yet: the app answering a question or a prompt (the fake hub answered), a push reaching a phone, a runner killed mid-turn on a real computer, and the whole path with a real hub and the app. The runner's worktree removal was run in the tests against real git repositories (a bare remote, worktrees clean, changed, unpushed, made by hand) with a fake hub, never by a runner on a real computer yet. A new worktree's setup (copies, links, script, and the cleanup that takes the links away first) was run in the tests against real git repositories on macOS, a Node project's test passing with node in a new worktree through its linked `node_modules`; the Windows junction path only against a stand-in, never on Windows. The app's screens for it (web, iPhone, iPad, Mac) were tested against the Apple app's mock hub and the web app's test doubles only, never against a real hub and computer. The plan's gauges and the costs: the token and edit counts were checked against the shape of real transcripts (Claude Code 2.1.346) and the status line's `rate_limits` against Claude Code's documentation, in the tests only; the wrapper never ran as a real status line yet, and a headless run's `rate_limit_event` is read as the Agent SDKs document it, never seen from a real run. The live state of terminal sessions: the hooks' events as Claude Code's hooks reference documents them, run in the tests only (the uploader against a fake hub, the hub against simulated reports, the apps against their mocks); never run as real hooks of a real Claude Code yet, and the push never seen on a phone. Shared folders asking first: against a real Claude Code (2.1.346, macOS, `-p` with stream-json and `--permission-prompt-tool stdio`), the runner's `shared-guard` hook (run by the system's Python 3.9) sent `cd . && npm install left-pad --dry-run` to the `PermissionRequest` hook although an allow rule `Bash(npm install:*)` covered it, `echo ok` ran without a prompt, the command did not run on the hook's deny, and the `--append-system-prompt` note reached Claude; the same with the uploader's live-state hooks added as installed (async, `LINEUP_RUNNER=1`): the guard still asked and nothing else changed; with a stand-in `PermissionRequest` hook, not the runner with a hub and the app. Claude's plan: the parser on transcripts shaped as Claude Code 2.1.346 writes them (a to-do list, tasks numbered by their results), the runner on stand-in stream-json events, the apps against their mocks; never from a real run yet. Computers at a glance: each parser ran on recorded output of macOS, Linux and Windows as fixtures, and the whole probe on a Mac, where `pmset`, `vm_stat`, `sysctl` and `shutil.disk_usage` answered; the Linux files and the Windows ctypes calls never ran on a real Linux or Windows computer, the hub against simulated reports and a fake push, and the apps against their mocks; no push seen on a phone. Shell commands from the app: the runner ran them in the tests on a Mac (`/bin/sh`, its process group stopped at the time limit and on a stop, the second confirmation in a shared worktree) against the tests' fake hub; a real Claude Code (2.1.346, macOS) resumed a session after the runner had appended a command and its output to its transcript, and named both; the Windows path (Git's `sh`, `taskkill`) never ran on Windows, and the apps' `!` mode only against their mocks. A computer without Claude Code ([Other coding agents](#other-coding-agents)): on a Mac, in a scratch home folder with a real hub on the same Mac and a stand-in model server (no account signed in), the one line installed with only Codex there; the real Codex 0.180.0, in a terminal, showed working, needs you at its approval prompt (once its hook was trusted) and done, and was listed with its tokens; sessions of the real Gemini CLI, Copilot CLI 1.0.129 and OpenCode 1.19.6 were listed with theirs; the runner drove the real OpenCode and Codex, each listed once; `--uninstall` took everything out but the pairing. `launchctl` was a stand-in there (the background program was started by hand). Cursor was only checked against the keys of a real transcript; none of it on Linux or Windows; the apps against their mocks only. Racing agents: never run for real; the runner's worktree diff and model flags in the tests against real git repositories and a stand-in Claude Code with the tests' fake hub, the hub against simulated runners, the apps against their mocks. |
 
 The hub keeps the sessions in `HUB_DIR/sessions.sqlite` (SQLite with full-text search);
 the app reads them through the hub API ([hub-api.md](hub-api.md#8-sessions)). Nothing
@@ -24,14 +24,30 @@ Return:
 curl -fsSL https://agent.example.com/hub/v1/computers/install.sh | sh -s -- ABCDE-FGHJK
 ```
 
-It works on macOS, Linux and Windows (in Git Bash, which Claude Code uses there); the computer
-needs Python 3.9 or later and Claude Code. The code works once, for ten minutes, and travels
-over HTTPS only. The command downloads the scripts from your hub into `~/.claude/hooks`, checks
-each against the digest the hub wrote in, pairs the computer, adds the hooks next to yours,
-wraps the status line, sends the last 30 days once and, when you asked for it, pairs the
-runner, allows the folder you gave, turns it on and keeps it running at login
-([hub-api.md §8.11](hub-api.md#811-adding-a-computer-in-one-line)). The app's screen turns to
-"Connected" as soon as the computer pairs.
+It works on macOS, Linux and Windows (in Git Bash); the computer needs Python 3.9 or later and
+any of the [coding agents](#other-coding-agents), Claude Code or not. The code works once, for
+ten minutes, and travels over HTTPS only. The command downloads the scripts from your hub into
+`~/.claude/hooks` (the same folder on every computer, made when there is no Claude Code), checks
+each against the digest the hub wrote in, pairs the computer, sends the last 30 days once and:
+
+- **with Claude Code,** adds the hooks next to yours and wraps the status line;
+- **with another agent, or no Claude Code,** starts a small program at login that sends their
+  sessions as they go ([The background program](#the-background-program)); it is the runner's,
+  and without the runner's pairing nothing can be driven here;
+- **when you asked to drive its sessions,** pairs the runner, allows the folder you gave, turns
+  it on, keeps it running at login and, where Codex is, adds the hook that lets Codex ask you in
+  the app. **One step stays yours:** the next time you open `codex` it says a hook needs review
+  (or type `/hooks`): trust Lineup's. Until then Codex never runs it.
+
+([hub-api.md §8.11](hub-api.md#811-adding-a-computer-in-one-line)) The app's screen turns to
+"Connected" as soon as the computer pairs. An agent installed later is found by itself, but for
+Claude Code's hooks and Codex's: run the line again without the code.
+
+**To take a computer out:** the same line with `--uninstall` in place of the code
+(`curl -fsSL https://agent.example.com/hub/v1/computers/install.sh | sh -s -- --uninstall`)
+stops the program, takes its hooks and the status line out of your agents' settings and removes
+the scripts. Then remove the computer in the app. Its token and settings stay in
+`~/.claude/session-upload`, which you may delete.
 
 **On a Mac with the Lineup app:** Settings › Devices › **Set up this Mac** makes the code for
 this Mac, copies the command and opens Terminal: paste it (⌘V) and press Return. The App Store
@@ -231,7 +247,8 @@ model's tokens with one table, `src/lineup_agent/claude_prices.py` (the API's li
 update a row there to reprice every session). The app labels the result an API-price
 equivalent, never a bill: a subscription is not billed per session. A session sent before
 its computer counted shows no figure, or one marked partial when only its end was counted;
-a model missing from the table is counted but not priced.
+a model missing from the table is counted but not priced. The other agents' tokens are counted
+too where their transcript has them ([the table](#other-coding-agents)).
 
 **Each session's share of the plan.** The windows belong to the account, so a session's
 share is estimated: between two readings of a window, the hub splits how much it rose
@@ -240,7 +257,8 @@ their list price (an Opus answer counts more than a Haiku one), and each session
 parts ([hub-api.md §8.6](hub-api.md#86-the-claude-plans-limits)). A session no two readings
 surround shows no share (never 0 %); one only partly covered is marked partial. Use outside
 these sessions (claude.ai, a computer without the wrapper) lands on the sessions running at
-the time, which is why it stays an estimate. Readings are kept 90 days.
+the time, which is why it stays an estimate. Only Claude Code's sessions share it: another
+agent may answer with a Claude model, which its own plan or key pays. Readings are kept 90 days.
 
 **The plan's 5-hour and weekly windows.** Claude Code gives its status line the share of each
 window used and when it resets (`rate_limits`, for a Pro, Max or Ultra plan, after the first
@@ -256,7 +274,8 @@ runner starts from the app reads them from Claude Code's own `rate_limit_event` 
 the 5-hour window and the weekly one, told apart by their length. The uploader that reads a
 computer's Codex sessions keeps the newest reading of each in
 `~/.claude/session-upload/codex-rate-limits.json` and sends it with the same `PUT
-/sessions/usage` under the source `codex` ([hub-api.md §8.6](hub-api.md#86-the-claude-plans-limits));
+/sessions/usage` under the source `codex`, as the session goes on
+([the background program](#the-background-program), [hub-api.md §8.6](hub-api.md#86-the-claude-plans-limits));
 the app shows it as a second strip, "Codex plan", under Claude's. Only numbers leave the
 computer, nothing is asked of Codex, and Claude's gauges, shares and continuations never
 read these. Not covered yet: several accounts per agent on a computer and switching
@@ -415,7 +434,8 @@ A session you run in a plain terminal shows what it does now, within seconds: wo
 you (a permission prompt, a question, a plan to approve, a sign-in), done or failed. The
 uploader's `live` hook sends a small state each time Claude Code's hooks say it changed
 ([hub-api.md §8.7](hub-api.md#87-the-live-state-of-terminal-sessions)); sessions driven from
-the app report through the runner instead (below).
+the app report through the runner instead (below), and the other agents through
+[the background program](#the-background-program), which reads their transcripts.
 
 | Claude Code event | State sent |
 |---|---|
@@ -994,7 +1014,35 @@ Three small tools from the computer's side, none of them a new way to run anythi
 
 ### Other coding agents
 
-Claude Code is the reference agent; the uploader and the runner also drive the
+Claude Code is not needed: a computer with any one of these agents works on its own. What each
+gives from a plain terminal:
+
+| | Listed, with its transcript | Tokens counted | Working, done, failed | Needs you, from a terminal |
+|---|---|---|---|---|
+| Claude Code | yes | yes, priced | its hooks, at once | yes |
+| Codex | yes | yes | its transcript | an approval, through Codex's hook, on a computer Lineup may drive |
+| Gemini CLI | yes | yes | its transcript | no: its transcript does not say it waits |
+| GitHub Copilot CLI | yes | yes | its transcript | no, the same |
+| OpenCode | yes | yes | its database | no, the same |
+| Cursor (its editor's agent and its CLI) | yes, where it writes one | no: its transcript has none | its transcript | no, the same |
+
+A model of the price table is priced whichever agent used it, the others are only counted. A
+question or a plan waiting in a Codex terminal shows as working.
+
+#### The background program
+
+Claude Code tells of its sessions by its hooks. The others have none that cover it, so the
+program kept running at login (the runner's, [Adding a computer](#adding-a-computer)) looks every
+15 seconds at the date and size of their transcripts, and reads only one that changed. What a
+transcript's last lines say (a turn begun, an answer finished, an error, a stop) goes to the
+hub as the session's live state; what it gained is sent when a turn ends, and at most every 45
+seconds in between, with Codex's plan gauges. Nothing changed: nothing is read or sent. A script's
+run (`codex exec`) and sub-agents are no news. It does this on a computer that only sends its
+sessions too, and while the runner is `off`; `service uninstall` stops both.
+
+#### Driving them from the app
+
+The uploader and the runner drive the
 [Codex CLI](https://github.com/openai/codex) through an adapter each (feature
 `sessions_agents`). An adapter says how to start a session, where the agent writes its
 transcript, how a message reaches it and which of the app's actions it can take; one that
@@ -1006,7 +1054,7 @@ cannot keep a guard refuses the action instead of running it unguarded.
 | Tokens counted | yes, priced | yes (cached input apart), never priced: OpenAI models are not in the price table |
 | Start one, send a message | `claude -p --input-format stream-json`, the process kept for the next message | `codex exec --json -` per message, `codex exec … resume <thread> -` after the first; the message on stdin |
 | Mode | `auto`, `default`, `acceptEdits`, `plan` as Claude Code has them | `auto` is Codex's own "approve for me": workspace-write sandbox, approvals on request, decided by Codex's auto-reviewer (`approvals_reviewer="auto_review"`, `features.guardian_approval=true`), every value set by the runner so no `config.toml` widens it; `default` read-only sandbox, approvals on request; `acceptEdits` workspace-write sandbox, approvals on request; `plan` read-only, no approvals. Never `danger-full-access`, `--yolo` or a bypass flag |
-| Permission prompts in the app | `PermissionRequest` hook | `PermissionRequest` hook in `$CODEX_HOME/hooks.json`, installed with `session_remote.py codex-hook install` and trusted once in Codex (`/hooks`); without it, or untrusted, `codex exec` rejects every approval request, so nothing that needs one runs. In `auto` the hook answers nothing (Codex runs hooks before its reviewer and a hook's answer wins), so the auto-reviewer decides; what it declines is declined |
+| Permission prompts in the app | `PermissionRequest` hook | `PermissionRequest` hook in `$CODEX_HOME/hooks.json`, added by the one line (or `session_remote.py codex-hook install`; `codex-hook uninstall` by hand is remembered) and trusted once in Codex (`/hooks`); without it, or untrusted, `codex exec` rejects every approval request, so nothing that needs one runs. In `auto` the hook answers nothing (Codex runs hooks before its reviewer and a hook's answer wins), so the auto-reviewer decides; what it declines is declined |
 | Remote Control | on by default: the session also opens in claude.ai/code and the Claude app (above) | none: `codex remote-control` serves Codex's app-server daemon, not a `codex exec` run, and is still experimental; a Codex session stays in Lineup only |
 | Questions, plan approval, "always for this session" | yes | no |
 | Images, "send now" | yes | no |
@@ -1046,9 +1094,9 @@ then the process's end for a stop from the app.
 | Agent | Program, as started | Minimum release | Environment | Transcript listed | Modes from the app | Update |
 |---|---|---|---|---|---|---|
 | Gemini CLI | `gemini --acp --approval-mode default` (the flag overrides a saved `defaultApprovalMode` that would approve edits unasked) | 0.68.0 | `NO_BROWSER=true` (signed out, it would open a browser here and wait) | yes: `~/.gemini/tmp/<project>/chats/session-*.jsonl` | `default`, `autoEdit`, `plan`, and `yolo` only as an explicit, confirmed choice on a computer that allows it | `gemini update`, latest from npm `@google/gemini-cli` |
-| OpenCode | `opencode acp` | 1.18.31 (1.x), 2.0.14 (2.x) | `OPENCODE_CLIENT=acp`, `OPENCODE_ENABLE_QUESTION_TOOL=false` (1.x cannot answer ACP questions) | no: its sessions are in a SQLite database (older releases a tree of JSON files), neither read | none offered: its agents `build` and `plan` are its modes, but the default `build` agent edits files and runs commands without a permission request unless the user's own OpenCode configuration asks, so neither counts as asking; its normal mode, set before every prompt, is `build`, and the rights page says what it does unasked | none documented |
+| OpenCode | `opencode acp` | 1.18.31 (1.x), 2.0.14 (2.x) | `OPENCODE_CLIENT=acp`, `OPENCODE_ENABLE_QUESTION_TOOL=false` (1.x cannot answer ACP questions) | yes: `~/.local/share/opencode/opencode.db` (`$XDG_DATA_HOME`), opened read-only, or an older release's `storage/` JSON tree | none offered: its agents `build` and `plan` are its modes, but the default `build` agent edits files and runs commands without a permission request unless the user's own OpenCode configuration asks, so neither counts as asking; its normal mode, set before every prompt, is `build`, and the rights page says what it does unasked | none documented |
 | GitHub Copilot CLI | `copilot --acp` | 1.0.88 | `COPILOT_ALLOW_ALL` and `COPILOT_ASSISTED_APPROVAL` removed (they would widen what asks you, or abort its startup) | yes: `$COPILOT_HOME` or `~/.copilot`, `session-state/<id>/events.jsonl` | its modes `…/session-modes#agent` (normal, asks) and `#plan` (read only), from Orca's public dialect (its own ACP page says nothing of modes); Autopilot is not listed, so it counts as asking nothing and is never accepted. From 1.0.119 a separate `permissions` option (values `off` asks, `auto` assisted, `on` allows everything) is set to `off` before every prompt and watched during the turn like the mode; `auto` and `on` are never offered | `copilot update`, latest from npm `@github/copilot` |
-| Cursor CLI | `cursor-agent --disable-auto-update acp` | 2.0.13 (2.x), 2026.10.21 (calendar builds) | none | no: no documentation of what its CLI keeps on disk | none offered. Its ACP documentation says the modes are `agent` (full tool access), `plan` and `ask` (read only), but the page redirected to an unrelated site when fetched, and neither it nor Orca's Cursor dialect gives the ACP mode ids or says whether `agent` asks before it acts: no normal mode is named, so a run that offers modes is refused in words and one that says nothing runs as before | none: its command could not be confirmed from its documentation, so the app says it cannot be updated from there |
+| Cursor CLI | `cursor-agent --disable-auto-update acp` | 2.0.13 (2.x), 2026.10.21 (calendar builds) | none | yes: `~/.cursor/projects/<project>/agent-transcripts/**/<session>.jsonl` when it writes one, else what the runner saw | none offered. Its ACP documentation says the modes are `agent` (full tool access), `plan` and `ask` (read only), but the page redirected to an unrelated site when fetched, and neither it nor Orca's Cursor dialect gives the ACP mode ids or says whether `agent` asks before it acts: no normal mode is named, so a run that offers modes is refused in words and one that says nothing runs as before | none: its command could not be confirmed from its documentation, so the app says it cannot be updated from there |
 
 The runner reads `--version` before each run and refuses a release below its line's minimum,
 in words. The program is found on the `PATH` (or named in `remote.json`: `"gemini":
@@ -1131,11 +1179,13 @@ What these agents do from the app, and what they never do:
 - **A session is the agent's own.** The runner keeps the agent's session id, its folder and the
   commands it sent in `~/.claude/session-upload/acp-sessions.json`, to open the same session for
   the next message; a command the runner already wrote before it restarted is never sent twice.
-  Where the agent keeps a transcript the uploader can read (Gemini CLI and Copilot CLI, in the
-  table), the session is listed from it as Codex's are, under the id the app gave it, with its
-  prompts, replies and one line per tool call (never its thoughts, tool outputs or settings);
-  the others are listed by what the app started, with their live activity. None has a resume
-  line in the app.
+  The session is listed from the agent's transcript as Codex's are, under the id the app gave
+  it, with its prompts, replies and one line per tool call (never its thoughts, tool outputs or
+  settings). For OpenCode and Cursor, whose files are not documented, the runner also writes
+  what it saw of a session it drove (the same prompts, replies and tool lines) in
+  `~/.claude/session-upload/acp-transcripts/`, kept 90 days: it is sent only when the agent's own
+  transcript is not found, and a session is never listed twice. None has a resume line in the
+  app.
 - **What the uploader reads, and never.** For Gemini CLI, one JSONL file per session in
   `~/.gemini/tmp/<project>/chats/` (a record per line, a message written again each time it
   changes, listed once; the project's folder from `<project>/.project_root`); the older
@@ -1146,15 +1196,18 @@ What these agents do from the app, and what they never do:
   outside the agent's own folder, is never opened, and nothing else of that folder is: no
   `settings.json`, `oauth_creds.json`, `config.json` or credentials, only the files named. One
   entry per line of the transcript, so a Gemini reply that carries text and several tool calls
-  lists its text, then its calls as the message is written again. OpenCode keeps its sessions in a SQLite database
-  (older releases a tree of JSON files) and nothing documents a stable on-disk format for
-  Cursor's CLI, so neither is listed; the table says so.
+  lists its text, then its calls as the message is written again. For OpenCode, the sessions,
+  messages and parts of its database, which is never written; an answer is sent once finished,
+  and a session taken back to an earlier message is sent again whole. For Cursor, the text and
+  tool calls of each line; it writes no time (the file's is used) and no tokens, and its
+  sub-agents' files are left out.
 
-Not seen working yet: none of the four ran for real. The protocol was written from the ACP
-specification and Orca's launch table and run against a stand-in on stdio. The transcripts'
-formats are read from Gemini CLI's own source (`chatRecordingService.ts`,
-`chatRecordingTypes.ts`, `projectRegistry.ts`) and the Copilot SDK's published session-events
-schema; the Copilot CLI's own docs name `events.jsonl` and do not describe it.
+Seen with the real programs and a stand-in model server (no account): what Gemini CLI, Copilot
+CLI 1.0.129 and OpenCode 1.19.6 write from a terminal, and OpenCode driven by the runner through
+ACP. Not seen working yet: Gemini CLI, Copilot CLI and Cursor driven from the app (the protocol
+was written from the ACP specification and Orca's launch table and run against a stand-in on
+stdio), Cursor's CLI at all (the reader was written from the keys of one transcript of its
+editor), and any of them with a real account.
 
 **Main agent and sub-tasks.** Starting a session with one of these agents from the app, a
 race, a handoff to or from one, and a worker started by a coordinator that names `agent`

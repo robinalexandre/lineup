@@ -131,7 +131,7 @@ model costs, what leaves your server, the hardware and platforms it runs on.
 Everything is off until you configure it, and the assistant only knows about what is on.
 
 <!-- features:start -->
-323 features in 18 categories, each in a line here:
+324 features in 18 categories, each in a line here:
 
 - **It gets to know you** (13): Over time it learns how you live and work, does more before you ask and asks you less: a thought each morning, habits it checks against what you really did, ideas, small jobs it offers to do by itself once you keep saying yes, a portrait of you that you read and adopt or drop. All of it stays on your computer.<br><img src="docs/images/features/learns.webp" width="420" alt="It gets to know you">
 - **It remembers, and you see it all** (15): It remembers what you tell it, keeps track of your past conversations and searches your own notes before it says it doesn't know. Everything it knows sits in files you can read and tidy, and in the app as a map.<br><img src="docs/images/features/memory.webp" width="420" alt="It remembers, and you see it all">
@@ -146,13 +146,13 @@ Everything is off until you configure it, and the assistant only knows about wha
 - **Food & health** (18): A food journal from a photo, workout programmes and their runner, recipes with timers, Withings weight, sleep, heart and sport, all kept on your server.<br><img src="docs/images/features/health.webp" width="420" alt="Food &amp; health">
 - **Reminders & tasks** (7): Scheduled tasks that stay quiet when there is nothing new, reminders on your phone, in a repository or in Apple Reminders.<br><img src="docs/images/features/tasks.webp" width="420" alt="Reminders &amp; tasks">
 - **Web & browser** (25): Search with any model, pages read from site to site, hostile pages caught, investigations, and a real Chrome for the sites behind your login.<br><img src="docs/images/features/web.webp" width="420" alt="Web &amp; browser">
-- **Work & code** (72): For people who code: your Claude Code sessions followed and driven from your phone (a screenshot marked up with numbered pins, boxes and arrows goes with its notes), pull requests with their files and conversation, deployments to approve, coding jobs that end in a pull request, a security watch, handoffs that run by themselves, your servers.<br><img src="docs/images/features/code.webp" width="420" alt="Work &amp; code">
+- **Work & code** (73): For people who code: your Claude Code sessions followed and driven from your phone (a screenshot marked up with numbered pins, boxes and arrows goes with its notes), pull requests with their files and conversation, deployments to approve, coding jobs that end in a pull request, a security watch, handoffs that run by themselves, your servers.<br><img src="docs/images/features/code.webp" width="420" alt="Work &amp; code">
 - **Money** (9): Your investments, read-only, Qonto and its paperwork, your rentals, and any bank or accounting tool that has an MCP server.
 - **Apps & services** (4): Apple Notes and the iCloud login, any service with an MCP server.
 - **Security** (13): Enforced in the code, whatever the model is told: what it reads can't make it act, every write is shown first, word for word, and locks, deletes and the outside world wait for your yes.<br><img src="docs/images/features/security.webp" width="420" alt="Security">
 - **Self-hosting** (21): A wizard, the AI model you choose, Docker anywhere, Tailscale or your own domain, secrets in Doppler, updates and backups in one command.
 
-**[All 323 features, one line each](docs/features.md)**, also on [lineup-agent.tech](https://lineup-agent.tech/en/features/).
+**[All 324 features, one line each](docs/features.md)**, also on [lineup-agent.tech](https://lineup-agent.tech/en/features/).
 <!-- features:end -->
 
 The native app for iPhone, iPad and Mac is
@@ -528,10 +528,10 @@ was **not run against the real service** yet, collected from the feature pages:
   Codex's auto-reviewer in `codex exec`, ran against stand-ins only
   ([sessions.md](docs/sessions.md#from-the-app)).
 - **Gemini CLI, OpenCode, GitHub Copilot CLI and Cursor's CLI through ACP**: the runner's
-  Agent Client Protocol adapter ran against a stand-in on stdio only, written from the
-  protocol's specification and another client's launch table; none of the four ran for real,
-  and the transcripts of Gemini CLI and Copilot CLI are read from their published source, never
-  from a real session ([sessions.md](docs/sessions.md#agents-through-the-agent-client-protocol)).
+  Agent Client Protocol adapter drove the real OpenCode with a stand-in model, and the three
+  others only as a stand-in on stdio. Sessions the real Gemini CLI, Copilot CLI and OpenCode
+  wrote in a terminal were listed, with a stand-in model too; Cursor's reader only saw the shape
+  of its files, and none of them ran with an account ([sessions.md](docs/sessions.md#agents-through-the-agent-client-protocol)).
 - **Shell commands in a session**: the runner ran them in the tests (a Mac's `sh`, its
   process group stopped at the time limit) against the tests' fake hub, and a real Claude
   Code (2.1.346) resumed a session after the runner wrote a command and its output into the

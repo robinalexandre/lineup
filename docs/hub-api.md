@@ -2363,7 +2363,8 @@ Response `200 {"session_id": "…", "stream": "main", "next_line": 1140, "stored
   folder sits (`/srv/work/widgets/.claude/worktrees/lineup-fix-1` → `repo: "widgets"`).
   Windows paths are normalised by the client
   (`C:\Users\x\dev\widgets` → `repo: "widgets"`). `cwd` is stored as sent.
-- `kind` of the session: `interactive` when `entrypoint` is `cli` or `claude-desktop`
+- `kind` of the session: `interactive` when `entrypoint` is `cli`, `claude-desktop` or
+  `codex-vscode` (Codex in an editor or in its desktop app; up to 1.27 it counted as a script's)
   and `scripted_hint` is false; otherwise `automation`. A batch with a `null` entrypoint
   keeps the stored one, and a session once scripted stays so until a `reset`. A `stream`
   other than `main` is a sub-agent, listed only under its parent.
