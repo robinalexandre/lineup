@@ -12,11 +12,11 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import re
 import secrets
 import socket
 from collections.abc import AsyncIterator, Iterator
 from dataclasses import dataclass
-from urllib.parse import unquote
 
 import httpx
 import uvicorn
@@ -24,6 +24,11 @@ from fastapi import FastAPI, Request, Response
 from starlette.background import BackgroundTask
 from starlette.responses import StreamingResponse
 
+# What a model is asked through (the Chat Completions, Messages and Responses APIs), and the
+# list of models: a key may open much more (files, batches, an organisation's settings).
+ASKED = frozenset({"/chat/completions", "/messages", "/responses"})
+MODELS = re.compile(r"/models(/[\w.:@-]+){0,3}")
+MAX_BODY = 32 * 1024 * 1024
 TIMEOUT = httpx.Timeout(600.0, connect=30.0)
 # The headers providers take a key in: OpenCode's made-up one is dropped, whichever it uses.
 KEY_HEADERS = frozenset({"authorization", "x-api-key", "x-goog-api-key", "api-key"})
@@ -70,9 +75,14 @@ def build(upstream: Upstream, given: str, http: httpx.AsyncClient) -> FastAPI:
         if not any(secrets.compare_digest(s.removeprefix("Bearer "), given) for s in shown if s):
             return Response(status_code=401)
         raw = request.scope["raw_path"].decode("ascii")
-        # Under the provider's address only, however the path is written.
-        if ".." in unquote(unquote(raw)) or "\\" in unquote(raw):
-            return Response(status_code=400)
+        asks = request.method == "POST" and raw in ASKED
+        if not asks and not (request.method == "GET" and MODELS.fullmatch(raw)):
+            return Response(status_code=403)
+        body = bytearray()
+        async for part in request.stream():
+            body += part
+            if len(body) > MAX_BODY:
+                return Response(status_code=413)
         query = f"?{request.url.query}" if request.url.query else ""
         sent = http.build_request(
             request.method,
@@ -81,7 +91,7 @@ def build(upstream: Upstream, given: str, http: httpx.AsyncClient) -> FastAPI:
                 **{k: v for k, v in request.headers.items() if k not in NOT_SENT},
                 **upstream.auth,
             },
-            content=await request.body(),
+            content=bytes(body),
         )
         try:
             answer = await http.send(sent, stream=True)
