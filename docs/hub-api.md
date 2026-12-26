@@ -3599,12 +3599,14 @@ without failing the poll:
  "disk": {"total": 494384795648, "free": 210000000000} | null,
  "uptime_seconds": 86400 | null,
  "uploader_version"?: "1.6",    // the uploader's own version (uploader 1.6 and later)
- "notes"?: {"until": "2026-12-09", "agents"?: ["claude"] | null} | null,   // its own notes (§14.8)
+ "notes"?: {"until": "2026-12-09" | null, "agents"?: ["claude"] | null} | null,   // its own notes (§14.8)
  "presence"?: {"idle_seconds"?: 12, "locked"?: false}}  // whether the user is at it (§11.3)
 ```
 
 `notes` says whether the computer writes notes from its own sessions (claude-code-kit's `kb
-curate`): the last day it did, and the agents it reads when not all; `null` when it does not.
+curate`), the case as soon as the kit is installed and not off: the last day it did (`until`
+`null`: none yet), and the agents it reads when not all. `notes: null` when it does not. The
+hub leaves such a computer to its kit whatever the day, since the kit goes a week back itself.
 Left out by an older uploader, which changes nothing of what the hub knows. Only the uploader
 sends it, never a runner.
 
@@ -5761,15 +5763,15 @@ app shows nothing of it. The switch itself is the feature `kb_session_notes` (§
 ```json
 {"state": "on" | "off" | "no_sessions" | "not_ready",
  "at": "05:00",                          // KB_SESSION_NOTES_AT, the server's time zone
- "last_day": "2026-12-09" | null,        // the last day read whole
+ "last_day": "2026-12-09" | null,        // every day of the week up to it was read whole
  "last_run_at": "2026-12-10T04:00:00Z" | null,
- "error": "…" | null,                    // why the last run did not finish, one line
+ "error": "…" | null,                    // why the last run did not finish, or the day left behind, one line
  "days": [{"day": "2026-12-09", "sessions": 6, "created": 2, "completed": 1}],   // newest first, 14 at most
  "professional": {"include": false, "left_out": 2},   // sessions of the last week left out
  "computers": [{"machine": "mac", "writer": "server" | "computer",
                 "why": "choice" | "reported" | "notes" | "default",
                 "choice": "auto" | "server" | "computer",
-                "local_until": "2026-12-09" | null,   // the last day its own kit wrote
+                "local_until": "2026-12-09" | null,   // the last day its own kit wrote, null too when it has just started
                 "last_upload_at": instant}]}
 ```
 

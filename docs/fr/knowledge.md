@@ -1,6 +1,6 @@
 ---
 source: docs/knowledge.md
-source-sha256: 6d41129f48327e34e60fcf0b3baf8729a39f57de7023252e299f457600fcb634
+source-sha256: d4ac2ae036ef8102002e37fcef4344ca6abf5c61aa6f985f8544d3ab9ce45ee6
 ---
 
 # Base de connaissances
@@ -89,8 +89,12 @@ le serveur écrit les notes lui-même, sans rien à installer sur les ordinateur
   Rien n'est lu deux fois.
 - **Quel que soit l'agent** : Claude Code, Codex, Cursor, Gemini CLI, GitHub Copilot ou OpenCode,
   lus par le modèle d'arrière-plan choisi dans Lineup ([models.md](../models.md)), chez
-  n'importe quel fournisseur. Une journée de travail bien remplie demande quelques appels ; un
-  matin lit au plus l'équivalent d'une dizaine d'appels, le reste attend le suivant.
+  n'importe quel fournisseur.
+- **Ce que ça coûte** : une journée de travail bien remplie demande quelques appels, et un matin
+  fait au plus dix appels ayant reçu une réponse ; le reste attend le suivant. Chaque appel porte
+  la liste de vos notes et 90 000 caractères au plus en tout ; quand cette liste dépasse
+  60 000 caractères (environ 700 notes), l'appel grossit avec elle et contient 30 000 caractères
+  de sessions : la même journée demande alors plus d'appels.
 - **Ce qui est gardé** : une décision et ses raisons, un fait durable, une règle que vous avez
   énoncée, une leçon qui a coûté du temps ; pas les modifications de routine. Les règles sont
   celles de claude-code-kit : 15 nouvelles notes par jour au plus, une note existante complétée
@@ -99,22 +103,29 @@ le serveur écrit les notes lui-même, sans rien à installer sur les ordinateur
 - **Ce qui est lu** : vos messages, les réponses de l'agent et le nom de ses outils, jamais ce
   qu'ils ont renvoyé. Le modèle n'a aucun outil. Les clés et les jetons sont remplacés avant
   l'appel, et une note qui en contiendrait un n'est pas écrite. Une session archivée, supprimée
-  ou automatique n'est pas lue, ni les messages sur lesquels vous êtes revenu en arrière.
+  ou lancée par un script n'est pas lue, ni les messages sur lesquels vous êtes revenu en arrière.
+- **De qui vient la parole** : une session pilotée depuis l'app Lineup est lue aussi. Ce que vous
+  y avez tapé est votre parole ; ce que Lineup a envoyé de lui-même (une vérification en échec, le
+  compte rendu d'un agent, une automatisation) ou un message qui cite quelque chose est présenté
+  comme « Sent through Lineup », et une note tirée de ces seuls messages est `trust: agent` et ne
+  change jamais une note à vous.
 - **Les sessions professionnelles sont laissées de côté** (les règles Pro de
-  [hub.md](hub.md) : un type, un hôte, un dépôt, un ordinateur) : leur contenu irait à votre
+  [hub.md](hub.md) : un type, un hôte, un dépôt, un ordinateur), jugées sur tout ce que la
+  session a dit, et pour de bon quand elle est Pro : leur contenu irait à votre
   modèle et dans vos notes. Un interrupteur de l'écran Savoir les laisse entrer ; leurs notes
   sont alors marquées `space: pro`, et rien d'elles ne va dans une note personnelle.
 - **Elles vont** où vont les images des discussions
   ([plus bas](#les-images-que-vous-envoyez-à-lassistant)) : les notes du serveur, le dossier
   partagé ou un dépôt privé.
 - **Un ordinateur qui écrit déjà ses propres notes garde la main**, pour que rien ne soit fait
-  deux fois. Son programme d'envoi le dit. Avec un programme plus ancien, le serveur le voit aux
+  deux fois. Son programme d'envoi le dit dès que le `kb` de claude-code-kit y est installé et
+  n'est pas éteint (`KB_CURATE=off`), même avant son premier matin. Avec un programme plus ancien, le serveur le voit aux
   notes, qui nomment les sessions dont elles viennent. L'écran Savoir liste les ordinateurs, et
   vous pouvez y choisir : le serveur, ou l'ordinateur.
 - C'est allumé par défaut avec la base de connaissances et les sessions. La liste des fonctions
   de l'app l'éteint, ou `KB_SESSION_NOTES=false`. L'écran Savoir dit le dernier jour lu, ce qui
   a été écrit et la dernière erreur ; un jour qui a échoué est repris une heure plus tard, puis
-  les matins suivants.
+  les matins suivants. Après deux matins, il ne retient plus les jours d'après, et l'écran le dit.
 
 C'est passé une fois pour de vrai, sur des sessions inventées de quatre agents, avec des appels
 à Codex ; les autres fournisseurs et un serveur complet n'ont été testés qu'avec des réponses

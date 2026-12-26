@@ -77,30 +77,39 @@ server writes the notes itself, with nothing to install on the computers:
   up. A session that arrives late is read the next morning. Nothing is read twice.
 - **Whatever the agent**: Claude Code, Codex, Cursor, Gemini CLI, GitHub Copilot or OpenCode,
   read by the background model you chose in Lineup ([models.md](models.md)), whoever its
-  provider is. A full day of work is a few calls; one morning reads about ten calls' worth at
-  most, and the rest waits for the next.
+  provider is.
+- **What it costs**: a full day of work is a few calls, and a morning makes ten answered calls at
+  most; the rest waits for the next. Each call carries the list of your notes and up to 90,000
+  characters in all; once that list passes 60,000 characters (some 700 notes), a call grows
+  with it and holds 30,000 characters of sessions, so the same day takes more calls.
 - **What is kept**: a decision and its reasons, a lasting fact, a rule you stated, a lesson that
   cost time; not the routine edits. The rules are claude-code-kit's: at most 15 new notes
   a day, an existing note completed rather than doubled, `trust: user` only for what you said.
   `knowledge/.curator/<day>-server.md` lists what each day gave.
 - **What is read**: your messages, the agent's replies and the names of its tools, never their
   output. The model has no tool. Keys and tokens are replaced before the call, and a note that
-  would hold one is not written. An archived, deleted or automated session is not read, nor
+  would hold one is not written. An archived, deleted or scripted session is not read, nor
   the messages you rewound.
+- **Whose word it is**: a session you drive from the Lineup app is read too. What you typed there
+  is your word; what Lineup sent itself (a failed check, a worker's report, an automation) or a
+  message that quotes something is shown as "Sent through Lineup", and a note made from such
+  messages alone is `trust: agent` and never changes a note of yours.
 - **Professional sessions are left out** (the Pro rules of [hub.md](hub.md): a kind, a host, a
-  repository, a computer): their content would go to your model and to your notes. A switch
+  repository, a computer), judged on all the session ever said, once and for all when it is
+  Pro: their content would go to your model and to your notes. A switch
   in the Knowledge screen lets them in; their notes are then marked `space: pro`, and nothing
   of them goes to a personal note.
 - **They go** where the chat's pictures go ([below](#pictures-you-send-the-assistant)): the
   server's notes, the shared folder or a private repository.
 - **A computer that already writes its own notes is left to it**, so nothing is done twice. Its
-  uploader says so. With an older uploader, the server knows it from the notes, which name the
+  uploader says so as soon as claude-code-kit's `kb` is installed there and not turned off
+  (`KB_CURATE=off`), even before its first morning. With an older uploader, the server knows it from the notes, which name the
   sessions they come from. The Knowledge screen lists the computers, and you can choose there:
   the server, or the computer.
 - It is on by default with the knowledge base and the sessions. The app's Features list turns it
   off, or `KB_SESSION_NOTES=false`. The Knowledge screen says the last day read, what was
   written and the last error; a day that failed is tried again an hour later, then the next
-  mornings.
+  mornings. After two mornings, it no longer holds the days after it, and the screen says so.
 
 It was run for real once on made-up sessions of four agents, with a runner calling Codex; the
 other providers and a whole server were only tested with simulated answers.
