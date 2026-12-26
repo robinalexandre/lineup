@@ -5166,6 +5166,10 @@ class CodexRun(Live):
         if not SESSION_ID.fullmatch(thread) or self.thread_id == thread:
             return
         self.thread_id = thread
+        if self.first.command.get("coordinator") is None:
+            # Before the id: from then on the uploader reads the thread.
+            text = str(self.first.command.get("text") or "")
+            su.remember_app_prompt(self.runner.paths, thread, text)
         if thread != self.session_id:
             su.remember_codex_id(self.runner.paths, self.session_id, thread)
         self._save_thread()

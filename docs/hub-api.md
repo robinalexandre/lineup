@@ -2369,7 +2369,8 @@ Response `200 {"session_id": "…", "stream": "main", "next_line": 1140, "stored
   keeps the stored one, and a session once scripted stays so until a `reset`. A `stream`
   other than `main` is a sub-agent, listed only under its parent.
 - A tool result updates the matching tool message's `ok` (by `tool_use_id`), whichever of
-  the two lines arrives first.
+  the two lines arrives first. A tool message whose `tool.id` is null has no result: it
+  carries its own `ok` (what a script of Codex's `exec` tool ran).
 - `space` is the rule set's for the kind `session` (§3), the same for every session.
 - `machine` must be the uploader's own, so an uploader must be paired with one (`422`,
   `field: "machine"`, here and on `PUT /sessions/open`). A session belongs to the computer

@@ -533,10 +533,29 @@ def test_a_growing_transcript_is_sent_now_and_then_not_at_each_look(homes, hub):
     watch, sends = watcher(homes)
     now = time.time()
     watch.look(now)
+    typed = {"type": "event_msg", "payload": {"type": "user_message", "message": "Fix it"}}
+    write_lines(rollout(homes, "task_started"), [typed], mode="a")
     for step in range(1, 7):
-        rollout(homes, "task_started", *["token_count"] * step)
+        rollout(homes, "token_count", mode="a")
         watch.look(now + step * su.WATCH_EVERY)
     assert len(sends) == 3
+
+
+def test_a_session_the_hub_never_heard_of_is_sent_at_once(homes, hub):
+    other = "0199a1b2-0000-7000-8000-00000000beef"
+    typed = {"type": "event_msg", "payload": {"type": "user_message", "message": "Fix it"}}
+    watch, sends = watcher(homes)
+    now = time.time()
+    write_lines(rollout(homes, "task_started"), [typed], mode="a")
+    watch.look(now)
+    assert len(sends) == 1
+    write_lines(rollout(homes, "task_started", thread=other), [typed], mode="a")
+    watch.look(now + 2)
+    assert len(sends) == 2, "another upload just went"
+    assert {session for session, _ in hub.messages} == {THREAD, other}
+    rollout(homes, "token_count", mode="a", thread=other)
+    watch.look(now + 4)
+    assert len(sends) == 2, "known now: it waits its turn"
 
 
 def test_what_the_hub_did_not_take_is_sent_later(homes, hub):

@@ -1878,7 +1878,7 @@ class RemoteQueue:
         (its label names tests or a test runner), and whether it worked. A guess from the
         label, which the apps say so."""
         rows = self.store.db.execute(
-            "SELECT tool_id, tool_label, ts FROM messages WHERE session_id = ? AND stream = "
+            "SELECT tool_id, tool_label, ok, ts FROM messages WHERE session_id = ? AND stream = "
             "'main' AND kind = 'tool' AND tool_name = 'Bash' AND tool_label IS NOT NULL "
             "ORDER BY idx DESC, line DESC LIMIT 200",
             (session_id,),
@@ -1891,7 +1891,9 @@ class RemoteQueue:
                 "AND kind = 'result' AND tool_use_id = ? LIMIT 1",
                 (session_id, row["tool_id"]),
             ).fetchone()
-            ok = None if result is None or result["ok"] is None else bool(result["ok"])
+            # Some of Codex's calls have no result line and say it themselves.
+            ok = row["ok"] if result is None else result["ok"]
+            ok = None if ok is None else bool(ok)
             return {"label": row["tool_label"], "ok": ok, "at": row["ts"]}
         return None
 

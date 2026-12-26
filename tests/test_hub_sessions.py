@@ -695,6 +695,15 @@ def test_a_tool_result_marks_its_tool_in_any_order(client, uploader, app_token):
     assert [t["ok"] for t in tools] == [True, False]
 
 
+def test_a_tool_with_no_id_says_itself_whether_it_worked(client, uploader, app_token):
+    calls = [tool(line, "x") for line in (2, 3)]
+    for call, ok in zip(calls, (True, False), strict=True):
+        call["tool"]["id"], call["ok"] = None, ok
+    send(client, uploader, [prompt(1, "go"), *calls])
+    tools = get(client, app_token, f"/sessions/{SID}/messages")["messages"][1]["tools"]
+    assert [t["ok"] for t in tools] == [True, False]
+
+
 def test_a_result_stored_before_its_tool_still_counts(env):
     store = SessionStore(env / "s.sqlite")
     meta = hub_sessions._session_meta(session())

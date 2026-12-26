@@ -149,6 +149,7 @@ branch, title and last prompt.
 | `~/.claude/session-upload/statusline.json` | The status line command `statusline.py` runs for you |
 | `~/.claude/session-upload/live.json` | The live state last sent per session (a day at most), the sends of the last minute, a pause after a hub without the route |
 | `~/.claude/session-upload/codex-sessions.json`, `acp-sessions.json` | The agent's own id of each session the app started |
+| `~/.claude/session-upload/codex-prompts.json` | A hash of the last messages the app sent to each Codex thread, to tell them from a script's |
 | `~/.claude/session-upload/acp-transcripts/` | What the runner saw of an OpenCode or Cursor session it drove, sent when the agent's own transcript is not found; 90 days |
 
 The folder is the same without Claude Code: it is made, and holds only what is above and the
