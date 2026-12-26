@@ -1,6 +1,6 @@
 ---
 source: README.md
-source-sha256: 1c4a20ac8b074b57de495c15d9381e7edaa87520bb3588871c030eb41b3311ee
+source-sha256: 4addcb1e7308e564da83db9e2ce7620bc12e7a8be07ac67489025fd69c24d271
 ---
 
 # Lineup
@@ -149,7 +149,7 @@ Tout est éteint tant que vous ne l'avez pas configuré, et l'assistant ne conna
 qui est allumé.
 
 <!-- features:start -->
-325 fonctions en 18 catégories, chacune en une ligne ici :
+326 fonctions en 18 catégories, chacune en une ligne ici :
 
 - **Il apprend à vous connaître** (13) : Avec le temps, il apprend comment vous vivez et travaillez, en fait plus avant que vous demandiez et vous demande moins : une pensée chaque matin, des habitudes qu'il vérifie face à ce que vous avez vraiment fait, des idées, de petites tâches qu'il propose de faire seul quand vous dites toujours oui, un portrait de vous que vous lisez puis adoptez ou écartez. Tout reste sur votre ordinateur.<br><img src="../images/features/learns.webp" width="420" alt="Il apprend à vous connaître">
 - **Il se souvient, et vous voyez tout** (16) : Il retient ce que vous lui dites, garde la trace de vos conversations passées et cherche dans vos propres notes avant de dire qu'il ne sait pas. Tout ce qu'il sait tient dans des fichiers que vous pouvez lire et ranger, et dans l'app sous forme de carte.<br><img src="../images/features/memory.webp" width="420" alt="Il se souvient, et vous voyez tout">
@@ -168,9 +168,9 @@ qui est allumé.
 - **Argent** (9) : Vos placements, en lecture seule, Qonto et sa paperasse, vos locations, et toute banque ou outil de comptabilité doté d'un serveur MCP.
 - **Apps et services** (4) : Notes d'Apple et la connexion iCloud, tout service doté d'un serveur MCP.
 - **Sécurité** (13) : Tenu par le code, quoi qu'on dise au modèle : ce qu'il lit ne peut pas le faire agir, chaque écriture est montrée d'abord, mot pour mot, et serrures, suppressions et monde extérieur attendent votre oui.<br><img src="../images/features/security.webp" width="420" alt="Sécurité">
-- **Auto-hébergement** (21) : Un assistant d'installation, le modèle d'IA de votre choix, Docker partout, Tailscale ou votre propre domaine, les secrets dans Doppler, mises à jour et sauvegardes en une commande.
+- **Auto-hébergement** (22) : Un assistant d'installation, le modèle d'IA de votre choix, Docker partout, Tailscale ou votre propre domaine, les secrets dans Doppler, mises à jour et sauvegardes en une commande.
 
-**[Les 325 fonctions, une ligne chacune](../features.fr.md)**, aussi sur [lineup-agent.tech](https://lineup-agent.tech/fr/features/).
+**[Les 326 fonctions, une ligne chacune](../features.fr.md)**, aussi sur [lineup-agent.tech](https://lineup-agent.tech/fr/features/).
 <!-- features:end -->
 
 L'app native pour iPhone, iPad et Mac est
@@ -317,7 +317,7 @@ plus courantes, [.env.example](../../.env.example) les liste toutes avec un comm
 | Réglage | Par défaut | Ce que ça fait |
 |---|---|---|
 | `AGENT_API_TOKEN` | obligatoire | Le jeton d'accès qu'envoie chaque client. |
-| `LLM_PROVIDER` | `anthropic` | `anthropic`, `openai`, `mistral`, `gemini`, `groq`, `openrouter`, `ollama`, `lmstudio`, `openai-compatible`. |
+| `LLM_PROVIDER` | `anthropic` | `anthropic`, `openai`, `mistral`, `gemini`, `groq`, `openrouter`, `opencode`, `github-copilot`, `ollama`, `lmstudio`, `openai-compatible`. |
 | `LLM_API_KEY` | obligatoire, sauf serveurs locaux et abonnement | La clé du fournisseur. |
 | `LLM_MODEL` | `claude-sonnet-5-6` avec Anthropic, sinon obligatoire | Il doit savoir appeler des outils. |
 | `LLM_BASE_URL` | celle du fournisseur | L'adresse d'un serveur compatible OpenAI. |
@@ -375,10 +375,11 @@ avec votre hub comme dans [hub.md](hub.md#appairer-le-premier-appareil).
 La boucle de l'agent et les outils parlent un seul format de messages et appellent le
 modèle par une petite interface (`LLMClient` dans `llm.py`). Deux clients sont fournis :
 **Anthropic**, et **compatible OpenAI** pour tous les serveurs qui parlent l'API Chat
-Completions (OpenAI, Mistral, Gemini, Groq, OpenRouter, Ollama, LM Studio, llama.cpp, vLLM,
-une passerelle). Avec `ENGINE=subscription`, Claude Code répond sur votre forfait Claude
-avec les mêmes outils et les mêmes règles ; avec `ENGINE=chatgpt-subscription`, Codex sur
-votre forfait ChatGPT. Un fournisseur avec une autre API, c'est une
+Completions (OpenAI, Mistral, Gemini, Groq, OpenRouter, OpenCode, Ollama, LM Studio,
+llama.cpp, vLLM, une passerelle). Avec `ENGINE=subscription`, Claude Code répond sur votre
+forfait Claude avec les mêmes outils et les mêmes règles ; avec
+`ENGINE=chatgpt-subscription`, Codex sur votre forfait ChatGPT ; avec
+`ENGINE=copilot-subscription`, votre forfait GitHub Copilot. Un fournisseur avec une autre API, c'est une
 classe ([AGENTS.md](../../AGENTS.md)).
 Avec le hub, d'autres modèles s'ajoutent depuis l'app Lineup et celui qui répond se choisit
 là, dès le message suivant ([models.md](../models.md)).

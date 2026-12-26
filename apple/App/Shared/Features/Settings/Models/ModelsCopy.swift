@@ -15,6 +15,7 @@ enum ModelsCopy {
         case .api: string("models.engine.api")
         case .claudePlan: string("models.engine.claude")
         case .chatGPTPlan: string("models.engine.chatgpt")
+        case .copilotPlan: string("models.engine.copilot")
         case .unknown: string("models.engine.other")
         }
     }
@@ -24,6 +25,13 @@ enum ModelsCopy {
         let name = model.model ?? (model.engine == .api ? nil : string("models.plan_default"))
         return [model.providerName, engine(model.engine), name].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
     }
+
+    /// "Sign in to GitHub": the account the model's plan signs in to.
+    static func signIn(_ model: AssistantModel) -> String {
+        string("models.sign_in \(account(model))")
+    }
+
+    static func account(_ model: AssistantModel) -> String { model.engine.signInAccount ?? model.providerName }
 
     static func test(_ result: ModelTest) -> String {
         if result.ok { return string("models.test.ok") }

@@ -10,9 +10,11 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import {
   modelsQuery,
+  needsSignIn,
   pickModel,
   removeModel,
   setBackgroundModel,
+  signInAccount,
   testModel,
   turnServerModel,
   type Model,
@@ -149,7 +151,7 @@ export function ModelsScreen() {
             setAdding(false);
             toast.show({ text: copy.added });
             void queryClient.invalidateQueries({ queryKey: modelsQuery(hub).queryKey });
-            if (model.engine === 'chatgpt-subscription' && model.signed_in === false) setSigningIn(model);
+            if (needsSignIn(model)) setSigningIn(model);
           }}
         />
       ) : null}
@@ -233,7 +235,7 @@ function ModelCard({
   onRemove: () => void;
   onTurn: (on: boolean) => void;
 }) {
-  const needsSignIn = model.engine === 'chatgpt-subscription' && model.signed_in === false;
+  const signedOut = needsSignIn(model);
   const server = model.source === 'server';
   return (
     <section className="models__model" aria-label={model.label} data-testid={`model-${model.id}`}>
@@ -246,7 +248,7 @@ function ModelCard({
         <span className="models__chips">
           {model.active ? <span className="chip models__chip models__chip--active">{copy.answering}</span> : null}
           {model.off ? <span className="chip models__chip">{copy.offChip}</span> : null}
-          {needsSignIn ? <span className="chip models__chip models__chip--attention">{copy.notSignedIn}</span> : null}
+          {signedOut ? <span className="chip models__chip models__chip--attention">{copy.notSignedIn}</span> : null}
         </span>
       </div>
       {server ? <p className="t-footnote t-secondary">{copy.serverSettings}</p> : null}
@@ -267,9 +269,9 @@ function ModelCard({
             {copy.turnOn}
           </PendingButton>
         ) : null}
-        {needsSignIn ? (
+        {signedOut ? (
           <button type="button" className="button" onClick={onSignIn} disabled={busy}>
-            {copy.signIn}
+            {copy.signIn(signInAccount(model.engine) ?? model.provider_name)}
           </button>
         ) : null}
         <PendingButton onClick={onTest} pending={action === 'test'} expecting="seconds" disabled={busy && action !== 'test'}>

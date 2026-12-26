@@ -64,6 +64,8 @@ KNOWN = {
     "mistral": Known("mistral", "https://api.mistral.ai/v1"),
     "groq": Known("groq", "https://api.groq.com/openai/v1"),
     "openrouter": Known("openrouter", "https://openrouter.ai/api/v1"),
+    # Not OpenCode's own name for it, "opencode", which it runs by rules of its own.
+    "opencode": Known("opencode-console", "https://opencode.ai/inference/openai/v1"),
 }
 LOCAL = Known("local", "")
 MAX_RULES_BYTES = 200_000

@@ -91,6 +91,13 @@ class FileInMessage(SubscriptionUnavailable):
     """The new message holds a file, which only the API can read."""
 
 
+class UnknownTool(SubscriptionUnavailable):
+    """The model asked for a tool it does not have: this turn is over, the next one may go."""
+
+    def __init__(self, name: str) -> None:
+        super().__init__(f"the model asked for a tool it does not have ({name}): ask again")
+
+
 class EngineNotReady(SubscriptionUnavailable):
     """The engine's program isn't installed yet (its first start), or couldn't be."""
 

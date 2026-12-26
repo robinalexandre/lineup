@@ -4855,9 +4855,9 @@ def env_brain(settings: Settings) -> Brain:
     app (llm_models.py) and always takes the server's own model calls."""
     key = settings.llm_api_key.get_secret_value() if settings.llm_api_key else None
     check_subscription(settings)
-    # A Claude or ChatGPT plan (docs/subscription.md, docs/chatgpt-subscription.md): it
-    # takes the turns it can, the API the others; without an API key, NoApi stands there
-    # and says what needs one.
+    # A Claude, ChatGPT or GitHub Copilot plan (docs/subscription.md,
+    # docs/chatgpt-subscription.md, docs/copilot-subscription.md): it takes the turns it can,
+    # the API the others; without an API key, NoApi stands there and says what needs one.
     keyless = settings.plan_enabled and key is None
     llm: LLMClient = (
         NoApi() if keyless else build_llm_client(settings.llm_provider, key, settings.llm_base_url)
@@ -5387,6 +5387,7 @@ def log_setup(settings: Settings, tools: set[str], running: dict[str, bool]) -> 
         f"model ({settings.llm_provider}, {settings.llm_model})": True,
         "Claude subscription": settings.subscription_enabled,
         "ChatGPT subscription": settings.chatgpt_enabled,
+        "GitHub Copilot subscription": settings.copilot_enabled,
         f"web search ({settings.web_search_backend})": built(
             "web_search", settings.web_search_enabled
         ),

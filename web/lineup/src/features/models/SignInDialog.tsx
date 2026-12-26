@@ -1,12 +1,12 @@
 /**
- * ChatGPT's device code for a model on a ChatGPT plan (docs/hub-api.md §36): the hub starts
- * Codex's sign-in and answers a page and a code; the user types the code there. One login per
- * server: every ChatGPT model uses it.
+ * The device code of a model on a ChatGPT or GitHub Copilot plan (docs/hub-api.md §36): the hub
+ * starts the sign-in and answers a page and a code; the user types the code there. One login per
+ * server and plan: every model on that plan uses it.
  */
 
 import { useEffect, useState } from 'react';
 import { hub } from '../../api/hub';
-import { safeUrl, signInModel, type Model, type SignIn } from '../../api/models';
+import { safeUrl, signInAccount, signInModel, type Model, type SignIn } from '../../api/models';
 import { Dialog, FieldProblem } from '../../design/Dialog';
 import { useToast } from '../../shared/toast';
 import { modelsCopy as copy } from './copy';
@@ -33,10 +33,11 @@ export function SignInDialog({ model, onClose }: { model: Model; onClose: () => 
   }, [model.id]);
 
   const page = safeUrl(found?.url);
+  const account = signInAccount(model.engine) ?? model.provider_name;
 
   return (
     <Dialog
-      title={copy.signInTitle}
+      title={copy.signInTitle(account)}
       onClose={onClose}
       footer={
         <button type="button" className="button" onClick={onClose}>
@@ -51,10 +52,10 @@ export function SignInDialog({ model, onClose }: { model: Model; onClose: () => 
             {copy.loading}
           </p>
         ) : null}
-        {found?.signed_in ? <p role="status">{copy.signInDone}</p> : null}
+        {found?.signed_in ? <p role="status">{copy.signInDone(account)}</p> : null}
         {found && !found.signed_in && found.code ? (
           <>
-            <p>{copy.signInStep}</p>
+            <p>{copy.signInStep(account)}</p>
             <p className="models__code" data-testid="model-code">
               {found.code}
             </p>

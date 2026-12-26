@@ -59,6 +59,8 @@ PROVIDERS = {
     "gemini",
     "groq",
     "openrouter",
+    "opencode",
+    "github-copilot",
     "ollama",
     "openai-compatible",
 }
@@ -68,7 +70,7 @@ FORMS: dict[str, re.Pattern[str] | set[str]] = {
     "LLM_API_KEY": _SECRET,
     "LLM_MODEL": re.compile(r"[A-Za-z0-9._:/@+-]{1,120}"),
     "LLM_BASE_URL": _URL,
-    "ENGINE": {"subscription", "chatgpt-subscription"},
+    "ENGINE": {"subscription", "chatgpt-subscription", "copilot-subscription"},
     "CLAUDE_CODE_OAUTH_TOKEN": _SECRET,
     "SUBSCRIPTION_MODEL": re.compile(r"[A-Za-z0-9._:/@+-]{1,120}"),
     "SUBSCRIPTION_DISPLAYS": re.compile(r"(chat|notification|voice)(,(chat|notification|voice))*"),
@@ -241,8 +243,11 @@ def checked(text: str, address: str) -> dict[str, str]:
         env[key] = value
     if "LLM_PROVIDER" not in env:
         raise Refused("LLM_PROVIDER: missing")
-    # On a ChatGPT plan without an API key, Codex picks the plan's own model.
-    plan_alone = env.get("ENGINE") == "chatgpt-subscription" and "LLM_API_KEY" not in env
+    # On these plans without an API key, Codex or Copilot picks the plan's own model.
+    plan_alone = (
+        env.get("ENGINE") in {"chatgpt-subscription", "copilot-subscription"}
+        and "LLM_API_KEY" not in env
+    )
     if "LLM_MODEL" not in env and not plan_alone:
         raise Refused("LLM_MODEL: missing")
     return env
@@ -285,7 +290,7 @@ def render(
     }
     # The image's optional parts, from the checked settings that need them.
     extras = ["documents"]
-    if env.get("ENGINE") == "subscription":
+    if env.get("ENGINE") in {"subscription", "copilot-subscription"}:
         extras.append("subscription")
     if env.get("WHISPER_MODEL"):
         extras.append("voice")

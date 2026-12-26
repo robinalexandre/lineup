@@ -23,6 +23,7 @@ from lineup_agent.engine import (
     EngineTurn,
     FileInMessage,
     SubscriptionUnavailable,
+    UnknownTool,
 )
 from lineup_agent.i18n import strings
 from lineup_agent.journal import Journal, Turn, masked
@@ -462,7 +463,7 @@ class Agent:
                 not_ready = getattr(engine, "not_ready", None)
                 raise (not_ready and not_ready()) or SubscriptionUnavailable("the engine is paused")
             messages, reading = conv.messages, {}
-            # No API to read a file: Claude Code does (Codex takes it by itself).
+            # No API to read a file: Claude Code does (Codex and Copilot take it by themselves).
             if not brain.api_fallback and (read := getattr(engine, "files_to_read", None)):
                 messages, reading = read(messages)
             turn = await engine.run_turn(
@@ -475,28 +476,31 @@ class Agent:
                 **reading,
             )
         except SubscriptionUnavailable as exc:
-            if called:
+            unknown = isinstance(exc, UnknownTool)
+            if called and not unknown:
                 raise
-            # The plan's sign-in (Codex's device code) is the user's to do, once: they hear
+            # The plan's sign-in (a device code) is the user's to do, once: they hear
             # how even when the API could answer instead.
             login = isinstance(exc, EngineNeedsLogin)
-            if brain.api_fallback and not login:
+            if brain.api_fallback and not login and not called:
                 log.warning("Engine unavailable, the API takes this turn: %s", exc)
                 return None
-            # No API key: nothing else can answer, so the user hears why.
-            log.warning("Engine unavailable and no API key to take this turn: %s", exc)
+            # Nothing else can answer, or do the turn again: the user hears why.
+            log.warning("Engine unavailable, and no API to take this turn: %s", exc)
             plan = getattr(engine, "plan", "Claude")
             if isinstance(exc, EngineNeedsLogin):
-                text = (
-                    words.engine_sign_in.format(url=exc.url, code=exc.code)
-                    if exc.url
-                    else words.engine_sign_in_failed.format(error=exc.error)
-                )
+                if exc.url:
+                    text = words.engine_sign_in.format(plan=plan, url=exc.url, code=exc.code)
+                else:
+                    failed = words.engine_sign_in_failed.format(plan=plan, error=exc.error)
+                    text = f"{failed} {words.engine_sign_in_hints.get(plan, '')}".strip()
             elif isinstance(exc, EngineNotReady):
                 said = words.engine_install_failed if exc.failed else words.engine_installing
                 text = said.format(engine=exc.label)
             elif isinstance(exc, FileInMessage):
                 text = words.subscription_no_file.format(plan=plan)
+            elif unknown:
+                text = words.engine_unknown_tool.format(plan=plan)
             elif not ctx.scheduled and (link := getattr(engine, "renewal_link", lambda: None)()):
                 # Signed out: no model can answer "reconnect", so the code gives the link.
                 # Kept out of the history, which the next models read.

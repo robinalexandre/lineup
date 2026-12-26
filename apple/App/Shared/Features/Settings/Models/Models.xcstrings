@@ -61,6 +61,11 @@
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Plan de Claude" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Abonnement Claude" } },
       "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "Claude 订阅" } } } },
+    "models.engine.copilot" : { "extractionState" : "manual", "localizations" : {
+      "en" : { "stringUnit" : { "state" : "translated", "value" : "Copilot plan" } },
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Plan de Copilot" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Abonnement Copilot" } },
+      "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "Copilot 订阅" } } } },
     "models.engine.other" : { "extractionState" : "manual", "localizations" : {
       "en" : { "stringUnit" : { "state" : "translated", "value" : "Other" } },
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Otro" } },
@@ -107,10 +112,10 @@
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "La liste est pleine." } },
       "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "列表已满。" } } } },
     "models.error.upstream" : { "extractionState" : "manual", "localizations" : {
-      "en" : { "stringUnit" : { "state" : "translated", "value" : "The ChatGPT sign-in couldn’t start." } },
-      "es" : { "stringUnit" : { "state" : "translated", "value" : "No se ha podido iniciar la conexión a ChatGPT." } },
-      "fr" : { "stringUnit" : { "state" : "translated", "value" : "La connexion à ChatGPT n’a pas pu démarrer." } },
-      "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "无法开始 ChatGPT 登录。" } } } },
+      "en" : { "stringUnit" : { "state" : "translated", "value" : "The sign-in couldn’t start." } },
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "No se ha podido iniciar la conexión." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "La connexion n’a pas pu démarrer." } },
+      "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "无法开始登录。" } } } },
     "models.footer" : { "extractionState" : "manual", "localizations" : {
       "en" : { "stringUnit" : { "state" : "translated", "value" : "The model picked answers from the next message on. Conversations, memory and features stay the same." } },
       "es" : { "stringUnit" : { "state" : "translated", "value" : "El modelo elegido responde desde el siguiente mensaje. Las conversaciones, la memoria y las funciones siguen igual." } },
@@ -186,11 +191,36 @@
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Clave de API (opcional)" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Clé d’API (facultative)" } },
       "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "API 密钥（可选）" } } } },
-    "models.sheet.chatgpt.footer" : { "extractionState" : "manual", "localizations" : {
-      "en" : { "stringUnit" : { "state" : "translated", "value" : "Once the model is added, you sign in to ChatGPT with a code." } },
-      "es" : { "stringUnit" : { "state" : "translated", "value" : "Una vez añadido el modelo, te conectas a ChatGPT con un código." } },
-      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Une fois le modèle ajouté, tu te connectes à ChatGPT avec un code." } },
-      "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "添加模型后，用一个代码登录 ChatGPT。" } } } },
+    "models.sheet.copilot.footer" : { "extractionState" : "manual", "localizations" : {
+      "en" : { "stringUnit" : { "state" : "translated", "value" : "Every reply and every background call uses your plan’s allowance. On an individual plan, GitHub may train its models on your exchanges, unless you turn it off in your account." } },
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Cada respuesta y cada llamada en segundo plano gasta del cupo de tu plan. Con un plan individual, GitHub puede entrenar sus modelos con tus conversaciones, salvo que lo desactives en tu cuenta." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Chaque réponse et chaque appel de fond compte dans le quota de ton abonnement. Avec un abonnement individuel, GitHub peut entraîner ses modèles sur tes échanges, sauf si tu le désactives dans ton compte." } },
+      "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "每次回复和每次后台调用都会消耗你套餐的额度。使用个人套餐时，GitHub 可能会用你的对话训练其模型，除非你在账户中关闭。" } } } },
+    "models.sheet.copilot.settings" : { "extractionState" : "manual", "localizations" : {
+      "en" : { "stringUnit" : { "state" : "translated", "value" : "Copilot settings" } },
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Ajustes de Copilot" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Réglages de Copilot" } },
+      "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "Copilot 设置" } } } },
+    "models.sheet.cursor" : { "extractionState" : "manual", "localizations" : {
+      "en" : { "stringUnit" : { "state" : "translated", "value" : "Nor can a Cursor login: take an API key, or Ollama." } },
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "El de Cursor tampoco: usa una clave de API, u Ollama." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Celle de Cursor non plus. Prends une clé d’API, ou Ollama." } },
+      "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "Cursor 的登录也不能使用：请使用 API 密钥或 Ollama。" } } } },
+    "models.sheet.gemini" : { "extractionState" : "manual", "localizations" : {
+      "en" : { "stringUnit" : { "state" : "translated", "value" : "A Gemini CLI login can’t be used: take Google Gemini with a free key from Google AI Studio." } },
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "El inicio de sesión de Gemini CLI no se puede usar: elige Google Gemini con una clave gratuita de Google AI Studio." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "La connexion de Gemini CLI n’est pas utilisable. Prends Google Gemini avec une clé gratuite de Google AI Studio." } },
+      "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "Gemini CLI 的登录不能使用：请选择 Google Gemini，并使用 Google AI Studio 的免费密钥。" } } } },
+    "models.sheet.opencode.footer" : { "extractionState" : "manual", "localizations" : {
+      "en" : { "stringUnit" : { "state" : "translated", "value" : "The key comes from your OpenCode account and pays from its credits. The Go subscription, for coding agents only, can’t be used." } },
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "La clave viene de tu cuenta de OpenCode y paga con su saldo. La suscripción Go, solo para agentes de código, no se puede usar." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "La clé vient de ton compte OpenCode et paie sur son crédit. L’abonnement Go, réservé aux agents de code, n’est pas utilisable." } },
+      "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "密钥来自你的 OpenCode 账户，费用从其余额扣除。Go 订阅仅供编程智能体使用，无法在此使用。" } } } },
+    "models.sheet.sign_in.footer %@" : { "extractionState" : "manual", "localizations" : {
+      "en" : { "stringUnit" : { "state" : "translated", "value" : "Once the model is added, you sign in to %@ with a code." } },
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Una vez añadido el modelo, te conectas a %@ con un código." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Une fois le modèle ajouté, tu te connectes à %@ avec un code." } },
+      "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "添加模型后，用一个代码登录 %@。" } } } },
     "models.sheet.engine" : { "extractionState" : "manual", "localizations" : {
       "en" : { "stringUnit" : { "state" : "translated", "value" : "How it answers" } },
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Cómo responde" } },
@@ -281,11 +311,11 @@
       "es" : { "stringUnit" : { "state" : "translated", "value" : "En tu red o en internet, http o https, a menudo terminada en /v1. No localhost, que es el propio servidor: el nombre del contenedor (http://ollama:11434), o host.docker.internal para un modelo en la máquina del servidor." } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Sur ton réseau ou en ligne, en http ou https, souvent finie par /v1. Pas localhost, qui est le serveur lui-même : le nom du conteneur (http://ollama:11434), ou host.docker.internal pour un modèle sur la machine du serveur." } },
       "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "在你的网络中或互联网上，http 或 https，通常以 /v1 结尾。不能用 localhost（即服务器自身）：请填容器名（http://ollama:11434），模型在服务器所在主机上时填 host.docker.internal。" } } } },
-    "models.sign_in" : { "extractionState" : "manual", "localizations" : {
-      "en" : { "stringUnit" : { "state" : "translated", "value" : "Sign in to ChatGPT" } },
-      "es" : { "stringUnit" : { "state" : "translated", "value" : "Conectarse a ChatGPT" } },
-      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Se connecter à ChatGPT" } },
-      "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "登录 ChatGPT" } } } },
+    "models.sign_in %@" : { "extractionState" : "manual", "localizations" : {
+      "en" : { "stringUnit" : { "state" : "translated", "value" : "Sign in to %@" } },
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Conectarse a %@" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Se connecter à %@" } },
+      "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "登录 %@" } } } },
     "models.sign_in.after" : { "extractionState" : "manual", "localizations" : {
       "en" : { "stringUnit" : { "state" : "translated", "value" : "Once the code is typed, test the model." } },
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Cuando hayas escrito el código, prueba el modelo." } },
@@ -301,21 +331,21 @@
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Copiar el código" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Copier le code" } },
       "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "复制代码" } } } },
-    "models.sign_in.done" : { "extractionState" : "manual", "localizations" : {
-      "en" : { "stringUnit" : { "state" : "translated", "value" : "The server is already signed in to ChatGPT." } },
-      "es" : { "stringUnit" : { "state" : "translated", "value" : "El servidor ya está conectado a ChatGPT." } },
-      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Le serveur est déjà connecté à ChatGPT." } },
-      "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "服务器已登录 ChatGPT。" } } } },
+    "models.sign_in.done %@" : { "extractionState" : "manual", "localizations" : {
+      "en" : { "stringUnit" : { "state" : "translated", "value" : "The server is already signed in to %@." } },
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "El servidor ya está conectado a %@." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Le serveur est déjà connecté à %@." } },
+      "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "服务器已登录 %@。" } } } },
     "models.sign_in.open" : { "extractionState" : "manual", "localizations" : {
       "en" : { "stringUnit" : { "state" : "translated", "value" : "Open the page" } },
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Abrir la página" } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ouvrir la page" } },
       "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "打开页面" } } } },
-    "models.sign_in.step" : { "extractionState" : "manual", "localizations" : {
-      "en" : { "stringUnit" : { "state" : "translated", "value" : "Open ChatGPT’s page and type this code:" } },
-      "es" : { "stringUnit" : { "state" : "translated", "value" : "Abre la página de ChatGPT y escribe este código:" } },
-      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ouvre la page de ChatGPT et tape ce code :" } },
-      "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "打开 ChatGPT 的页面并输入此代码：" } } } },
+    "models.sign_in.step %@" : { "extractionState" : "manual", "localizations" : {
+      "en" : { "stringUnit" : { "state" : "translated", "value" : "Open %@’s page and type this code:" } },
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Abre la página de %@ y escribe este código:" } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ouvre la page de %@ et tape ce code :" } },
+      "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "打开 %@ 的页面并输入此代码：" } } } },
     "models.switcher.failed" : { "extractionState" : "manual", "localizations" : {
       "en" : { "stringUnit" : { "state" : "translated", "value" : "The model couldn’t be changed." } },
       "es" : { "stringUnit" : { "state" : "translated", "value" : "No se ha podido cambiar el modelo." } },
@@ -347,10 +377,10 @@
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Refusé : %@" } },
       "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "被拒绝：%@" } } } },
     "models.test.sign_in" : { "extractionState" : "manual", "localizations" : {
-      "en" : { "stringUnit" : { "state" : "translated", "value" : "Sign in to ChatGPT first." } },
-      "es" : { "stringUnit" : { "state" : "translated", "value" : "Conéctate primero a ChatGPT." } },
-      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Connecte-toi d’abord à ChatGPT." } },
-      "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "请先登录 ChatGPT。" } } } },
+      "en" : { "stringUnit" : { "state" : "translated", "value" : "Sign in first, once the model is added." } },
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Conéctate primero, una vez añadido el modelo." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Connecte-toi d’abord, une fois le modèle ajouté." } },
+      "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "请先登录（在添加模型之后）。" } } } },
     "models.test.timeout" : { "extractionState" : "manual", "localizations" : {
       "en" : { "stringUnit" : { "state" : "translated", "value" : "The model didn’t answer in time." } },
       "es" : { "stringUnit" : { "state" : "translated", "value" : "El modelo no ha respondido a tiempo." } },

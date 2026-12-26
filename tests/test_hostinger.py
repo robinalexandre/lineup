@@ -772,7 +772,16 @@ def test_the_subscription_goes_from_the_page_to_the_agent_through_the_warden(war
     assert TOKEN not in capsys.readouterr().out
 
 
-def test_the_chatgpt_plan_goes_through_the_warden_without_a_model_or_a_secret(warden):
+@pytest.mark.parametrize(
+    ("picked", "engine", "provider"),
+    [
+        ("chatgpt-subscription", "chatgpt-subscription", "openai"),
+        ("github-copilot", "copilot-subscription", "github-copilot"),
+    ],
+)
+def test_a_signed_in_plan_goes_through_the_warden_without_a_model_or_a_secret(
+    warden, picked, engine, provider
+):
     page = web.Setup(
         warden.drop,
         address=ADDRESS,
@@ -781,7 +790,7 @@ def test_the_chatgpt_plan_goes_through_the_warden_without_a_model_or_a_secret(wa
         clock=warden.clock_stub,
     )
     page.open()
-    answers = {**SUBSCRIPTION_ANSWERS, "model": {"provider": "chatgpt-subscription"}}
+    answers = {**SUBSCRIPTION_ANSWERS, "model": {"provider": picked}}
     assert page.apply(answers)[0] == 200
     assert warden.tick()
     env = dict(
@@ -789,8 +798,10 @@ def test_the_chatgpt_plan_goes_through_the_warden_without_a_model_or_a_secret(wa
         for line in (warden.config / ".env").read_text().splitlines()
         if "=" in line and not line.startswith("#")
     )
-    assert (env["ENGINE"], env["LLM_PROVIDER"]) == ("chatgpt-subscription", "openai")
-    assert "LLM_MODEL" not in env and "EXTRAS" not in env
+    assert (env["ENGINE"], env["LLM_PROVIDER"]) == (engine, provider)
+    # Only Copilot is driven by an SDK, in the "subscription" extra.
+    extras = "documents,subscription" if provider == "github-copilot" else None
+    assert "LLM_MODEL" not in env and env.get("EXTRAS") == extras
 
 
 def test_a_restart_after_an_unused_hour_gives_a_new_code_never_after_answers(tmp_path):

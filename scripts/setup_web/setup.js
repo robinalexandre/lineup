@@ -11,6 +11,7 @@ const KEY_PAGES = {
   gemini: 'https://aistudio.google.com/apikey',
   groq: 'https://console.groq.com/keys',
   openrouter: 'https://openrouter.ai/keys',
+  opencode: 'https://opencode.ai/console',
 };
 const DEFAULT_MODEL = { anthropic: 'claude-sonnet-5-6', 'claude-subscription': 'claude-sonnet-5-6' };
 const STEPS = ['you', 'model', 'home', 'features', 'pair'];
@@ -271,16 +272,21 @@ function providerChanged() {
   const name = provider();
   const subscription = name === config.subscription;
   const chatgpt = name === config.chatgpt;
+  const copilot = name === config.copilot;
   const keyless = config.keyless.includes(name);
   $('model-subscription').hidden = !subscription;
   $('model-chatgpt').hidden = !chatgpt;
+  $('model-copilot').hidden = !copilot;
+  $('copilot-settings').href = 'https://github.com/settings/copilot';
+  $('model-opencode').hidden = name !== 'opencode';
+  $('model-key').hidden = copilot;
   $('model-url').hidden = name !== 'openai-compatible';
   $('api-key-label').textContent = t(subscription || chatgpt || keyless ? 'model_key_optional' : 'model_key');
   const page = KEY_PAGES[subscription ? 'anthropic' : chatgpt ? 'openai' : name];
   $('key-link').hidden = !page;
   if (page) $('key-link').href = page;
   $('model_name').placeholder = DEFAULT_MODEL[name] || '';
-  $('model-name-hint').hidden = Boolean(DEFAULT_MODEL[name]) || chatgpt;
+  $('model-name-hint').hidden = Boolean(DEFAULT_MODEL[name]) || chatgpt || copilot;
   error('model-error', '');
 }
 
@@ -326,6 +332,7 @@ function checkModel() {
   const keyless = config.keyless.includes(a.provider);
   if (a.provider === config.subscription && !a.subscription_token) return 'subscription_token';
   if (a.provider === 'openai-compatible' && !/^https?:\/\/\S+$/.test(a.base_url)) return 'base_url';
+  if (a.provider === config.copilot) return '';
   if (a.provider === config.chatgpt) return a.api_key && !a.model ? 'model_name' : '';
   if (a.provider !== config.subscription && !keyless && !a.api_key) return 'api_key';
   if (!DEFAULT_MODEL[a.provider] && !a.model) return 'model_name';

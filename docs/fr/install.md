@@ -1,6 +1,6 @@
 ---
 source: docs/install.md
-source-sha256: a72b04652c6172487349c577cf1a49341c5129e2a71de9a7232cd46e47e38b4d
+source-sha256: ca2b762224512cd65241dd55f042618e8e61d72589b9734d8e229aa004700105
 ---
 
 # Installer sur un serveur, en une commande
@@ -26,7 +26,8 @@ fait peut se faire à la main à partir de là.
 - Une clé d'API pour le modèle que vous choisissez (étape 2 de
   [setup.md](setup.md#2-le-modèle)), ou un modèle local. Un abonnement à une app de
   discussion n'est pas une clé d'API ([un abonnement Claude](subscription.md),
-  [un abonnement ChatGPT](chatgpt-subscription.md)).
+  [un abonnement ChatGPT](chatgpt-subscription.md),
+  [un abonnement GitHub Copilot](copilot-subscription.md)).
 
 ## Quelle taille de serveur
 
@@ -265,8 +266,9 @@ abonnement Claude qui répond dans ce parcours, amd64.
 (la langue du navigateur), sur téléphone ou ordinateur :
 
 1. **Vous** : le nom de l'assistant, votre prénom, sa langue, votre fuseau horaire.
-2. **L'IA** : une clé d'API (Anthropic, OpenAI, Mistral, Gemini, Groq, OpenRouter, avec un
-   lien vers l'endroit où chacune se crée), votre **abonnement Claude**, dans la limite
+2. **L'IA** : une clé d'API (Anthropic, OpenAI, Mistral, Gemini, Groq, OpenRouter,
+   OpenCode, avec un lien vers l'endroit où chacune se crée), votre abonnement ChatGPT ou GitHub
+   Copilot (rien à coller), votre **abonnement Claude**, dans la limite
    des conditions d'Anthropic (lancez
    `claude setup-token` sur un ordinateur avec un navigateur et collez le jeton, comme dans
    le terminal), un modèle sur le serveur avec Ollama (pas dans le parcours Hostinger), ou

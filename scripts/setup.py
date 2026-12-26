@@ -53,11 +53,18 @@ MODELS = {
     "gemini": "Google Gemini, with an API key",
     "groq": "Groq, with an API key",
     "openrouter": "OpenRouter: many models behind one API key",
+    "opencode": "OpenCode: many models, on the credits of your OpenCode account",
+    "github-copilot": "GitHub Copilot, on your Copilot plan: no key, no other bill, slower replies",
     "ollama": "a local model with Ollama: nothing leaves the machine, no key",
     "lmstudio": "a local model with LM Studio, no key",
     "openai-compatible": "any other server that speaks the OpenAI chat API (give its URL)",
 }
-KEYLESS = {"ollama", "lmstudio", "openai-compatible"}
+KEYLESS = {"ollama", "lmstudio", "openai-compatible", "github-copilot"}
+# Answered by the Copilot CLI on a Copilot plan, its only way (ENGINE=copilot-subscription,
+# docs/copilot-subscription.md): no API, so never the coder's model.
+COPILOT = "github-copilot"
+COPILOT_ENGINE = "copilot-subscription"
+CODER_MODELS = {name: help for name, help in MODELS.items() if name != COPILOT}
 # Not a provider of its own: Claude (anthropic), answered by Claude Code on a Claude plan
 # instead of the API (ENGINE=subscription, docs/subscription.md).
 SUBSCRIPTION = "claude-subscription"
@@ -478,10 +485,10 @@ def ask_model(p: Prompter, env: dict[str, str], *, docker: bool) -> None:
         CHATGPT: CHATGPT_HELP,
         **MODELS,
     }
-    p.say("  A sign-in to a coding tool alone (Cursor, Copilot, OpenCode, Gemini CLI) can't")
-    p.say("  answer for the assistant. Without another one, take gemini: Google AI Studio")
-    p.say("  (aistudio.google.com) gives a key with a free tier; or ollama, on a machine")
-    p.say("  with the memory for it.")
+    p.say("  A Gemini CLI login can't be used, Google forbids it: take gemini, with a key from")
+    p.say("  Google AI Studio (aistudio.google.com), which has a free tier.")
+    p.say("  A Cursor login can't be used either, Cursor has no API for it: take any API key")
+    p.say("  here, or ollama on a machine with the memory for it.")
     provider = p.pick("Provider", choices, "anthropic")
     if provider == SUBSCRIPTION:
         ask_subscription(p, env)
@@ -489,7 +496,13 @@ def ask_model(p: Prompter, env: dict[str, str], *, docker: bool) -> None:
     if provider == CHATGPT:
         ask_chatgpt_subscription(p, env)
         return
+    if provider == COPILOT:
+        ask_copilot_subscription(p, env)
+        return
     env["LLM_PROVIDER"] = provider
+    if provider == "opencode":
+        p.say("  The key is one of your OpenCode account's (opencode.ai, API keys), paid from")
+        p.say("  its credits. The Go subscription is for coding agents only: not usable here.")
     if provider == "openai-compatible":
         env["LLM_BASE_URL"] = p.ask("Server URL, usually ending in /v1")
     elif provider == "ollama" and docker:
@@ -558,6 +571,24 @@ def ask_chatgpt_subscription(p: Prompter, env: dict[str, str]) -> None:
         env["LLM_MODEL"] = model
     if model := p.ask("Model on your ChatGPT plan (empty: Codex's own choice)"):
         env["SUBSCRIPTION_MODEL"] = model
+
+
+def ask_copilot_subscription(p: Prompter, env: dict[str, str]) -> None:
+    env["LLM_PROVIDER"] = COPILOT
+    env["ENGINE"] = COPILOT_ENGINE
+    p.say("  Copilot answers on your own GitHub Copilot plan, as the model only: its own tools")
+    p.say("  are off. Each turn, and each call the server makes by itself, uses your plan's")
+    p.say("  allowance. The agent downloads the Copilot CLI at its first start (some 600 MB")
+    p.say("  once unpacked, checked against its pinned checksum). Nothing to paste here: the")
+    p.say("  first time you write to the assistant, it replies with an address and a code to")
+    p.say("  sign in to GitHub; the login stays on the server.")
+    p.say("  On an individual plan, GitHub may train its models on what you send and get,")
+    p.say("  unless you turn it off in your account's Copilot settings:")
+    p.say("  https://github.com/settings/copilot. See docs/copilot-subscription.md.")
+    if model := p.ask("Model on your Copilot plan (empty: Copilot's own choice)"):
+        env["SUBSCRIPTION_MODEL"] = model
+    # GitHub's Copilot SDK; the CLI itself is fetched at the agent's first start.
+    add_extra(env, "subscription")
 
 
 def ask_search(p: Prompter, env: dict[str, str], *, docker: bool) -> None:
@@ -1637,7 +1668,7 @@ def ask_coder(p: Prompter, env: dict[str, str]) -> None:
             p.say("  scripts/dc exec coder python -m coder.codex login")
         return
     given = env.get("LLM_PROVIDER", "") if "ENGINE" not in env else ""
-    provider = env["JOBS_LLM_PROVIDER"] = p.pick("Its model at", MODELS, given or "gemini")
+    provider = env["JOBS_LLM_PROVIDER"] = p.pick("Its model at", CODER_MODELS, given or "gemini")
     if provider in KEYLESS:
         p.say("  Its address as the coder's container reaches it: a server on this machine is")
         p.say("  host.docker.internal, and must listen for more than localhost.")
@@ -1703,7 +1734,7 @@ GROUPS = [
         ["LLM_PROVIDER", "LLM_BASE_URL", "LLM_API_KEY", "LLM_MODEL"],
     ),
     (
-        "A Claude or ChatGPT subscription (docs/subscription.md, docs/chatgpt-subscription.md)",
+        "A Claude, ChatGPT or GitHub Copilot subscription (docs/setup.md, step 2)",
         [
             "ENGINE",
             "CLAUDE_CODE_OAUTH_TOKEN",

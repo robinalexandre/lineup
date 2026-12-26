@@ -1464,6 +1464,36 @@ def test_the_chatgpt_plan_is_codex_for_openai_only_with_or_without_a_key(monkeyp
     assert agent.engine._model == "gpt-plan"
 
 
+def test_the_copilot_plan_answers_everything_with_no_key_at_all(monkeypatch, data_dir):
+    from dataclasses import replace
+
+    from lineup_agent import engines
+    from lineup_agent.engine import NoApi
+    from lineup_agent.engine_copilot import CopilotEngine
+
+    base_env(monkeypatch)
+    monkeypatch.setenv("WEB_SEARCH_ENABLED", "false")
+    monkeypatch.setenv("ENGINE", "copilot-subscription")
+    monkeypatch.setenv("LLM_PROVIDER", "github-copilot")
+    monkeypatch.delenv("LLM_API_KEY")
+    monkeypatch.delenv("LLM_MODEL", raising=False)
+    settings = main.Settings(_env_file=None)
+    agent = main.build_agent(settings, None, None)
+    assert isinstance(agent.engine, CopilotEngine) and agent.engine.plan == "GitHub Copilot"
+    assert agent.engine._home == (data_dir / "copilot").absolute()
+    assert isinstance(agent._client, NoApi) and not agent._api_fallback
+    assert main.engine_program(settings).cli.name == "copilot"
+    # The server's own calls go to the same plan.
+    assert main.subscription_engine(settings, "") is agent.engine
+
+    plan = engines.SIGN_IN_PLANS["copilot-subscription"]
+    monkeypatch.setitem(
+        engines.SIGN_IN_PLANS, "copilot-subscription", replace(plan, installed=lambda: False)
+    )
+    with pytest.raises(RuntimeError, match="Copilot SDK, which isn't installed"):
+        main.build_agent(settings, None, None)
+
+
 def test_without_the_agent_sdk_the_subscription_is_absent_and_says_so(monkeypatch, caplog):
     from lineup_agent import engines
 

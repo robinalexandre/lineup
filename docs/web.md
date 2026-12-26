@@ -26,7 +26,7 @@ None needs an account, except a search engine with an API key if you pick one.
 
 | `WEB_SEARCH_BACKEND` | Needs | Notes |
 |---|---|---|
-| `auto` (default) | nothing | `native` with Anthropic or a ChatGPT plan, `duckduckgo` with the others. With OpenAI, Gemini, Mistral or OpenRouter, their search API then takes the searches DuckDuckGo refuses, **billed on your key**: set `WEB_SEARCH_BACKEND=duckduckgo` to never use it. |
+| `auto` (default) | nothing | `native` with Anthropic or a ChatGPT plan, `duckduckgo` with the others, a GitHub Copilot plan and OpenCode included. With OpenAI, Gemini, Mistral or OpenRouter, their search API then takes the searches DuckDuckGo refuses, **billed on your key**: set `WEB_SEARCH_BACKEND=duckduckgo` to never use it. |
 | `native` | `LLM_PROVIDER=anthropic`, `openai`, `gemini`, `mistral` or `openrouter` (at its usual address), or `ENGINE=chatgpt-subscription` | Anthropic's own search tool (Claude Code's on a Claude plan); on a ChatGPT plan, Codex's own hosted search; with the others, their search API on the same key, billed there. DuckDuckGo's results take over when the plan or that API can't take a search. |
 | `duckduckgo` | nothing | No account. Best effort: it reads a web page that may change, and refuses many searches in a row. Set by name, nothing else is used. To count on search, pick one of the three below, or `native`. |
 | `searxng` | `WEB_SEARCH_URL`, or `compose/searxng.yml` and `SEARXNG_SECRET` | Your own search engine, no account anywhere. The dependable free choice. |

@@ -14,6 +14,7 @@ OPTIONAL_MODULES = [
     "androidtvremote2",
     "av",
     "claude_agent_sdk",
+    "copilot",
     "cryptography",
     "faster_whisper",
     "fpdf",

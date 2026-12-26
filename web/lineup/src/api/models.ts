@@ -11,8 +11,19 @@
 import { queryOptions } from '@tanstack/react-query';
 import { newIdempotencyKey, type HubClient } from './client';
 
-export type Engine = 'api' | 'subscription' | 'chatgpt-subscription';
-export const ENGINES: readonly Engine[] = ['api', 'subscription', 'chatgpt-subscription'];
+export type Engine = 'api' | 'subscription' | 'chatgpt-subscription' | 'copilot-subscription';
+export const ENGINES: readonly Engine[] = ['api', 'subscription', 'chatgpt-subscription', 'copilot-subscription'];
+
+/** The account a plan signs in to with a code, one login per server; null for the other engines. */
+export function signInAccount(engine: string): string | null {
+  if (engine === 'chatgpt-subscription') return 'ChatGPT';
+  if (engine === 'copilot-subscription') return 'GitHub';
+  return null;
+}
+
+export function needsSignIn(model: Model): boolean {
+  return signInAccount(model.engine) !== null && model.signed_in === false;
+}
 
 export interface ModelProvider {
   id: string;
@@ -80,7 +91,10 @@ function readProvider(raw: unknown): ModelProvider | null {
   if (!raw || typeof raw !== 'object') return null;
   const p = raw as Record<string, unknown>;
   if (!text(p.id)) return null;
-  const engines = Array.isArray(p.engines) ? p.engines.filter((e): e is Engine => ENGINES.includes(e as Engine)) : [];
+  const listed = Array.isArray(p.engines) ? p.engines : ['api'];
+  const engines = listed.filter((e): e is Engine => ENGINES.includes(e as Engine));
+  // It answers only in ways a later version of this app knows: nothing to offer here.
+  if (listed.length && !engines.length) return null;
   return {
     id: text(p.id),
     name: text(p.name) || text(p.id),
@@ -182,7 +196,7 @@ export function offered(models: Models): Model[] {
   return models.models.filter((model) => !model.off || model.active);
 }
 
-/** ChatGPT's device code: the page to open and the code to type there. */
+/** A ChatGPT or GitHub Copilot plan's device code: the page to open and the code to type there. */
 export async function signInModel(client: HubClient, id: string): Promise<SignIn> {
   const answer = await client.request<{ sign_in?: Record<string, unknown> }>(`/models/${encodeURIComponent(id)}/sign-in`, {
     method: 'POST',

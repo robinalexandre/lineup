@@ -1633,7 +1633,7 @@ extension Routes {
             .send(.put, "/models/active", body: ModelPick(id: id))
         }
 
-        /// ChatGPT's device code for a model on a ChatGPT plan.
+        /// The device code of a model on a ChatGPT or GitHub Copilot plan.
         public static func signIn(_ id: String) -> Endpoint<ModelSignInResponse> {
             .send(.post, "/models/\(segment(id))/sign-in", body: [String: String](), timeout: .seconds(70))
         }

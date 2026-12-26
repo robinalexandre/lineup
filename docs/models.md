@@ -2,11 +2,11 @@
 
 | | |
 |---|---|
-| **What it does** | More models are added from the Lineup app (web, iPhone, iPad, Mac) beside the server's own: an API key, your Claude or ChatGPT plan, or a local server (Ollama, LM Studio, any OpenAI-compatible address). Each can be tested and removed (the server's own turned off), and the one that answers is picked in Settings or by the chat's composer, from the next message on. Every model call follows it, background work included, unless you give the background its own model. |
-| **What you need** | The hub (`HUB_ENABLED`) and a paired app. For a Claude plan, the `subscription` extra on the server; for a ChatGPT plan, nothing more (Codex is downloaded at the first use). |
+| **What it does** | More models are added from the Lineup app (web, iPhone, iPad, Mac) beside the server's own: an API key, your Claude, ChatGPT or GitHub Copilot plan, or a local server (Ollama, LM Studio, any OpenAI-compatible address). Each can be tested and removed (the server's own turned off), and the one that answers is picked in Settings or by the chat's composer, from the next message on. Every model call follows it, background work included, unless you give the background its own model. |
+| **What you need** | The hub (`HUB_ENABLED`) and a paired app. For a Claude or GitHub Copilot plan, the `subscription` extra on the server; for a ChatGPT plan, nothing more. The program of a plan is downloaded at its first use. |
 | **Settings** | `MODELS_IN_APP` (on). The server's own model stays in `.env` ([setup.md, step 2](setup.md#2-the-model)). |
 | **Check it works** | Settings → Models lists the server's model first; add one, tap **Test**, then pick it: the next reply in the chat comes from it. Under **Background work**, pick another model: the log names it when one of its calls falls back to the server's model. |
-| **Verified** | The routes, the switch from one turn to the next with the conversation carried on, the background calls following their model and falling back, the guard on typed addresses and the file kept on the server: the test suite only, with stand-ins for the providers. A real switch between two providers, a Claude plan and a ChatGPT plan added from the app: not run yet. |
+| **Verified** | The routes, the switch from one turn to the next with the conversation carried on, the background calls following their model and falling back, the guard on typed addresses and the file kept on the server: the test suite only, with stand-ins for the providers. A real switch between two providers, a Claude, ChatGPT or GitHub Copilot plan added from the app, an answer from OpenCode: not run yet. OpenCode's address and its refusals were checked without a key. |
 
 ## How it works
 
@@ -18,7 +18,7 @@ another model first. A model added in the app is a provider, a model name and ho
 answers:
 
 - **API**: the provider's API with your key (Anthropic, OpenAI, Mistral, Gemini, Groq,
-  OpenRouter), or a server of yours by its address (Ollama, LM Studio, any OpenAI-compatible
+  OpenRouter, [OpenCode](#opencode)), or a server of yours by its address (Ollama, LM Studio, any OpenAI-compatible
   server), with a key only if it wants one.
 - **Claude plan**: Claude Code on your Claude plan, signed in with the token
   `claude setup-token` prints on a computer with a browser ([subscription.md](subscription.md)).
@@ -27,14 +27,41 @@ answers:
   server's, one for every ChatGPT model. Codex offers no long-lived token like
   `claude setup-token` that we could find (its sign-in is the device code, or an API key,
   which is the API and not the plan), so the device code is the only way for now.
+- **Copilot plan**: the models of your GitHub Copilot plan
+  ([copilot-subscription.md](copilot-subscription.md)), signed in the same way, on GitHub.
+  Every reply and every background call uses the plan's allowance, and on an individual plan
+  GitHub may train its models on your exchanges unless you
+  [turn it off](https://github.com/settings/copilot). It takes no API key.
 
-A plan's model may carry an API key as well: the API then takes what the plan can't (a file
-to read, a usage limit, an error), as with `.env`. Without one, the plan answers everything
+Two sign-ins can't be used:
+
+- **Gemini CLI**: Google no longer serves personal logins there and forbids other software to
+  use them. Take Google Gemini with a free key from [Google AI Studio](https://aistudio.google.com).
+- **Cursor**: it has no API for its models. Take any API key above, or Ollama.
+
+A Claude or ChatGPT plan's model may carry an API key as well: the API then takes what the plan
+can't (a file to read, a usage limit, an error), as with `.env`. Without one, the plan answers everything
 and says so when it can't. Where the plan answers when a key is there follows
 `SUBSCRIPTION_DISPLAYS`, the same for every model.
 
 **Test** sends one short question to the model and says whether it answered, before or
 after it is saved.
+
+## OpenCode
+
+[OpenCode](https://opencode.ai/docs/console/harnesses/) sells many makers' models behind one
+key, paid from the credits of your account: make the key in its
+[console](https://opencode.ai/console) (API keys), and copy a model's name from its
+[list](https://opencode.ai/inference/v1/models), such as `kimi-k3`.
+
+- **Which models.** OpenCode says it serves every paid text model in the Chat Completions
+  format Lineup speaks, translating for those whose maker uses another one. What isn't a text
+  model (pictures, video, speech, embeddings) can't answer, and the free ones only work in
+  OpenCode itself: the test then says what OpenCode answered, such as `Model is unavailable.`
+  or `Free models work in OpenCode…`. Pick one that calls tools.
+- **Not the Go subscription.** Its [rules](https://opencode.ai/docs/console/go/) keep it to a
+  coding agent's usual traffic, which an assistant is not. Lineup never calls its address:
+  only the pay-as-you-go one.
 
 ## What switching changes, and what it doesn't
 
@@ -84,7 +111,7 @@ trouble. These messages are written by the code: a model signed out could not wr
 | | When you hear of it | How to renew it |
 |---|---|---|
 | **Claude plan** (`claude setup-token`, a year) | A month before its end; three months before when its real age is unknown (a token made elsewhere: the year is counted from the day the server first saw it) | "Renew your Claude sign-in" in the chat, with `PUBLIC_URL`; else `claude setup-token` on a computer |
-| **ChatGPT plan** (no known end) | Once it is signed out | Settings, Models: sign in again |
+| **ChatGPT or GitHub Copilot plan** (no known end) | Once it is signed out | Settings, Models: sign in again |
 | **API key**, any provider | Once the provider refused it twice in a row (401) | Settings, Models: remove the model and add it with a new key; `LLM_API_KEY` for the server's own |
 | **Google or Microsoft account** | Once the provider refused its sign-in | Settings, Accounts |
 
@@ -142,5 +169,8 @@ than one model is listed. The **Background work** picker shows only when the ser
 the roles (an older server doesn't); an older app on a newer server leaves the background
 on **Same as chat**. An app that finds no `models` in the server's features (an older
 server, or `MODELS_IN_APP=false`) shows neither; an older app on a newer server simply
-doesn't show them, and the server's model keeps answering. The routes are in
+doesn't show them, and the server's model keeps answering. An app older than the Copilot plan
+lists GitHub Copilot as an API: added there without a key, it is the plan all the same, its
+way of answering shown as "Other", and the first message in the chat gives the sign-in code.
+The routes are in
 [hub-api.md §36](hub-api.md#36-models).

@@ -40,7 +40,7 @@ in the same order as this page, and [settings.md](settings.md) is the reference 
 | Step | Choices |
 |---|---|
 | [1. Where it runs](#1-where-it-runs) | a computer or home server, a Raspberry Pi or NAS, a VPS; with Docker or plain Python |
-| [2. The model](#2-the-model) | Claude (API key, or your Claude subscription), OpenAI (API key, or your ChatGPT subscription), Mistral, Gemini, Groq, OpenRouter, a local model (Ollama, LM Studio), any OpenAI-compatible server |
+| [2. The model](#2-the-model) | Claude (API key, or your Claude subscription), OpenAI (API key, or your ChatGPT subscription), your GitHub Copilot subscription, Mistral, Gemini, Groq, OpenRouter, OpenCode, a local model (Ollama, LM Studio), any OpenAI-compatible server |
 | [3. The home](#3-the-home) | where you live; home control with the devices driven directly (no extra box), through Home Assistant, both, or none |
 | [4. Reaching the agent](#4-reaching-the-agent) | this machine only, the home network, Tailscale, Tailscale Funnel, Cloudflare Tunnel, your own domain (Caddy, Traefik, another proxy) |
 | [5. Talking to it](#5-talking-to-it) | Siri, Home Assistant Assist, Google Home, Alexa, the Lineup app's chat, WhatsApp, Telegram, push notifications, a scheduler, your own client |
@@ -116,7 +116,7 @@ LINEUP_IMAGE_TAG=1.2.3
 
 The command becomes `scripts/dc up -d`: the agent is pulled instead of built. Mind:
 
-- The image has documents, Claude on your subscription and the remote browser's driver
+- The image has documents, Claude or GitHub Copilot on your subscription and the remote browser's driver
   (`EXTRAS=documents,subscription,browser`, no `SYSTEM_PACKAGES`). For voice messages, home
   devices' libraries, iCloud, the investments or `adb`, the `full` variant has every part:
   `AGENT_VARIANT=full` (the wizard sets it). With parts of your own, build it here; the
@@ -139,10 +139,12 @@ calendar or switches a light.
 | Claude, your Claude subscription | `LLM_PROVIDER=anthropic`, `ENGINE=subscription`, `CLAUDE_CODE_OAUTH_TOKEN=`, `EXTRAS=documents,subscription` | Only as far as Anthropic's terms allow; a few seconds slower per reply. See below. |
 | OpenAI | `LLM_PROVIDER=openai`, `LLM_API_KEY=`, `LLM_MODEL=` | |
 | OpenAI, your ChatGPT subscription | `LLM_PROVIDER=openai`, `ENGINE=chatgpt-subscription` | No API bill; a few seconds slower per reply; you sign in from the chat. [chatgpt-subscription.md](chatgpt-subscription.md). |
+| GitHub Copilot, your Copilot subscription | `LLM_PROVIDER=github-copilot`, `ENGINE=copilot-subscription`, `EXTRAS=documents,subscription` | No key; a few seconds slower per reply; you sign in from the chat. GitHub may train its models on your exchanges unless you turn it off. [copilot-subscription.md](copilot-subscription.md). |
 | Mistral | `LLM_PROVIDER=mistral`, `LLM_API_KEY=`, `LLM_MODEL=` | |
 | Google Gemini | `LLM_PROVIDER=gemini`, `LLM_API_KEY=`, `LLM_MODEL=` | Through Google's OpenAI-compatible endpoint. |
 | Groq | `LLM_PROVIDER=groq`, `LLM_API_KEY=`, `LLM_MODEL=` | |
 | OpenRouter | `LLM_PROVIDER=openrouter`, `LLM_API_KEY=`, `LLM_MODEL=vendor/model` | Many models behind one key. |
+| OpenCode | `LLM_PROVIDER=opencode`, `LLM_API_KEY=`, `LLM_MODEL=` | Many models on your OpenCode account's credits, never its Go subscription. [models.md](models.md#opencode). |
 | Ollama (local) | `LLM_PROVIDER=ollama`, `LLM_MODEL=` | No key, nothing leaves the machine. See below. |
 | LM Studio (local) | `LLM_PROVIDER=lmstudio`, `LLM_MODEL=` | Start LM Studio's server first. |
 | Any other server | `LLM_PROVIDER=openai-compatible`, `LLM_BASE_URL=http://.../v1`, `LLM_MODEL=` | llama.cpp, vLLM, LocalAI, a company gateway. A key only if it wants one. |
@@ -150,9 +152,10 @@ calendar or switches a light.
 This is the server's own model. With the hub, more can be added later from the Lineup app
 and picked there, without touching `.env` ([models.md](models.md)).
 
-**Only a sign-in to a coding tool** (Cursor, GitHub Copilot, OpenCode, Gemini CLI): it is
-not a model for the assistant, which has no way to answer through it. Two ways to start
-without paying: a Gemini key from [Google AI Studio](https://aistudio.google.com), which has a
+**Only a sign-in to a coding tool**: GitHub Copilot and OpenCode work, as above. A Gemini CLI
+login doesn't, as Google forbids other software to use it: take a Google AI Studio key. Nor does
+a Cursor login, as Cursor has no API for its models: take any key above, or Ollama. Two ways to
+start without paying: a Gemini key from [Google AI Studio](https://aistudio.google.com), which has a
 free tier (Google may use what a free key sends: read its terms), or a model of your own with
 Ollama, on a machine with the memory for it.
 

@@ -5,6 +5,7 @@ from the checksums its vendor publishes. Standard library only.
     python3 scripts/engine_pins.py claude-code 2.1.340
     python3 scripts/engine_pins.py codex 0.175.0
     python3 scripts/engine_pins.py opencode 2.6.8
+    python3 scripts/engine_pins.py copilot 1.0.130
     python3 scripts/engine_pins.py claude-code --latest [--min-age-days 2]
 
 Claude Code: the release's manifest.json on downloads.claude.ai, the same file Anthropic's
@@ -12,9 +13,9 @@ installer checks against. Its version goes with the SDK release that bundles it
 (_cli_version.py): --latest finds the newest SDK out for that many days and writes every pin
 of the pair (engine_cli.py, pyproject.toml, coder/Dockerfile), or nothing when it is there.
 
-Codex, OpenCode: GitHub's own SHA-256 digest of each release archive; each archive is then
-downloaded (some 120 MB each), checked against that digest, and the program inside is hashed
-too.
+Codex, Copilot, OpenCode: GitHub's own SHA-256 digest of each release archive; each archive is
+then downloaded (some 120 to 190 MB each), checked against that digest, and the program inside
+is hashed too.
 """
 
 from __future__ import annotations
@@ -61,6 +62,23 @@ CODEX_TARGETS = (
     "aarch64-apple-darwin",
     "x86_64-apple-darwin",
 )
+COPILOT_RELEASE = "https://api.github.com/repos/github/copilot-cli/releases/tags/v{version}"
+COPILOT_TARGETS = (
+    "linux-x64",
+    "linux-arm64",
+    "linuxmusl-x64",
+    "linuxmusl-arm64",
+    "darwin-arm64",
+    "darwin-x64",
+)
+COPILOT_CHECKS = """
+Before taking a new Copilot (src/lineup_agent/engine_copilot.py):
+- it goes with the SDK release made for it (`CLI_VERSION` in copilot/_cli_version.py): bump
+  COPILOT_SDK and microsoft-copilot-sdk in pyproject.toml together with it;
+- run tests/copilot_live.py against the new pair: the model must be offered the agent's tools
+  and nothing else, and a call to `bash` must not run;
+- the events of `copilot/_generated/session_events.py`: one that says Copilot acted by itself
+  belongs in ACTS."""
 
 
 def fetch(url: str) -> bytes:
@@ -105,6 +123,11 @@ def codex(version: str) -> str:
 def opencode(version: str) -> str:
     names = dict.fromkeys(OPENCODE_PLATFORMS, "opencode")
     return github_pins("OPENCODE = _opencode(", version, OPENCODE_RELEASE, names, "opencode-")
+
+
+def copilot(version: str) -> str:
+    names = dict.fromkeys(COPILOT_TARGETS, "copilot")
+    return github_pins("COPILOT = _copilot(", version, COPILOT_RELEASE, names, "copilot-")
 
 
 def github_pins(
@@ -219,7 +242,7 @@ def latest(root: Path, min_age: timedelta) -> str | None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("program", choices=["claude-code", "codex", "opencode"])
+    parser.add_argument("program", choices=["claude-code", "codex", "copilot", "opencode"])
     parser.add_argument("version", nargs="?", default="", help="an exact version, e.g. 2.1.340")
     parser.add_argument("--latest", action="store_true", help="write the newest pair's pins")
     parser.add_argument("--min-age-days", type=float, default=2)
@@ -232,11 +255,16 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if not re.fullmatch(VERSION, args.version):
         parser.error("an exact version, like 2.1.340")
-    pins = {"claude-code": claude_code, "codex": codex, "opencode": opencode}
+    pins = {
+        "claude-code": claude_code,
+        "codex": codex,
+        "copilot": copilot,
+        "opencode": opencode,
+    }
     print(pins[args.program](args.version))
     print("\nThen run `ruff format src/lineup_agent/engine_cli.py`.", file=sys.stderr)
-    if args.program == "codex":
-        print(CODEX_CHECKS, file=sys.stderr)
+    if checks := {"codex": CODEX_CHECKS, "copilot": COPILOT_CHECKS}.get(args.program):
+        print(checks, file=sys.stderr)
     return 0
 
 

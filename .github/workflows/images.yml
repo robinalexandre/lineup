@@ -76,9 +76,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # With the subscription extra (the Agent SDK, under 1 MB), so that a deploy that
-          # only runs this image (deploy/hostinger.yml) can answer on a Claude plan too:
-          # Claude Code itself is fetched at the first start, pinned (engine_cli.py). And
+          # With the subscription extra (the Claude Agent and GitHub Copilot SDKs, under
+          # 10 MB), so that a deploy that only runs this image (deploy/hostinger.yml) can
+          # answer on a Claude or Copilot plan too: Claude Code or the Copilot CLI itself is
+          # fetched at the first start, pinned (engine_cli.py). And
           # the remote browser's driver, for the browser that deploy turns on from the app.
           - name: agent
             image: lineup

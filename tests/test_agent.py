@@ -1333,6 +1333,34 @@ async def test_a_turn_the_engine_drops_after_a_tool_ran_is_not_done_twice():
     assert fake.requests == [] and conv.messages == []
 
 
+@pytest.mark.parametrize("api_fallback", [True, False])
+@pytest.mark.parametrize("calls", [[], [("act", {})]])
+async def test_a_tool_the_plan_s_model_does_not_have_is_said_and_nothing_is_done_twice(
+    api_fallback, calls
+):
+    from lineup_agent.engine import UnknownTool
+
+    class Asks(FakeEngine):
+        plan = "GitHub Copilot"
+
+        async def run_turn(self, *args, **kwargs):
+            await super().run_turn(*args, **kwargs)
+            raise UnknownTool("bash")
+
+    engine = Asks(calls, "")
+    fake = FakeLLM([text_response("By the API.")])
+    agent = make_agent(fake, guarded_registry(), engine=engine, api_fallback=api_fallback)
+    conv = Conversation(id="c")
+    reply = await agent.ask(conv, "Act", display="chat")
+    assert len(engine.runs) == 1 and len(engine.results) == len(calls)
+    assert [m["role"] for m in conv.messages] == ["user", "assistant"]
+    if api_fallback and not calls:
+        assert reply.text == "By the API."
+    else:
+        said = strings("en").engine_unknown_tool.format(plan="GitHub Copilot")
+        assert reply.text == said and fake.requests == []
+
+
 async def test_without_an_api_key_the_subscription_answers_everywhere_and_says_what_it_cannot(
     tmp_path, monkeypatch
 ):
@@ -1426,17 +1454,26 @@ async def test_the_plan_s_sign_in_code_is_said_even_when_the_api_could_answer(la
     reply = await agent.ask(Conversation(id="c"), "Hi", display="chat")
     words = strings(language)
     assert reply.text == words.engine_sign_in.format(
-        url="https://auth.example.com/device", code="ABCD-1234"
+        plan="ChatGPT", url="https://auth.example.com/device", code="ABCD-1234"
     )
     assert "ABCD-1234" in reply.text and fake.requests == []
 
     class Refused(FakeEngine):
+        plan = "ChatGPT"
+
         async def run_turn(self, *args, **kwargs):
             raise EngineNeedsLogin(error="device code login is disabled")
 
-    agent = make_agent(fake, guarded_registry(), language=language, engine=Refused([], ""))
+    refused = Refused([], "")
+    agent = make_agent(fake, guarded_registry(), language=language, engine=refused)
     reply = await agent.ask(Conversation(id="d"), "Hi", display="chat")
-    assert reply.text == words.engine_sign_in_failed.format(error="device code login is disabled")
+    failed = words.engine_sign_in_failed
+    said = failed.format(plan="ChatGPT", error="device code login is disabled")
+    # ChatGPT asks for a setting of the account's; GitHub Copilot has none to name.
+    assert reply.text == f"{said} {words.engine_sign_in_hints['ChatGPT']}"
+    refused.plan = "GitHub Copilot"
+    reply = await agent.ask(Conversation(id="e"), "Hi", display="chat")
+    assert reply.text == failed.format(plan="GitHub Copilot", error="device code login is disabled")
 
 
 async def test_a_proof_the_user_gave_is_not_written_to_the_log(caplog):

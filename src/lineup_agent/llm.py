@@ -56,10 +56,16 @@ OPENAI_COMPATIBLE: dict[str, Endpoint] = {
     "groq": Endpoint("https://api.groq.com/openai/v1", max_images=5),
     "openrouter": Endpoint("https://openrouter.ai/api/v1"),
     "gemini": Endpoint("https://generativelanguage.googleapis.com/v1beta/openai"),
+    # OpenCode Console's pay-as-you-go API, which serves its text models in this format whoever
+    # makes them. Never its Go plan's address: that one is for coding agents (docs/models.md).
+    "opencode": Endpoint("https://opencode.ai/inference/openai/v1"),
     "ollama": Endpoint("http://localhost:11434/v1", needs_key=False),
     "lmstudio": Endpoint("http://localhost:1234/v1", needs_key=False),
 }
-PROVIDERS = (ANTHROPIC, *OPENAI_COMPATIBLE, CUSTOM)
+# A plan without an API of its own: only ENGINE=copilot-subscription answers with it
+# (engine_copilot.py), never a key.
+GITHUB_COPILOT = "github-copilot"
+PROVIDERS = (ANTHROPIC, *OPENAI_COMPATIBLE, GITHUB_COPILOT, CUSTOM)
 # Providers that run the server-side web search tool used by tools/web.py.
 WEB_SEARCH_PROVIDERS = {ANTHROPIC}
 # Those that search in a call of their own instead (tools/provider_search.py).
@@ -79,7 +85,7 @@ MESSAGE_EXTRAS = ("extra_content", "reasoning_details")
 
 
 def needs_key(provider: str) -> bool:
-    if provider == CUSTOM:
+    if provider in (CUSTOM, GITHUB_COPILOT):
         return False
     return provider == ANTHROPIC or OPENAI_COMPATIBLE[provider].needs_key
 
@@ -440,6 +446,10 @@ def build_llm_client(
         if not base_url:
             raise ValueError("LLM_PROVIDER=openai-compatible needs LLM_BASE_URL")
         return OpenAICompatibleClient(base_url, api_key, http=http, quiet=quiet)
+    if provider == GITHUB_COPILOT:
+        raise ValueError(
+            "GitHub Copilot has no API: it answers with ENGINE=copilot-subscription only"
+        )
     try:
         endpoint = OPENAI_COMPATIBLE[provider]
     except KeyError:

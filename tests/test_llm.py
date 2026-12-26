@@ -271,10 +271,29 @@ def test_build_picks_the_client_and_says_what_is_missing():
         ("anthropic", "LLM_API_KEY"),
         ("openai", "LLM_API_KEY"),
         ("openai-compatible", "LLM_BASE_URL"),
+        ("opencode", "LLM_API_KEY"),
+        ("github-copilot", "no API"),
         ("skynet", "Unknown LLM_PROVIDER"),
     ):
         with pytest.raises(ValueError, match=match):
             build_llm_client(provider)
+
+
+@respx.mock
+async def test_opencode_is_called_at_its_pay_as_you_go_address_and_says_why_it_refuses():
+    url = "https://opencode.ai/inference/openai/v1/chat/completions"
+    refused = {
+        "type": "error",
+        "error": {"type": "ModelError", "message": "Model is unavailable."},
+    }
+    route = respx.post(url).mock(return_value=httpx.Response(400, json=refused))
+    client = build_llm_client("opencode", "oc_sk_test")
+    ask = {"model": "an-image-model", "max_tokens": 5, "messages": []}
+    with pytest.raises(LLMError, match="Model is unavailable"):
+        await client.create(**ask)
+    assert route.calls[0].request.headers["authorization"] == "Bearer oc_sk_test"
+    # Its Go plan is for coding agents: never its address.
+    assert "/go" not in url
 
 
 def provider_env(monkeypatch, **env):
@@ -342,6 +361,25 @@ def test_a_chatgpt_plan_searches_with_codex_s_own_search(monkeypatch):
         monkeypatch, LLM_PROVIDER="openai", LLM_API_KEY="sk-test", LLM_MODEL="gpt-test"
     )
     assert settings.web_search_backend == "duckduckgo"
+
+
+def test_a_copilot_plan_needs_nothing_else_and_searches_with_duckduckgo(monkeypatch):
+    plan = {"LLM_PROVIDER": "github-copilot", "ENGINE": "copilot-subscription"}
+    settings = provider_env(monkeypatch, **plan)
+    assert settings.copilot_enabled and settings.plan_enabled and settings.llm_model == ""
+    # Copilot's own search is one of the tools it is never given.
+    assert (settings.web_search_backend, settings.web_search_model) == ("duckduckgo", "")
+    assert "web_search" in main.build_registry(settings, None, None, None).names()
+    with pytest.raises(ValueError, match="own search tool"):
+        provider_env(monkeypatch, **plan, WEB_SEARCH_BACKEND="native")
+    monkeypatch.delenv("WEB_SEARCH_BACKEND")
+    with pytest.raises(ValueError, match="remove LLM_API_KEY"):
+        provider_env(monkeypatch, **plan, LLM_API_KEY="k")
+    monkeypatch.delenv("ENGINE")
+    with pytest.raises(ValueError, match="needs ENGINE=copilot-subscription"):
+        provider_env(monkeypatch, LLM_PROVIDER="github-copilot")
+    with pytest.raises(ValueError, match="needs LLM_PROVIDER=github-copilot, not openai"):
+        provider_env(monkeypatch, LLM_PROVIDER="openai", ENGINE="copilot-subscription")
 
 
 def test_codex_as_the_coder_never_gets_a_claude_model(monkeypatch):

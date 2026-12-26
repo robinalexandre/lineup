@@ -234,7 +234,7 @@ def test_the_pins_are_exact_and_on_the_vendors_own_host():
 
 def test_claude_code_is_pinned_to_the_version_the_pinned_sdk_was_released_with():
     pyproject = (ROOT / "pyproject.toml").read_text()
-    assert f'subscription = ["claude-agent-sdk=={engine_cli.CLAUDE_AGENT_SDK}"]' in pyproject
+    assert f'subscription = ["claude-agent-sdk=={engine_cli.CLAUDE_AGENT_SDK}", ' in pyproject
     try:
         from claude_agent_sdk._cli_version import __cli_version__
         from claude_agent_sdk._version import __version__
@@ -264,6 +264,24 @@ def test_codex_is_pinned_to_its_github_release_with_the_program_inside_checked_t
         "release-assets.githubusercontent.com",
         "objects.githubusercontent.com",
     }
+
+
+def test_copilot_is_pinned_for_every_platform_with_the_program_inside_checked_too():
+    from lineup_agent.engine_cli import CODEX, COPILOT
+
+    base = f"https://github.com/github/copilot-cli/releases/download/v{COPILOT.version}/copilot-"
+    assert {key: d.url.removeprefix(base) for key, d in COPILOT.downloads.items()} == {
+        "linux-x64": "linux-x64.tar.gz",
+        "linux-arm64": "linux-arm64.tar.gz",
+        "linux-x64-musl": "linuxmusl-x64.tar.gz",
+        "linux-arm64-musl": "linuxmusl-arm64.tar.gz",
+        "darwin-arm64": "darwin-arm64.tar.gz",
+        "darwin-x64": "darwin-x64.tar.gz",
+    }
+    sums = [s for d in COPILOT.downloads.values() for s in (d.sha256, d.program_sha256)]
+    assert len(set(sums)) == 12 and all(re.fullmatch(r"[0-9a-f]{64}", s) for s in sums)
+    assert all(d.member == "copilot" and d.size > 0 for d in COPILOT.downloads.values())
+    assert COPILOT.hosts == CODEX.hosts
 
 
 def load_pins():

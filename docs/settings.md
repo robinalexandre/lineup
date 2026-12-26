@@ -52,15 +52,15 @@ Two kinds of settings share `.env`:
 
 | Setting | Default | What it does |
 |---|---|---|
-| `LLM_PROVIDER` | `anthropic` | `anthropic`, `openai`, `mistral`, `gemini`, `groq`, `openrouter`, `ollama`, `lmstudio` or `openai-compatible`. |
+| `LLM_PROVIDER` | `anthropic` | `anthropic`, `openai`, `mistral`, `gemini`, `groq`, `openrouter`, `opencode`, `github-copilot` (with `ENGINE=copilot-subscription`), `ollama`, `lmstudio` or `openai-compatible`. |
 | `LLM_API_KEY` | required, except local servers and a subscription | The provider's key (`ANTHROPIC_API_KEY` also accepted). |
 | `LLM_MODEL` | `claude-sonnet-5-6` with Anthropic, else required | The model that answers; it must support tool calling (`ANTHROPIC_MODEL` also accepted). |
 | `LLM_BASE_URL` | the provider's | The server's address, usually ending in `/v1`; required for `openai-compatible`. |
 | `MAX_TOKENS`, `MAX_TOOL_ITERATIONS` | `4096`, `8` | The most a spoken reply may use, the model's thinking included, and how many rounds of tools one request may take. |
 | `MAX_CHAT_TOKENS`, `MAX_CHAT_TOOL_ITERATIONS` | `8192`, `30` | The same for a reply read in a chat (`"display": "chat"`). |
-| `ENGINE` | `api` | `subscription`: Claude Code answers on your Claude plan (only with `LLM_PROVIDER=anthropic`, needs the `subscription` extra). `chatgpt-subscription`: Codex answers on your ChatGPT plan (only with `LLM_PROVIDER=openai`; [chatgpt-subscription.md](chatgpt-subscription.md)). |
+| `ENGINE` | `api` | `subscription`: Claude Code answers on your Claude plan (only with `LLM_PROVIDER=anthropic`, needs the `subscription` extra). `chatgpt-subscription`: Codex answers on your ChatGPT plan (only with `LLM_PROVIDER=openai`; [chatgpt-subscription.md](chatgpt-subscription.md)). `copilot-subscription`: your GitHub Copilot plan answers everything (only with `LLM_PROVIDER=github-copilot`, needs the `subscription` extra; [copilot-subscription.md](copilot-subscription.md)). |
 | `CLAUDE_CODE_OAUTH_TOKEN` | unset | The token `claude setup-token` prints; also the coder's login for [coding jobs](jobs.md). |
-| `SUBSCRIPTION_MODEL` | `LLM_MODEL` | The model the subscription answers with. On a ChatGPT plan with neither set, Codex picks the plan's own. |
+| `SUBSCRIPTION_MODEL` | `LLM_MODEL` | The model the subscription answers with. On a ChatGPT or GitHub Copilot plan with neither set, Codex or Copilot picks the plan's own. |
 | `SUBSCRIPTION_DISPLAYS` | `chat` | Where the subscription answers, among `voice`, `notification`, `chat`; the API answers the rest. Without an API key it answers everywhere. |
 | `MODELS_IN_APP` | `true` | With the hub: more models are added, tested and removed from the Lineup app, and the one that answers is picked there, kept in `DATA_DIR/models.json`; the model above stays listed as the server's own, turned off and on there but never removed ([models.md](models.md)). `false` (or Models turned off in the app's Features list): the model above answers, at once, whatever was picked; the Features list names it. |
 | `CONNECTED_TOOLS` | `true` | With the hub: other tools may be connected to Lineup over MCP, each with a token made in the app, read-only unless you say otherwise ([mcp.md](mcp.md)). Nothing answers until the first token exists. `false` (or Connected tools turned off in the app's Features list): never. Not `MCP_SERVERS`, which lists the services the assistant uses. |
@@ -343,8 +343,9 @@ Everything is under `DATA_DIR`, readable by the agent's user only:
 | `meals/` | The food journal (unless `MEALS_DIR`): `meals.json`, `advice.json` (each day's advice), `photos/`. |
 | `watches.json` | With `WATCHES_ENABLED`: the watches, their offers and price histories, the calls they spent this month, the messages waiting for the end of the quiet hours. |
 | `icloud-web/`, `whisper/`, `claude/`, `drive-trash/` | The iCloud session, the speech model, Claude Code's transcripts, copies of files deleted from a drive. |
-| `engines/` | With a subscription engine: the program it runs (Claude Code or Codex), downloaded at the first start and checked against its pin ([subscription.md](subscription.md#claude-code-downloaded-at-the-first-start)). |
+| `engines/` | With a subscription engine: the program it runs (Claude Code, Codex or the Copilot CLI), downloaded at the first start and checked against its pin ([subscription.md](subscription.md#claude-code-downloaded-at-the-first-start)). |
 | `codex/` | With `ENGINE=chatgpt-subscription`: Codex's own folder, with your ChatGPT login (`auth.json`, refreshed by Codex). |
+| `copilot/` | With `ENGINE=copilot-subscription`, or a GitHub Copilot model added in the app: the Copilot CLI's own folder, with your GitHub login (`config.json`) and what the program unpacks of itself (`cache/`). |
 
 ### Tasks and alerts
 

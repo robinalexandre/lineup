@@ -151,6 +151,36 @@ describe('Models', () => {
     expect(screen.getByRole('link', { name: 'Ouvrir la page' })).toHaveAttribute('href', 'https://auth.openai.com/codex/device');
   });
 
+  it('adds GitHub Copilot with no key asked, then signs in to GitHub', async () => {
+    const copilot = { id: 'github-copilot', name: 'GitHub Copilot', engines: ['copilot-subscription'], needs_key: false, local: false, default_url: null, model_required: false, default_model: null };
+    const plan = { ...LOCAL, id: 'mdl_0000000e', provider: 'github-copilot', provider_name: 'GitHub Copilot', engine: 'copilot-subscription', model: null, label: 'GitHub Copilot', base_url: null, signed_in: false };
+    const { calls } = open({
+      'GET /hub/v1/models': { body: { ...list(), providers: [...PROVIDERS, copilot] } },
+      'POST /hub/v1/models': { status: 201, body: { model: plan } },
+      'POST /hub/v1/models/mdl_0000000e/sign-in': {
+        body: { sign_in: { signed_in: false, url: 'https://github.com/login/device', code: 'WXYZ-9876' } },
+      },
+    });
+    await screen.findByTestId('model-server');
+    await userEvent.click(screen.getByRole('button', { name: 'Ajouter un modèle' }));
+    const dialog = screen.getByRole('dialog', { name: 'Ajouter un modèle' });
+    expect(dialog.textContent).toContain('La connexion de Gemini CLI n’est pas utilisable');
+    expect(dialog.textContent).toContain('Celle de Cursor non plus');
+    // A key typed for another provider first is never sent for Copilot.
+    await userEvent.type(within(dialog).getByLabelText('Clé d’API'), 'sk-another-provider');
+    await userEvent.selectOptions(within(dialog).getByLabelText('Fournisseur'), 'github-copilot');
+    expect(within(dialog).queryByLabelText(/Clé d’API/)).toBeNull();
+    expect(dialog.textContent).toContain('GitHub peut entraîner ses modèles');
+    expect(within(dialog).getByRole('link', { name: 'Réglages de Copilot' })).toHaveAttribute('href', 'https://github.com/settings/copilot');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Ajouter' }));
+    expect(await screen.findByRole('dialog', { name: 'Connexion à GitHub' })).toBeInTheDocument();
+    expect((await screen.findByTestId('model-code')).textContent).toBe('WXYZ-9876');
+    expect(calls.find((c) => c.method === 'POST' && c.path.endsWith('/models'))?.body).toEqual({
+      provider: 'github-copilot',
+      engine: 'copilot-subscription',
+    });
+  });
+
   it('removes a model after a confirmation', async () => {
     const { calls } = open({ 'DELETE /hub/v1/models/mdl_1a2b3c4d': { status: 204 } });
     const local = await screen.findByTestId(`model-${LOCAL.id}`);
@@ -235,9 +265,12 @@ describe('The switch by the chat’s composer', () => {
 
 describe('Reading the models', () => {
   it('skips an odd model and falls back on unknown values', () => {
-    const read = readModels({ active: 'x', providers: [{ id: 'new', engines: ['quantum'] }], models: [SERVER, { nope: 1 }, { ...LOCAL, engine: 'later' }] });
+    const read = readModels({ active: 'x', providers: [{ id: 'later', engines: ['quantum'] }, { id: 'new', engines: ['quantum', 'api'] }, { id: 'old' }], models: [SERVER, { nope: 1 }, { ...LOCAL, engine: 'later' }] });
     expect(read.models.map((m) => m.id)).toEqual(['server', LOCAL.id]);
+    // One that answers only in ways this version doesn't know has nothing to offer.
+    expect(read.providers.map((p) => p.id)).toEqual(['new', 'old']);
     expect(read.providers[0]).toMatchObject({ id: 'new', name: 'new', engines: ['api'] });
+    expect(read.providers[1]!.engines).toEqual(['api']);
     expect(read.models.every((m) => !m.active)).toBe(true);
     expect(read.models[1]!.engine).toBe('later');
   });
