@@ -847,7 +847,7 @@ export function TranscriptView({ sessionId, stream, message, keep, findSignal }:
           {!isAgent && offersWorkers() ? <WorkersStrip sessionId={sessionId} /> : null}
           {!isAgent && offersCiWatch() && prs.length > 0 ? <CiWatchStrip sessionId={sessionId} /> : null}
           {!isAgent && offersDevServers() ? <DevServersStrip sessionId={sessionId} /> : null}
-          {!isAgent && offersHandover() ? <HandoverStrip sessionId={sessionId} canHandOff={Boolean(remote)} /> : null}
+          {!isAgent && offersHandover() ? <HandoverStrip sessionId={sessionId} canHandOff={Boolean(remote)} machine={remote?.machines.find((item) => item.machine === session?.machine)} /> : null}
           <div className="transcript__stage">
             {content}
             <JumpToBottom visible={!atEnd && messages.length > 0} unread={unread} label={commonCopy.jumpToLatest} onClick={toEnd} />
