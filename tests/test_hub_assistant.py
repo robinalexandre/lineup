@@ -338,6 +338,11 @@ async def test_what_is_never_sent_to_a_job(assist):
     assert_error(
         await assist.call("POST", "/handoffs/2026-11-26-plain/assistant"), 409, "ops_scope"
     )
+    # A coding session has it: two agents never work on one note.
+    await _rewrite(assist, PLAIN, scope="edit", coding_session="0f1e2d3c")
+    assert_error(
+        await assist.call("POST", "/handoffs/2026-11-26-plain/assistant"), 409, "runs_by_itself"
+    )
     assert jobs.started == [] and assist.github.writes() == []
 
 

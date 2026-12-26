@@ -1376,9 +1376,13 @@ Handoff = {
   or an agent other than Claude Code: the open plain note goes into the session queue (§8.4) as
   a new session, with the same switches, limits and approvals, on the computer and with the
   agent the user picks. Trusted devices only. The scope is `read` unless asked for more, never
-  the note's own: `read` and `review` run in plan mode (an ACP agent in its own plan mode when it
-  names one), `edit` and `push` in the mode that asks before acting, on the note's branch or
-  `handoff/<id>`; `ops` is refused. The note gets `for`, `coding_session` (the session's id) and
+  the note's own: `read` and `review` run in plan mode (an ACP agent in its own plan mode; one
+  that reports none is refused, `422 agent_unsupported`), `edit` and `push` in the mode that asks
+  before acting (`acceptEdits` for Codex, whose `default` cannot write: it writes in the folder
+  and asks for what leaves it, a push included), on the note's branch or `handoff/<id>`; `ops` is
+  refused. OpenCode and Cursor CLI may act without asking even in that mode: `edit` and `push`
+  then need the user's yes, `confirm_unasked: true` (`422 confirmation_needed` without it), which
+  an app asks for in words. The note gets `for`, `coding_session` (the session's id) and
   a line under its Replies; it is then neither `launchable` nor sent twice. A set time still
   needs the handoff runner: there is no "later" here.
 - **Sending to a coding job** (`hub_assistant.py`) hands the open note to a coding job as
@@ -1500,8 +1504,8 @@ Handoff = {
 | `POST /handoffs/{id}/cancel` | | Same, marked `canceled: yes` |
 | `POST /handoffs/{id}/restore` | | `{"handoff": Handoff}` |
 | `POST /handoffs/{id}/reply` | `{"text": string (1-6000)}`, `Idempotency-Key` | `{"handoff": Handoff}`. See "Replies"; `409 runs_by_itself` on a run note that has not come back |
-| `POST /handoffs/{id}/assistant` | No body; `Idempotency-Key`, `If-Match` | `{"handoff": Handoff, "job": string, "started": bool}`. `started: false` when the note already had a job, which is answered and nothing is started. `409 runs_by_itself`, `409 needs_repo` (no `owner/name` repo), `409 ops_scope` (an `ops` note runs on a computer, never in a coding job), `422 too_long`, `503 jobs_off`, `502 upstream` when the job did not start |
-| `POST /handoffs/{id}/session` (feature `handoff_sessions`, trusted) | `{"for": string, "agent"?: string (default: one the computer has, Claude Code first), "folder"?: string (one the computer offers; default the one named after the note's repo), "scope"?: "read" (default) \| "review" \| "edit" \| "push"}`, `If-Match` (required: `428` without it), `Idempotency-Key` | `201 {"handoff": Handoff, "session_id": uuid, "started": true}`; `200` with `started: false` when the note already had its session. `422 invalid` (`for`, `agent`, `folder`, `scope`); `409 runs_by_itself` on a run note or one sent to a job, `ops_scope`, `no_runner`, `folder_needed` (no folder named after the repo: pick one), and the queue's refusals (`remote_off`, `computer_off`, `agent_unavailable`…) |
+| `POST /handoffs/{id}/assistant` | No body; `Idempotency-Key`, `If-Match` | `{"handoff": Handoff, "job": string, "started": bool}`. `started: false` when the note already had a job, which is answered and nothing is started. `409 runs_by_itself` (a run note, or one a coding session works on: `coding_session`), `409 needs_repo` (no `owner/name` repo), `409 ops_scope` (an `ops` note runs on a computer, never in a coding job), `422 too_long`, `503 jobs_off`, `502 upstream` when the job did not start |
+| `POST /handoffs/{id}/session` (feature `handoff_sessions`, trusted) | `{"for": string, "agent"?: string (default: one the computer has, Claude Code first), "folder"?: string (one the computer offers; default the one named after the note's repo), "scope"?: "read" (default) \| "review" \| "edit" \| "push", "confirm_unasked"?: bool (the user accepted that this agent may act without asking; needed for `edit` and `push` with `opencode` or `cursor`)}`, `If-Match` (required: `428` without it), `Idempotency-Key` | `201 {"handoff": Handoff, "session_id": uuid, "started": true}`; `200` with `started: false` when the note already had its session. `422 invalid` (`for`, `agent`, `folder`, `scope`), `agent_unsupported` (`agent`: no read-only mode), `confirmation_needed` (`confirm_unasked`); `409 runs_by_itself` on a run note or one sent to a job, `ops_scope`, `no_runner`, `folder_needed` (no folder named after the repo: pick one), and the queue's refusals (`remote_off`, `computer_off`, `agent_unavailable`…) |
 | `POST /handoffs/{id}/scope` | `{"scope"?: "read" \| "review" \| "edit" \| "push" \| "ops", "repo"?: "owner/name" \| "none", "branch"?: string \| "none", "text"?: string (≤6000)}`, one of `scope`, `repo`, `branch` at least; `If-Match` | `{"handoff": Handoff, "replaces"?: string}`. On a note sent to a coding job: runs its job again (see "Running a job again"); `422 invalid` (`scope`) when none is given, for `ops`, or `review` without the note's `pr`; (`repo`, `branch`) for a malformed one, `none`, or the settings it already has; `409 not_rescopable` on a note with no job or a job still at work; `503 jobs_off`; `502 upstream` when the job did not start. On a run note: signs it again (see "Another scope for a run"); `422 invalid` (`scope`) for its current scope or `review` without the note's `pr`, (`repo`, `branch`) for a malformed one or the settings it already has; `409 not_rescopable` on a hub that signs nothing, a note the hub did not sign or that changed since, or a run that has not come back asking or failed |
 | `POST /handoffs/{id}/copy` | `{"repo": "owner/name", "branch"?: string \| "none", "scope"?: "read" \| "edit" \| "push" \| "ops"}`, `Idempotency-Key` | `201 {"handoff": Handoff}`: the copy (see "Copies"). `422 invalid` (`repo`) when missing, `none` or the note's own checkout, (`scope`) for `review`; `409 not_copyable` on a run note the hub did not sign, or on a hub that signs nothing |
 | `GET /repos` | | `{"repos": [string]}` |
@@ -7436,7 +7440,11 @@ coding session on one of their computers or to a coding job (`hub_automations.py
 - **Tainted runs.** A run started by an event (`cause` `event` or `webhook`) has `tainted:
   true`: a session target runs in `default` mode even when the automation says
   `acceptEdits` or `auto`, so whatever the agent does not already allow asks in the app (and is
-  denied unanswered, §8.4).
+  denied unanswered, §8.4). It never goes to an agent that may act without asking (OpenCode,
+  Cursor CLI), named by the target, picked by the computer or running the session to continue:
+  the run is `refused` with code `acts_unasked`.
+- **Plan mode.** A target in `plan` that names no agent, on a computer whose agent has no plan
+  mode from Lineup, is `refused` with code `no_plan_mode` and a `detail` that names the agent.
 - **Once per event.** Each automation runs once per event id (kept 30 days): a check run
   that failed (`check:owner/name#12:<check>:<its run>`), a workflow run (`run:<its link>`),
   an issue and a label (`label:owner/name#7:<label>`), a webhook call (its `X-Lineup-Event-Id`
@@ -7451,7 +7459,7 @@ coding session on one of their computers or to a coding job (`hub_automations.py
 | `POST /automations` | `{"name", "prompt", "target", "trigger"}` (trusted); `Idempotency-Key` | `201 {"automation": Automation, "webhook_secret"?}`: the secret only here, once, for a `webhook` trigger; `422` with its `field`; `409 too_many` past `limits.automations` |
 | `GET /automations/{id}` | | `{"automation": Automation, "runs": [Run]}` (newest first, the last 20); `404` |
 | `GET /automations/{id}/runs` | | `{"runs": [Run]}` |
-| `PATCH /automations/{id}` | any of `name`, `prompt`, `target`, `trigger` (trusted) | `{"automation": Automation, "webhook_secret"?}` (a trigger that becomes `webhook` gets one). On or off stays as it was |
+| `PATCH /automations/{id}` | any of `name`, `prompt`, `target`, `trigger` (trusted) | `{"automation": Automation, "webhook_secret"?}` (a trigger that becomes `webhook` gets one). On or off stays as it was. A `target` sent without `agent` keeps the stored one while its kind and computer are the same (an app that does not know the field); `"agent": null` leaves it to the computer again |
 | `PUT /automations/{id}/enabled` | `{"enabled": bool}` (`true` trusted) | `{"automation": Automation}` |
 | `DELETE /automations/{id}` | | `204`, with its runs; one gone already answers `204` too |
 | `POST /automations/{id}/run` | (trusted) | `202 {"run": Run}`: a run now, `cause: "manual"`, paused or not, never tainted |
@@ -7486,7 +7494,8 @@ Run = {
   "tainted": bool, "event": {"kind", "repo"?, "number"?, "check"?, "label"?, "branch"?,
                              "author"?, "labels"?, "environment"?, "result"?} | null,
   "status": "started" | "refused" | "skipped", "code"?: "remote_off" | "no_runner" |
-  "computer_off" | "invalid" | "job_refused" | "job_failed" | "rate_limited" | "still_running" | …,
+  "computer_off" | "invalid" | "job_refused" | "job_failed" | "rate_limited" | "still_running" |
+  "acts_unasked" | "no_plan_mode" | …,
   "detail"?: "...", "mode"?: "default", "note"?: "...",  // note: the run went without its precheck
   "result": {"state": "queued" | "running" | "done" | "failed" | "canceled" | "expired"   // a session
                     | "skipped_precheck" | "precheck_not_accepted"                         // its computer's precheck
