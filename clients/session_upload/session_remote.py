@@ -10921,8 +10921,8 @@ TERMINAL_IDLE = 1800.0  # nothing typed
 TERMINAL_LOST = 150.0  # the hub not answering
 TERMINAL_INPUT_WAIT = 20
 TERMINAL_READ = 4096
-TERMINAL_HOLD = 12  # a word this long (or longer) waits for what may follow it to be redacted
-TERMINAL_HOLD_MAX = 256
+TERMINAL_HOLD_MAX = 4096
+TERMINAL_LINE_MAX = 8192  # of the current line (or key block), to redact what comes next
 TERMINAL_FLUSH = 0.25
 TERMINAL_SEND = 32_000
 TERMINAL_OFF = "Terminals are off on this computer: run session_remote.py terminal on there."
@@ -10934,32 +10934,101 @@ def terminal_on(config: dict[str, Any], windows: bool | None = None) -> bool:
     return not _windows(windows) and isinstance(terminal, dict) and terminal.get("enabled") is True
 
 
+# A known token's opening: a short one only where a word starts (after a colour too).
+_TERMINAL_TOKEN = (
+    "(?:"
+    + "|".join(re.escape(h) for h in su._TOKEN_HINTS if len(h) > 3 or not h[0].isalnum())
+    + r"|(?:^|(?<=[^A-Za-z0-9])|\x1b\[[0-9;?]*[A-Za-z])(?:"
+    + "|".join(re.escape(h) for h in su._TOKEN_HINTS if len(h) <= 3 and h[0].isalnum())
+    + r")|(?<![0-9])[0-9]{8,10}:)"
+)
+# What may be opening a secret at the end of the last word: such a token, a `NAME=`, a URL's
+# user part, an XML element, a long run with a digit in it.
+_TERMINAL_OPEN = re.compile(
+    _TERMINAL_TOKEN + r"|[A-Za-z_][A-Za-z0-9_.\-]*[\"']?=|://[^/\s@]*$|<[^<>\s]+>[^<\s]*$"
+    r"|(?=[A-Za-z_]*[0-9])[A-Za-z0-9_+\-]{12,}$"
+)
+# What is most likely an unfinished one: a token with some of its body, a URL's password (no
+# port), a long run that is no hexadecimal digest.
+_TERMINAL_UNFINISHED = re.compile(
+    rf"(?P<start>{_TERMINAL_TOKEN})[^\s\"'<>]{{8,}}$"
+    r"|(?P<url>://[^/\s@:]*:)(?![0-9]{1,5}$)[^/\s@]+$|(?P<user>://)(?=[A-Za-z]*[0-9])[A-Za-z0-9]{12,}$"
+    r"|(?P<run>(?<![A-Za-z0-9_+]))(?=[A-Za-z0-9_+]*[0-9])(?=[A-Za-z0-9_+]*[G-Zg-z])"
+    r"[A-Za-z0-9_+]{20,}$"
+)
+_TERMINAL_BLOCK = re.compile(r"-----BEGIN|Private-Lines:")
+_TERMINAL_BLOCK_END = re.compile(r"-----END|Private-MAC")
+
+
+def _terminal_block(text: str) -> int:
+    """Where a private key still being printed starts in ``text``, else -1."""
+    opened = [found.start() for found in _TERMINAL_BLOCK.finditer(text)]
+    return -1 if not opened or _TERMINAL_BLOCK_END.search(text, opened[-1]) else opened[-1]
+
+
 class TerminalStream:
     """What a shell printed, as text that may leave the computer: decoded as it comes, and
-    redacted. The last word of a chunk, when it is long enough to be a secret, waits for the
-    next chunk (or a quarter of a second) so a secret cut in two by a read is still seen
-    whole."""
+    redacted with the lines it goes on, so a secret is masked wherever a read cut it. A last
+    word that may be opening a secret waits for the next chunk, a quarter of a second at most;
+    anything else goes at once. What still looks like an unfinished secret then goes masked,
+    and is written out if the end of the word shows it is none."""
 
     def __init__(self) -> None:
         self.decoder = codecs.getincrementaldecoder("utf-8")("replace")
         self.held = ""
         self.held_at = 0.0
+        self.line = ""  # what was released of the current line, as the shell printed it
+        self.shown = ""  # the same, redacted
 
     def feed(self, raw: bytes, now: float) -> str:
-        text = self.held + self.decoder.decode(raw)
-        self.held = ""
-        cut = max((text.rfind(c) for c in " \t\r\n"), default=-1) + 1
-        tail = text[cut:]
-        if TERMINAL_HOLD <= len(tail) <= TERMINAL_HOLD_MAX:
-            self.held, self.held_at = tail, now
-            text = text[:cut]
-        return su.redact(text) if text else ""
+        whole = self.line + self.held + self.decoder.decode(raw)
+        word = max(whole.rfind(blank) for blank in " \t\r\n") + 1
+        opening = _TERMINAL_OPEN.search(whole[word:])
+        cut = word + opening.start() if opening else len(whole)
+        if _terminal_block(whole) >= 0:
+            cut = min(cut, whole.rfind("\n") + 1)
+        cut = max(cut, len(self.line))
+        if len(whole) - cut > TERMINAL_HOLD_MAX:
+            cut = len(whole)
+        if not self.held:
+            self.held_at = now
+        self.held = whole[cut:]
+        return self._release(whole[:cut])
 
     def flush(self, now: float, force: bool = False) -> str:
         if not self.held or not (force or now - self.held_at >= TERMINAL_FLUSH):
             return ""
-        text, self.held = self.held, ""
-        return su.redact(text)
+        whole, self.held = self.line + self.held, ""
+        return self._release(whole)
+
+    def _release(self, whole: str) -> str:
+        """``whole`` starts with ``line``: what its redacted form adds to what was shown."""
+        if whole == self.line:
+            return ""
+        safe = self._safe(whole)
+        new = safe[len(os.path.commonprefix([self.shown, safe])) :]
+        self.line, self.shown = whole, safe
+        # This line and the two before (a name there, its value here), or the open key block.
+        start = len(whole) - len("\n".join(whole.split("\n")[-3:]))
+        block = _terminal_block(whole)
+        if block >= 0:
+            start = min(start, block)
+        start = max(start, len(whole) - TERMINAL_LINE_MAX)
+        if start:
+            self.line = whole[start:]
+            self.shown = self._safe(self.line)
+        return new
+
+    @staticmethod
+    def _safe(text: str) -> str:
+        safe = su.redact(text)
+        last = safe.rfind("\n") + 1
+        if _terminal_block(text) >= 0 and last and last < len(safe):
+            return safe if safe.endswith(su.MASK) else safe[:last] + su.MASK
+        found = _TERMINAL_UNFINISHED.search(safe, max(safe.rfind(b) for b in " \t\r\n") + 1)
+        if not found or su.MASK in found.group():
+            return safe
+        return safe[: found.end(found.lastgroup or 0)] + su.MASK
 
 
 def terminal_shell() -> str | None:
@@ -11112,10 +11181,12 @@ class TerminalRun:
                 break
             if not raw:
                 break
-            text = self.stream.feed(raw, time.monotonic())
-            if text:
-                with self.lock:
+            # Under the lock: the sender flushes the same stream.
+            with self.lock:
+                text = self.stream.feed(raw, time.monotonic())
+                if text:
                     self.pending.append(text)
+            if text:
                 self.wake.set()
         self.eof.set()
         self.wake.set()

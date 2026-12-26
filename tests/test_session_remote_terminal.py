@@ -188,17 +188,79 @@ def test_a_secret_split_over_two_reads_is_still_masked():
     assert (first + second).startswith("export KEY=") or "export" in first + second
 
 
-def test_a_held_word_is_released_after_a_moment_and_redacted():
+BODY = "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"
+KEY_LINE = "b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW"
+PRINTED = [
+    (f"$ echo key={SECRET}\r\n", SECRET),
+    (f"export API_TOKEN={BODY}\r\n", BODY),
+    (f"\x1b[32mghp_{BODY}\x1b[0m\r\n", BODY),
+    (f"glpat-{BODY[:20]}\r\n", BODY[:20]),
+    (f"the npm one: npm_{BODY}\r\n", BODY),
+    (f"Authorization: Bearer {BODY}\r\n", BODY),
+    ("postgres://app:Zx9-hunter2-Vb@db.example.com/x\r\n", "Zx9-hunter2-Vb"),
+    (f"Password:\r\n\r\n{BODY}\r\n", BODY),
+    (f"-----BEGIN PRIVATE KEY-----\r\n{KEY_LINE}\r\n-----END PRIVATE KEY-----\r\n", KEY_LINE),
+]
+
+
+@pytest.mark.parametrize(("printed", "secret"), PRINTED)
+@pytest.mark.parametrize("stalled", [False, True], ids=["at once", "after the wait"])
+def test_a_secret_is_masked_wherever_the_reads_cut_it(printed, secret, stalled):
+    whole = sr.TerminalStream()
+    said = whole.feed(printed.encode(), 0.0) + whole.flush(9.0, force=True)
+    assert secret not in said and su.MASK in said
+    for cut in range(1, len(printed)):
+        stream = sr.TerminalStream()
+        said = stream.feed(printed[:cut].encode(), 0.0)
+        if stalled:
+            said += stream.flush(1.0)
+        said += stream.feed(printed[cut:].encode(), 1.1) + stream.flush(9.0, force=True)
+        # Read slowly, a token's first characters may show: never eight of them, nor the rest.
+        assert secret[:8] not in said and secret[8:] not in said, (cut, said)
+        assert su.MASK in said
+
+
+@pytest.mark.parametrize("pause", [0.0, 1.0])
+def test_a_secret_that_comes_character_by_character_is_masked(pause):
+    for printed, secret in PRINTED:
+        stream, said = sr.TerminalStream(), ""
+        for number, char in enumerate(printed):
+            said += stream.feed(char.encode(), number * pause)
+            said += stream.flush(number * pause + 0.9 * pause)
+        said += stream.flush(9e9, force=True)
+        assert secret[:8] not in said and secret[8:] not in said, said
+
+
+def test_a_word_that_may_open_a_secret_waits_a_moment():
     stream = sr.TerminalStream()
-    assert stream.feed(b"prompt$ abcdefghijklmnop", 10.0) == "prompt$ "
-    assert stream.flush(10.1) == ""
-    assert stream.flush(10.3) == "abcdefghijklmnop"
+    assert stream.feed(b"prompt$ ghp_a1", 10.0) == "prompt$ "
+    # More of it does not put the wait off.
+    assert stream.feed(b"B2", 10.2) == "" and stream.flush(10.2) == ""
+    assert stream.flush(10.3) == "ghp_a1B2"
     assert stream.flush(11.0) == ""
-
-
-def test_short_words_and_multibyte_characters_pass_at_once():
     stream = sr.TerminalStream()
-    assert stream.feed(b"ls", 0.0) == "ls"
+    assert stream.feed(b"FOO=bar", 12.0) == "" and stream.flush(12.3) == "FOO=bar"
+
+
+def test_a_word_masked_too_early_is_written_out_once_it_ends():
+    stream = sr.TerminalStream()
+    assert stream.feed(b"npm_config_cache", 0.0) == ""
+    assert stream.flush(1.0) == f"npm_{su.MASK}"
+    assert stream.feed(b"_dir ", 2.0) == "config_cache_dir "
+
+
+def test_ordinary_typing_and_multibyte_characters_pass_at_once():
+    for typed in (
+        "ls",
+        "git commit -m 'fix the login page' --no-verify",
+        "cd ~/dev/my-long-folder",
+    ):
+        stream = sr.TerminalStream()
+        assert [stream.feed(char.encode(), 0.0) for char in typed] == list(typed)
+    stream = sr.TerminalStream()
+    long_word = "abcdefghijklmnop"
+    assert stream.feed(long_word.encode(), 0.0) == long_word
+    stream = sr.TerminalStream()
     raw = "caf\u00e9".encode()
     assert stream.feed(raw[:4], 0.0) == "caf"
     assert stream.feed(raw[4:], 0.0) == "\u00e9"
@@ -236,9 +298,11 @@ def test_what_it_prints_is_redacted_before_it_leaves_and_what_is_typed_is_not_lo
     found, fake = started
     open_one(found)
     fake.type(f"echo key={SECRET}\n")
-    assert fake.wait_for("key="), fake.said()
-    time.sleep(0.6)
-    assert SECRET not in fake.said() and SECRET[:20] not in fake.said()
+    # Its own line, after the one the shell echoes: all of it went through.
+    fake.type("echo sum-$((1+2))\n")
+    assert fake.wait_for("sum-3"), fake.said()
+    assert su.MASK in fake.said()
+    assert SECRET[4:12] not in fake.said() and SECRET[12:] not in fake.said()
     log = found.files.log
     assert SECRET[:20] not in (log.read_text(encoding="utf-8") if log.exists() else "")
 
