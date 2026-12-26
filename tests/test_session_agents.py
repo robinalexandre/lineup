@@ -64,8 +64,7 @@ def read(path: Path, kind: str = "codex") -> tuple[list[dict], list[dict], dict]
         if message:
             messages.append(message)
         found, _ = su._counts(source, entry, number, meta)
-        if found:
-            usage.append(found)
+        usage += found
     return messages, usage, meta
 
 

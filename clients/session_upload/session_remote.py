@@ -1,12 +1,17 @@
-"""Runs on a computer what the Lineup app sends to its Claude Code sessions.
+"""Runs on a computer what the Lineup app sends to its coding agents' sessions.
 
 The app sends a message to a session, or starts a new one; this runner asks the hub for
 them through a channel it opens itself (a long poll, with a token of kind ``runner`` that
-can read its own computer's queue and nothing else), runs Claude Code headless, relays its
+can read its own computer's queue and nothing else), runs the agent headless (Claude Code,
+Codex, Gemini CLI, OpenCode, Copilot CLI, Cursor's CLI: none of them is needed), relays its
 permission prompts and questions to the app, and leaves the reply to the uploader
 (session_upload.py, beside it), which sends the transcript as it always does.
 
-Off until this computer says so (``session_remote.py on``, a local file the hub never
+``run`` also looks, every few seconds, for the terminal sessions of the agents that call no
+hook, and has the uploader send them (``watch_agents``). That part needs only the uploader
+paired: on a computer that sends its sessions and is not driven from the app, it is all it does.
+
+Driving is off until this computer says so (``session_remote.py on``, a local file the hub never
 writes) and the app turns the computer on too. It starts sessions only in the folders
 allowed here (``allow``), and continues only the sessions that worked in one of them.
 A worktree it adds for a branch is made ready first (``setup``, settings kept on this
@@ -52,7 +57,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any, Callable
 
-VERSION = "1.23"
+VERSION = "1.24"
 POLL_WAIT = 25
 # A Claude Code process stays this long after its last turn, for a follow-up.
 KEEP_ALIVE = 180.0
@@ -6290,6 +6295,70 @@ class AcpActivity(CodexActivity):
                 self.planned.add(command_id)
 
 
+OWN_TRANSCRIPT_DAYS = 90
+
+
+class AcpTranscript:
+    """What the runner itself saw of a session, for an agent whose own transcript may not be
+    found (``su.ITEM_AGENTS``): the message, each reply whole and each tool call, as the lines
+    the uploader reads (``su.convert_item``), in a file only this account reads. The uploader
+    uses it only when the agent left none for that session."""
+
+    def __init__(self, files: Files, session_id: str) -> None:
+        self.files = files
+        self.path = files.home / su.OWN_TRANSCRIPTS / f"{session_id}.jsonl"
+        self.said: list[str] = []
+        self.lock = threading.Lock()
+
+    def _write(self, **item: Any) -> None:
+        line = json.dumps({**item, "ts": su._iso_ms(time.time())}, ensure_ascii=True) + "\n"
+        try:
+            su.private_dir(self.path.parent)
+            fd = os.open(str(self.path), os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+            with os.fdopen(fd, "ab") as fh:
+                fh.write(line.encode("ascii"))
+        except OSError as error:
+            log(self.files, f"transcript: {error}")
+
+    def _flush(self) -> None:
+        text, self.said = "".join(self.said), []
+        if text.strip():
+            self._write(k="text", text=mask_secrets(text))
+
+    def prompt(self, text: str) -> None:
+        old = time.time() - OWN_TRANSCRIPT_DAYS * 86400
+        for path in self.path.parent.glob("*.jsonl"):
+            with contextlib.suppress(OSError):
+                if path.stat().st_mtime < old:
+                    path.unlink()
+        with self.lock:
+            self._write(k="prompt", text=text)
+
+    def update(self, update: Any) -> None:
+        kind = update.get("sessionUpdate") if isinstance(update, dict) else None
+        with self.lock:
+            if kind == "agent_message_chunk":
+                content = update.get("content")
+                text = content.get("text") if isinstance(content, dict) else None
+                if isinstance(text, str):
+                    self.said.append(text)
+            elif kind == "tool_call":
+                self._flush()
+                what = update.get("kind") if isinstance(update.get("kind"), str) else "other"
+                title = update.get("title") if isinstance(update.get("title"), str) else ""
+                name = ACP_TOOLS.get(what) or title or "Tool"
+                shown = {k: mask_secrets(v) for k, v in acp_tool_input(what, update).items()}
+                self._write(k="tool", id=str(update.get("toolCallId") or ""), name=name, **shown)
+            if kind in ("tool_call", "tool_call_update"):
+                if update.get("status") in ("completed", "failed"):
+                    call, ok = str(update.get("toolCallId") or ""), update["status"] == "completed"
+                    self._write(k="result", id=call, ok=ok)
+
+    def end(self) -> None:
+        with self.lock:
+            self._flush()
+
+
 class AcpRun(Live):
     """One message to an ACP agent: its server started for it (``initialize``, then
     ``session/new``, or ``session/load`` for a session it already has), the text as one
@@ -6302,6 +6371,9 @@ class AcpRun(Live):
         self.agent = agent_of(first.command)
         self.quirks = ACP_QUIRKS[self.agent]
         self.activity = AcpActivity()
+        self.written = (
+            AcpTranscript(self.files, self.session_id) if self.agent in su.ITEM_AGENTS else None
+        )
         self.acp_session: str | None = None
         self.replaying = False
         self.wanted_mode: str | None = None
@@ -6537,6 +6609,8 @@ class AcpRun(Live):
         if self.replaying or params.get("sessionId") != self.acp_session:
             # What ``session/load`` replays of the session so far is the past, not the turn.
             return
+        if self.written is not None:
+            self.written.update(params.get("update"))
         with self.lock:
             delivery = self._current() or self.first
             if delivery.active:
@@ -6739,11 +6813,17 @@ class AcpRun(Live):
         text = str(self.first.command["text"])
         self._arm()
         self.first.written_at = time.monotonic()
-        done = self._call(
-            "session/prompt",
-            {"sessionId": session, "prompt": [{"type": "text", "text": text}]},
-            None,
-        )
+        if self.written is not None:
+            self.written.prompt(text)
+        try:
+            done = self._call(
+                "session/prompt",
+                {"sessionId": session, "prompt": [{"type": "text", "text": text}]},
+                None,
+            )
+        finally:
+            if self.written is not None:
+                self.written.end()
         reason = done.get("stopReason")
         with self.lock:
             delivery = self.first
@@ -7150,22 +7230,48 @@ def install_codex_hook(files: Files, remove: bool = False, home: Path | None = N
     hooks = data.setdefault("hooks", {})
     if not isinstance(hooks, dict):
         return f"{path} has hooks of another shape: left as it is."
-    groups = [g for g in hooks.get("PermissionRequest") or [] if not _own_codex_group(g)]
+    there = hooks.get("PermissionRequest") or []
+    groups = [g for g in there if not _own_codex_group(g)]
+    if remove and len(groups) == len(there):
+        return f"Not in {path}."
     if not remove:
+        own = [g["hooks"][0].get("command") for g in there if _own_codex_group(g)]
+        if own == [codex_hook_command(files)]:
+            # Codex trusts a hook as it is written: left untouched, it stays trusted.
+            return f"Already in {path}. {CODEX_TRUST_AGAIN}"
         hook = {"type": "command", "command": codex_hook_command(files), "timeout": PROMPT_WAIT}
         groups.append({"matcher": "*", "hooks": [hook]})
     if groups:
         hooks["PermissionRequest"] = groups
     else:
         hooks.pop("PermissionRequest", None)
+    if remove and data == {"hooks": {}}:
+        path.unlink(missing_ok=True)
+        return f"Taken out of {path}, which held nothing else: removed."
     path.parent.mkdir(parents=True, exist_ok=True)
     su.write_json(path, data)
     if remove:
         return f"Taken out of {path}."
-    return (
-        f"Added to {path}. Now open codex, type /hooks and trust the Lineup hook: until then "
-        "Codex never runs it and rejects every request that needs your approval."
-    )
+    return f"Added to {path}. {CODEX_TRUST}"
+
+
+CODEX_TRUST = (
+    "One step is yours: open codex, type /hooks and trust the Lineup hook. Until then Codex "
+    "never runs it, and rejects whatever needs your approval in a session driven from Lineup."
+)
+CODEX_TRUST_AGAIN = "If you did not trust it yet: open codex, type /hooks, trust the Lineup hook."
+
+
+def setup_codex_hook(files: Files) -> list[str]:
+    """The hook as the installer adds it (``codex-hook install --if-present``): in every Codex
+    home of this computer, only when Codex is there and unless it was taken out by hand."""
+    config = load_config(files)
+    if config.get("codex_hook") == "off":
+        return ["Codex's Lineup hook was taken out here: left so (codex-hook install adds it)."]
+    if not installed(find_program(str(config.get("codex") or "codex"))):
+        return []
+    homes = [other_home(account) for account in files.paths.accounts("codex")] or [None]
+    return [install_codex_hook(files, home=home) for home in homes]
 
 
 # --- Shell commands from the app (API §8.4, "Shell commands") ----------------------------
@@ -11926,6 +12032,46 @@ def workers_command(files: Files, config: dict[str, Any], state: str | None) -> 
     return 0
 
 
+def run_uploader(budget: float) -> None:
+    """The uploader, in a process of its own: what it read of the transcripts goes with it."""
+    script = Path(su.__file__)
+    with contextlib.suppress(OSError, subprocess.SubprocessError):
+        subprocess.run(  # noqa: S603 (this Python, the uploader beside this script)
+            [sys.executable, "-I", str(script), "upload", "--budget", f"{budget:g}"],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=budget + 12,
+            check=False,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+
+
+WATCH_BUDGET = 30.0
+
+
+def watch_agents(files: Files, driver: Callable[[], Runner | None]) -> None:
+    """The terminal sessions of the agents without hooks, looked at for as long as this
+    program runs, in a thread of its own: never holding the poll, and going on while the
+    runner is off, not paired or cut from the hub."""
+
+    def driven(session_id: str, at: float) -> bool:
+        runner = driver()
+        return runner is not None and runner.drives(session_id, at)
+
+    watch = su.AgentWatch(files.paths, lambda: run_uploader(WATCH_BUDGET), driven)
+    said = None
+    while True:
+        try:
+            watch.look()
+            said = None
+        except Exception as error:  # noqa: BLE001 (a look that fails is tried again)
+            if str(error) != said:
+                said = str(error)
+                log(files, f"watch: {type(error).__name__}: {error}")
+        time.sleep(su.WATCH_EVERY)
+
+
 class Runner:
     def __init__(
         self,
@@ -11947,6 +12093,9 @@ class Runner:
         # When each Codex thread's last run here ended: its own writes are not another
         # process's (Codex.open_elsewhere).
         self.codex_ended: dict[str, float] = {}
+        # When each session's last run here was seen ended: what its transcript shows until
+        # then, the hub heard from the run itself (drives).
+        self.ended: dict[str, float] = {}
         self.max_runs = int(config.get("max_runs") or MAX_RUNS)
         self.max_minutes = int(config.get("max_minutes") or MAX_MINUTES)
         keep = config.get("keep_alive_seconds")
@@ -12010,16 +12159,11 @@ class Runner:
         if self._uploader is not None:
             self._uploader()
             return
-        script = Path(su.__file__)
-        with contextlib.suppress(OSError, subprocess.SubprocessError):
-            subprocess.run(  # noqa: S603 (this Python, the uploader beside this script)
-                [sys.executable, "-I", str(script), "upload", "--budget", "8"],
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                timeout=20,
-                check=False,
-            )
+        run_uploader(8)
+
+    def drives(self, session_id: str, at: float) -> bool:
+        """Whether a run of this runner wrote what the session's transcript held at ``at``."""
+        return session_id in self.lives or at <= self.ended.get(session_id, 0.0) + 2
 
     def report(self, wait: int, computer: str = "on") -> dict[str, Any]:
         report = {
@@ -12137,6 +12281,7 @@ class Runner:
         this computer can take it now: a message to a session whose process still runs
         goes into that process, any other starts one."""
         for session_id in [k for k, live in self.lives.items() if not live.thread.is_alive()]:
+            self.ended[session_id] = time.time()
             del self.lives[session_id]
         answer = self.hub.call(
             "POST", "/sessions/remote/runner/poll", self.report(wait), seconds=wait + 15
@@ -12748,6 +12893,8 @@ def run_loop(files: Files, once: bool = False) -> int:
     failures = 0
     runner: Runner | None = None
     next_tidy = 0.0
+    if not once:
+        threading.Thread(target=watch_agents, args=(files, lambda: runner), daemon=True).start()
     while True:
         config = load_config(files)
         try:
@@ -13476,6 +13623,33 @@ def _hook_says(decision: dict[str, Any]) -> dict[str, Any]:
     return {"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": decision}}
 
 
+def tell_terminal_waits(files: Files, thread: str, request: dict[str, Any]) -> None:
+    """The live state of a Codex session that asks in its terminal, sent by the uploader in a
+    process of its own so Codex never waits for it. What is written next in the session's
+    rollout says that it was answered (AgentWatch)."""
+    named = {native: known for known, native in su.codex_ids(files.paths).items()}
+    event = {
+        "hook_event_name": "PermissionRequest",
+        "session_id": named.get(thread, thread),
+        "tool_name": request.get("tool_name"),
+        "cwd": request.get("cwd"),
+    }
+    options = spawn_options()
+    if os.name == "nt":
+        options["creationflags"] = options.get("creationflags", 0) | 0x08000000  # NO_WINDOW
+    with contextlib.suppress(OSError, ValueError):
+        process = subprocess.Popen(  # noqa: S603 (this Python, the uploader beside this script)
+            [sys.executable, "-I", str(Path(su.__file__)), "live", "--hook"],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            **options,
+        )
+        assert process.stdin is not None
+        process.stdin.write(json.dumps(event).encode("utf-8"))
+        process.stdin.close()
+
+
 def codex_permission(files: Files, stdin: Any = None) -> dict[str, Any] | None:
     """Codex's PermissionRequest hook: for a thread a run of this runner holds, asks the app
     and answers allow only on the user's allow, a deny otherwise. Codex takes no
@@ -13490,6 +13664,10 @@ def codex_permission(files: Files, stdin: Any = None) -> dict[str, Any] | None:
     request = request if isinstance(request, dict) else {}
     thread = request.get("session_id")
     if not isinstance(thread, str) or not SESSION_ID.fullmatch(thread):
+        return None
+    if os.environ.get("LINEUP_RUNNER") != "1" and not codex_state_file(files, thread).exists():
+        # A session in a terminal: Codex asks there at once, and the app shows that it waits.
+        tell_terminal_waits(files, thread, request)
         return None
     # The run names its thread as soon as Codex announces it; wait a moment for it.
     deadline = time.monotonic() + CODEX_WAIT_STATE
@@ -13941,6 +14119,12 @@ def _parser() -> argparse.ArgumentParser:
         ),
     )
     ch.add_argument("action", nargs="?", choices=("install", "uninstall"))
+    ch.add_argument(
+        "--if-present",
+        action="store_true",
+        help="as the installer runs it: install only where Codex is and unless it was "
+        "uninstalled by hand; an uninstall is not remembered as one by hand",
+    )
     ac = commands.add_parser(
         "accounts",
         help="several accounts per agent, each its own config home (add, list, remove, use, auto)",
@@ -14020,6 +14204,12 @@ def main(argv: list[str] | None = None, files: Files | None = None) -> int:
             print(json.dumps(found))
         return 0
     if args.command == "codex-hook":
+        if args.if_present and args.action == "install":
+            for said in setup_codex_hook(files):
+                print(said)
+            return 0
+        if args.action is not None and not args.if_present:
+            change_config(files, "codex_hook","off" if args.action == "uninstall" else "on")
         # Every Codex home of this computer (its own and each declared account's).
         homes = [other_home(a) for a in files.paths.accounts("codex")] or [None]
         for home in homes:
@@ -14746,6 +14936,23 @@ def service_startup_script(command: list[str]) -> str:
     )
 
 
+# Where an agent keeps its sessions when the user moved it: a service starts without the
+# shell's environment, so what was set at its install goes with it (not on Windows, where a
+# user's variables reach their tasks).
+SERVICE_ENV = (
+    "CLAUDE_CONFIG_DIR",
+    "SESSION_UPLOAD_HOME",
+    "CODEX_HOME",
+    "COPILOT_HOME",
+    "GEMINI_CLI_HOME",
+    "XDG_DATA_HOME",
+)
+
+
+def service_env() -> dict[str, str]:
+    return {name: os.environ[name] for name in SERVICE_ENV if os.environ.get(name)}
+
+
 def service_spawn(argv: list[str]) -> None:
     """Starts ``argv`` detached from this console, so it outlives the setup. The one place a
     test can answer in its stead."""
@@ -14790,6 +14997,7 @@ def service_unit(command: list[str], path: str) -> str:
             "Restart=always",
             "RestartSec=30",
             "Environment=" + _unit_quote("PATH=" + path),
+            *("Environment=" + _unit_quote(f"{k}={v}") for k, v in service_env().items()),
             "",
             "[Install]",
             "WantedBy=default.target",
@@ -14806,7 +15014,7 @@ def service_plist(files: Files, command: list[str], path: str) -> bytes:
             "RunAtLoad": True,
             "KeepAlive": True,
             "ThrottleInterval": 30,
-            "EnvironmentVariables": {"PATH": path, "HOME": str(Path.home())},
+            "EnvironmentVariables": {"PATH": path, "HOME": str(Path.home()), **service_env()},
             "StandardErrorPath": str(files.home / "remote-service.log"),
         }
     )

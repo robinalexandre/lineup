@@ -80,7 +80,8 @@ HITS_PER_SESSION = 3
 SNIPPET_TOKENS = 16
 # A title hit outranks a message hit of the same bm25 score.
 TITLE_WEIGHT = 2.0
-INTERACTIVE_ENTRYPOINTS = ("cli", "claude-desktop")
+# ``codex-vscode`` is Codex in its editor extension and its desktop app; ``codex exec`` is not.
+INTERACTIVE_ENTRYPOINTS = ("cli", "claude-desktop", "codex-vscode")
 SESSION_KINDS = ("interactive", "automation", "all")
 SEARCH_SCOPES = ("all", "titles", "messages")
 SPACES = ("all", "pro", "perso")
@@ -2027,11 +2028,13 @@ class SessionStore:
         counts are partial."""
         db = self._db
         ids = list(counted)
+        # Claude Code's sessions only: another agent may answer with a Claude model (Copilot,
+        # OpenCode), which its own plan or key pays.
         columns = (
             "u.session_id, u.stream, u.key, s.machine, u.at, u.model, u.input, u.output, "
             "u.cache_read, "
             "u.cache_write, u.cache_write_1h FROM session_usage u "
-            "JOIN sessions s ON s.id = u.session_id"
+            "JOIN sessions s ON s.id = u.session_id AND COALESCE(s.agent, 'claude') = 'claude'"
         )
         own = [
             response

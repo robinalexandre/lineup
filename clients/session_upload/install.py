@@ -1,20 +1,26 @@
-"""Sets a computer up for Lineup with one code: its Claude Code sessions sent to the hub and,
-when the app asked for it, driven from the app (docs/sessions.md, "Adding a computer").
+"""Sets a computer up for Lineup with one code: its coding agents' sessions sent to the hub
+and, when the app asked for it, driven from the app (docs/sessions.md, "Adding a computer").
+Any of Claude Code, Codex, Gemini CLI, GitHub Copilot CLI, Cursor and OpenCode will do; none
+of them is required.
 
 The hub serves this file at ``/hub/v1/computers/install`` with its address and the digests of
 the scripts written in; ``install.sh`` runs it, from the line the app shows:
 
     curl -fsSL https://agent.example.com/hub/v1/computers/install.sh | sh -s -- ABCDE-FGHJK
 
-In order: the scripts downloaded into Claude Code's hooks folder and checked against their
-digests; the setup code traded once for the pairing codes it stands for; the uploader paired,
-its hooks added, the status line wrapped, the last 30 days sent; with a runner, the runner
-paired, the folder the app gave allowed, the runner turned on and kept running at login.
+In order: the scripts downloaded into ``~/.claude/hooks`` (the same place on every computer,
+Claude Code or not) and checked against their digests; the setup code traded once for the
+pairing codes it stands for; the uploader paired; with Claude Code here, its hooks added and
+the status line wrapped, else nothing of Claude Code's is written; the last 30 days sent; with
+a runner, the runner paired, the folder the app gave allowed, Codex's approval hook added when
+Codex is here, the runner turned on. The background program is kept running at login when there
+is a runner, or an agent that calls no hook of ours (every one but Claude Code): it is what
+sees that their sessions changed.
 
 Safe to run again: what is paired and still works stays as it is (no second device in the
-app), the scripts and the hooks are brought up to date, the runner's service restarted on the
-new script. Without a code it only updates. Standard library only, Python 3.9 or later,
-macOS, Linux and Windows (Git Bash).
+app), the scripts and the hooks are brought up to date, the background program restarted on
+the new script. Without a code it only updates; with ``--uninstall`` it takes out what it added.
+Standard library only, Python 3.9 or later, macOS, Linux and Windows (Git Bash).
 """
 
 from __future__ import annotations
@@ -23,6 +29,7 @@ import argparse
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -61,6 +68,31 @@ def claude_dir() -> Path:
 def upload_home() -> Path:
     moved = os.environ.get("SESSION_UPLOAD_HOME")
     return Path(moved).expanduser() if moved else claude_dir() / "session-upload"
+
+
+def claude_here() -> bool:
+    """Whether Claude Code is on this computer: its program, or what it writes in its folder
+    (the folder alone says nothing: this installer puts the scripts in it)."""
+    home = claude_dir()
+    traces = ("projects", "settings.json", "local", "sessions")
+    return bool(shutil.which("claude")) or any((home / name).exists() for name in traces)
+
+
+def other_agents() -> list[str]:
+    """The agents here that call no hook of ours, by their program or their sessions' folder."""
+    home = Path.home()
+    data = Path(os.environ.get("XDG_DATA_HOME") or home / ".local" / "share")
+    codex = Path(os.environ.get("CODEX_HOME") or home / ".codex")
+    copilot = Path(os.environ.get("COPILOT_HOME") or home / ".copilot")
+    gemini = Path(os.environ.get("GEMINI_CLI_HOME") or home) / ".gemini"
+    known = (
+        ("Codex", "codex", codex / "sessions"),
+        ("Gemini CLI", "gemini", gemini / "tmp"),
+        ("GitHub Copilot CLI", "copilot", copilot / "session-state"),
+        ("Cursor", "cursor-agent", home / ".cursor" / "projects"),
+        ("OpenCode", "opencode", data / "opencode"),
+    )
+    return [name for name, program, kept in known if shutil.which(program) or kept.is_dir()]
 
 
 def check_url(url: str) -> str:
@@ -182,16 +214,42 @@ def parse(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument(
         "--no-statusline", action="store_true", help="leave the status line as it is"
     )
+    parser.add_argument(
+        "--uninstall", action="store_true", help="take out of this computer what this set up"
+    )
     return parser.parse_args(argv)
 
 
 def main(argv: list[str] | None = None) -> int:
     args = parse(argv)
     try:
-        return setup(args)
+        return uninstall() if args.uninstall else setup(args)
     except Stop as stop:
         say(f"\n{stop}")
         return 1
+
+
+def uninstall() -> int:
+    """The background program, the hooks, the status line's wrapper and the scripts, out. What
+    the pairing left (tokens, settings, logs) stays in its folder, named at the end."""
+    hooks = claude_dir() / "hooks"
+    uploader, runner, statusline = (hooks / name for name in SCRIPTS)
+    asked = (
+        (runner, ("service", "uninstall")),
+        (runner, ("codex-hook", "uninstall", "--if-present")),
+        (uploader, ("hooks", "uninstall")),
+        (statusline, ("uninstall",)),
+    )
+    for script, words in asked:
+        if script.is_file() and run(script, *words, check=False):
+            raise Stop(f"Stopped: '{script.name} {' '.join(words)}' failed (above).")
+    for script in (uploader, runner, statusline):
+        script.unlink(missing_ok=True)
+    say("\nDone: this computer sends nothing to Lineup any more.")
+    say("Remove it in the app too: Settings > Devices. What was sent stays there.")
+    if upload_home().is_dir():
+        say(f"Its tokens, settings and logs are still in {upload_home()}: delete it if you want.")
+    return 0
 
 
 def setup(args: argparse.Namespace) -> int:
@@ -201,6 +259,8 @@ def setup(args: argparse.Namespace) -> int:
     hooks = claude_dir() / "hooks"
     uploader, runner, statusline = (hooks / name for name in SCRIPTS)
     home = upload_home()
+    # Looked at before the scripts make the folder.
+    claude, others = claude_here(), other_agents()
 
     step(f"Downloading Lineup's scripts into {hooks}")
     for name in SCRIPTS:
@@ -225,23 +285,26 @@ def setup(args: argparse.Namespace) -> int:
     machine = ["--machine", codes["machine"]] if codes.get("machine") else []
     paired_now = False
     if not uploading and codes.get("uploader_code"):
-        step("Pairing: this computer sends its Claude Code sessions to Lineup")
+        found = (["Claude Code"] if claude else []) + others
+        step("Pairing: this computer sends its coding agents' sessions to Lineup")
+        say("  found here: " + (", ".join(found) or "none yet"))
         run(uploader, "pair", "--url", base, "--code", codes["uploader_code"], *machine)
         paired_now = True
     elif codes:
         say("\nAlready sending its sessions: kept as it is.")
-    step("Adding Lineup's hooks to Claude Code (yours stay as they are)")
-    run(uploader, "hooks", "install")
-    if not args.no_statusline:
-        step("Wrapping the status line, for the plan's gauges (yours keeps showing)")
-        run(statusline, "install", check=False)
+    if claude:
+        step("Adding Lineup's hooks to Claude Code (yours stay as they are)")
+        run(uploader, "hooks", "install")
+        if not args.no_statusline:
+            step("Wrapping the status line, for the plan's gauges (yours keeps showing)")
+            run(statusline, "install", check=False)
     if paired_now:
         step(f"Sending the last {args.days:g} days once")
         run(uploader, "backfill", "--days", str(args.days), check=False)
 
     runner_now, runner_stopped = False, 0
     if codes.get("runner_code") and not driving:
-        step("Pairing the runner: Lineup can drive Claude Code sessions here")
+        step("Pairing the runner: Lineup can drive this computer's coding agents")
         run(runner, "pair", "--url", base, "--code", codes["runner_code"], *machine)
         runner_now = True
     if runner_now or driving:
@@ -251,10 +314,19 @@ def setup(args: argparse.Namespace) -> int:
             step(f"Letting Lineup start sessions in {path}")
             if run(runner, "allow", path, "--default", check=False):
                 say(f"  Skipped: create it, then run: {sys.executable} -I {runner} allow {path}")
+        if "Codex" in others:
+            step("Letting Codex ask you in Lineup (its permission requests)")
+            run(runner, "codex-hook", "install", "--if-present", check=False)
         if runner_now:
             run(runner, "on")
         step("Keeping the runner running at login")
         runner_stopped = run(runner, "service", "install", check=False)
+    elif others or not claude:
+        step("Keeping your agents' sessions up to date (a small program, started at login)")
+        say("  It only sends this computer's sessions: Lineup cannot drive anything here.")
+        if run(runner, "service", "install", check=False):
+            say("  Not started (above): new sessions are sent only when you run")
+            say(f"  {sys.executable} -I {uploader} upload")
 
     step("Checking")
     run(uploader, "status", "--check", check=False)
@@ -265,6 +337,8 @@ def setup(args: argparse.Namespace) -> int:
             f"Start it with: {sys.executable} -I {runner} service install"
         )
     say("\nDone: this computer shows in Lineup, Settings > Devices.")
+    if not claude:
+        say("If you install Claude Code here one day, run this line again: it adds its hooks.")
     return 0
 
 

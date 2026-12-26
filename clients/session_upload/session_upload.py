@@ -21,9 +21,12 @@ By hand:
 Only messages and tool names leave the computer: no tool output, no thinking, no image.
 Every text is redacted here first ([secret]); the server redacts again.
 
-Each coding agent is read by its own adapter: Claude Code's transcripts
-(``~/.claude/projects``), the reference, and Codex CLI's rollouts
-(``$CODEX_HOME/sessions``, ``~/.codex`` by default), both sent in the same message shape.
+Each coding agent is read by its own adapter, all sent in the same message shape: Claude
+Code's transcripts (``~/.claude/projects``), Codex CLI's rollouts (``$CODEX_HOME/sessions``,
+``~/.codex`` by default), and the sessions of Gemini CLI, GitHub Copilot CLI, Cursor and
+OpenCode. None of them is needed. Only Claude Code calls the hooks above: for the others the
+background program (``session_remote.py run``, kept running by ``service install``) looks for
+what changed and says what each session does (``AgentWatch``).
 
 Standard library only, Python 3.9 or later, on macOS, Linux and Windows (Git Bash).
 """
@@ -37,6 +40,7 @@ import contextlib
 import copy
 import gzip
 import hashlib
+import io
 import json
 import math
 import os
@@ -51,13 +55,14 @@ import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-VERSION = "1.8"
+VERSION = "1.9"
 BUDGET_SECONDS = 5.0
 MAX_TEXT = 20_000
 # How much of one user line is read for framing and command tags; the rest is dropped.
@@ -3704,6 +3709,9 @@ class Paths:
     # ``~/.copilot``); None reads no session of theirs.
     gemini: Path | None = None
     copilot: Path | None = None
+    # Cursor's folder (``~/.cursor``) and OpenCode's data (``~/.local/share/opencode``).
+    cursor: Path | None = None
+    opencode: Path | None = None
 
     @classmethod
     def default(cls, env: dict[str, str] | None = None, hook: bool = False) -> Paths:
@@ -3715,9 +3723,17 @@ class Paths:
         home = Path(moved or claude / "session-upload")
         sync = Path(env.get("CLAUDE_SYNC_DIR") or Path.home() / ".claude-sync")
         codex = Path(env.get("CODEX_HOME") or Path.home() / ".codex")
-        gemini = Path.home() / ".gemini"
-        copilot = Path(env.get("COPILOT_HOME") or Path.home() / ".copilot")
-        return cls(claude=claude, home=home, sync=sync, codex=codex, gemini=gemini, copilot=copilot)
+        data = Path(env.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
+        return cls(
+            claude=claude,
+            home=home,
+            sync=sync,
+            codex=codex,
+            gemini=Path(env.get("GEMINI_CLI_HOME") or Path.home()) / ".gemini",
+            copilot=Path(env.get("COPILOT_HOME") or Path.home() / ".copilot"),
+            cursor=Path.home() / ".cursor",
+            opencode=data / "opencode",
+        )
 
     @property
     def codex_sessions(self) -> Path | None:
@@ -4165,6 +4181,35 @@ class Source:
     account: str = "default"
     # The folder the agent's transcript does not name itself (Gemini CLI's project marker).
     cwd: str | None = None
+    # A session read whole and written as lines of our own (OpenCode's database, Cursor's
+    # several blocks per line): ``load`` gives those lines, ``stamp`` changes when it does.
+    load: Callable[[], bytes] | None = None
+    stamp: float | None = None
+    # Session facts found beside the lines, folded into the meta at each send.
+    facts: dict[str, Any] = field(default_factory=dict)
+    _loaded: bytes | None = None
+
+    def content(self) -> bytes:
+        if self._loaded is None:
+            assert self.load is not None
+            self._loaded = self.load()
+        return self._loaded
+
+    def open(self) -> Any:
+        return io.BytesIO(self.content()) if self.load else self.path.open("rb")
+
+    def size(self) -> int:
+        return len(self.content()) if self.load else self.path.stat().st_size
+
+    def mtime(self) -> float:
+        return self.stamp or 0.0 if self.load else self.path.stat().st_mtime
+
+    def signature(self) -> tuple[float, int]:
+        """What tells that the session changed, without reading it."""
+        if self.load:
+            return self.stamp or 0.0, 0
+        stat = self.path.stat()
+        return stat.st_mtime, stat.st_size
 
 
 def discover_all(paths: Paths) -> list[Source]:
@@ -4618,8 +4663,17 @@ def discover_codex(paths: Paths) -> list[Source]:
         key = "codex/" + path.relative_to(root).as_posix()
         session_id = named.get(thread, thread)
         native = thread if session_id != thread else None
+        if native is None and _just_started(thread):
+            # Codex may still be telling the runner the name of a thread it started: seen a
+            # moment later, it is under the id the hub gave it.
+            continue
         found.append(Source(path, key, session_id, "main", None, "codex", native, account))
     return found
+
+
+def _just_started(thread: str) -> bool:
+    """A thread made in the last seconds: its id (a UUIDv7) begins with the time."""
+    return thread[14] == "7" and 0 <= time.time() - int(thread.replace("-", "")[:12], 16) / 1000 < 5
 
 
 def codex_meta(path: Path) -> dict[str, Any]:
@@ -4917,10 +4971,10 @@ def count_codex_usage(entry: Any, line: int, meta: dict[str, Any]) -> dict[str, 
     return found
 
 
-# --- Gemini CLI's and GitHub Copilot CLI's transcripts (runner 1.23) ------------------------
+# --- The other agents' transcripts (runner 1.23; Cursor and OpenCode since 1.24) ------------
 #
-# Only what each agent's own source or documentation gives, read the way Codex's rollouts are:
-# one JSONL file per session, a line at a time, bounded, never a link out of the agent's folder.
+# Read the way Codex's rollouts are: bounded, never a link out of the agent's folder. These
+# formats belong to their agents and change without notice: one that does not read is skipped.
 #
 # Gemini CLI (google-gemini/gemini-cli, packages/core/src/services/chatRecordingService.ts and
 # chatRecordingTypes.ts): `<home>/.gemini/tmp/<project>/chats/session-<time>-<id>.jsonl`, one
@@ -4937,13 +4991,28 @@ def count_codex_usage(entry: Any, line: int, meta: dict[str, Any]) -> dict[str, 
 # line, `{id, parentId, timestamp, type, data, agentId?}` (an event with an `agentId` is a
 # sub-agent's); `session.start` carries the context (cwd, branch) and the CLI's version,
 # `user.message` and `assistant.message` the text in `data.content`, `tool.execution_start` and
-# `tool.execution_complete` the tool calls.
+# `tool.execution_complete` the tool calls, `session.usage_record` each request's tokens (older
+# releases only the session's totals, in `session.shutdown`).
 #
-# OpenCode keeps its sessions in a SQLite database (older releases in a tree of JSON files)
-# and Cursor's CLI in a store this runner has no documentation for: neither is read.
+# Cursor (its editor and its CLI): `~/.cursor/projects/<folder, its path in dashes>/
+# agent-transcripts/<id>/<id>.jsonl` (older: `<id>.jsonl` there), a line per message, `{role,
+# message: {content: [text | tool_use]}}`, with no time, no model and no tokens.
+#
+# OpenCode: `opencode.db` in its data folder (SQLite, opened read only: `session`, `message`,
+# `part`, a JSON `data` in the last two), older releases the same objects as a tree of files
+# (`storage/session/<project>/<id>.json`, `storage/message/<id>/`, `storage/part/<message>/`).
+#
+# The last two do not grow by whole lines of one thing each, so they are written as lines of
+# our own first (``Source.load``, read by ``convert_item``): only messages that are finished,
+# so what was already sent never changes. The runner writes the same lines for a session it
+# drives whose agent left no transcript it knows (``AcpTranscript``).
 
-TRANSCRIPT_AGENTS = ("gemini", "copilot")
-TRANSCRIPT_PREFIXES = tuple(f"{agent}/" for agent in TRANSCRIPT_AGENTS)
+ITEM_AGENTS = ("cursor", "opencode")
+TRANSCRIPT_AGENTS = ("gemini", "copilot", *ITEM_AGENTS)
+OWN_TRANSCRIPTS = "acp-transcripts"
+TRANSCRIPT_PREFIXES = (*(f"{agent}/" for agent in TRANSCRIPT_AGENTS), "acp/")
+MAX_TRANSCRIPT_BYTES = 200 * 1024 * 1024
+_CURSOR_QUERY = re.compile(r"<user_query>\s*([\s\S]*?)\s*</user_query>")
 MAX_SEEN = 3000
 _GEMINI_SESSION = re.compile(r"session-[A-Za-z0-9._-]{1,120}\.jsonl")
 _PROJECT_DIR = re.compile(r"[A-Za-z0-9._-]{1,120}")
@@ -5026,6 +5095,8 @@ def discover_gemini(paths: Paths) -> list[Source]:
                     "gemini",
                     native if session_id != native else None,
                     cwd=cwd,
+                    # It names no entry point; without one the hub takes a session for a script's.
+                    facts={"entrypoint": "cli"},
                 )
             )
     return found
@@ -5050,15 +5121,428 @@ def discover_copilot(paths: Paths) -> list[Source]:
     return found
 
 
-def discover_acp_agents(paths: Paths) -> tuple[list[Source], list[str]]:
-    """The sources of the agents above and the key prefixes whose folder is there (a record of
-    a transcript is dropped only when its agent's folder exists and no longer lists it)."""
-    present = [
-        prefix
-        for prefix, root in (("gemini/", paths.gemini), ("copilot/", paths.copilot))
-        if root is not None and root.is_dir()
-    ]
-    return discover_gemini(paths) + discover_copilot(paths), present
+def session_uuid(agent: str, native: str) -> str:
+    """The id the hub takes for a session: the agent's own when it is a UUID, else always the
+    same one made from it."""
+    if SESSION_ID.fullmatch(native):
+        return native
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, f"{agent}:{native}"))
+
+
+def _item_lines(items: list[dict[str, Any]]) -> bytes:
+    lines = (json.dumps(item, ensure_ascii=True, sort_keys=True) + "\n" for item in items)
+    return "".join(lines).encode("ascii")
+
+
+def _dashed(path: str) -> str:
+    return re.sub(r"[^A-Za-z0-9]+", "-", path).strip("-")
+
+
+# The folder behind each name Cursor gives a project, found once per run of this program.
+_CURSOR_FOLDERS: dict[str, str | None] = {}
+
+
+def cursor_folder(project: str) -> str | None:
+    """The folder a Cursor project's name stands for. The name is its path with dashes, which
+    says nothing of what the dashes were: the folders that exist are walked down, and the one
+    whose own path reads the same is the answer."""
+    if project in _CURSOR_FOLDERS:
+        return _CURSOR_FOLDERS[project]
+    wanted = project.lower()
+    drive = re.match(r"([A-Za-z])-", project) if os.name == "nt" else None
+    places = [Path(f"{drive.group(1)}:\\")] if drive else [Path("/")]
+    if wanted.startswith(_dashed(str(Path.home())).lower() + "-"):
+        places = [Path.home()]
+    found = None
+    for _ in range(40):
+        deeper = []
+        for place in places:
+            try:
+                children = [child for child in place.iterdir() if child.is_dir()]
+            except OSError:
+                continue
+            for child in children:
+                name = _dashed(str(child)).lower()
+                if name == wanted:
+                    found = str(child)
+                elif wanted.startswith(name + "-") and name != _dashed(str(place)).lower():
+                    deeper.append(child)
+        if found or not deeper:
+            break
+        places = deeper[:50]
+    _CURSOR_FOLDERS[project] = found
+    return found
+
+
+def _cursor_prompt(text: str) -> str:
+    """What the user typed in a user line, without what Cursor puts around it."""
+    typed = _CURSOR_QUERY.findall(text)
+    return "\n".join(typed) if typed else strip_framing(text)
+
+
+def cursor_items(path: Path) -> bytes:
+    """A Cursor transcript as one line per prompt, reply and tool call."""
+    items: list[dict[str, Any]] = []
+    with path.open("rb") as fh:
+        for number, raw in enumerate(fh, 1):
+            if not raw.endswith(b"\n"):
+                break
+            entry = parse(raw)
+            role = entry.get("role") if isinstance(entry, dict) else None
+            if role not in ("user", "assistant"):
+                continue
+            body = entry.get("message")
+            content = body.get("content") if isinstance(body, dict) else None
+            blocks = content if isinstance(content, list) else [content]
+            if role == "user":
+                text = _cursor_prompt(_parts_text(content))
+                if text.strip():
+                    items.append({"k": "prompt", "text": text})
+                continue
+            for place, block in enumerate(blocks[:200]):
+                if isinstance(block, dict) and block.get("type") == "tool_use":
+                    name = str(block.get("name") or "tool")
+                    given = block.get("input")
+                    if isinstance(given, str):
+                        patched = _PATCH_FILE.search(given)
+                        given = {"file_path": patched.group(1).strip()} if patched else {}
+                    shown = _tool_input(given, name)
+                    items.append({"k": "tool", "id": f"{number}-{place}", "name": name, **shown})
+                elif _parts_text(block).strip():
+                    items.append({"k": "text", "id": str(number), "text": _parts_text(block)})
+    return _item_lines(items)
+
+
+def discover_cursor(paths: Paths) -> list[Source]:
+    root = paths.cursor
+    if root is None or not (root / "projects").is_dir():
+        return []
+    named, state = acp_ids(paths, "cursor"), read_json(paths.home / "acp-sessions.json", {})
+    found = []
+    for folder in sorted((root / "projects").glob("*/agent-transcripts")):
+        project = folder.parent
+        if folder.is_symlink() or project.is_symlink():
+            continue
+        # A sub-agent's transcript sits deeper: it is its parent's work.
+        for path in sorted([*folder.glob("*.jsonl"), *folder.glob("*/*.jsonl")]):
+            if path.parent != folder and path.parent.name != path.stem:
+                continue
+            if not _within(root, path) or path.stat().st_size > MAX_TRANSCRIPT_BYTES:
+                continue
+            native, stamp = path.stem, path.stat().st_mtime
+            session_id = named.get(native) or session_uuid("cursor", native)
+            known = state.get(session_id) if isinstance(state, dict) else None
+            cwd = known.get("cwd") if isinstance(known, dict) else None
+            found.append(
+                Source(
+                    path,
+                    "cursor/" + path.relative_to(root / "projects").as_posix(),
+                    session_id,
+                    "main",
+                    None,
+                    "cursor",
+                    native if session_id != native and SESSION_ID.fullmatch(native) else None,
+                    cwd=cwd or cursor_folder(project.name),
+                    load=lambda path=path: cursor_items(path),
+                    stamp=stamp,
+                    facts={"entrypoint": "cli", "written_at": _iso_ms(stamp)},
+                )
+            )
+    return found
+
+
+def _decoded(raw: Any) -> dict[str, Any]:
+    value = parse(raw.encode("utf-8", "replace")) if isinstance(raw, str) else None
+    return value if isinstance(value, dict) else {}
+
+
+def _opencode_settled(message: dict[str, Any]) -> bool:
+    """Whether a message will not change any more: a prompt, or an answer that ended."""
+    if message.get("role") == "user":
+        return True
+    times = message.get("time")
+    return bool(message.get("error")) or (isinstance(times, dict) and bool(times.get("completed")))
+
+
+def opencode_items(messages: list[tuple[str, dict[str, Any], list[dict[str, Any]]]]) -> bytes:
+    """An OpenCode session's messages (id, message, parts) as one line per prompt, reply, tool
+    call, its end and each answer's tokens, up to the first message still being written."""
+    items: list[dict[str, Any]] = []
+    for place, (message_id, message, parts) in enumerate(messages):
+        if place == len(messages) - 1 and not _opencode_settled(message):
+            break
+        role, times = message.get("role"), message.get("time")
+        created = times.get("created") if isinstance(times, dict) else None
+        at = _iso_ms(created / 1000) if _finite(created) and 0 < created < 4e12 else None
+        texts = [
+            str(part.get("text") or "")
+            for part in parts
+            if part.get("type") == "text" and not part.get("synthetic") and not part.get("ignored")
+        ]
+        if role == "user":
+            text = "\n".join(t for t in texts if t.strip())
+            if text:
+                items.append({"k": "prompt", "text": text, "ts": at})
+            continue
+        if role != "assistant":
+            continue
+        for part in parts:
+            if part.get("type") == "text" and not part.get("synthetic"):
+                if str(part.get("text") or "").strip():
+                    text = str(part["text"])
+                    items.append({"k": "text", "id": message_id, "text": text, "ts": at})
+            elif part.get("type") == "tool":
+                name = str(part.get("tool") or "tool")
+                state = part.get("state") if isinstance(part.get("state"), dict) else {}
+                call = str(part.get("callID") or f"{message_id}-{len(items)}")
+                shown = _tool_input(state.get("input"), name)
+                items.append({"k": "tool", "id": call, "name": name, "ts": at, **shown})
+                if state.get("status") in ("completed", "error"):
+                    ok = state["status"] == "completed"
+                    items.append({"k": "result", "id": call, "ok": ok, "ts": at})
+        tokens = message.get("tokens") if isinstance(message.get("tokens"), dict) else {}
+        cache = tokens.get("cache") if isinstance(tokens.get("cache"), dict) else {}
+        counts = {
+            "input": _tokens(tokens.get("input")),
+            "output": _tokens(tokens.get("output")) + _tokens(tokens.get("reasoning")),
+            "cache_read": _tokens(cache.get("read")),
+            "cache_write": _tokens(cache.get("write")),
+        }
+        if any(counts.values()):
+            model = message.get("modelID")
+            items.append({"k": "usage", "id": message_id, "model": model, "ts": at, **counts})
+    return _item_lines(items)
+
+
+def _opencode_open(database: Path) -> Any:
+    """The database, read only. One whose program is closed may have no ``-shm`` file, which a
+    read-only connection cannot make: with nothing left in its log it is read as it is."""
+    import sqlite3
+
+    uri = database.resolve().as_uri()
+    try:
+        connection = sqlite3.connect(f"{uri}?mode=ro", uri=True, timeout=2)
+        connection.execute("SELECT 1 FROM session LIMIT 1").fetchone()
+        return connection
+    except sqlite3.OperationalError:
+        log_file = database.with_name(database.name + "-wal")
+        if log_file.exists() and log_file.stat().st_size:
+            raise
+        return sqlite3.connect(f"{uri}?mode=ro&immutable=1", uri=True, timeout=2)
+
+
+def _opencode_stored(database: Path, native: str) -> bytes:
+    with contextlib.closing(_opencode_open(database)) as db:
+        parts: dict[str, list[dict[str, Any]]] = {}
+        rows = db.execute(
+            "SELECT message_id, data FROM part WHERE session_id = ? ORDER BY id", (native,)
+        )
+        for message_id, data in rows:
+            parts.setdefault(message_id, []).append(_decoded(data))
+        return opencode_items(
+            [
+                (message_id, _decoded(data), parts.get(message_id, []))
+                for message_id, data in db.execute(
+                    "SELECT id, data FROM message WHERE session_id = ? ORDER BY time_created, id",
+                    (native,),
+                )
+            ]
+        )
+
+
+def _opencode_filed(storage: Path, native: str) -> bytes:
+    messages = []
+    for path in (storage / "message" / native).glob("*.json"):
+        message = read_json(path, None)
+        if isinstance(message, dict):
+            parts = [
+                part
+                for file in sorted((storage / "part" / path.stem).glob("*.json"))
+                if isinstance(part := read_json(file, None), dict)
+            ]
+            messages.append((path.stem, message, parts))
+
+    def created(message: dict[str, Any]) -> float:
+        times = message.get("time")
+        at = times.get("created") if isinstance(times, dict) else None
+        return float(at) if _finite(at) else 0.0
+
+    return opencode_items(sorted(messages, key=lambda m: (created(m[1]), m[0])))
+
+
+def _opencode_sessions(root: Path) -> list[tuple[str, dict[str, Any], float, Any, Path]]:
+    """Each session of the user's own (never a sub-agent's): its id, its facts, when it last
+    changed, what gives its lines and the file it is in."""
+    database = root / "opencode.db"
+    if _within(root, database):
+        with contextlib.closing(_opencode_open(database)) as db:
+            rows = db.execute(
+                "SELECT s.id, s.directory, s.title, s.version, MAX(m.time_updated) FROM session s "
+                "JOIN message m ON m.session_id = s.id WHERE s.parent_id IS NULL GROUP BY s.id"
+            ).fetchall()
+        return [
+            (
+                native,
+                {"cwd": cwd, "title": title, "version": version},
+                (changed or 0) / 1000,
+                lambda native=native: _opencode_stored(database, native),
+                database,
+            )
+            for native, cwd, title, version, changed in rows
+        ]
+    found = []
+    storage = root / "storage"
+    for path in storage.glob("session/*/*.json"):
+        facts = read_json(path, None) if _within(root, path) else None
+        if not isinstance(facts, dict) or facts.get("parentID"):
+            continue
+        messages = [m.stat().st_mtime for m in (storage / "message" / path.stem).glob("*.json")]
+        if messages:
+            load = lambda native=path.stem: _opencode_filed(storage, native)  # noqa: E731
+            facts = {
+                "cwd": facts.get("directory"),
+                "title": facts.get("title"),
+                "version": facts.get("version"),
+            }
+            found.append((path.stem, facts, max(messages), load, path))
+    return found
+
+
+def discover_opencode(paths: Paths) -> list[Source]:
+    root = paths.opencode
+    if root is None or not root.is_dir():
+        return []
+    named = acp_ids(paths, "opencode")
+    try:
+        sessions = _opencode_sessions(root)
+    except Exception as error:  # noqa: BLE001 (another agent's database: never in the way)
+        log(paths, f"opencode: its sessions were not read: {type(error).__name__}: {error}")
+        return []
+    found = []
+    for native, known, changed, load, path in sessions:
+        facts = {"entrypoint": "cli"}
+        for name, value in (("cwd", known["cwd"]), ("version", known["version"])):
+            if isinstance(value, str) and value:
+                facts[name] = value
+        title = known["title"]
+        # Before it names a session, OpenCode calls it "New session - <the time>".
+        if isinstance(title, str) and title.strip() and not title.startswith("New session - "):
+            facts["ai_title"] = clean_line(title, TITLE_LIMIT)
+        session_id = named.get(native) or session_uuid("opencode", native)
+        found.append(
+            Source(
+                path,
+                f"opencode/{native}",
+                session_id,
+                "main",
+                None,
+                "opencode",
+                load=load,
+                stamp=changed,
+                facts=facts,
+            )
+        )
+    return found
+
+
+def discover_own_transcripts(paths: Paths) -> list[Source]:
+    """The sessions the runner drove and wrote down itself (``acp-transcripts/<session>.jsonl``)."""
+    state = read_json(paths.home / "acp-sessions.json", {})
+    found = []
+    for path in sorted((paths.home / OWN_TRANSCRIPTS).glob("*.jsonl")):
+        known = state.get(path.stem) if isinstance(state, dict) else None
+        agent = known.get("agent") if isinstance(known, dict) else None
+        if SESSION_ID.fullmatch(path.stem) and agent in ITEM_AGENTS:
+            cwd = known.get("cwd") if isinstance(known.get("cwd"), str) else None
+            facts = {"entrypoint": "cli"}
+            found.append(
+                Source(
+                    path, f"acp/{path.name}", path.stem, "main", None, agent, cwd=cwd, facts=facts
+                )
+            )
+    return found
+
+
+def _first_prompt(source: Source) -> tuple[str, float] | None:
+    """A session's first prompt and when it was typed (0 when its line does not say); None when
+    it does not start with one."""
+    try:
+        with source.open() as fh:
+            entry = parse(fh.readline())
+    except (OSError, ValueError):
+        return None
+    if not isinstance(entry, dict) or entry.get("k") != "prompt":
+        return None
+    return " ".join(str(entry.get("text") or "").split()), _epoch(entry.get("ts")) or 0.0
+
+
+def _epoch(stamp: Any) -> float | None:
+    if not isinstance(stamp, str) or not _INSTANT.fullmatch(stamp):
+        return None
+    # Python 3.9 and 3.10 read three or six digits of a second only.
+    text = re.sub(r"\.([0-9]+)", lambda m: "." + m.group(1)[:6].ljust(6, "0"), stamp)
+    try:
+        return datetime.fromisoformat(text.replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return None
+
+
+def _once_each(
+    natives: list[Source], written: list[Source], streams: dict[str, Any]
+) -> list[Source]:
+    """The agents' own transcripts, and what the runner wrote only for the sessions that have
+    none. What was sent first stays the source of a session: another one's lines would not
+    follow. Cursor's CLI does not say that the id it gives through the protocol is its
+    transcript's, so one of the same folder that starts with the same words is the same session."""
+
+    def sent(source: Source) -> bool:
+        record = streams.get(source.key)
+        return isinstance(record, dict) and bool(record.get("sent"))
+
+    if not written:
+        return natives
+    by_id = {source.session_id: source for source in natives}
+    kept_written, dropped = [], set()
+    for source in written:
+        native = by_id.get(source.session_id)
+        if native is not None and (sent(native) or not sent(source)):
+            continue
+        kept_written.append(source)
+        if native is not None:
+            dropped.add(native.key)
+    starts: dict[tuple[str | None, str], float] = {}
+    for source in kept_written:
+        first = _first_prompt(source) if source.kind == "cursor" else None
+        if first is not None:
+            starts[(source.cwd, first[0])] = first[1]
+    oldest = min(starts.values(), default=0.0)
+    for source in natives if starts else []:
+        if source.kind != "cursor" or source.key in dropped or sent(source):
+            continue
+        first = _first_prompt(source) if source.mtime() >= oldest else None
+        began = starts.get((source.cwd, first[0])) if first is not None else None
+        if began is not None and source.mtime() >= began:
+            dropped.add(source.key)
+    return [source for source in natives if source.key not in dropped] + kept_written
+
+
+def discover_acp_agents(
+    paths: Paths, streams: dict[str, Any] | None = None
+) -> tuple[list[Source], list[str]]:
+    """The sources of the agents above, each session once, and the key prefixes whose folder is
+    there (a record of a transcript is dropped only when its agent's folder exists and no
+    longer lists it)."""
+    places = (
+        ("gemini/", paths.gemini),
+        ("copilot/", paths.copilot),
+        ("cursor/", paths.cursor),
+        ("opencode/", paths.opencode),
+        ("acp/", paths.home / OWN_TRANSCRIPTS),
+    )
+    present = [prefix for prefix, root in places if root is not None and root.is_dir()]
+    natives = discover_cursor(paths) + discover_opencode(paths)
+    items = _once_each(natives, discover_own_transcripts(paths), streams or {})
+    return discover_gemini(paths) + discover_copilot(paths) + items, present
 
 
 def _parts_text(content: Any, depth: int = 0) -> str:
@@ -5113,6 +5597,13 @@ def _prompt_message(
     return {"role": "user", "kind": "prompt", "text": clean(text), "origin": origin}
 
 
+def _gemini_typed(entry: dict[str, Any]) -> str:
+    """What the user typed in a ``user`` record: not the ``<session_context>`` Gemini CLI opens
+    each session with, and nothing for a tool's answer, which is written as one too."""
+    shown = entry.get("displayContent")
+    return strip_framing(_parts_text(shown if shown else entry.get("content")))
+
+
 def convert_gemini(
     entry: Any, line: int, ctx: dict[str, Any], meta: dict[str, Any], sidechain: bool = False
 ) -> dict[str, Any] | None:
@@ -5134,8 +5625,7 @@ def convert_gemini(
     stamp = entry.get("timestamp")
     base = {"line": line, "uuid": None, "ts": stamp if isinstance(stamp, str) else None}
     if kind == "user":
-        shown = entry.get("displayContent")
-        text = _parts_text(shown if shown else entry.get("content"))
+        text = _gemini_typed(entry)
         if _listed_once(ctx, f"t:{message_id}"):
             return None
         found = _prompt_message(text, ctx, meta)
@@ -5211,6 +5701,13 @@ def convert_copilot(
             meta["version"] = data["copilotVersion"]
         meta["entrypoint"] = "cli"
         return None
+    if kind == "session.context_changed":
+        if isinstance(data.get("cwd"), str) and data["cwd"]:
+            meta["cwd"] = data["cwd"]
+        if isinstance(data.get("branch"), str) and data["branch"]:
+            meta["branch"] = data["branch"]
+            _fold_branch(data["branch"], meta)
+        return None
     if kind == "session.title_changed":
         title = data.get("title")
         if isinstance(title, str) and title.strip():
@@ -5267,10 +5764,125 @@ def convert_copilot(
     return None
 
 
+def convert_item(
+    entry: Any, line: int, ctx: dict[str, Any], meta: dict[str, Any], sidechain: bool = False
+) -> dict[str, Any] | None:
+    """One of our own lines (``cursor_items``, ``opencode_items``, the runner's) as a message."""
+    if not isinstance(entry, dict):
+        return None
+    kind, item_id = entry.get("k"), str(entry.get("id") or line)
+    base = {"line": line, "uuid": None, "ts": entry.get("ts") or meta.get("written_at")}
+    if kind == "prompt":
+        found = _prompt_message(str(entry.get("text") or ""), ctx, meta)
+        return {**base, **found} if found else None
+    if kind == "text":
+        return {
+            **base,
+            "role": "assistant",
+            "kind": "text",
+            "text": clean(entry.get("text")),
+            "message_id": f"item-{line}",
+            "block": 0,
+        }
+    if kind == "tool":
+        name = clean_line(str(entry.get("name") or "tool"), 100) or "tool"
+        shown = {k: entry[k] for k in ("command", "file_path", "description") if k in entry}
+        return {
+            **base,
+            "role": "assistant",
+            "kind": "tool",
+            "tool": {"id": _item_id(item_id), "name": name, "label": _label(shown)},
+            "message_id": f"item-{line}",
+            "block": 0,
+        }
+    if kind == "result":
+        return {
+            **base,
+            "role": "tool",
+            "kind": "result",
+            "tool_use_id": _item_id(item_id),
+            "ok": entry.get("ok") is True,
+        }
+    return None
+
+
+def _item_id(value: str) -> str:
+    """A tool call's id as the hub takes one (visible ASCII, 200 characters)."""
+    if _RESPONSE_ID.fullmatch(value):
+        return value
+    return hashlib.sha256(value.encode("utf-8", "replace")).hexdigest()[:40]
+
+
 _CONVERTERS: dict[str, Callable[..., dict[str, Any] | None]] = {
     "gemini": convert_gemini,
     "copilot": convert_copilot,
+    "cursor": convert_item,
+    "opencode": convert_item,
 }
+
+
+def _usage(
+    line: int, key: str, model: Any, at: Any, counts: dict[str, int]
+) -> dict[str, Any] | None:
+    if not any(counts.values()) or not _RESPONSE_ID.fullmatch(key):
+        return None
+    model = model if isinstance(model, str) and _MODEL_ID.fullmatch(model) else None
+    found = {"line": line, "id": key, "model": model, "cache_write_1h": 0, **counts}
+    if isinstance(at, str) and _INSTANT.fullmatch(at):
+        found["at"] = at
+    return found
+
+
+def _apart(given: Any, read: Any, written: Any, output: int) -> dict[str, int]:
+    """Counts whose input holds what the cache gave and took, with those moved apart."""
+    given, read, written = _tokens(given), _tokens(read), _tokens(written)
+    rest = max(given - read - written, 0)
+    return {"input": rest, "output": output, "cache_read": read, "cache_write": written}
+
+
+def count_gemini_usage(entry: Any, line: int) -> dict[str, Any] | None:
+    """A Gemini reply's tokens (``tokens``), under its message's id: written again with the
+    message, they count once on the hub. What it thought counts as output, as it is billed."""
+    tokens = entry.get("tokens") if isinstance(entry, dict) else None
+    if not isinstance(tokens, dict) or not isinstance(entry.get("id"), str):
+        return None
+    output = _tokens(tokens.get("output")) + _tokens(tokens.get("thoughts"))
+    given = _tokens(tokens.get("input")) + _tokens(tokens.get("tool"))
+    counts = _apart(given, tokens.get("cached"), 0, output)
+    return _usage(line, f"gemini-{entry['id']}", entry.get("model"), entry.get("timestamp"), counts)
+
+
+def count_copilot_usage(entry: Any, line: int, meta: dict[str, Any]) -> list[dict[str, Any]]:
+    """Copilot's tokens: one ``session.usage_record`` per request, or, in the releases that
+    write none, the totals of ``session.shutdown`` per model. Those grow each time the session
+    is taken up again, so they keep one id per model and the hub keeps the largest."""
+    data = entry.get("data") if isinstance(entry, dict) else None
+    if not isinstance(data, dict):
+        return []
+    at = entry.get("timestamp")
+
+    def counted(usage: Any, key: str, model: Any) -> dict[str, Any] | None:
+        if not isinstance(usage, dict):
+            return None
+        read, written = usage.get("cacheReadTokens"), usage.get("cacheWriteTokens")
+        output = _tokens(usage.get("outputTokens"))
+        return _usage(line, key, model, at, _apart(usage.get("inputTokens"), read, written, output))
+
+    if entry.get("type") == "session.usage_record":
+        meta["copilot_records"] = True
+        usage = data.get("usage")
+        model = usage.get("model") if isinstance(usage, dict) else None
+        found = [counted(usage, f"copilot-{line}", model)]
+    elif entry.get("type") == "session.shutdown" and not meta.get("copilot_records"):
+        totals = data.get("modelMetrics")
+        found = [
+            counted(metrics.get("usage"), f"copilot-total-{model}", model)
+            for model, metrics in (totals.items() if isinstance(totals, dict) else [])
+            if isinstance(metrics, dict)
+        ]
+    else:
+        found = []
+    return [usage for usage in found if usage]
 
 
 def converter(source: Source) -> Callable[..., dict[str, Any] | None]:
@@ -5282,14 +5894,24 @@ def converter(source: Source) -> Callable[..., dict[str, Any] | None]:
 
 def _counts(
     source: Source, entry: Any, line: int, meta: dict[str, Any]
-) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
     """A line's tokens and edit lines, by the source's adapter."""
+    edit = None
     if source.kind == "codex":
-        return count_codex_usage(entry, line, meta), None
-    if source.kind in TRANSCRIPT_AGENTS:
-        # Their tokens are not the Claude plan's: listed, never counted.
-        return None, None
-    return count_usage(entry, line), count_edit(entry, line)
+        usage = count_codex_usage(entry, line, meta)
+    elif source.kind == "gemini":
+        usage = count_gemini_usage(entry, line)
+    elif source.kind == "copilot":
+        return count_copilot_usage(entry, line, meta), None
+    elif source.kind in ITEM_AGENTS:
+        usage = None
+        if isinstance(entry, dict) and entry.get("k") == "usage":
+            counts = {name: _tokens(entry.get(name)) for name, _ in _USAGE_FIELDS}
+            key = f"item-{_item_id(str(entry.get('id')))}"
+            usage = _usage(line, key, entry.get("model"), entry.get("ts"), counts)
+    else:
+        usage, edit = count_usage(entry, line), count_edit(entry, line)
+    return [usage] if usage else [], edit
 
 
 def _wrapper_like(text: str, found: re.Match, line: int) -> bool:
@@ -5788,10 +6410,28 @@ class Stop(Exception):
         self.unreachable = unreachable
 
 
-def _head(path: Path) -> str:
-    with path.open("rb") as fh:
+def _head(source: Source) -> str:
+    with source.open() as fh:
         first = fh.readline(HEAD_BYTES)
     return hashlib.sha256(first).hexdigest()
+
+
+def _rewritten(source: Source, record: dict[str, Any]) -> bool:
+    """Whether what was already read is not there any more. Lines of our own are written again
+    from the agent's store, which may drop or change a message, so they are checked whole."""
+    if source.size() < record["byte"] or _head(source) != record.get("head"):
+        return True
+    return bool(source.load) and _digest(source, record) != record.get("digest")
+
+
+def _digest(source: Source, record: dict[str, Any]) -> str:
+    return hashlib.sha256(source.content()[: record["byte"]]).hexdigest()
+
+
+def _advance(source: Source, record: dict[str, Any], **changes: Any) -> None:
+    record.update(changes)
+    if source.load:
+        record["digest"] = _digest(source, record)
 
 
 def _fresh(source: Source) -> dict[str, Any]:
@@ -5811,8 +6451,9 @@ def _rebuild(source: Source, upto: int, run: Run) -> dict[str, Any] | None:
     """The stream's state as if exactly `upto` lines had been read and sent; None when the
     run's time is up first."""
     record = _fresh(source)
+    record["meta"].update(source.facts)
     read = converter(source)
-    with source.path.open("rb") as fh:
+    with source.open() as fh:
         while record["line"] < upto:
             if record["line"] % CHECK_EVERY_LINES == 0 and run.expired():
                 return None
@@ -5823,10 +6464,11 @@ def _rebuild(source: Source, upto: int, run: Run) -> dict[str, Any] | None:
             record["byte"] += len(raw)
             entry = parse(raw)
             read(entry, record["line"], record["ctx"], record["meta"], _side(source))
-            if source.kind == "codex":
-                # The repeated-count guard keeps its state in the meta.
-                count_codex_usage(entry, record["line"], record["meta"])
-    record["head"] = _head(source.path) if record["line"] else None
+            if source.kind in ("codex", "copilot"):
+                # What was already counted is kept in the meta.
+                _counts(source, entry, record["line"], record["meta"])
+    record["head"] = _head(source) if record["line"] else None
+    _advance(source, record)
     return record
 
 
@@ -5856,6 +6498,8 @@ class Run:
 
 
 def pending(source: Source, record: dict[str, Any] | None) -> bool:
+    if source.load:
+        return record is None or record.get("stamp") != source.stamp
     try:
         size = source.path.stat().st_size
     except OSError:
@@ -5872,16 +6516,17 @@ def sync_stream(
     """Sends what the transcript gained since `record`; returns the new record. `keep` gets
     the record after each stored batch, so a run cut short keeps what the Hub took."""
     record = copy.deepcopy(record) if record else _fresh(source)
-    size = source.path.stat().st_size
-    if record["line"] and (size < record["byte"] or _head(source.path) != record.get("head")):
+    if record["line"] and _rewritten(source, record):
         reset = bool(record.get("sent") or record.get("reset"))
         record = _fresh(source)
         # Kept in the record until a post carrying it succeeds, so a run cut short before
         # that still tells the Hub to drop the old lines next time.
         if reset:
             record["reset"] = True
+    record["meta"].update(source.facts)
     gaps = 0
     stored = False
+    read_whole = False
     # 413 shrinks the batch for this run only; a timeout shrinks it in the record too, and
     # quick answers let it grow back.
     size = _batch_size(record)
@@ -5889,12 +6534,13 @@ def sync_stream(
     while not run.expired():
         batch = _read_batch(source, record, run, size)
         if batch is None:
+            read_whole = not run.expired()
             break
         messages, line, byte, ctx, meta, counts = batch
         reset = bool(record.get("reset"))
         if not messages and not counts and not record.get("sent") and not reset:
             run.note_codex(source.account, counts.limits)
-            record.update(line=line, byte=byte, ctx=ctx, meta=meta)
+            _advance(source, record, line=line, byte=byte, ctx=ctx, meta=meta)
             continue
         payload = {
             "machine": run.machine,
@@ -5967,15 +6613,17 @@ def sync_stream(
                 record["batch"] = grown
             if not too_large:
                 size = min(grown, MAX_BATCH_MESSAGES)
-        record.update(line=line, byte=byte, ctx=ctx, meta=meta, sent=True)
+        _advance(source, record, line=line, byte=byte, ctx=ctx, meta=meta, sent=True)
         record["sent_at"] = iso(time.time())
-        record["head"] = record.get("head") or _head(source.path)
+        record["head"] = record.get("head") or _head(source)
         if keep:
             keep(copy.deepcopy(record))
         if run.heartbeat:
             run.heartbeat()
     if record["line"] and not record.get("head"):
-        record["head"] = _head(source.path)
+        record["head"] = _head(source)
+    if source.load and read_whole:
+        record["stamp"] = source.stamp
     if stored:
         run.sent_streams += 1
     return record
@@ -6014,7 +6662,7 @@ def _read_batch(
     messages: list[dict[str, Any]] = []
     counts = Counts()
     read = converter(source)
-    with source.path.open("rb") as fh:
+    with source.open() as fh:
         fh.seek(byte)
         while len(messages) + len(counts) < limit and size < MAX_BATCH_BYTES:
             if line > record["line"] and (line - record["line"]) % CHECK_EVERY_LINES == 0:
@@ -6032,8 +6680,8 @@ def _read_batch(
                 size += len(json.dumps(message, ensure_ascii=False))
             usage, edit = _counts(source, entry, line, meta)
             if usage:
-                counts.usage.append(usage)
-                size += 200
+                counts.usage += usage
+                size += 200 * len(usage)
             if edit:
                 counts.edits.append(edit)
                 size += 60
@@ -6067,7 +6715,7 @@ def _candidates(
     chosen = []
     for source in sources:
         try:
-            mtime = source.path.stat().st_mtime
+            mtime = source.mtime()
         except OSError:
             continue
         record = streams.get(source.key)
@@ -6288,7 +6936,7 @@ def upload(
             known = {source.key for source in codex_sources}
             for key in [k for k in streams if k.startswith("codex/") and k not in known]:
                 del streams[key]
-        acp_sources, acp_present = discover_acp_agents(paths)
+        acp_sources, acp_present = discover_acp_agents(paths, streams)
         listed = {source.key for source in acp_sources}
         for key in [
             k
@@ -6334,6 +6982,7 @@ def upload(
                 log(paths, f"upload: {error}")
                 logged = True
             finally:
+                source._loaded = None
                 if guarded:
                     _mark_running(paths, None)
             lock.touch()
@@ -7240,11 +7889,32 @@ def send_live(
     session_id = str(hook.get("session_id") or "")
     if not SESSION_ID.fullmatch(session_id):
         return {"ok": False, "reason": "no_session"}
+    found = live_state(hook, _kept_live(paths)[1].get(session_id))
+    told = report_live(paths, session_id, found, str(hook.get("cwd") or ""), deadline, now)
+    # A session never uploaded yet shows in the app's list only once its transcript is in:
+    # send it now rather than at the end of its first answer.
+    left = deadline - time.monotonic()
+    if told["ok"] and hook.get("hook_event_name") not in ("Stop", "SessionEnd") and left > 0.5:
+        if not _uploaded(paths, session_id):
+            upload(paths, budget=left, first=session_id)
+    return told
+
+
+def _kept_live(paths: Paths) -> tuple[dict[str, Any], dict[str, dict[str, Any]]]:
+    """What ``live.json`` holds, and in it the state last sent of each session."""
     kept = read_json(paths.live, {})
     kept = kept if isinstance(kept, dict) else {}
     sessions = kept.get("sessions") if isinstance(kept.get("sessions"), dict) else {}
-    last = sessions.get(session_id) if isinstance(sessions.get(session_id), dict) else None
-    found = live_state(hook, last)
+    return kept, {k: v for k, v in sessions.items() if isinstance(v, dict)}
+
+
+def report_live(
+    paths: Paths, session_id: str, found: tuple | None, cwd: str, deadline: float, now: float
+) -> dict[str, Any]:
+    """Sends the state (state, reason, tool) of a session of this computer when it is news
+    (``_live_due``). Never raises."""
+    kept, sessions = _kept_live(paths)
+    last = sessions.get(session_id)
     if found is None or (found[0] == "idle" and last is None):
         return {"ok": False, "reason": "nothing"}
     if not _live_due(found, last, now):
@@ -7273,7 +7943,7 @@ def send_live(
         event["reason"] = reason
         if tool:
             event["tool"] = tool
-    repo = repo_of(str(hook.get("cwd") or ""))[0]
+    repo = repo_of(cwd)[0]
     if repo:
         event["repo"] = safe_text(repo)[:120]
     client = Client(
@@ -7305,12 +7975,6 @@ def send_live(
     }
     kept["sent"] = [*recent, now]
     _keep_live(paths, kept)
-    # A session never uploaded yet shows in the app's list only once its transcript is in:
-    # send it now rather than at the end of its first answer.
-    left = deadline - time.monotonic()
-    if hook.get("hook_event_name") not in ("Stop", "SessionEnd") and left > 0.5:
-        if not _uploaded(paths, session_id):
-            upload(paths, budget=left, first=session_id)
     return {"ok": True, "event": event}
 
 
@@ -7324,6 +7988,249 @@ def _keep_live(paths: Paths, kept: dict[str, Any]) -> None:
         write_json(paths.live, kept)
     except OSError as error:
         log(paths, f"live: {error}")
+
+
+# --- The agents without hooks: what changed, and what each session does ------------------
+#
+# Claude Code tells this script itself, through its hooks. The other agents are looked at
+# from the background program (session_remote.py run): their transcripts' size and time every
+# few seconds, the end of the ones that changed, and an upload when there is something to
+# send. What a transcript shows is a turn going on or ended, never a permission prompt: that
+# one comes from Codex's own hook (session_remote.py codex-permission).
+
+WATCH_EVERY = 15.0
+# A transcript that keeps growing is sent this often; the end of a turn is sent at once.
+WATCH_UPLOAD_GAP = 45.0
+WATCH_RETRY = 60.0
+# How long after its last line a turn still counts as going on (the hub's own limit), and how
+# late the end of one this program never saw begin is still said.
+WORKING_FOR = 600.0
+ENDED_LATELY = 120.0
+TAIL_BYTES = 512 * 1024
+
+
+def _tail(source: Source) -> list[dict[str, Any]]:
+    """The last whole lines of a transcript, parsed."""
+    size = source.size()
+    with source.open() as fh:
+        if size > TAIL_BYTES:
+            fh.seek(size - TAIL_BYTES)
+            fh.readline()
+        lines = fh.read().split(b"\n")[:-1]
+    return [entry for entry in map(parse, lines) if isinstance(entry, dict)]
+
+
+def codex_turn(entries: list[dict[str, Any]]) -> tuple[str | None, float | None]:
+    state, at = None, None
+    for entry in entries:
+        payload = entry.get("payload")
+        event = payload.get("type") if entry.get("type") == "event_msg" else None
+        if event in ("task_complete", "turn_complete"):
+            state = "done"
+        elif event == "turn_aborted":
+            state = "idle"
+        elif event in ("task_started", "turn_started"):
+            state = "working"
+        elif state in ("done", "idle"):
+            # What Codex writes between two turns (counts, settings) starts none.
+            continue
+        elif entry.get("type") not in ("session_meta", "world_state"):
+            state = "working"
+        at = _epoch(entry.get("timestamp")) or at
+    return state, at
+
+
+def gemini_turn(entries: list[dict[str, Any]]) -> tuple[str | None, float | None]:
+    state, at = None, None
+    for entry in entries:
+        kind = entry.get("type")
+        if kind == "user":
+            if state is None and not _gemini_typed(entry).strip():
+                continue
+            state = "working"
+        elif kind == "gemini":
+            answered = _parts_text(entry.get("content")).strip() and not entry.get("toolCalls")
+            state = "done" if answered else "working"
+        elif kind == "error":
+            state = "failed"
+        elif kind == "info" and "cancel" in _parts_text(entry.get("content")).lower():
+            state = "idle"
+        else:
+            continue
+        at = _epoch(entry.get("timestamp")) or at
+    return state, at
+
+
+def copilot_turn(entries: list[dict[str, Any]]) -> tuple[str | None, float | None]:
+    state, at, asked = None, None, False
+    for entry in entries:
+        kind, data = str(entry.get("type")), entry.get("data")
+        if entry.get("agentId"):
+            continue
+        if kind == "assistant.message":
+            asked = isinstance(data, dict) and bool(data.get("toolRequests"))
+            state = "working"
+        elif kind == "assistant.turn_end":
+            state = "working" if asked else "done"
+        elif kind == "session.error":
+            state = "failed"
+        elif kind == "abort" or (kind == "session.shutdown" and state == "working"):
+            state = "idle"
+        elif kind == "user.message" or kind.startswith(("assistant.turn_start", "tool.")):
+            state = "working"
+        else:
+            continue
+        at = _epoch(entry.get("timestamp")) or at
+    return state, at
+
+
+def cursor_turn(path: Path) -> tuple[str | None, float | None]:
+    """Its lines carry no time: the last one tells, at the time the file was written."""
+    last = None
+    for entry in _tail(Source(path, "", "", "main")):
+        last = entry if entry.get("role") in ("user", "assistant") else last
+    if last is None:
+        return None, None
+    body = last.get("message")
+    blocks = body.get("content") if isinstance(body, dict) else None
+    uses = any(
+        isinstance(b, dict) and b.get("type") == "tool_use"
+        for b in (blocks if isinstance(blocks, list) else [])
+    )
+    working = last["role"] == "user" or uses
+    return ("working" if working else "done"), path.stat().st_mtime
+
+
+def opencode_turn(message: dict[str, Any], changed: float) -> tuple[str | None, float | None]:
+    if message.get("role") == "user":
+        return "working", changed
+    error = message.get("error")
+    if error:
+        name = error.get("name") if isinstance(error, dict) else None
+        return ("idle" if name == "MessageAbortedError" else "failed"), changed
+    ended = _opencode_settled(message) and message.get("finish") not in ("tool-calls", "unknown")
+    return ("done" if ended else "working"), changed
+
+
+def _opencode_last(source: Source) -> dict[str, Any]:
+    native = source.key.split("/", 1)[1]
+    if source.path.name == "opencode.db":
+        with contextlib.closing(_opencode_open(source.path)) as db:
+            row = db.execute(
+                "SELECT data FROM message WHERE session_id = ? "
+                "ORDER BY time_created DESC, id DESC LIMIT 1",
+                (native,),
+            ).fetchone()
+        return _decoded(row[0]) if row else {}
+    files = (source.path.parents[2] / "message" / native).glob("*.json")
+    return read_json(max(files, key=lambda f: f.stem), {})
+
+
+def turn_of(source: Source) -> tuple[str | None, float | None]:
+    """What a session's transcript says it does (working, done, failed, idle; None when it says
+    nothing) and when that was written."""
+    if source.kind == "cursor":
+        return cursor_turn(source.path)
+    if source.kind == "opencode":
+        return opencode_turn(_opencode_last(source), source.stamp or 0.0)
+    read = {"codex": codex_turn, "gemini": gemini_turn, "copilot": copilot_turn}[source.kind]
+    return read(_tail(source))
+
+
+def _scripted(source: Source) -> bool:
+    """A Codex run nobody sits in front of (``codex exec`` typed in a script, a coding job):
+    its turns are no news. A session the app started is one too, and stays."""
+    if source.kind != "codex" or source.native_id:
+        return False
+    meta = codex_meta(source.path)
+    exec_run = str(meta.get("entrypoint") or "").startswith("codex-exec")
+    return exec_run or bool(meta.get("codex_skip"))
+
+
+class AgentWatch:
+    """The sessions of the agents that call no hook, looked at every ``WATCH_EVERY`` seconds
+    by the background program. ``driven`` says whether the runner itself ran the session until
+    then (it tells the hub what those do); ``send`` starts an upload."""
+
+    def __init__(
+        self,
+        paths: Paths,
+        send: Callable[[], None],
+        driven: Callable[[str, float], bool] = lambda session_id, at: False,
+    ) -> None:
+        self.paths, self.send, self.driven = paths, send, driven
+        self.seen: dict[str, tuple[float, int]] | None = None
+        self.waiting = True
+        self.sent_at = 0.0
+
+    def look(self, now: float | None = None) -> None:
+        """One look: nothing is read of a transcript that did not change."""
+        now = time.time() if now is None else now
+        if settings(self.paths) is None:
+            return
+        streams = None
+        if (self.paths.home / OWN_TRANSCRIPTS).is_dir():
+            streams = load_state(self.paths)["streams"]
+        sources = discover_codex(self.paths) + discover_acp_agents(self.paths, streams)[0]
+        signatures: dict[str, tuple[float, int]] = {}
+        changed = []
+        for source in sources:
+            with contextlib.suppress(OSError):
+                signatures[source.key] = source.signature()
+                if self.seen is None or self.seen.get(source.key) != signatures[source.key]:
+                    changed.append(source)
+        first, self.seen = self.seen is None, signatures
+        ended = False
+        for source in changed:
+            if now - signatures[source.key][0] < WORKING_FOR:
+                ended = self._tell(source, now) or ended
+        self.waiting = self.waiting or bool(changed)
+        gap = WATCH_UPLOAD_GAP if changed else WATCH_RETRY
+        if self.waiting and (first or ended or not 0 <= now - self.sent_at < gap):
+            self.sent_at = now
+            self.send()
+            self.waiting = self._left(sources, now)
+
+    def _tell(self, source: Source, now: float) -> bool:
+        """Says what the session does; whether its turn ended."""
+        if source.key.startswith("acp/") or _scripted(source):
+            return False
+        try:
+            state, at = turn_of(source)
+        except Exception as error:  # noqa: BLE001 (another agent's file: never in the way)
+            log(self.paths, f"live: {source.key} not read: {type(error).__name__}: {error}")
+            return False
+        if state is None:
+            return False
+        at = at or now
+        if self.driven(source.session_id, at):
+            return False
+        last = _kept_live(self.paths)[1].get(source.session_id)
+        if last is None and (state == "idle" or (state != "working" and now - at > ENDED_LATELY)):
+            return False
+        if now - at > WORKING_FOR:
+            return False
+        if last and last.get("state") == "needs_you" and at <= (last.get("sent_at") or 0.0):
+            # Nothing was written since it asked: it still waits.
+            return False
+        cwd = source.cwd or source.facts.get("cwd")
+        if cwd is None and source.kind == "codex":
+            cwd = codex_meta(source.path).get("cwd")
+        told = report_live(
+            self.paths,
+            source.session_id,
+            (state, None, None),
+            str(cwd or ""),
+            time.monotonic() + BUDGET_SECONDS,
+            now,
+        )
+        return state != "working" and told["ok"]
+
+    def _left(self, sources: list[Source], now: float) -> bool:
+        """Whether something still waits to be sent (the hub was away, the send was cut)."""
+        state = load_state(self.paths)
+        since = state.get("since") or now - FIRST_RUN_WINDOW
+        return bool(_candidates(sources, state["streams"], since, None, now))
 
 
 # --- Installing the hooks ----------------------------------------------------------------
@@ -7519,7 +8426,7 @@ def status(paths: Paths, check: bool = False) -> dict[str, Any]:
     sources = discover_all(paths)
     streams = state["streams"]
     _prune(streams, sources, paths.project_roots())
-    sources += discover_codex(paths)
+    sources += discover_codex(paths) + discover_acp_agents(paths, streams)[0]
     now = time.time()
     since = state.get("since") or now - FIRST_RUN_WINDOW
     waiting = len(_candidates(sources, streams, since, None, now))
@@ -7544,6 +8451,8 @@ def status(paths: Paths, check: bool = False) -> dict[str, Any]:
         "last_sent": state.get("last_sent"),
         "last_ok": state.get("last_ok"),
         "last_error": state.get("last_error"),
+        # Without Claude Code here there is no status line to wrap.
+        "claude": (paths.claude / "settings.json").exists() or paths.projects.is_dir(),
         "limits": read_limits(paths, now),
         "codex_limits": read_limits(paths, now, codex=True),
         "log": str(paths.log),
@@ -7629,7 +8538,7 @@ def render_status(report: dict[str, Any], now: float | None = None) -> str:
         ]
         seen = f"{_ago(iso(limits['observed_at']), now)} ({limits['source']})"
         rows.append(("Plan usage", f"{', '.join(shown) or 'no window running'} · seen {seen}"))
-    else:
+    elif report.get("claude", True):
         rows.append(("Plan usage", "not seen · wrap the status line (statusline.py install)"))
     codex_limits = report.get("codex_limits")
     if isinstance(codex_limits, dict):
@@ -7663,7 +8572,7 @@ def preview(path: Path, limit: int | None) -> Iterator[dict[str, Any]]:
             entry = parse(raw)
             message = read(entry, line, ctx, meta, sidechain)
             usage, edit = _counts(source, entry, line, meta)
-            sent = [message, usage and {"usage": usage}, edit and {"edit": edit}]
+            sent = [message, *({"usage": u} for u in usage), edit and {"edit": edit}]
             for item in sent:
                 if not item:
                     continue
