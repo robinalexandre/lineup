@@ -13,6 +13,7 @@ import logging
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
+from html import escape
 from typing import Any, Protocol
 
 from lineup_agent.conversations import Attachment, Conversation
@@ -27,6 +28,7 @@ from lineup_agent.i18n import strings
 from lineup_agent.journal import Journal, Turn, masked
 from lineup_agent.llm import LLMClient
 from lineup_agent.office import is_iwork, iwork_preview, office_text
+from lineup_agent.pdf_reading import unfenced
 from lineup_agent.picture_notes import PictureKeeper
 from lineup_agent.prompts import PromptConfig, build_system_prompt
 from lineup_agent.tools import ToolContext, ToolError, ToolRegistry
@@ -777,7 +779,9 @@ def _image(media_type: str, data: bytes) -> dict[str, Any]:
 
 
 def _file_text(name: str, content: str) -> dict[str, Any]:
-    return _text(f'<file name="{name}">\n{content[:MAX_TEXT_FILE_CHARS]}\n</file>')
+    return _text(
+        f'<file name="{escape(name)}">\n{unfenced(content[:MAX_TEXT_FILE_CHARS])}\n</file>'
+    )
 
 
 def _error_result(tool_use_id: str, message: str) -> dict[str, Any]:

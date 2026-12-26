@@ -301,12 +301,12 @@ def build_engine_web_tools(
             refused = exc
         if not results and provider is not None:
             try:
-                answer = await provider.answer(_SYSTEM, query)
+                answer, cited = await provider.search(_SYSTEM, query)
             except LLMError as exc:
                 log.info("The provider's own search could not take it either: %s", exc)
             else:
                 ctx.offer_urls(urls_in(answer))
-                return {"query": query, "answer": answer}
+                return _found(query, answer, cited)
         if refused is not None:
             raise refused
         if not results:
@@ -352,12 +352,13 @@ def build_web_tools(
     engine: PlanEngine | None = None,
     fallback: SearchEngine | None = None,
     provider: ProviderSearch | None = None,
+    writer: LLMClient | None = None,
 ) -> list[Tool]:
     """Search with the provider's own server-side search tool. engine: the plan, which
     searches first with its own (Claude Code's WebSearch, Codex's hosted web search); the
     API's search tool takes the searches it can't. provider: the search API of a provider
-    whose chat has no search tool; fallback: the search engine whose results the model
-    answers from when neither can."""
+    whose chat has no search tool; fallback: the search engine whose results ``writer``
+    (``client`` by default) answers from when neither can."""
     location: dict[str, Any] = {"type": "approximate", "timezone": timezone}
     if country:
         location["country"] = country
@@ -373,30 +374,34 @@ def build_web_tools(
     async def web_search(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
         query = checked_query(args, ctx)
 
-        async def on_subscription(engine: PlanEngine) -> str:
-            return await engine.complete(
+        async def on_subscription(engine: PlanEngine) -> tuple[str, list[str]]:
+            answer = await engine.complete(
                 _SYSTEM, query, builtin=["WebSearch"], max_turns=SUBSCRIPTION_TURNS
             )
+            return answer, []
 
         try:
-            answer = await subscription_first(engine, on_subscription, lambda: on_api(query))
+            answer, sources = await subscription_first(
+                engine, on_subscription, lambda: on_api(query)
+            )
         except NoApiKey as exc:
             raise ToolError(str(exc)) from exc
         # Its sources: the request may open them, as the search saw nothing of it.
         ctx.offer_urls(urls_in(answer))
-        return {"query": query, "answer": answer}
+        return _found(query, answer, sources)
 
-    async def on_api(query: str) -> str:
+    async def on_api(query: str) -> tuple[str, list[str]]:
         if provider is not None:
             try:
-                return await provider.answer(_SYSTEM, query)
+                return await provider.search(_SYSTEM, query)
             except LLMError as exc:
                 if fallback is None:
                     raise ToolError(str(exc)) from exc
                 log.info("The provider's own search could not run: %s", exc)
         if fallback is not None:
-            answer, results = await _answer_from(client, fallback, query, model, 5)
-            return "\n".join([answer, *(r.url for r in results[:3])])
+            answer, results = await _answer_from(writer or client, fallback, query, model, 5)
+            sources = [r.url for r in results[:3]]
+            return "\n".join([answer, *sources]), sources
         messages: list[dict[str, Any]] = [{"role": "user", "content": query}]
         for _ in range(MAX_CONTINUATIONS):
             response = await client.create(
@@ -408,12 +413,17 @@ def build_web_tools(
             )
             content = response.content
             if response.stop_reason != "pause_turn":
-                return _final_text(content)
+                return _final_text(content), []
             # A long search was paused: send it back unchanged to let it finish.
             messages = [*messages, {"role": "assistant", "content": content}]
         raise ToolError("The web search took too long.")
 
     return _search_tool(web_search, language)
+
+
+def _found(query: str, answer: str, sources: list[str]) -> dict[str, Any]:
+    """sources: what the search itself cites, apart from what its answer says."""
+    return {"query": query, "answer": answer, **({"sources": sources} if sources else {})}
 
 
 def _final_text(content: list[dict[str, Any]]) -> str:

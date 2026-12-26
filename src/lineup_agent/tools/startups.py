@@ -38,23 +38,25 @@ import re
 import secrets
 import tempfile
 import threading
+import unicodedata
 from collections.abc import Awaitable, Callable
 from dataclasses import asdict, dataclass, field
 from datetime import date
 from html import escape, unescape
 from pathlib import Path
 from typing import Any
+from urllib.parse import unquote
 
 from lineup_agent.conversations import Attachment, Conversation
 from lineup_agent.engine import SubscriptionUnavailable, subscription_first
 from lineup_agent.i18n import strings
 from lineup_agent.llm import LLMClient
 from lineup_agent.office import EXCEL, POWERPOINT, WORD, office_text
-from lineup_agent.pdf_reading import without_pdfs
+from lineup_agent.pdf_reading import unfenced, without_pdfs
 from lineup_agent.progress import Run, Tracker
-from lineup_agent.tools.base import ParkInstead, Tool, ToolContext, ToolError
+from lineup_agent.tools.base import ParkInstead, Tool, ToolContext, ToolError, canonical_url
 from lineup_agent.tools.documents import render_pdf
-from lineup_agent.tools.web_pages import is_trusted, urls_in
+from lineup_agent.tools.web_pages import is_trusted, speaks_to_assistant, suspicious, urls_in
 
 log = logging.getLogger(__name__)
 
@@ -313,7 +315,7 @@ Reporter = Callable[[Review], Awaitable[None]]
 def _text_block(name: str, text: str) -> dict[str, Any]:
     if len(text) > MAX_FILE_CHARS:
         text = text[:MAX_FILE_CHARS] + "\n[cut: the file is longer]"
-    return {"type": "text", "text": f'<file name="{escape(name)}">\n{text}\n</file>'}
+    return {"type": "text", "text": f'<file name="{escape(name)}">\n{unfenced(text)}\n</file>'}
 
 
 def _b64(data: bytes) -> str:
@@ -509,11 +511,22 @@ OWN_FETCH = {
 
 class WebRun:
     """One run's calls to OwnWeb, held to what the providers' own tools are: so many
-    searches, so many pages, and only addresses the run was given."""
+    searches, so many pages, and only addresses the run was given.
 
-    def __init__(self, web: OwnWeb, given: str, max_searches: int, max_fetches: int) -> None:
+    Sure addresses come from the deal's documents and from what a search cites. Those a
+    page links to, or a search's answer only words, can be the doing of a page's author:
+    they count until a page turns out hostile, and the answer's must be plain and hold no
+    word of the query, which a hostile result could have asked the model to spell out."""
+
+    def __init__(
+        self, web: OwnWeb, given: str, max_searches: int, max_fetches: int, name: str = ""
+    ) -> None:
         self._web = web
-        self._known = {u.rstrip("/") for u in urls_in(given)}
+        self._sure = {_spelled(u) for u in urls_in(given)}
+        self._read: set[str] = set()
+        self._hostile = False
+        # The startup's name is in every query, and in the addresses that matter.
+        self._name = set(_words(name))
         self._searches, self._fetches = max_searches, max_fetches
         self.checks = 0
 
@@ -536,29 +549,51 @@ class WebRun:
         self._searches -= 1
         found = await self._web.search({"query": query}, _alone())
         self.checks += 1
-        # Never an address the query itself carried: the model wrote the query.
-        answer = {k: v for k, v in found.items() if k != "query"} if isinstance(found, dict) else ""
-        self._learn(answer, but=query)
+        if isinstance(found, dict):
+            self._sure.update(_spelled(u) for u in found.get("sources") or [])
+            self._learn_from(str(found.get("answer") or ""), query)
         return _as_text(found)
 
     async def _fetch(self, url: str) -> Any:
         if self._fetches <= 0:
             raise ToolError("No more pages can be read in this run: conclude with what you have.")
-        if url.rstrip("/") not in self._known:
+        if _spelled(url) not in self._sure and (self._hostile or _spelled(url) not in self._read):
             raise ToolError("Only addresses already in this run (documents, searches, pages).")
         self._fetches -= 1
-        page = await self._web.read({"url": url}, _alone())
+        ctx = _alone()
+        page = await self._web.read({"url": url}, ctx)
         self.checks += 1
+        self._hostile = self._hostile or ctx.hostile_read
         if isinstance(page, Attachment):
             return await without_pdfs(await asyncio.to_thread(file_blocks, [page]))
-        self._learn(page)
+        # What the page puts forward, by the reader's own rules: nothing when hostile.
+        self._read.update(_spelled(u) for u in ctx.offered_urls)
         return _as_text(page)
 
-    def _learn(self, found: Any, but: str = "") -> None:
-        for url in urls_in(_as_text(found)):
-            bare = url.rstrip("/")
-            if bare.partition("://")[2].casefold() not in but.casefold():
-                self._known.add(bare)
+    def _learn_from(self, answer: str, query: str) -> None:
+        if speaks_to_assistant(answer):
+            return
+        asked = [w for w in _words(query) if w not in self._name]
+        for url in urls_in(answer):
+            letters = "".join(c for c in _plain(url) if c.isalnum())
+            if not suspicious(url) and not any(w in letters for w in asked):
+                self._read.add(_spelled(url))
+
+
+def _spelled(url: str) -> str:
+    return canonical_url(url).rstrip("/")
+
+
+def _plain(text: str) -> str:
+    """With neither accents, case nor percent-encoding."""
+    plain = unicodedata.normalize("NFKD", unquote(text)).casefold()
+    return "".join(c for c in plain if not unicodedata.combining(c))
+
+
+def _words(text: str) -> list[str]:
+    """The words that say something: three letters or more, or two with a digit."""
+    words = re.findall(r"[^\W_]+", _plain(text))
+    return [w for w in words if len(w) > 2 or (len(w) == 2 and any(map(str.isdigit, w)))]
 
 
 def _alone() -> ToolContext:
@@ -855,7 +890,7 @@ class StartupReviews:
 
         searches = len(tools) > 1
         files, text = blocks_as_files(content)
-        web = self._web_run(text) if searches else None
+        web = self._web_run(text, review) if searches else None
 
         async def call(name: str, args: dict[str, Any]) -> tuple[Any, bool]:
             if name == submit["name"]:
@@ -906,10 +941,11 @@ class StartupReviews:
             raise SubscriptionUnavailable("the run ended without a memo")
         return handed
 
-    def _web_run(self, given: str) -> WebRun | None:
+    def _web_run(self, given: str, review: Review | None) -> WebRun | None:
         if self._web is None:
             return None
-        return WebRun(self._web, given, self._max_searches, self._max_fetches)
+        name = review.name if review else ""
+        return WebRun(self._web, given, self._max_searches, self._max_fetches, name)
 
     async def _ask_api(
         self,
@@ -923,7 +959,8 @@ class StartupReviews:
         if self._web is not None:
             # Once, rather than at each round by the client.
             content = await without_pdfs(content)
-            web = self._web_run("\n".join(b["text"] for b in content if b["type"] == "text"))
+            given = "\n".join(b["text"] for b in content if b["type"] == "text")
+            web = self._web_run(given, review)
         messages: list[dict[str, Any]] = [{"role": "user", "content": content}]
         nudged = False
         for _ in range(MAX_ROUNDS if web is None else MAX_OWN_ROUNDS):

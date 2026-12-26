@@ -32,8 +32,11 @@ class ProviderSearch:
         self._http = http
 
     async def answer(self, system: str, query: str) -> str:
-        """The answer, then the address of each page it rests on, one per line; raises
-        LLMError."""
+        return (await self.search(system, query))[0]
+
+    async def search(self, system: str, query: str) -> tuple[str, list[str]]:
+        """The answer, then the address of each page it rests on, one per line, and those
+        the provider cites, apart from what the answer says; raises LLMError."""
         ask = {"gemini": self._gemini, "mistral": self._mistral}.get(self.provider, self._responses)
         try:
             text, sources = await ask(system, query)
@@ -41,8 +44,9 @@ class ProviderSearch:
             raise LLMError("The provider's web search answered something unusable.") from exc
         if not text.strip():
             raise LLMError("The provider's web search gave no answer.")
-        missing = [u for u in dict.fromkeys(sources) if u and u not in text][:MAX_SOURCES]
-        return "\n".join([text.strip(), *missing])
+        cited = [u for u in dict.fromkeys(sources) if u]
+        missing = [u for u in cited if u not in text][:MAX_SOURCES]
+        return "\n".join([text.strip(), *missing]), cited
 
     async def _post(self, url: str, body: dict[str, Any], headers: dict[str, str]) -> Any:
         try:

@@ -140,6 +140,13 @@ LIVE_SEARCH = 'web_search="live"'
 SEARCH_ACTIONS = {"search"}
 PAGE_ACTIONS = {"openPage", "open_page", "findInPage", "find_in_page"}
 MAX_PAGES = 20
+# Told so, Codex answers from its results; left alone it often opens one, which WebGuard
+# stops, and the search is lost (Codex 0.180.0).
+SEARCH_ONLY = (
+    "Use searches only, and answer from what their results say. Never open a page nor look "
+    "for words inside one, unless the question itself gives its address: the run would be "
+    "stopped."
+)
 PICTURES = {".png", ".jpg", ".jpeg", ".gif", ".webp"}
 # Of one PDF: as many as the drives' OCR takes (drive_content.MAX_OCR_PAGES).
 MAX_SCANNED_PAGES = 40
@@ -445,6 +452,8 @@ class CodexEngine:
         max_turns: int = 1,
     ) -> str:
         web = self._check(builtin, files)
+        if web:
+            system = f"{system}\n\n{SEARCH_ONLY}".strip()
         prompt, pictures = await _attached(text, files or {})
         turn = await self._run(system, prompt, [], None, max_turns, None, web=web, files=pictures)
         if not turn.text:

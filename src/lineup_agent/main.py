@@ -1190,6 +1190,10 @@ def build_registry(
                 # DuckDuckGo's results.
                 fallback=native_fallback(settings, http),
                 provider=provider_search(settings, http),
+                # Its results answered on the plan first: a plan alone has no other model.
+                writer=SubscriptionFirst(
+                    subscription_engine(settings, settings.web_search_model), llm
+                ),
             )
         )
     elif settings.web_search_enabled:

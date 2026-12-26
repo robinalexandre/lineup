@@ -16,6 +16,7 @@ import base64
 import hashlib
 import json
 import logging
+import re
 import subprocess
 import sys
 from collections import OrderedDict
@@ -42,7 +43,10 @@ SECONDS = 60
 _ONE_AT_A_TIME = asyncio.Semaphore(1)
 # A turn sends the same file again at each round of tools: the last ones read are kept.
 _KEPT = 4
-_read: OrderedDict[tuple[str, int], Pages] = OrderedDict()
+# A failure is kept too: a file that takes a minute to fail would take it at every round.
+_read: OrderedDict[tuple[str, int], Pages | Unreadable] = OrderedDict()
+# The start of a ``file`` tag, whatever is slipped before its name.
+_FENCE = re.compile(r"<(?=[^\w<>]{0,16}file\b)", re.IGNORECASE)
 
 
 class Unreadable(Exception):
@@ -99,11 +103,22 @@ async def read_pdf(data: bytes, max_scans: int = MAX_SCANS) -> Pages:
     key = (hashlib.sha256(data).hexdigest(), max_scans)
     async with _ONE_AT_A_TIME:
         if key not in _read:
-            _read[key] = await asyncio.to_thread(_run, data, max_scans)
+            try:
+                _read[key] = await asyncio.to_thread(_run, data, max_scans)
+            except Unreadable as exc:
+                _read[key] = exc
             while len(_read) > _KEPT:
                 _read.popitem(last=False)
         _read.move_to_end(key)
-        return _read[key]
+        found = _read[key]
+    if isinstance(found, Unreadable):
+        raise Unreadable(str(found))
+    return found
+
+
+def unfenced(text: str) -> str:
+    """A file's text unable to close, or open, the ``<file>`` tags it is given between."""
+    return _FENCE.sub("&lt;", text)
 
 
 def page_image(data: bytes) -> dict[str, Any]:
@@ -112,7 +127,7 @@ def page_image(data: bytes) -> dict[str, Any]:
 
 
 def pages_as_blocks(name: str, pages: Pages) -> list[dict[str, Any]]:
-    text = "\n".join(f"## Page {n}\n{words}" for n, words, _ in pages.pages if words)
+    text = "\n".join(f"## Page {n}\n{unfenced(words)}" for n, words, _ in pages.pages if words)
     shown = [(n, image) for n, _, image in pages.pages if image is not None]
     notes = []
     if shown:
