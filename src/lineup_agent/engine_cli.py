@@ -1,5 +1,6 @@
-"""The programs a subscription engine runs (Claude Code, Codex), fetched at the agent's first
-start into DATA_DIR/engines/<name>/<version>/ instead of being baked into the image.
+"""The programs a subscription engine runs (Claude Code, Codex) and those of the coder
+(Codex, OpenCode), fetched at the agent's first start, or at a first job, into
+DATA_DIR/engines/<name>/<version>/ instead of being baked into the image.
 
 Each is pinned here: an exact version and, per platform, the SHA-256 of the download and
 of the program itself. A download comes over HTTPS from the vendor's own release host
@@ -184,6 +185,43 @@ CODEX = _codex(
             "aa52912c59d71e6bfd61ec8af2b5da193a36a333fb54bb81cc2a51da45d5957c",
             121166866,
             "eb2f2f803a94c7e2299f79c4fbd08c465bba0c09c6ab9e084f88e43cb4e054a8",
+        ),
+    },
+)
+
+
+def _opencode(version: str, pins: dict[str, tuple[str, int, str]]) -> Cli:
+    """pins: per platform, the archive's SHA-256 (GitHub's own digest of the release asset),
+    its size, and the SHA-256 of the program inside. Linux with glibc only: the coder's
+    container is what runs it (coder/opencode.py)."""
+    base = f"https://github.com/anomalyco/opencode/releases/download/v{version}"
+    return Cli(
+        name="opencode",
+        label="OpenCode",
+        version=version,
+        program="opencode",
+        hosts=CODEX.hosts,
+        downloads={
+            key: Download(f"{base}/opencode-{key}.tar.gz", *pin, member="opencode")
+            for key, pin in pins.items()
+        },
+    )
+
+
+# https://github.com/anomalyco/opencode/releases/tag/v<version>; scripts/engine_pins.py
+# prints a new pin.
+OPENCODE = _opencode(
+    "2.6.7",
+    {
+        "linux-x64": (
+            "528ca8f31e1260ac12e3a1898227637fec5254fd0286f0b56dbe740b8ba87217",
+            129773307,
+            "e92f7128630d206bd32ae5a8e9adfed106b1c97082ffdc591e742ae6a396d34f",
+        ),
+        "linux-arm64": (
+            "0dfa90d9c80b232d017b6d14432306e47ed491eb9e99efdf2a8c2b4e261ee184",
+            127608651,
+            "1eeba81d810fff55f6cfbbacbeb566ee8b39c542b21650137000879294643634",
         ),
     },
 )

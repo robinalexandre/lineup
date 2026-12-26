@@ -15,8 +15,10 @@ Claude Code's transcripts go to CLAUDE_CONFIG_DIR, on the /work volume, so a ses
 resumed after a restart.
 
 With CODER_ENGINE=codex the jobs are Codex's instead (coder/codex.py): the same endpoints,
-events, folders and limits, on a ChatGPT plan or an OpenAI API key; Remote Control, the
-session list and the relay stay Claude Code's.
+events, folders and limits, on a ChatGPT plan or an OpenAI API key; with
+CODER_ENGINE=opencode, OpenCode's (coder/opencode.py), on any other provider's key or a
+server of the user's. Remote Control, the session list and the relay stay Claude Code's.
+Left empty, the one whose sign-in or key is there (engine_of).
 
 With CODER_JOBS_REMOTE_CONTROL on, each job also shows in the Claude app, under the coder's
 Remote Control: the turn opens Remote Control on its own session (the SDK's "remote_control"
@@ -37,7 +39,7 @@ import re
 import secrets
 import shutil
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Mapping
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -47,7 +49,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
 
-from coder import claude_login, cleanup, codex, pairing, remote_control, setup_token
+from coder import claude_login, cleanup, codex, opencode, pairing, remote_control, setup_token
 from coder import sessions as claude_sessions
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -55,9 +57,28 @@ log = logging.getLogger("coder")
 
 RUNNING, IDLE, FAILED, STOPPED = "running", "idle", "failed", "stopped"
 QUEUED = "queued"
-# Who codes (JOBS_ENGINE in .env): Claude Code, or Codex (coder/codex.py).
-CLAUDE, CODEX = "claude", "codex"
-ENGINE = CODEX if os.environ.get("CODER_ENGINE", "").strip().lower() == CODEX else CLAUDE
+CLAUDE, CODEX, OPENCODE = "claude", "codex", "opencode"
+
+
+def engine_of(env: Mapping[str, str]) -> str:
+    """Who codes: JOBS_ENGINE, else the first the user has what it needs for, as the agent
+    reads it (Settings.jobs_engine). A Claude login kept on the volume counts too."""
+    asked = env.get("CODER_ENGINE", "").strip().lower()
+    if asked in (CLAUDE, CODEX, OPENCODE):
+        return asked
+    if (
+        env.get("CLAUDE_CODE_OAUTH_TOKEN")
+        or (remote_control.CONFIG / ".credentials.json").is_file()
+    ):
+        return CLAUDE
+    if env.get("CODEX_API_KEY") or env.get("CODER_AGENT_ENGINE") == "chatgpt-subscription":
+        return CODEX
+    if env.get(opencode.API_KEY) or env.get(opencode.BASE_URL):
+        return OPENCODE
+    return CLAUDE
+
+
+ENGINE = engine_of(os.environ)
 # Turns that run at once; the next ones wait their turn. Each one is a Claude Code process
 # plus whatever it starts (an npm ci takes 1 GB or more): too many at once can fill a small
 # server's memory and stop the whole host.
@@ -125,7 +146,7 @@ REMOTE_CONTROL_SECONDS = 60
 _REPO = re.compile(r"^[\w.-]+/[\w.-]+$")
 _BRANCH = re.compile(r"^[\w./-]+$")
 _ID = re.compile(r"^[a-z0-9]{1,16}$")
-_MODEL = re.compile(r"^[\w.-]{0,64}$")
+_MODEL = re.compile(r"^(?:[\w@][\w.:/@-]{0,127})?$")
 _EFFORT = re.compile(r"^model:.*\beffort:\s*(low|medium|high|xhigh|max)\b", re.M)
 
 
@@ -233,8 +254,9 @@ class Jobs:
         if ENGINE == CLAUDE and JOBS_REMOTE_CONTROL and remote_control.ready():
             name = f"{remote_control.NAME} · {job.title}"[:80]
             remote = Remote(name=name, session=job.remote_session)
-        if ENGINE == CODEX:
-            turn = codex.run_turn(
+        if ENGINE in (CODEX, OPENCODE):
+            other = codex if ENGINE == CODEX else opencode
+            turn = other.run_turn(
                 prompt, job.cwd, job.session_id, keep, model=job.model, rules=house_rules()
             )
         else:

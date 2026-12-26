@@ -170,6 +170,8 @@ async def run_turn(
     if not signed_in():
         yield {"kind": "result", "text": NOT_SIGNED_IN, "is_error": True}
         return
+    if model.startswith("claude-"):
+        model = ""
     codex = await asyncio.to_thread(program)
     await asyncio.to_thread(HOME.mkdir, parents=True, exist_ok=True)
     process = await asyncio.create_subprocess_exec(

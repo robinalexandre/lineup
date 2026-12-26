@@ -1480,9 +1480,18 @@ class Settings(BaseSettings):
     jobs_runner: Literal["off", "claude_code", "managed"] = "off"
     # claude_code: who codes in the coder container. "claude", Claude Code on a Claude plan
     # (CLAUDE_CODE_OAUTH_TOKEN); "codex", Codex on a ChatGPT plan (signed in once with a
-    # device code, the login kept in the coder's volume) or on JOBS_OPENAI_API_KEY. Also
-    # read by compose/coder.yml, which hands it to the coder.
-    jobs_engine: Literal["claude", "codex"] = "claude"
+    # device code, the login kept in the coder's volume) or on JOBS_OPENAI_API_KEY;
+    # "opencode", OpenCode on any other provider (JOBS_LLM_*). Empty: the first of the three
+    # the user has what it needs for (coder/app.py engine_of decides the same way). Also read
+    # by compose/coder.yml, which hands it to the coder.
+    jobs_engine: Literal["", "claude", "codex", "opencode"] = ""
+    # What the coder's engine runs on, handed to it by compose/coder.yml and kept apart from
+    # the agent's own key; read here only to tell which engine that makes.
+    jobs_openai_api_key: SecretStr | None = None
+    jobs_llm_provider: str | None = None
+    jobs_llm_api_key: SecretStr | None = None
+    jobs_llm_base_url: str | None = None
+    jobs_llm_model: str = ""
     # claude_code: where the coder container is (set by compose/coder.yml) and the secret
     # both share.
     coder_url: str | None = None
@@ -1504,8 +1513,8 @@ class Settings(BaseSettings):
     jobs_git_name: str | None = None
     jobs_git_email: str | None = None
     # claude_code: the coder's model, chosen by the agent per job from the request's
-    # complexity. managed: the model in agents/coder.md applies. With JOBS_ENGINE=codex a
-    # Claude model left here means Codex's own default for the plan.
+    # complexity. managed: the model in agents/coder.md applies. With another engine than
+    # Claude Code, a Claude model left here means Codex's own default, or JOBS_LLM_MODEL.
     jobs_model_simple: str = "claude-sonnet-5-6"
     jobs_model_normal: str = "claude-opus-5-6"
     jobs_model_complex: str = "claude-fable-5-2"
@@ -1999,8 +2008,19 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _jobs_models_fit_the_engine(self) -> "Settings":
-        """Codex can't run a Claude model: one left from the defaults means Codex's own."""
-        if self.jobs_engine == "codex":
+        """The engine when none is named, and its models: no other engine than Claude Code
+        runs a Claude model by that name, so one left from the defaults means its own."""
+        if not self.jobs_engine:
+            if self.claude_code_oauth_token:
+                self.jobs_engine = "claude"
+            elif self.jobs_openai_api_key or self.engine == "chatgpt-subscription":
+                self.jobs_engine = "codex"
+            elif self.jobs_llm_api_key or self.jobs_llm_base_url:
+                self.jobs_engine = "opencode"
+            else:
+                self.jobs_engine = "claude"
+        claude_api = self.jobs_engine == "opencode" and self.jobs_llm_provider == ANTHROPIC
+        if self.jobs_engine != "claude" and not claude_api:
             for name in ("jobs_model_simple", "jobs_model_normal", "jobs_model_complex"):
                 if getattr(self, name).startswith("claude-"):
                     setattr(self, name, "")
