@@ -46,6 +46,7 @@ from lineup_agent.engine import (
     EngineNeedsLogin,
     EngineNotReady,
     EngineTurn,
+    PlanEngineBase,
     Progress,
     SubscriptionUnavailable,
     ToolCall,
@@ -301,7 +302,7 @@ def _output(content: Any) -> list[dict[str, str]]:
     return items or [{"type": "inputText", "text": ""}]
 
 
-class CodexEngine:
+class CodexEngine(PlanEngineBase):
     def __init__(
         self,
         *,
@@ -326,7 +327,6 @@ class CodexEngine:
         self._turn_seconds = turn_seconds
         self._paused_until = 0.0
         self._broken = False
-        self._login_lock = asyncio.Lock()
         self.plan = PLAN
 
     @property
@@ -339,10 +339,6 @@ class CodexEngine:
 
     def not_ready(self) -> EngineNotReady | None:
         return not_ready(self._program)
-
-    def pause(self, seconds: float, why: str) -> None:
-        self._paused_until = self._clock() + seconds
-        log.warning("ChatGPT plan engine paused for %d s: %s", seconds, why)
 
     @property
     def signed_in(self) -> bool:
@@ -566,7 +562,7 @@ class CodexEngine:
             raise SubscriptionUnavailable(str(exc)) from exc
         finally:
             shutil.rmtree(folder, ignore_errors=True)
-        self._ended(outcome["turn"])
+        await self._ended(outcome["turn"])
         return state.finish()
 
     async def _account(self, codex: Codex) -> None:
@@ -683,7 +679,7 @@ class CodexEngine:
             {"id": message["id"], "result": {"success": not is_error, "contentItems": items}}
         )
 
-    def _ended(self, turn: dict[str, Any]) -> None:
+    async def _ended(self, turn: dict[str, Any]) -> None:
         if turn.get("status") in {"completed", "interrupted"}:
             return
         error = turn.get("error") or {}
@@ -692,18 +688,17 @@ class CodexEngine:
         if info == "unauthorized":
             (self._home / "auth.json").unlink(missing_ok=True)
             REFUSED.refused(CHATGPT)
-            raise SubscriptionUnavailable(f"the ChatGPT sign-in no longer works: {why}")
+            log.warning("The ChatGPT sign-in no longer works: %s", why)
+            raise await self.sign_in()
         if info in {"usageLimitExceeded", "rateLimitExceeded"} or LIMIT.search(why):
-            self.pause(LIMIT_PAUSE_SECONDS, why)
-        else:
-            self.pause(FAILURE_PAUSE_SECONDS, why)
+            raise self.limited(LIMIT_PAUSE_SECONDS, why)
+        self.pause(FAILURE_PAUSE_SECONDS, why)
         raise SubscriptionUnavailable(why)
 
     async def sign_in(self) -> EngineNeedsLogin:
         """The device code sign-in; Codex writes the login in CODEX_HOME when the user has
         typed the code."""
-        async with self._login_lock:
-            return await device_sign_in(PLAN, self._home, self._clock, self._device_login)
+        return await device_sign_in(PLAN, self._home, self._clock, self._device_login)
 
     async def _device_login(self, shown: Shown) -> None:
         folder = self._home / "runs" / "login"

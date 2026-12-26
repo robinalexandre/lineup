@@ -102,6 +102,17 @@ def check_subscription(settings: Settings) -> None:
     log.warning("%s Until then the API answers everything.", missing)
 
 
+def erase_leftovers(settings: Settings) -> None:
+    """At startup: the conversation a crash left in Copilot's folder, whether or not the plan
+    is still used. Its other runs erase their own."""
+    home = SIGN_IN_PLANS[COPILOT_ENGINE].home(settings)
+    try:
+        if home.is_dir():
+            engine_copilot.clean_up(home)
+    except OSError as exc:
+        log.warning("What Copilot left in %s could not be erased: %s", home, exc)
+
+
 def engine_program(settings: Settings) -> Program | None:
     """The program the configured engine runs, to install at startup; None without one."""
     if plan := SIGN_IN_PLANS.get(settings.engine):

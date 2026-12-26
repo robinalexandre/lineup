@@ -108,6 +108,7 @@ from lineup_agent.engine_cli import CLAUDE_CODE
 from lineup_agent.engines import (
     check_subscription,
     engine_program,
+    erase_leftovers,
     program_for,
     subscription_engine,
 )
@@ -5508,9 +5509,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # The Features list says which model answers once Models is off (hub_features.py).
     app.state.feature_notes = {"models": lambda language: models_off_note(settings, language)}
     # The engine's program (Claude Code), fetched at the first start, checked at each.
+    await asyncio.to_thread(erase_leftovers, settings)
     app.state.engine_program = engine_program(settings)
     if app.state.engine_program is not None:
         app.state.engine_program.start()
+    if app.state.models is not None:
+        app.state.models.start_programs()
     app.state.store = ConversationStore(settings.conversation_ttl_seconds)
     registry = getattr(app.state.agent, "tools", None)
     # The Withings login from a link (withings_callback), when WITHINGS_LOGIN_LINK is on.
@@ -5749,6 +5753,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         await watchdog.stop()
         if app.state.engine_program is not None:
             await app.state.engine_program.stop()
+        if app.state.models is not None:
+            await app.state.models.stop_programs()
         # First, while the channels can still say an answer was cut short.
         for task in listening:
             task.cancel()

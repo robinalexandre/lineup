@@ -607,8 +607,9 @@ run `tests/fake_codex.py` in place of the app-server.
 `engine_copilot.CopilotEngine` drives the Copilot CLI through GitHub's SDK in its "empty" mode,
 with the agent's tools and only those (`custom:*`). Whatever Copilot does by itself (`ACTS`, a
 tool that ran elsewhere, a permission) kills it and turns the engine off: never allow one. A
-model that only asks for a tool it was not given ends the turn (`UnknownTool`), and turns the
-engine off at the third time within an hour. Its tests run
+model that only asks for a tool it was not given ends the turn (`UnknownTool`), and pauses the
+plan at the third time within an hour. Both hold for every model of the sign-in (`_HOMES`). Its
+tests run
 the real SDK (in the `dev` extra) with `tests/fake_copilot.py` in place of the CLI;
 `tests/copilot_live.py` runs the real CLI against a stand-in model, by hand, before a bump of
 the pins. A plan signed in with a device code is one entry of `engines.SIGN_IN_PLANS`: the

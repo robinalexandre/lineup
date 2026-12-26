@@ -33,12 +33,13 @@ enum ModelsCopy {
 
     static func account(_ model: AssistantModel) -> String { model.engine.signInAccount ?? model.providerName }
 
-    static func test(_ result: ModelTest) -> String {
+    /// `added`: the model is in the list already, with its sign-in beside these words.
+    static func test(_ result: ModelTest, added: Bool) -> String {
         if result.ok { return string("models.test.ok") }
         switch result.error {
         case "refused": return string("models.test.refused \(result.detail ?? "")")
         case "timeout": return string("models.test.timeout")
-        case "sign_in": return string("models.test.sign_in")
+        case "sign_in": return string(added ? "models.test.sign_in_added" : "models.test.sign_in")
         case "installing": return string("models.error.installing")
         case "unavailable": return string("models.test.unavailable")
         case "not_available": return string("models.error.not_available")

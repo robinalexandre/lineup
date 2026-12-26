@@ -9,8 +9,10 @@ No account and no network: nothing is signed in, and the CLI is told to use this
 2. It asks for `bash`, `create` and `web_fetch`, which would each leave a file or a request
    behind, with the engine's guard silenced: the CLI has none of them to run.
 3. It asks for `bash` with the guard on: the CLI is killed and nothing ran, each time; the engine
-   stays on twice, and is off at the third.
+   stays on twice, and is paused at the third.
 4. A run without tools offers none, and a limit pauses the plan.
+
+Before each prompt, the list of tools the CLI gives is the agent's, exactly.
 """
 
 from __future__ import annotations
@@ -128,6 +130,14 @@ class OnThisModel(CopilotEngine):
         status = await client.get_auth_status()
         print("signed in to GitHub:", status.is_authenticated, status.auth_type)
 
+    async def _only_ours(self, session: Any, run: Any, names: frozenset[str]) -> None:
+        listed = (await session.rpc.tools.get_current_metadata()).tools
+        print("tools listed before the prompt:", listed and [entry.name for entry in listed])
+        check("the list is there at the first ask", listed is not None)
+        check("it is ours exactly", sorted(entry.name for entry in listed) == sorted(names))
+        await super()._only_ours(session, run, names)
+        check("the engine lets it pass", not run.killed)
+
 
 def registry() -> ToolRegistry:
     async def lights(_args: dict[str, Any], _ctx: Any) -> dict[str, Any]:
@@ -222,16 +232,18 @@ async def main(program: str, image: bool) -> None:
         try:
             await ask(engine, content[:1])
             check("a call to bash stops the turn", False)
-        except SubscriptionUnavailable as exc:
+        except UnknownTool as exc:
             print(exc)
-            said = "Copilot acting by itself" if last else "a tool it does not have"
-            check(f"it is said as {said}", isinstance(exc, UnknownTool) != last)
-        check(f"the engine is {'off' if last else 'still on'}", engine.available != last)
+            check("it says whether the plan is paused", exc.paused == last)
+        check(f"the engine is {'paused' if last else 'still on'}", engine.available != last)
+        check("never off for good", not engine._shared.broken)
         check("nothing ran", not list(trap.iterdir()) and len(ran) == before)
-        check("the model was not asked again", len(bash.requests) == 1)
+        # The CLI may send its next request in the instant before it dies: no answer is read.
+        check("the turn did not go on", len(bash.requests) <= 2)
 
     print()
     short = Model([], trap)
+    engine_copilot._HOMES.clear()  # the pause, as if the agent had restarted
     engine = engine_on(short)
     check("a run without tools", await engine.complete("", "Say OK.") == "FINAL ANSWER")
     print("its system prompt:", short.requests[0]["messages"][0]["content"])

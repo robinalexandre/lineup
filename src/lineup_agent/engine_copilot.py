@@ -7,15 +7,16 @@ The SDK's "empty" mode starts it with no tool, no instruction file, no memory, n
 hook and no MCP server; the session is given the agent's own tools and only those
 (``custom:*``), whose calls come back here and run through the registry, so every guardrail
 applies exactly as on the API. Three things hold it, each closed by default: the tools it
-lists once the session is up must all be the agent's, before a word is sent to it; a permission
-it asks for, a tool of an MCP server or anything else it does by itself (``ACTS``) kills it at
-once and turns the engine off until the agent restarts; and a tool that succeeded without having
-run here counts as such. GitHub may offer a signed-in plan a tool that no test without an
-account can show: that is what the second is for.
+lists once the session is up must be exactly the agent's, before a word is sent to it; a
+permission it asks for, a tool of an MCP server or anything else it does by itself (``ACTS``)
+kills it at once and turns the engine off until the agent restarts; and a tool that succeeded
+without having run here counts as such. GitHub may offer a signed-in plan a tool that no test
+without an account can show: that is what the second is for.
 
 A model also asks, by mistake, for a tool nobody gave it: the CLI says it starts, then that it
-doesn't exist. That kills the CLI and ends the turn too, but the engine stays on, unless it
-happens ``UNKNOWN_TOOLS`` times within an hour, which looks like an injection.
+doesn't exist. That kills the CLI and ends the turn too, but the engine stays on;
+``UNKNOWN_TOOLS`` times within an hour look like an injection and pause the plan. No more than
+a pause: a page the model read must not be able to silence the user's only model for good.
 
 It starts in an empty folder of its own, with an environment that holds nothing of the
 agent's (no key, no GITHUB_TOKEN), and only the GitHub sign-in kept in COPILOT_HOME
@@ -44,6 +45,7 @@ import tempfile
 import time
 import uuid
 from collections.abc import Callable, Iterator, Sequence
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -55,6 +57,7 @@ from lineup_agent.engine import (
     EngineNeedsLogin,
     EngineNotReady,
     EngineTurn,
+    PlanEngineBase,
     Progress,
     SubscriptionUnavailable,
     ToolCall,
@@ -144,18 +147,21 @@ ACTS = (
     "session.managed_plugin_progress",
     "session.canvas.opened",
 )
-# Turns in which the model asked for a tool it does not have, within UNKNOWN_SECONDS, that turn
-# the engine off.
+# Turns in which the model asked for a tool it does not have, within UNKNOWN_SECONDS, that pause
+# the plan.
 UNKNOWN_TOOLS = 3
 UNKNOWN_SECONDS = 3600
+# How often, and how far apart, the CLI is asked for its tools while it hasn't set them up.
+LIST_TRIES = 20
+LIST_SECONDS = 0.1
+# How long a tool under way may take to end once its turn has.
+STOP_SECONDS = 5
 LOGIN_URL = re.compile(r"https://[^\s'\"<>]+")
 LOGIN_CODE = re.compile(r"\b[A-Z0-9]{4}-[A-Z0-9]{4}\b")
 SIGNED_OUT_CODES = {"no_account", "unauthorized"}
 LIMITS = {"rate_limit", "quota"}
 # How often a turn under way checks that the CLI still runs.
 ALIVE_SECONDS = 1
-# How long a limit may pause the plan when GitHub says when it ends.
-LONGEST_PAUSE = 24 * 3600
 # The CLI keeps its files here only (COPILOT_HOME, its cache): no .netrc, no .gitconfig.
 OWNER_ONLY = 0o700
 
@@ -177,11 +183,12 @@ class _Run:
         progress: Progress | None,
     ) -> None:
         self.log = TurnLog(progress)
+        # Once set, whatever set it, no tool starts any more.
         self.over = asyncio.Event()
         # What Copilot did that it must not: the reason, as the user's log says it.
         self.violation = ""
-        # The tool the model asked for and does not have.
-        self.unknown = ""
+        # The model asked for a tool it does not have.
+        self.unknown: UnknownTool | None = None
         self.error: Any = None
         self.failure: Exception | None = None
         self.killing: asyncio.Task[None] | None = None
@@ -195,6 +202,8 @@ class _Run:
         # One at a time, as the agent's taint asks: a call decided beside another one runs
         # after what that one read is known.
         self._one = asyncio.Lock()
+        # The calls under way or waiting for their turn.
+        self._calls: set[asyncio.Task[Any]] = set()
 
     def acted(self, what: str) -> None:
         if self.violation:
@@ -210,12 +219,9 @@ class _Run:
     def asked_unknown(self, name: str) -> None:
         if self.killed:
             return
-        self.unknown = name or "unnamed"
         self._kill()
-        if self._engine.too_many_unknown():
-            self.acted(f"{UNKNOWN_TOOLS} tools it does not have within an hour, the last {name}")
-        else:
-            log.warning("The model asked for %s, which it does not have: Copilot killed", name)
+        log.warning("The model asked for %s, which it does not have: Copilot killed", name)
+        self.unknown = UnknownTool(name, paused=self._engine.too_many_unknown())
 
     @property
     def killed(self) -> bool:
@@ -225,6 +231,18 @@ class _Run:
         if self.killing is None:
             self.killing = asyncio.get_running_loop().create_task(self._client.force_stop())
         self.over.set()
+
+    def close(self) -> None:
+        """The turn ended, one way or another: nothing starts, and what is under way stops."""
+        self.over.set()
+        for call in self._calls:
+            call.cancel()
+
+    async def closed(self) -> None:
+        if self._calls:
+            _, left = await asyncio.wait(set(self._calls), timeout=STOP_SECONDS)
+            if left:
+                log.warning("%d tool calls still under way after their turn ended", len(left))
 
     def event(self, event: Any) -> None:
         """Every event of the session, in order. The SDK only logs what a handler raises, so
@@ -273,13 +291,22 @@ class _Run:
 
     def refuse(self, request: Any, _invocation: Any) -> Any:
         self.acted(f"permission asked for {getattr(request, 'kind', 'something')}")
-        return importlib.import_module(f"{SDK}.session").PermissionDecisionReject()
+        return importlib.import_module(f"{SDK}.rpc").PermissionDecisionReject()
 
     async def tool(self, invocation: Any) -> Any:
-        """One of the agent's tools, called by the model: run by the registry."""
+        """One of the agent's tools, called by the model."""
+        task = asyncio.current_task()
+        assert task is not None
+        self._calls.add(task)
+        try:
+            return await self._tool(invocation)
+        finally:
+            self._calls.discard(task)
+
+    async def _tool(self, invocation: Any) -> Any:
         result = importlib.import_module(f"{SDK}.tools").ToolResult
         async with self._one:
-            if self.killed or self.failure is not None or self._call is None:
+            if self.over.is_set() or self._call is None:
                 return result("Not run.", result_type="failure")
             call_id, name = invocation.tool_call_id, invocation.tool_name
             args = invocation.arguments if isinstance(invocation.arguments, dict) else {}
@@ -325,12 +352,47 @@ def _output(content: Any) -> tuple[str, list[Any]]:
     return "\n".join(texts), pictures
 
 
-# Runs under way per COPILOT_HOME, whichever engine (model) they belong to: what they left is
-# erased when none is left.
-_RUNNING: dict[str, int] = {}
+@dataclass
+class _Home:
+    """What holds for one GitHub sign-in, whichever engine (model) it was found on."""
+
+    # Off until the agent restarts.
+    broken: bool = False
+    paused_until: float = 0.0
+    # When the model asked for a tool it does not have.
+    unknown_tools: list[float] = field(default_factory=list)
+    # Since when the CLI says it is not signed in.
+    signed_out_since: float | None = None
+    # Runs under way: what they left is erased when none is left.
+    running: int = 0
 
 
-class CopilotEngine:
+# Per COPILOT_HOME.
+_HOMES: dict[str, _Home] = {}
+
+
+def clean_up(home: Path) -> None:
+    """Erases what the runs left in COPILOT_HOME: each run's folder, and LEFT_BY_RUNS."""
+    if (shared := _HOMES.get(str(home.absolute()))) and shared.running:
+        return
+    _sweep(home)
+    for old in (home / RUNS).glob("*"):
+        shutil.rmtree(old, ignore_errors=True)
+
+
+def _sweep(home: Path) -> None:
+    for name in LEFT_BY_RUNS:
+        left = home / name
+        if left.is_dir() and not left.is_symlink():
+            shutil.rmtree(left, ignore_errors=True)
+        else:
+            left.unlink(missing_ok=True)
+
+
+class CopilotEngine(PlanEngineBase):
+    # GitHub Copilot has no API.
+    api_could_answer = False
+
     def __init__(
         self,
         *,
@@ -351,40 +413,43 @@ class CopilotEngine:
         self._command = command
         self._clock = clock
         self._turn_seconds = turn_seconds
+        # A limit or an error of this model's own: another model of the plan may still answer.
         self._paused_until = 0.0
-        self._broken = False
-        # Times in a row the CLI said it is not signed in.
-        self._unknown = 0
-        # When the model asked for a tool it does not have.
-        self._unknown_tools: list[float] = []
-        self._login_lock = asyncio.Lock()
+        self._shared = _HOMES.setdefault(str(self._home), _Home())
         self.plan = PLAN
 
     @property
     def available(self) -> bool:
         return (
-            not self._broken
-            and self._clock() >= self._paused_until
+            not self._shared.broken
+            and self._clock() >= max(self._paused_until, self._shared.paused_until)
             and (self._program is None or self._program.ready)
         )
 
     def not_ready(self) -> EngineNotReady | None:
         return not_ready(self._program)
 
-    def pause(self, seconds: float, why: str) -> None:
-        self._paused_until = self._clock() + seconds
-        log.warning("GitHub Copilot plan engine paused for %d s: %s", seconds, why)
+    def pause_plan(self, seconds: float, why: str) -> None:
+        """Every model of the plan, not this one only."""
+        self._shared.paused_until = self._clock() + seconds
+        log.warning("GitHub Copilot plan paused for %d s: %s", seconds, why)
 
     def break_down(self) -> None:
-        """Off until the agent restarts."""
-        self._broken = True
+        """Off until the agent restarts, for every model of the plan."""
+        self._shared.broken = True
 
     def too_many_unknown(self) -> bool:
-        """One more turn ended by a tool the model does not have: whether that is too many."""
+        """One more turn ended by a tool the model does not have: whether that is too many,
+        and the plan paused."""
         now = self._clock()
-        recent = [at for at in self._unknown_tools if now - at < UNKNOWN_SECONDS]
-        self._unknown_tools = [*recent, now]
-        return len(self._unknown_tools) >= UNKNOWN_TOOLS
+        times = [at for at in self._shared.unknown_tools if now - at < UNKNOWN_SECONDS]
+        times.append(now)
+        many = len(times) >= UNKNOWN_TOOLS
+        self._shared.unknown_tools = [] if many else times
+        if many:
+            why = f"{UNKNOWN_TOOLS} turns within an hour asked for tools the model does not have"
+            self.pause_plan(LIMIT_PAUSE_SECONDS, why)
+        return many
 
     @property
     def signed_in(self) -> bool:
@@ -433,6 +498,8 @@ class CopilotEngine:
     def _check(self, builtin: Sequence[str], files: dict[str, bytes] | None) -> None:
         if why := self.not_ready():
             raise why
+        if self._shared.broken:
+            raise SubscriptionUnavailable("the engine is off until the agent restarts")
         if not self.available:
             raise SubscriptionUnavailable("the engine is paused")
         if other := set(builtin) - {READ}:
@@ -462,25 +529,22 @@ class CopilotEngine:
     def _folder(self) -> Iterator[Path]:
         """An empty folder for one run. What the runs left behind is erased when the last one
         ends, and before the first one starts (after a crash)."""
-        key = str(self._home)
-        if not _RUNNING.get(key):
+        if not self._shared.running:
             self._prepare()
-        _RUNNING[key] = _RUNNING.get(key, 0) + 1
         folder = Path(tempfile.mkdtemp(prefix="run-", dir=self._home / RUNS))
+        self._shared.running += 1
         try:
             yield folder
         finally:
             shutil.rmtree(folder, ignore_errors=True)
-            _RUNNING[key] -= 1
-            if not _RUNNING[key]:
-                self._sweep()
+            self._shared.running -= 1
+            if not self._shared.running:
+                _sweep(self._home)
 
     def _prepare(self) -> None:
         (self._home / RUNS).mkdir(parents=True, exist_ok=True)
         self._home.chmod(OWNER_ONLY)
-        self._sweep()
-        for old in (self._home / RUNS).iterdir():
-            shutil.rmtree(old, ignore_errors=True)
+        clean_up(self._home)
         # Written whole at each start: the only settings the CLI has here.
         settings = self._home / SETTINGS
         settings.write_text(json.dumps({"storeTokenPlaintext": True}))
@@ -490,14 +554,6 @@ class CopilotEngine:
             for version in (self._home / CACHE / "pkg").glob("*/*.*.*"):
                 if version.is_dir() and version.name != self._program.cli.version:
                     shutil.rmtree(version, ignore_errors=True)
-
-    def _sweep(self) -> None:
-        for name in LEFT_BY_RUNS:
-            left = self._home / name
-            if left.is_dir() and not left.is_symlink():
-                shutil.rmtree(left, ignore_errors=True)
-            else:
-                left.unlink(missing_ok=True)
 
     def _client(self, sdk: Any, folder: Path) -> Any:
         program, *args = self._argv()
@@ -577,21 +633,22 @@ class CopilotEngine:
                     if not run.over.is_set():
                         await session.send(prompt, attachments=_blobs(pictures))
                     await self._over(client, run)
-            except SubscriptionUnavailable as exc:
-                if not isinstance(exc, EngineNeedsLogin) and self.available:
-                    self.pause(FAILURE_PAUSE_SECONDS, str(exc))
-                raise
-            except TimeoutError:
-                self.pause(FAILURE_PAUSE_SECONDS, "Copilot took too long")
-                raise SubscriptionUnavailable("Copilot took too long") from None
             except Exception as exc:
                 # Killed for what it did, every request under way fails: _ended says why.
                 if not run.killed:
+                    if isinstance(exc, SubscriptionUnavailable):
+                        if not isinstance(exc, EngineNeedsLogin) and self.available:
+                            self.pause(FAILURE_PAUSE_SECONDS, str(exc))
+                        raise
+                    if isinstance(exc, TimeoutError):
+                        self.pause(FAILURE_PAUSE_SECONDS, "Copilot took too long")
+                        raise SubscriptionUnavailable("Copilot took too long") from None
                     self.pause(FAILURE_PAUSE_SECONDS, f"{type(exc).__name__}: {exc}")
                     raise SubscriptionUnavailable(str(exc) or type(exc).__name__) from exc
             finally:
+                run.close()
                 await self._stop(client, run)
-        self._ended(run)
+        await self._ended(run)
         return run.log.finish()
 
     async def _over(self, client: Any, run: _Run) -> None:
@@ -609,28 +666,45 @@ class CopilotEngine:
             if run.killing is not None:
                 await run.killing
             await client.force_stop()
+        await run.closed()
 
     async def _only_ours(self, session: Any, run: _Run, names: frozenset[str]) -> None:
-        """The tools the model will be offered, checked before anything is sent to it."""
-        listed = (await session.rpc.tools.get_current_metadata()).tools or []
+        """The tools the model will be offered, checked before anything is sent to it: ours,
+        each once, and no other."""
+        for _ in range(LIST_TRIES):
+            listed = (await session.rpc.tools.get_current_metadata()).tools
+            if listed is not None:
+                break
+            # Not set up yet.
+            await asyncio.sleep(LIST_SECONDS)
+        else:
+            raise SubscriptionUnavailable("Copilot did not say which tools it offers the model")
+        found: set[str] = set()
         for entry in listed:
-            if entry.name not in names or entry.mcp_server_name:
+            if entry.name not in names or entry.mcp_server_name or entry.name in found:
                 run.acted(f"it offers the model a tool of its own, {entry.name}")
                 return
+            found.add(entry.name)
+        if missing := sorted(names - found):
+            raise SubscriptionUnavailable(f"Copilot does not offer the model {missing}")
 
     async def _account(self, client: Any) -> None:
         """The GitHub sign-in of COPILOT_HOME, and nothing else."""
         status = await client.get_auth_status()
         if not status.is_authenticated:
-            # Once may be GitHub out of reach: the login is only dropped the second time.
-            self._unknown += 1
-            if self._unknown < 2 and (self._home / CONFIG).is_file():
+            # It may be GitHub out of reach: the login is only dropped when it still isn't
+            # confirmed a pause later, however many turns heard so meanwhile.
+            now, since = self._clock(), self._shared.signed_out_since
+            early = since is None or now - since < FAILURE_PAUSE_SECONDS
+            if early and (self._home / CONFIG).is_file():
                 why = status.status_message or "GitHub did not confirm the sign-in"
-                self.pause(FAILURE_PAUSE_SECONDS, why)
+                if since is None:
+                    self._shared.signed_out_since = now
+                    self.pause_plan(FAILURE_PAUSE_SECONDS, why)
                 raise SubscriptionUnavailable(why)
             self._signed_out()
             raise await self.sign_in()
-        self._unknown = 0
+        self._shared.signed_out_since = None
         if status.auth_type != USER_LOGIN:
             self.break_down()
             raise SubscriptionUnavailable(
@@ -641,13 +715,14 @@ class CopilotEngine:
     def _signed_out(self) -> None:
         for name in (SIGNED_IN, CONFIG):
             (self._home / name).unlink(missing_ok=True)
+        self._shared.signed_out_since = None
         REFUSED.refused(COPILOT)
 
-    def _ended(self, run: _Run) -> None:
+    async def _ended(self, run: _Run) -> None:
         if run.violation:
             raise SubscriptionUnavailable(run.violation)
-        if run.unknown:
-            raise UnknownTool(run.unknown)
+        if run.unknown is not None:
+            raise run.unknown
         if run.failure is not None:
             raise run.failure
         if run.error is None:
@@ -657,7 +732,8 @@ class CopilotEngine:
         why = str(error.message or error.error_type)
         if error.error_type == "authentication" or error.error_code in SIGNED_OUT_CODES:
             self._signed_out()
-            raise SubscriptionUnavailable(f"the GitHub Copilot sign-in no longer works: {why}")
+            log.warning("The GitHub Copilot sign-in no longer works: %s", why)
+            raise await self.sign_in()
         if (
             error.error_type in LIMITS
             or error.error_code in LIMITS
@@ -665,9 +741,10 @@ class CopilotEngine:
             or LIMIT.search(why)
         ):
             told = error.retry_after_seconds
-            self.pause(min(max(told, 60), LONGEST_PAUSE) if told else LIMIT_PAUSE_SECONDS, why)
-        else:
-            self.pause(FAILURE_PAUSE_SECONDS, why)
+            if told:
+                raise self.limited(max(told, 60), why, known=True)
+            raise self.limited(LIMIT_PAUSE_SECONDS, why)
+        self.pause(FAILURE_PAUSE_SECONDS, why)
         raise SubscriptionUnavailable(why)
 
     # --- The sign-in ---------------------------------------------------------------------------
@@ -675,8 +752,7 @@ class CopilotEngine:
     async def sign_in(self) -> EngineNeedsLogin:
         """GitHub's device code; the CLI writes the login in COPILOT_HOME once the user has
         typed it."""
-        async with self._login_lock:
-            return await device_sign_in(PLAN, self._home, self._clock, self._device_login)
+        return await device_sign_in(PLAN, self._home, self._clock, self._device_login)
 
     async def _device_login(self, shown: Shown) -> None:
         with self._folder() as folder:

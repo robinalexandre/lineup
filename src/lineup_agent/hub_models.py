@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import logging
 import re
+from typing import Any
 
 from fastapi import APIRouter, Request, Response
 
@@ -24,9 +25,11 @@ from lineup_agent.hub import (
     no_content,
     not_found,
     read_json,
+    request_language,
     respond,
 )
-from lineup_agent.llm_models import SERVER, ModelError, ModelsRuntime
+from lineup_agent.hub_messages import localize
+from lineup_agent.llm_models import SERVER, ModelError, ModelSpec, ModelsRuntime
 
 log = logging.getLogger(__name__)
 
@@ -46,6 +49,14 @@ def _models(request: Request) -> ModelsRuntime:
 
 def _error(exc: ModelError) -> HubError:
     return HubError(exc.status, exc.code, exc.detail, field=exc.field)
+
+
+async def _tested(request: Request, models: ModelsRuntime, spec: ModelSpec) -> dict[str, Any]:
+    """What the test found, its reason in the app's language."""
+    found = await models.test(spec)
+    if detail := found.get("detail"):
+        found["detail"] = localize(detail, request_language(request, fallback="en"))
+    return found
 
 
 def _model_id(model_id: str) -> str:
@@ -85,7 +96,7 @@ async def test_new_model(request: Request, _me: AppDevice) -> Response:
         spec = await models.parse(body)
     except ModelError as exc:
         raise _error(exc) from None
-    return respond(request, {"test": await models.test(spec)})
+    return respond(request, {"test": await _tested(request, models, spec)})
 
 
 @router.put("/models/active")
@@ -130,7 +141,7 @@ async def test_model(model_id: str, request: Request, _me: AppDevice) -> Respons
     spec = models.find(_model_id(model_id))
     if spec is None:
         raise not_found("No such model.")
-    return respond(request, {"test": await models.test(spec)})
+    return respond(request, {"test": await _tested(request, models, spec)})
 
 
 @router.post("/models/{model_id}/sign-in")

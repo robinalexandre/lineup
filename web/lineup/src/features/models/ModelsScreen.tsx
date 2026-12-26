@@ -29,7 +29,7 @@ import { AssistantPage, AssistantProblem } from '../settings/AssistantParts';
 import { AddModelDialog } from './AddModelDialog';
 import { SignInDialog } from './SignInDialog';
 import { modelsCopy as copy } from './copy';
-import { modelsErrorText, testText } from './errors';
+import { modelsErrorText, shownTest, type Tested } from './errors';
 import { modelLine } from './names';
 import './models.css';
 
@@ -43,7 +43,7 @@ export function ModelsScreen() {
   const [removing, setRemoving] = useState<Model | null>(null);
   const [signingIn, setSigningIn] = useState<Model | null>(null);
   const [busy, setBusy] = useState<{ id: string; action: ModelAction } | null>(null);
-  const [tests, setTests] = useState<Record<string, { ok: boolean; text: string }>>({});
+  const [tests, setTests] = useState<Record<string, Tested>>({});
 
   const failed = (error: unknown) => toast.show({ text: modelsErrorText(error) });
   const store = (next: Models) => queryClient.setQueryData(modelsQuery(hub).queryKey, next);
@@ -64,7 +64,7 @@ export function ModelsScreen() {
     setBusy({ id: model.id, action: 'test' });
     try {
       const result = await testModel(hub, model.id);
-      setTests((current) => ({ ...current, [model.id]: { ok: result.ok, text: testText(result) } }));
+      setTests((current) => ({ ...current, [model.id]: shownTest(result, true) }));
     } catch (error) {
       failed(error);
     } finally {
@@ -228,7 +228,7 @@ function ModelCard({
   model: Model;
   busy: boolean;
   action: ModelAction | null;
-  test: { ok: boolean; text: string } | undefined;
+  test: Tested | undefined;
   onPick: () => void;
   onTest: () => void;
   onSignIn: () => void;
@@ -254,7 +254,7 @@ function ModelCard({
       {server ? <p className="t-footnote t-secondary">{copy.serverSettings}</p> : null}
       {model.has_api_key && !server ? <p className="t-footnote t-secondary">{copy.keyKept}</p> : null}
       {test ? (
-        <p className={`t-footnote models__test${test.ok ? '' : ' models__test--failed'}`} role="status">
+        <p className={test.className} role="status">
           {test.text}
         </p>
       ) : null}

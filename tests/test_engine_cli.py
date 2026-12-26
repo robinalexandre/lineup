@@ -8,6 +8,7 @@ import io
 import re
 import stat
 import tarfile
+import time
 from pathlib import Path
 
 import httpx
@@ -440,6 +441,32 @@ async def test_the_program_installs_in_the_background_and_says_how_far_it_is(tmp
     program.start()
     await asyncio.sleep(0)
     assert calls == ["1.2.3"]
+
+
+async def test_a_program_only_being_checked_is_waited_for_a_download_is_not(tmp_path, monkeypatch):
+    def slow_install(cli, root):
+        time.sleep(0.2)
+        return root / "tool"
+
+    monkeypatch.setattr(engine_cli, "install", slow_install)
+    absent = Program(bare(), tmp_path)
+    started = time.monotonic()
+    await absent.settle()
+    assert not absent.ready and time.monotonic() - started < 0.15
+
+    there = tmp_path / "tool" / "1.2.3" / "tool"
+    there.parent.mkdir(parents=True)
+    there.write_bytes(PROGRAM)
+    installed = Program(bare(), tmp_path)
+    await installed.settle()
+    assert installed.ready
+
+    # Never longer than a few seconds.
+    monkeypatch.setattr(Program, "SETTLE_SECONDS", 0.01)
+    busy = Program(bare(), tmp_path)
+    await busy.settle()
+    assert not busy.ready
+    assert await busy.ensure()
 
 
 async def test_a_relative_data_dir_still_gives_a_path_runnable_from_another_folder(

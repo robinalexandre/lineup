@@ -345,6 +345,15 @@ async def test_signing_in_to_github_gives_the_page_and_the_code(rig, monkeypatch
     test = await runtime.test(spec)
     assert test == {"ok": False, "error": "sign_in", "detail": "Sign in to GitHub Copilot first."}
 
+    # The plan turned itself off on another engine (model): the test starts nothing.
+    home = Path(rig.app.state.settings.data_dir) / "copilot"
+    home.mkdir(exist_ok=True)
+    (home / "signed-in").touch()
+    CopilotEngine(model="other", home=home, program=None).break_down()
+    test = await runtime.test(spec)
+    detail = "the engine is off until the agent restarts"
+    assert test == {"ok": False, "error": "unavailable", "detail": detail}
+
 
 async def test_without_its_sdk_github_copilot_is_not_offered(rig, monkeypatch):
     from dataclasses import replace
@@ -391,9 +400,43 @@ async def test_a_test_before_saving_asks_the_model_and_never_repeats_the_key(rig
     assert json.loads(request.content)["max_completion_tokens"] >= 1024
     assert not (tmp_path / "other.json").exists()
 
-    respx.post(OPENAI).mock(return_value=httpx.Response(401, json={"error": "bad key"}))
-    test = (await rig.call("POST", "/models/test", body)).json()["test"]
-    assert test["ok"] is False and test["error"] == "refused"
+    # A provider's error: a sentence in the app's language, its own message and no JSON.
+    said = {"error": {"message": "Invalid API key.", "type": "AuthError"}}
+    for status, answered, french in (
+        (401, said, "Cette clé n'est pas acceptée. Le fournisseur dit : Invalid API key."),
+        (401, None, "Cette clé n'est pas acceptée."),
+        (404, [{"error": "No such model"}], "Le fournisseur a répondu 404. Il dit : No such model"),
+    ):
+        reply = httpx.Response(status, json=answered) if answered else httpx.Response(status)
+        respx.post(OPENAI).mock(return_value=reply)
+        headers = {"Accept-Language": "fr"}
+        test = (await rig.call("POST", "/models/test", body, **headers)).json()["test"]
+        assert test == {"ok": False, "error": "refused", "detail": french}
+
+
+def test_the_programs_of_the_models_picked_are_started_with_the_agent(tmp_path, monkeypatch):
+    from lineup_agent.engine_cli import Program
+
+    started: list[str] = []
+    monkeypatch.setattr(Program, "start", lambda self: started.append(self.cli.name))
+    monkeypatch.setattr(llm_models, "sdk_installed", lambda: True)
+    store = ModelStore(tmp_path / MODELS_FILE)
+    for n, (provider, engine) in enumerate(
+        [("openai", "chatgpt-subscription"), ("anthropic", "subscription"), ("openai", "api")]
+    ):
+        store.models.append(ModelSpec(id=f"mdl_{n}", provider=provider, engine=engine, model="m"))
+    server = Brain(FakeLLM([]), "server-model")
+    runtime = ModelsRuntime(env(tmp_path), store, server, lambda _: None)
+    for active, background, expected in (
+        (SERVER, None, []),
+        ("mdl_0", None, ["codex"]),
+        ("mdl_1", "mdl_0", ["claude-code", "codex"]),
+        ("mdl_2", None, []),
+    ):
+        started.clear()
+        store.active, store.background = active, background
+        runtime.start_programs()
+        assert sorted(started) == expected
 
 
 @respx.mock

@@ -3,7 +3,8 @@ the JSON-RPC of `copilot --headless --stdio` and plays the scenario in $COPILOT_
 writing what it was sent, and its environment, to $COPILOT_HOME/fake-log.jsonl. Standard
 library only.
 
-Scenario: {"auth": {...}, "offers": [extra tool names], "turn": [step, ...], "end": {...},
+Scenario: {"auth": {...}, "offers": [extra tool names], "hides": [tool names it doesn't list],
+"lists_after": how many times it has no list yet, "turn": [step, ...], "end": {...},
 "login": {"url": ..., "code": ..., "success": true, "says": ...}}. A step is {"say": text},
 {"call": {"toolName": name, "arguments": {...}}} (one of the agent's tools, waited for),
 {"calls": [...]} (several at once), {"event": type, "data": {...}} (any event; then, unless it
@@ -22,7 +23,7 @@ from pathlib import Path
 HOME = Path(os.environ["COPILOT_HOME"])
 SCENARIO = json.loads((HOME / "fake.json").read_text())
 LOG = HOME / "fake-log.jsonl"
-state = {"session": "", "tools": []}
+state = {"session": "", "tools": [], "asked": 0}
 
 
 def log(entry):
@@ -82,7 +83,11 @@ def answer(message):
         result = {"sessionId": params["sessionId"]}
     elif method == "session.tools.getCurrentMetadata":
         names = [*state["tools"], *SCENARIO.get("offers", [])]
+        names = [name for name in names if name not in SCENARIO.get("hides", [])]
         result = {"tools": [{"name": name, "description": ""} for name in names]}
+        state["asked"] += 1
+        if state["asked"] <= SCENARIO.get("lists_after", 0):
+            result = {"tools": None}
     elif method == "session.send":
         result = {"messageId": "m1"}
     if "id" in message:

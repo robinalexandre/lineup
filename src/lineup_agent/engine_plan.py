@@ -140,6 +140,7 @@ class DeviceLogin:
 
 # The sign-in under way, per folder the login is kept in: one, whichever engine (model) asks.
 LOGINS: dict[str, DeviceLogin] = {}
+_ASKING: dict[str, asyncio.Lock] = {}
 Shown = asyncio.Future[tuple[str, str]]
 
 
@@ -152,6 +153,16 @@ async def device_sign_in(
     """The device-code sign-in: started once, its page and code given to whoever asks while
     the code is valid. ``login`` runs it to its end and says the page and the code through the
     future it is given."""
+    async with _ASKING.setdefault(str(home), asyncio.Lock()):
+        return await _device_sign_in(plan, home, clock, login)
+
+
+async def _device_sign_in(
+    plan: str,
+    home: Path,
+    clock: Callable[[], float],
+    login: Callable[[Shown], Coroutine[Any, Any, None]],
+) -> EngineNeedsLogin:
     under_way = LOGINS.get(str(home))
     if under_way is not None and not under_way.task.done() and clock() < under_way.expires:
         return EngineNeedsLogin(under_way.url, under_way.code)

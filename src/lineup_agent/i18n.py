@@ -31,8 +31,20 @@ class Strings:
     # (engine_cli.py): still on its way, or it failed (the log says why).
     engine_installing: str
     engine_install_failed: str
-    # The plan's model asked for a tool that doesn't exist: the turn stopped there.
+    # The plan's model asked for a tool that doesn't exist: the turn stopped there; and, too
+    # often within an hour, the plan is left alone for half an hour.
     engine_unknown_tool: str
+    engine_unknown_tools: str
+    # A plan that stopped in the middle of a turn, after some tools ran.
+    engine_cut: str
+    # A plan whose limit is reached: that, then when it ends ({when}: "today at 15:30") or to
+    # try later, then, after some tools ran, that what they did stays.
+    engine_limit: str
+    engine_limit_ends: str
+    engine_limit_later: str
+    engine_done: str
+    # Another failure of a plan that no API key could replace.
+    engine_unavailable: str
     closing_words: frozenset[str]
     briefing_request: str
     recap_request: str
@@ -831,6 +843,17 @@ LANGUAGES: dict[str, Strings] = {
         "answer on your plan. The agent's log says why; restarting the agent tries again.",
         engine_unknown_tool="The model of your {plan} plan asked for a tool it doesn't have, so I "
         "stopped there. Anything I had already done stays done. Ask me again.",
+        engine_unknown_tools="The model of your {plan} plan keeps asking for tools it doesn't "
+        "have, maybe because of something it read, so I'm leaving that plan alone for half an "
+        "hour. Anything I had already done stays done.",
+        engine_cut="Your {plan} subscription stopped on an error before I was done. What I had "
+        "already done stays done. Ask me to go on in a while.",
+        engine_limit="Your {plan} subscription has reached its usage limit.",
+        engine_limit_ends="It can answer again {when}.",
+        engine_limit_later="Try again later.",
+        engine_done="What I had already done stays done.",
+        engine_unavailable="Your {plan} subscription can't answer right now. Try again in a few "
+        "minutes; the server's log says why.",
         closing_words=frozenset(
             "no thanks thank you that's all bye goodbye ok okay fine great perfect "
             "cool nothing else stop cheers done good".split()
@@ -2116,6 +2139,17 @@ LANGUAGES: dict[str, Strings] = {
         "redémarrer l'agent réessaie.",
         engine_unknown_tool="Le modèle de ton abonnement {plan} a demandé un outil qu'il n'a pas : "
         "je me suis arrêté là. Ce que j'avais déjà fait reste fait. Redemande-moi.",
+        engine_unknown_tools="Le modèle de ton abonnement {plan} demande sans cesse des outils "
+        "qu'il n'a pas, peut-être à cause d'un texte qu'il a lu : je laisse cet abonnement de "
+        "côté une demi-heure. Ce que j'avais déjà fait reste fait.",
+        engine_cut="Ton abonnement {plan} s'est arrêté sur une erreur avant que j'aie fini. Ce "
+        "que j'avais déjà fait reste fait. Demande-moi de continuer dans un moment.",
+        engine_limit="Ton abonnement {plan} a atteint sa limite d'usage.",
+        engine_limit_ends="Il pourra répondre à nouveau {when}.",
+        engine_limit_later="Réessaie plus tard.",
+        engine_done="Ce que j'avais déjà fait reste fait.",
+        engine_unavailable="Ton abonnement {plan} ne peut pas répondre pour l'instant. Réessaie "
+        "dans quelques minutes ; le journal du serveur dit pourquoi.",
         closing_words=frozenset(
             "non merci beaucoup c'est tout bon rien d'autre stop ok d'accord ça ira parfait "
             "super nickel top cool au revoir pour moi".split()
@@ -3481,6 +3515,17 @@ LANGUAGES: dict[str, Strings] = {
         engine_unknown_tool="El modelo de tu plan de {plan} ha pedido una herramienta que no "
         "tiene, así que me he detenido ahí. Lo que ya había hecho queda hecho. Vuelve a "
         "preguntarme.",
+        engine_unknown_tools="El modelo de tu plan de {plan} no deja de pedir herramientas que no "
+        "tiene, quizá por algo que ha leído, así que dejo ese plan de lado media hora. Lo que ya "
+        "había hecho queda hecho.",
+        engine_cut="Tu suscripción {plan} se ha detenido por un error antes de que terminara. Lo "
+        "que ya había hecho queda hecho. Pídeme que siga dentro de un rato.",
+        engine_limit="Tu suscripción {plan} ha llegado a su límite de uso.",
+        engine_limit_ends="Podrá volver a responder {when}.",
+        engine_limit_later="Inténtalo más tarde.",
+        engine_done="Lo que ya había hecho queda hecho.",
+        engine_unavailable="Tu suscripción {plan} no puede responder ahora mismo. Inténtalo de "
+        "nuevo en unos minutos; el registro del servidor dice por qué.",
         closing_words=frozenset(
             "no gracias muchas eso es todo nada vale ok okay perfecto genial adiós "
             "adios hasta luego listo bien bueno de acuerdo chao chau guay estupendo".split()
@@ -4826,6 +4871,20 @@ LANGUAGES: dict[str, Strings] = {
         engine_unknown_tool=(
             "你的 {plan} 套餐的模型请求了一个它没有的工具，所以我停在了那里。"
             "之前已经做完的不会撤销。请再问我一次。"
+        ),
+        engine_unknown_tools=(
+            "你的 {plan} 套餐的模型一直在请求它没有的工具，可能是受了它读到的内容影响，"
+            "所以我会暂停使用这个套餐半小时。之前已经做完的不会撤销。"
+        ),
+        engine_cut=(
+            "你的 {plan} 订阅在我做完之前因出错停下了。之前已经做完的不会撤销。过一会儿再让我继续。"
+        ),
+        engine_limit="你的 {plan} 订阅已达到用量上限。",
+        engine_limit_ends="{when}之后可以再次回答。",
+        engine_limit_later="请稍后再试。",
+        engine_done="之前已经做完的不会撤销。",
+        engine_unavailable=(
+            "你的 {plan} 订阅现在无法回答。请过几分钟再试；服务器的日志里写了原因。"
         ),
         closing_words=frozenset(
             "不用了 不用 不了 谢谢 谢谢你 谢啦 多谢 不用了谢谢 好的谢谢 好 好的 好吧 "

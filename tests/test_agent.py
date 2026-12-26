@@ -1,5 +1,6 @@
+import asyncio
 import json
-from datetime import datetime
+from datetime import UTC, datetime
 
 import pytest
 from conftest import FakeLLM, text_response, tool_response
@@ -1322,21 +1323,92 @@ async def test_the_engine_answers_only_where_its_start_up_time_is_fine():
 
 
 async def test_a_turn_the_engine_drops_after_a_tool_ran_is_not_done_twice():
-    from lineup_agent.engine import SubscriptionUnavailable
-
     engine = FakeEngine([("act", {})], "", fail_after=1)
     fake = FakeLLM([text_response("never")])
     agent = make_agent(fake, guarded_registry(), engine=engine)
     conv = Conversation(id="c")
-    with pytest.raises(SubscriptionUnavailable):
-        await agent.ask(conv, "Act", display="chat")
-    assert fake.requests == [] and conv.messages == []
+    reply = await agent.ask(conv, "Act", display="chat")
+    assert reply.text == strings("en").engine_cut.format(plan="Claude")
+    assert fake.requests == []
+    assert_kept(conv, engine.results)
+
+
+@pytest.mark.parametrize("calls", [[], [("act", {})]])
+@pytest.mark.parametrize("known", [True, False])
+async def test_a_plan_s_limit_is_said_with_its_end_and_what_is_done(calls, known):
+    from lineup_agent.engine import PlanLimit
+
+    ends = datetime(2099, 1, 2, 14, 29, 30, tzinfo=UTC) if known else None
+
+    class Limited(FakeEngine):
+        plan = "GitHub Copilot"
+        api_could_answer = False
+        limit = PlanLimit("quota", ends)
+
+        async def run_turn(self, *args, **kwargs):
+            await super().run_turn(*args, **kwargs)
+            raise self.limit
+
+    engine = Limited(calls, "")
+    agent = make_agent(FakeLLM([]), guarded_registry(), engine=engine, api_fallback=False)
+    text = (await agent.ask(Conversation(id="c"), "Act", display="chat")).text
+    assert text.startswith("Your GitHub Copilot subscription has reached its usage limit.")
+    assert ("It can answer again Friday 2 Jan 2099 at 15:30." in text) is known
+    assert ("Try again later." in text) is not known
+    assert ("already done stays done" in text) is bool(calls) and "API key" not in text
+    # Asked again while the plan is paused: the same words, not a vague one.
+    engine.available = False
+    again = (await agent.ask(Conversation(id="d"), "Act", display="chat")).text
+    assert again == text.replace(" What I had already done stays done.", "")
+    # Any other failure of a plan no API key could replace.
+    engine.limit = None
+    other = (await agent.ask(Conversation(id="e"), "Act", display="chat")).text
+    assert other == strings("en").engine_unavailable.format(plan="GitHub Copilot")
+
+
+def assert_kept(conv: Conversation, results: list[tuple]) -> None:
+    """The history holds each call that ran with its result, then what the user was told: the
+    next turn knows what is done."""
+    asked, *pairs, _told = conv.messages
+    assert asked["content"] == "Act" and len(pairs) == 2 * len(results)
+    for n, (name, content, _) in enumerate(results):
+        (use,), (result,) = pairs[2 * n]["content"], pairs[2 * n + 1]["content"]
+        assert (use["type"], use["name"]) == ("tool_use", name)
+        assert (result["tool_use_id"], result["content"]) == (use["id"], content)
+
+
+async def test_a_tool_cut_in_the_middle_is_kept_as_maybe_done():
+    from lineup_agent.agent import CUT_SHORT
+    from lineup_agent.engine import SubscriptionUnavailable
+
+    started, release = asyncio.Event(), asyncio.Event()
+
+    async def slow(_args, _ctx):
+        started.set()
+        await release.wait()
+        return "late"
+
+    class Dropped(FakeEngine):
+        async def run_turn(self, system, messages, tools, call, **kwargs):
+            self.task = asyncio.create_task(call("slow", {}))
+            await started.wait()
+            raise SubscriptionUnavailable("limit")
+
+    engine = Dropped([], "")
+    agent = make_agent(FakeLLM([]), ToolRegistry([Tool("slow", "", OBJECT, slow)]), engine=engine)
+    conv = Conversation(id="c")
+    await agent.ask(conv, "Act", display="chat")
+    release.set()
+    await engine.task
+    (result,) = conv.messages[2]["content"]
+    assert result["content"] == CUT_SHORT and result["is_error"] is True
 
 
 @pytest.mark.parametrize("api_fallback", [True, False])
+@pytest.mark.parametrize("paused", [True, False])
 @pytest.mark.parametrize("calls", [[], [("act", {})]])
 async def test_a_tool_the_plan_s_model_does_not_have_is_said_and_nothing_is_done_twice(
-    api_fallback, calls
+    api_fallback, calls, paused
 ):
     from lineup_agent.engine import UnknownTool
 
@@ -1345,7 +1417,7 @@ async def test_a_tool_the_plan_s_model_does_not_have_is_said_and_nothing_is_done
 
         async def run_turn(self, *args, **kwargs):
             await super().run_turn(*args, **kwargs)
-            raise UnknownTool("bash")
+            raise UnknownTool("bash", paused=paused)
 
     engine = Asks(calls, "")
     fake = FakeLLM([text_response("By the API.")])
@@ -1353,12 +1425,13 @@ async def test_a_tool_the_plan_s_model_does_not_have_is_said_and_nothing_is_done
     conv = Conversation(id="c")
     reply = await agent.ask(conv, "Act", display="chat")
     assert len(engine.runs) == 1 and len(engine.results) == len(calls)
-    assert [m["role"] for m in conv.messages] == ["user", "assistant"]
+    assert_kept(conv, engine.results)
     if api_fallback and not calls:
         assert reply.text == "By the API."
     else:
-        said = strings("en").engine_unknown_tool.format(plan="GitHub Copilot")
-        assert reply.text == said and fake.requests == []
+        words = strings("en")
+        said = words.engine_unknown_tools if paused else words.engine_unknown_tool
+        assert reply.text == said.format(plan="GitHub Copilot") and fake.requests == []
 
 
 async def test_without_an_api_key_the_subscription_answers_everywhere_and_says_what_it_cannot(

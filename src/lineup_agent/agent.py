@@ -13,8 +13,10 @@ import logging
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
+from datetime import timedelta
 from html import escape
 from typing import Any, Protocol
+from uuid import uuid4
 
 from lineup_agent.conversations import Attachment, Conversation
 from lineup_agent.engine import (
@@ -22,6 +24,7 @@ from lineup_agent.engine import (
     EngineNotReady,
     EngineTurn,
     FileInMessage,
+    PlanLimit,
     SubscriptionUnavailable,
     UnknownTool,
 )
@@ -36,6 +39,7 @@ from lineup_agent.tools import ToolContext, ToolError, ToolRegistry
 from lineup_agent.tools.base import JobGrant, WithImage, bare_name, request_context
 from lineup_agent.tools.long_results import PART_CHARS, LongResult, first_part, keep_long
 from lineup_agent.tools.web_pages import speaks_to_assistant
+from lineup_agent.when import say_when
 
 log = logging.getLogger(__name__)
 
@@ -52,6 +56,10 @@ TRACED_ARGS = frozenset({"id", "account", "path", "url", "name", "file_name", "r
 CUT_OFF = (
     "Your last reply was too long and got cut off before it ended: do it again, shorter "
     "(a short email body, fewer tool calls at once)."
+)
+CUT_SHORT = (
+    "The turn was cut before this tool ended: it may have done its work, or part of it. "
+    "Check before you run it again."
 )
 IMAGE_TYPES = {"image/jpeg", "image/png", "image/gif", "image/webp"}
 MAX_IMAGE_BYTES = 5 * 1024 * 1024
@@ -440,15 +448,20 @@ class Agent:
         progress: Callable[[str], Awaitable[None]] | None,
     ) -> str | None:
         """The turn on the engine; None when it could not take it and nothing ran yet, so
-        the API does it instead. Once a tool ran, the turn is not done twice: it fails."""
-        called = False
+        the API does it instead. Once a tool ran, the turn is not done twice: when the engine
+        drops it, the history keeps what ran, so that asking again doesn't run it again."""
+        ran: list[dict[str, Any]] = []
 
         async def call(name: str, args: dict[str, Any]) -> tuple[Any, bool]:
-            nonlocal called
-            called = True
+            use = {"type": "tool_use", "id": f"cut_{uuid4().hex}", "name": name, "input": args}
+            ran.append({"role": "assistant", "content": [use]})
+            # Until it ends: a turn cut in the middle of it can't say what it did.
+            ran.append(_tool_result(use, CUT_SHORT, is_error=True))
+            place = len(ran) - 1
             # Here the tools run one at a time: the taint applies from the next call on.
             ctx.begin_batch()
             result = await self._run_tool({"id": "", "name": name, "input": args}, ctx)
+            ran[place] = _tool_result(use, result["content"], is_error=bool(result.get("is_error")))
             if self._tools.taints(name):
                 ctx.tainted = True
             if self._tools.reads_web(name) and not result.get("is_error"):
@@ -459,9 +472,15 @@ class Agent:
         engine = brain.engine
         assert engine is not None
         try:
+            if not engine.available and (settle := getattr(engine, "settle", None)):
+                await settle()
             if not engine.available:
                 not_ready = getattr(engine, "not_ready", None)
-                raise (not_ready and not_ready()) or SubscriptionUnavailable("the engine is paused")
+                raise (
+                    (not_ready and not_ready())
+                    or getattr(engine, "limit", None)
+                    or SubscriptionUnavailable("the engine is paused")
+                )
             messages, reading = conv.messages, {}
             # No API to read a file: Claude Code does (Codex and Copilot take it by themselves).
             if not brain.api_fallback and (read := getattr(engine, "files_to_read", None)):
@@ -476,17 +495,15 @@ class Agent:
                 **reading,
             )
         except SubscriptionUnavailable as exc:
-            unknown = isinstance(exc, UnknownTool)
-            if called and not unknown:
-                raise
             # The plan's sign-in (a device code) is the user's to do, once: they hear
             # how even when the API could answer instead.
             login = isinstance(exc, EngineNeedsLogin)
-            if brain.api_fallback and not login and not called:
+            if brain.api_fallback and not login and not ran:
                 log.warning("Engine unavailable, the API takes this turn: %s", exc)
                 return None
             # Nothing else can answer, or do the turn again: the user hears why.
             log.warning("Engine unavailable, and no API to take this turn: %s", exc)
+            conv.messages.extend(ran)
             plan = getattr(engine, "plan", "Claude")
             if isinstance(exc, EngineNeedsLogin):
                 if exc.url:
@@ -499,13 +516,20 @@ class Agent:
                 text = said.format(engine=exc.label)
             elif isinstance(exc, FileInMessage):
                 text = words.subscription_no_file.format(plan=plan)
-            elif unknown:
-                text = words.engine_unknown_tool.format(plan=plan)
+            elif isinstance(exc, UnknownTool):
+                said = words.engine_unknown_tools if exc.paused else words.engine_unknown_tool
+                text = said.format(plan=plan)
+            elif isinstance(exc, PlanLimit):
+                text = self._limit_reached(exc, plan, done=bool(ran))
             elif not ctx.scheduled and (link := getattr(engine, "renewal_link", lambda: None)()):
                 # Signed out: no model can answer "reconnect", so the code gives the link.
                 # Kept out of the history, which the next models read.
                 conv.messages.append(_assistant(words.claude_signed_out.format(link="…")))
                 return words.claude_signed_out.format(link=link)
+            elif ran:
+                text = words.engine_cut.format(plan=plan)
+            elif not getattr(engine, "api_could_answer", True):
+                text = words.engine_unavailable.format(plan=plan)
             else:
                 text = words.subscription_unavailable.format(plan=plan)
             conv.messages.append(_assistant(text))
@@ -520,6 +544,20 @@ class Agent:
         if not turn.text:
             log.warning("Empty reply from the engine in conversation %s", conv.id)
         return turn.text
+
+    def _limit_reached(self, limit: PlanLimit, plan: str, *, done: bool) -> str:
+        words = strings(self._prompt.language)
+        parts = [words.engine_limit.format(plan=plan)]
+        if limit.ends is None:
+            parts.append(words.engine_limit_later)
+        else:
+            # Said to the minute: the next one, so that asking then works.
+            ends = (limit.ends + timedelta(seconds=59)).replace(second=0, microsecond=0)
+            when = say_when(ends, self._prompt.timezone, self._prompt.language)
+            parts.append(words.engine_limit_ends.format(when=when))
+        if done:
+            parts.append(words.engine_done)
+        return ("" if self._prompt.language == "zh" else " ").join(parts)
 
     def _fallback(self) -> str:
         return strings(self._prompt.language).fallback_reply
@@ -730,6 +768,11 @@ def _outcome(messages: list[dict[str, Any]], reply: str, fallback: str) -> str:
         if isinstance(block, dict)
     }
     return "out_of_rounds" if OUT_OF_ROUNDS in notes else "ok"
+
+
+def _tool_result(use: dict[str, Any], content: Any, *, is_error: bool) -> dict[str, Any]:
+    result = {"type": "tool_result", "tool_use_id": use["id"], "content": content}
+    return {"role": "user", "content": [{**result, **({"is_error": True} if is_error else {})}]}
 
 
 def _add_note(message: dict[str, Any], note: str) -> None:

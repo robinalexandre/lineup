@@ -5,17 +5,19 @@
  */
 
 import { useEffect, useState } from 'react';
+import { isHubError } from '../../api/errors';
 import { hub } from '../../api/hub';
 import { safeUrl, signInAccount, signInModel, type Model, type SignIn } from '../../api/models';
 import { Dialog, FieldProblem } from '../../design/Dialog';
 import { useToast } from '../../shared/toast';
 import { modelsCopy as copy } from './copy';
-import { modelsErrorText } from './errors';
+import { isInstalling, modelsErrorText } from './errors';
 
 export function SignInDialog({ model, onClose }: { model: Model; onClose: () => void }) {
   const toast = useToast();
   const [found, setFound] = useState<SignIn | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [installing, setInstalling] = useState(false);
 
   useEffect(() => {
     let stopped = false;
@@ -24,7 +26,10 @@ export function SignInDialog({ model, onClose }: { model: Model; onClose: () => 
         if (!stopped) setFound(answer);
       },
       (error) => {
-        if (!stopped) setProblem(modelsErrorText(error));
+        if (stopped) return;
+        // Usual the first time a plan is added: a wait, not a failure.
+        if (isHubError(error) && isInstalling(error.code)) setInstalling(true);
+        else setProblem(modelsErrorText(error));
       },
     );
     return () => {
@@ -47,7 +52,12 @@ export function SignInDialog({ model, onClose }: { model: Model; onClose: () => 
     >
       <div className="dialog-form models__sign-in">
         {problem ? <FieldProblem text={problem} /> : null}
-        {!problem && !found ? (
+        {installing ? (
+          <p className="t-secondary" role="status">
+            {copy.error.installing}
+          </p>
+        ) : null}
+        {!problem && !installing && !found ? (
           <p className="t-secondary" role="status">
             {copy.loading}
           </p>

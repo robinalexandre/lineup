@@ -10,6 +10,7 @@ import os
 import re
 import sys
 import time
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -21,6 +22,7 @@ from lineup_agent.engine import (
     LIMIT_PAUSE_SECONDS,
     EngineNeedsLogin,
     EngineNotReady,
+    PlanLimit,
     SubscriptionUnavailable,
     UnknownTool,
 )
@@ -64,7 +66,14 @@ def make(tmp_path: Path, scenario: dict[str, Any], *, signed_in: bool = True, **
     if signed_in:
         (home / SIGNED_IN).touch()
         (home / "config.json").write_text("{}")
+    # As after a restart of the agent.
     engine_plan.LOGINS.clear()
+    engine_copilot._HOMES.clear()
+    return another(home, **kwargs)
+
+
+def another(home: Path, **kwargs) -> CopilotEngine:
+    """One more engine (model) on the sign-in of ``home``."""
     return CopilotEngine(
         model=kwargs.pop("model", ""),
         home=kwargs.pop("home", home),
@@ -188,6 +197,24 @@ async def test_nothing_of_a_session_is_kept_and_nothing_left_there_is_read(tmp_p
     assert not list((home / "runs").iterdir())
 
 
+def test_what_a_crash_left_is_erased_when_the_agent_starts(tmp_path):
+    from types import SimpleNamespace
+
+    from lineup_agent.engines import erase_leftovers
+
+    settings = SimpleNamespace(data_dir=str(tmp_path))
+    erase_leftovers(settings)  # no Copilot here: nothing is made
+    assert not (tmp_path / "copilot").exists()
+    make(tmp_path, {})
+    home = tmp_path / "copilot"
+    for left in ("session-state/old", "runs/run-old", "logs"):
+        (home / left).mkdir(parents=True)
+    (home / "session-store.db").write_text("the conversation")
+    erase_leftovers(settings)
+    assert {p.name for p in home.iterdir()} == {"fake.json", SIGNED_IN, "config.json", "runs"}
+    assert not list((home / "runs").iterdir())
+
+
 @pytest.mark.parametrize(
     ("step", "what"),
     [
@@ -238,9 +265,10 @@ async def test_whatever_copilot_does_by_itself_kills_it_and_turns_the_engine_off
     assert any(r.levelname == "ERROR" and "engine off" in r.message for r in caplog.records)
     await asyncio.sleep(1.2)  # past the moment it would have acted
     assert not ran(tmp_path) and not engine.available
-    # Off until the agent restarts: the next turn starts nothing.
-    with pytest.raises(SubscriptionUnavailable, match="paused"):
-        await engine.complete("s", "Again")
+    # Off until the agent restarts, for every model of the plan: the next turn starts nothing.
+    for one in (engine, another(tmp_path / "copilot", model="other")):
+        with pytest.raises(SubscriptionUnavailable, match="off until the agent restarts"):
+            await one.complete("s", "Again")
     assert len(requests(tmp_path, "session.send")) == 1
 
 
@@ -285,7 +313,7 @@ async def test_a_tool_the_model_does_not_have_that_succeeds_turns_the_engine_off
     run = engine_copilot._Run(engine, Killed(), frozenset({"lights"}), None, 3, None)
     for step in (BASH, bash_ended(False)):
         run.event(told(step))
-    assert run.unknown == "bash" and not run.violation and engine.available
+    assert isinstance(run.unknown, UnknownTool) and not run.violation and engine.available
     run.event(told(bash_ended(True)))
     assert "bash that is not the agent's" in run.violation and not engine.available
     await run.killing
@@ -312,22 +340,35 @@ def told(step: dict[str, Any]) -> Any:
     )
 
 
-async def test_three_tools_it_does_not_have_within_an_hour_turn_the_engine_off(tmp_path, caplog):
+async def test_three_tools_it_does_not_have_within_an_hour_pause_the_plan(tmp_path):
     clock = Clock()
     # Two in the same turn count once.
     engine = make(tmp_path, {"turn": [{**BASH, "fine": True}, BASH]}, clock=clock)
-    # The first is more than an hour old when the third comes.
-    for wait in (0, 1800, 1801):
+    other = another(tmp_path / "copilot", model="other", clock=clock)
+    # The first is more than an hour old when the third comes; whichever model asks counts.
+    for wait, one in ((0, engine), (1800, other), (1801, engine)):
         clock.now += wait
-        with pytest.raises(UnknownTool):
-            await engine.complete("s", "Hi")
-        assert engine.available
+        with pytest.raises(UnknownTool) as caught:
+            await one.complete("s", "Hi")
+        assert engine.available and other.available and not caught.value.paused
     clock.now += 60
-    with pytest.raises(SubscriptionUnavailable, match="acted by itself.*within an hour.*bash"):
+    with pytest.raises(UnknownTool, match="paused") as caught:
+        await other.complete("s", "Hi")
+    assert caught.value.paused and not engine.available and not other.available
+    # Never for good: what the model reads must not take the user's only model away.
+    clock.now += LIMIT_PAUSE_SECONDS
+    assert engine.available and other.available
+    with pytest.raises(UnknownTool, match="ask again"):
         await engine.complete("s", "Hi")
-    assert any(r.levelname == "ERROR" and "engine off" in r.message for r in caplog.records)
-    clock.now += 100_000
-    assert not engine.available
+
+
+async def test_a_permission_is_refused_in_the_sdk_s_own_words(tmp_path):
+    from types import SimpleNamespace
+
+    engine = make(tmp_path, {})
+    run = engine_copilot._Run(engine, Killed(), frozenset(), None, 3, None)
+    assert run.refuse(SimpleNamespace(kind="shell"), None).to_dict() == {"kind": "reject"}
+    assert "permission asked for shell" in run.violation
 
 
 async def test_a_permission_is_never_granted(tmp_path):
@@ -361,6 +402,28 @@ async def test_a_tool_of_its_own_offered_to_the_model_stops_before_a_word_is_sen
     with pytest.raises(SubscriptionUnavailable, match="github_web_search"):
         await engine.complete("s", "Hi")
     assert requests(tmp_path, "session.send") == [] and not engine.available
+
+
+async def test_the_list_of_its_tools_must_come_and_be_exactly_ours(tmp_path, monkeypatch):
+    monkeypatch.setattr(engine_copilot, "LIST_SECONDS", 0.01)
+
+    async def ask(scenario):
+        engine = make(tmp_path, {"turn": [{"say": "Hi."}], **scenario})
+        return engine, await engine.run_turn("s", ASK, registry(), no_call, max_turns=3)
+
+    _, turn = await ask({"lists_after": 3})  # not set up yet, then there
+    assert turn.text == "Hi."
+    sends = len(requests(tmp_path, "session.send"))
+    for scenario, why in (
+        ({"lists_after": 1000}, "did not say which tools"),
+        ({"hides": ["lights"]}, "does not offer.*lights"),
+    ):
+        with pytest.raises(SubscriptionUnavailable, match=why):
+            await ask(scenario)
+    # The same name twice: one of them is not ours.
+    with pytest.raises(SubscriptionUnavailable, match="tool of its own, lights"):
+        await ask({"offers": ["lights"]})
+    assert len(requests(tmp_path, "session.send")) == sends
 
 
 async def test_the_events_of_a_usual_turn_pass(tmp_path):
@@ -490,12 +553,14 @@ async def test_a_limit_pauses_the_plan_as_long_as_github_says(tmp_path):
     clock = Clock()
     limit = {"errorType": "rate_limit", "message": "Slow down.", "statusCode": 429}
     engine = make(tmp_path, {"end": {**limit, "retryAfterSeconds": 7200}}, clock=clock)
-    with pytest.raises(SubscriptionUnavailable, match="Slow down"):
+    with pytest.raises(PlanLimit, match="Slow down") as caught:
         await engine.complete("s", "Hi")
+    left = caught.value.ends - datetime.now(UTC)
+    assert timedelta(seconds=7100) < left <= timedelta(seconds=7200)
     clock.now += LIMIT_PAUSE_SECONDS
-    assert not engine.available
+    assert not engine.available and engine.limit.ends == caught.value.ends
     clock.now += 7200 - LIMIT_PAUSE_SECONDS
-    assert engine.available
+    assert engine.available and engine.limit is None
 
     engine = make(tmp_path, {"end": {"errorType": "quota", "message": "None left."}}, clock=clock)
     with pytest.raises(SubscriptionUnavailable, match="None left"):
@@ -519,7 +584,8 @@ async def test_a_cli_that_dies_ends_the_turn_at_once(tmp_path):
     started = time.monotonic()
     with pytest.raises(SubscriptionUnavailable, match="stopped by itself"):
         await engine.complete("s", "Hi")
-    assert time.monotonic() - started < 5 and not engine.available and not engine._broken
+    assert time.monotonic() - started < 5
+    assert not engine.available and not engine._shared.broken
 
 
 async def test_a_cancelled_turn_leaves_no_process(tmp_path, monkeypatch):
@@ -549,12 +615,74 @@ async def test_a_cancelled_turn_leaves_no_process(tmp_path, monkeypatch):
     assert engine.available and not list((tmp_path / "copilot" / "runs").iterdir())
 
 
+async def test_a_cancelled_turn_ends_the_call_under_way_and_starts_none_of_the_others(tmp_path):
+    calls = [{"toolName": "lights", "id": f"c{n}"} for n in range(4)]
+    engine = make(tmp_path, {"turn": [{"calls": calls}]})
+    said: list[str] = []
+    reached = asyncio.Event()
+
+    async def call(name, args):
+        said.append("started")
+        reached.set()
+        try:
+            await asyncio.sleep(0.5)
+            said.append("done")
+        except asyncio.CancelledError:
+            said.append("stopped")
+            raise
+
+    turn = asyncio.create_task(engine.run_turn("s", ASK, registry(), call, max_turns=9))
+    await asyncio.wait_for(reached.wait(), 10)
+    await asyncio.sleep(0.1)  # the others wait behind it
+    turn.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await turn
+    assert said == ["started", "stopped"]
+    await asyncio.sleep(0.7)
+    assert said == ["started", "stopped"]
+
+
+@pytest.mark.parametrize("how", ["over", "closed", "killed"])
+async def test_no_queued_call_starts_once_the_run_is_over_whatever_the_sdk_does(tmp_path, how):
+    from types import SimpleNamespace
+
+    started: list[str] = []
+    release = asyncio.Event()
+
+    async def call(name, args):
+        started.append(name)
+        await release.wait()
+        return "on", False
+
+    client = Killed()  # which cancels nothing
+    run = engine_copilot._Run(make(tmp_path, {}), client, frozenset({"lights"}), call, 9, None)
+    asked = [
+        asyncio.create_task(
+            run.tool(SimpleNamespace(tool_call_id=f"c{n}", tool_name="lights", arguments={}))
+        )
+        for n in range(3)
+    ]
+    await asyncio.sleep(0.05)
+    assert started == ["lights"]
+    if how == "over":
+        run.over.set()
+    elif how == "killed":
+        run.acted("something")
+    else:
+        run.close()
+        await run.closed()
+        assert all(task.cancelled() for task in asked)
+    release.set()
+    await asyncio.wait(asked, timeout=5)
+    assert started == ["lights"]
+
+
 async def test_a_cli_that_cannot_start_pauses_the_plan(tmp_path):
     engine = make(tmp_path, {})
     engine._command = lambda: [str(tmp_path / "nowhere")]
     with pytest.raises(SubscriptionUnavailable):
         await engine.complete("s", "Hi")
-    assert not engine.available and not engine._broken
+    assert not engine.available and not engine._shared.broken
 
 
 # --- The sign-in -----------------------------------------------------------------------------
@@ -602,9 +730,13 @@ async def test_a_sign_in_that_cannot_start_says_why(tmp_path):
 
 async def test_a_login_github_no_longer_takes_is_dropped(tmp_path):
     lost = {"errorType": "authentication", "message": "Bad credentials"}
-    engine = make(tmp_path, {"end": lost})
-    with pytest.raises(SubscriptionUnavailable, match="no longer works"):
+    engine = make(tmp_path, {"end": lost, "login": LOGIN})
+    # The code to sign in again comes in the same reply.
+    with pytest.raises(EngineNeedsLogin) as caught:
         await engine.complete("s", "Hi")
+    assert caught.value.code == LOGIN["code"]
+    for login in engine_plan.LOGINS.values():
+        login.task.cancel()
     assert not engine.signed_in and not (tmp_path / "copilot" / "config.json").exists()
     engine_copilot.REFUSED.worked(engine_copilot.COPILOT)
 
@@ -622,6 +754,38 @@ async def test_a_login_github_no_longer_takes_is_dropped(tmp_path):
     assert requests(tmp_path, "session.create")[1:] == []
     assert engine_copilot.REFUSED.any(engine_copilot.COPILOT)
     engine_copilot.REFUSED.worked(engine_copilot.COPILOT)
+    for login in engine_plan.LOGINS.values():
+        login.task.cancel()
+
+
+async def test_turns_that_hear_of_the_same_outage_together_keep_the_login(tmp_path):
+    signed_out = {"isAuthenticated": False, "statusMessage": "Not signed in"}
+    clock = Clock()
+    engine = make(tmp_path, {"auth": signed_out, "login": LOGIN}, clock=clock)
+    others = [another(tmp_path / "copilot", model=f"m{n}", clock=clock) for n in range(2)]
+    turns = [one.complete("s", "Hi") for one in (engine, engine, *others)]
+    for heard in await asyncio.gather(*turns, return_exceptions=True):
+        assert type(heard) is SubscriptionUnavailable and "Not signed in" in str(heard)
+    assert engine.signed_in and not engine_copilot.REFUSED.any(engine_copilot.COPILOT)
+    assert not others[0].available
+
+    # GitHub answers again, then a later outage counts from its own start.
+    fake = tmp_path / "copilot" / "fake.json"
+    fake.write_text(json.dumps({"turn": [{"say": "Hi."}]}))
+    clock.now += FAILURE_PAUSE_SECONDS
+    assert await engine.complete("s", "Hi") == "Hi."
+    fake.write_text(json.dumps({"auth": signed_out, "login": LOGIN}))
+    with pytest.raises(SubscriptionUnavailable, match="Not signed in"):
+        await others[0].complete("s", "Hi")
+    assert engine.signed_in
+
+
+async def test_two_models_that_ask_for_the_sign_in_together_start_one(tmp_path):
+    engine = make(tmp_path, {"login": LOGIN}, signed_in=False)
+    other = another(tmp_path / "copilot", model="other")
+    first, second = await asyncio.gather(engine.sign_in(), other.sign_in())
+    assert first.code == second.code == LOGIN["code"]
+    assert len([e for e in sent(tmp_path) if e.get("argv", [""])[0] == "login"]) == 1
     for login in engine_plan.LOGINS.values():
         login.task.cancel()
 

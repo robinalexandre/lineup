@@ -287,7 +287,7 @@ struct ModelRow: View {
                         .foregroundStyle(Color.hub.statusAttention)
                 }
                 if let result {
-                    Text(ModelsCopy.test(result))
+                    Text(ModelsCopy.test(result, added: true))
                         .font(.footnote)
                         .foregroundStyle(result.ok ? Color.hub.statusOk : Color.hub.statusAttention)
                 }

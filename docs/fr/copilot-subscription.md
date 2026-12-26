@@ -1,6 +1,6 @@
 ---
 source: docs/copilot-subscription.md
-source-sha256: e78651b3d563bb86fe23ccad61ada472ffd7b381e4237c61607d183a093cec20
+source-sha256: ac39da424e8631039e0daa7f99d2ad38362939a88867ce4f69c2b28f7f4f401d
 ---
 
 # GitHub Copilot avec votre abonnement Copilot
@@ -11,7 +11,7 @@ source-sha256: e78651b3d563bb86fe23ccad61ada472ffd7b381e4237c61607d183a093cec20
 | **Ce qu'il vous faut** | Un abonnement GitHub Copilot et l'extra `subscription` (dans l'image publiée). L'agent télécharge lui-même le Copilot CLI à son premier démarrage : environ 600 Mo de disque une fois déballé. |
 | **Réglages** | `LLM_PROVIDER=github-copilot`, `ENGINE=copilot-subscription`, `SUBSCRIPTION_MODEL` ; le choix de modèle « github-copilot » de l'assistant d'installation, « Abonnement GitHub Copilot » sur la page d'installation, ou « GitHub Copilot » dans Ajouter un modèle dans l'app. |
 | **Vérifier que ça marche** | Le journal de démarrage dit `engine: GitHub Copilot subscription (the plan's default) for every display, no API key for the rest` ; votre premier message reçoit en réponse une adresse et un code de connexion. |
-| **Vérifié** | Le vrai Copilot CLI 1.0.129 piloté par le moteur de l'agent lui-même sur macOS arm64 et dans un conteneur Debian sous Linux arm64, sans compte, face à un modèle de remplacement sur la même machine : chaque requête proposait les outils de l'agent et aucun autre, les consignes étaient celles de l'agent seul, une image est arrivée, `bash`, `create` et `web_fetch` demandés par le modèle n'ont pas tourné, chaque `bash` demandé a mis fin à l'échange aussitôt, et le troisième a coupé l'abonnement. Le programme de chaque plateforme a été téléchargé et vérifié avec les empreintes publiées par GitHub. La connexion à GitHub et une réponse d'un vrai abonnement : pas encore essayées, seulement la suite de tests, avec un remplaçant du CLI. |
+| **Vérifié** | Le vrai Copilot CLI 1.0.129 piloté par le moteur de l'agent lui-même sur macOS arm64 et dans un conteneur Debian sous Linux arm64, sans compte, face à un modèle de remplacement sur la même machine : chaque requête proposait les outils de l'agent et aucun autre, les consignes étaient celles de l'agent seul, une image est arrivée, `bash`, `create` et `web_fetch` demandés par le modèle n'ont pas tourné, chaque `bash` demandé a mis fin à l'échange aussitôt, et le troisième a mis l'abonnement en pause. Le programme de chaque plateforme a été téléchargé et vérifié avec les empreintes publiées par GitHub. La connexion à GitHub et une réponse d'un vrai abonnement : pas encore essayées, seulement la suite de tests, avec un remplaçant du CLI. |
 
 Avec `ENGINE=copilot-subscription`, les réponses sont écrites par un modèle de votre abonnement
 GitHub Copilot. Le
@@ -121,26 +121,29 @@ Rien qui tourne sur votre serveur. Il sert de modèle, et rien de plus :
   accessibles (`custom:*`). Chaque appel revient à l'agent et passe par son registre d'outils :
   chaque règle s'applique comme avec l'API, un appel à la fois.
 - En cas de doute, il refuse, de trois façons. Une fois la session prête et avant qu'un mot ne
-  soit envoyé, les outils qu'elle liste doivent tous être ceux de l'agent. Pendant l'échange, une
+  soit envoyé, les outils qu'elle liste doivent être exactement ceux de l'agent. Pendant l'échange, une
   permission demandée, un outil d'un serveur MCP, ou tout autre signe qu'il agit de lui-même (un
   hook, un sous-agent, une compétence, une commande, une recherche faite chez le fournisseur) tue
   le processus aussitôt. Et un outil qui a réussi sans que l'agent l'ait lancé compte de même.
-  Chaque fois, l'abonnement est coupé jusqu'au redémarrage de l'agent, et le journal dit pourquoi.
+  Chaque fois, l'abonnement est coupé jusqu'au redémarrage de l'agent, pour tous ses modèles et
+  pour le bouton Tester de l'app aussi, et le journal dit pourquoi.
   Les serveurs de GitHub pourraient proposer à un abonnement connecté un outil qu'aucun test sans
   compte ne montre : c'est ce qui l'arrête.
 - Il arrive qu'un modèle demande par erreur un outil qu'on ne lui a jamais donné. Là aussi le
   processus est tué aussitôt et l'échange s'arrête, mais l'abonnement reste actif : l'assistant
   vous le dit et vous redemandez. Ce que ses propres outils avaient déjà fait pendant l'échange
-  reste fait, et n'est jamais refait tout seul. Trois échanges de ce genre en une heure font
-  penser à un texte qui cherche à le faire agir : l'abonnement est alors coupé jusqu'au
-  redémarrage de l'agent.
+  reste fait, et la conversation le garde : redemander ne le refait pas. Trois échanges de ce
+  genre en une heure font penser à un texte qui cherche à le faire agir : l'abonnement est alors
+  laissé de côté une demi-heure, jamais plus, pour qu'une page qu'il a lue ne puisse pas vous
+  priver de votre seul modèle.
 - Il tourne avec un environnement qui ne contient rien de l'agent : aucune clé d'API, ni
   `GITHUB_TOKEN` ni `GH_TOKEN`, aucun réglage. Seule la connexion GitHub de `DATA_DIR/copilot`
   est acceptée : tout autre identifiant coupe l'abonnement jusqu'au redémarrage de l'agent. Un
   fournisseur de modèles ou un serveur MCP écrit dans ce dossier est effacé avant chaque échange.
 - Chaque échange est un processus neuf, dans un dossier vide à lui, qui reçoit la conversation
   sous forme de texte ; il est tué quand l'échange se termine, est annulé ou dure trop, et la
-  session et les journaux qu'il a écrits sont effacés. Sa télémétrie est coupée. La conversation
+  session et les journaux qu'il a écrits sont effacés (après un plantage, au démarrage suivant de
+  l'agent). Sa télémétrie est coupée. La conversation
   elle-même va chez GitHub, et chez l'entreprise dont votre abonnement utilise le modèle.
 
 Le CLI ajoute la date et l'heure du moment devant chaque message qu'il envoie au modèle.
@@ -153,10 +156,13 @@ Le CLI ajoute la date et l'heure du moment devant chaque message qu'il envoie au
   le serveur joint `https://github.com` et a la place sur le disque.
 - `Je n'ai pas pu lancer la connexion à GitHub Copilot` : la raison suit ; le serveur doit
   joindre `https://github.com`.
-- `Ton abonnement GitHub Copilot ne peut pas répondre pour l'instant` : une limite de
-  l'abonnement (laissé de côté aussi longtemps que GitHub le dit, sinon une demi-heure), une
-  erreur (cinq minutes), ou une organisation qui n'autorise pas le Copilot CLI. Le journal donne
-  les mots de GitHub.
+- `Ton abonnement GitHub Copilot a atteint sa limite d'usage` : l'abonnement est laissé de côté
+  aussi longtemps que GitHub le dit, et la réponse dit jusqu'à quand ; sinon une demi-heure.
+- `Ton abonnement GitHub Copilot ne peut pas répondre pour l'instant` : une erreur (l'abonnement
+  est laissé de côté cinq minutes), ou une organisation qui n'autorise pas le Copilot CLI. Le
+  journal donne les mots de GitHub. Une connexion que GitHub ne confirme pas compte ainsi une
+  fois ; si c'est encore le cas cinq minutes plus tard, l'assistant vous demande de vous
+  reconnecter.
 - `Le modèle de ton abonnement GitHub Copilot a demandé un outil qu'il n'a pas` : redemandez. Le
   journal donne le nom de l'outil.
 - `Copilot acted by itself (...)` : ce qui est décrit plus haut ; l'abonnement est coupé jusqu'au

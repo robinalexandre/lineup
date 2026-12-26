@@ -7729,8 +7729,10 @@ Model = {
 }
 Test = {"ok": true} | {"ok": false, "error": "refused" | "timeout" | "sign_in" | "installing"
                                     | "unavailable" | "not_available" | "invalid",
-                       "detail": "The model server answered 401."}
+                       "detail": "This key isn't accepted. The provider says: Invalid API key."}
 ```
+
+A test's `detail` is in the app's language, but for the provider's own message.
 
 An app may skip unknown fields and values: a provider or an engine it does not know is shown
 by its `name` and left out of its form, and a provider none of whose `engines` it knows is not

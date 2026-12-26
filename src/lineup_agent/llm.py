@@ -91,7 +91,24 @@ def needs_key(provider: str) -> bool:
 
 
 class LLMError(Exception):
-    """The provider refused the request or answered something unusable."""
+    """The provider refused the request or answered something unusable. ``status`` is its HTTP
+    answer's, ``reason`` what it says of it, when there are any."""
+
+    def __init__(self, text: str = "", *, status: int = 0, reason: str = "") -> None:
+        super().__init__(text)
+        self.status, self.reason = status, reason
+
+
+def said_by_provider(body: object) -> str:
+    """The message in a provider's error, whichever shape it has; "" when it has none."""
+    if isinstance(body, list) and body:
+        return said_by_provider(body[0])
+    if isinstance(body, str):
+        return " ".join(body.split())[:300]
+    if not isinstance(body, dict):
+        return ""
+    found = (said_by_provider(body.get(name)) for name in ("error", "message", "detail"))
+    return next((text for text in found if text), "")
 
 
 @dataclass
@@ -131,7 +148,11 @@ class AnthropicClient:
             if exc.status_code == 401:
                 REFUSED.refused(self._key)
             # The API says why (a wrong key, an unknown model, no credit), never the key.
-            raise LLMError(f"Anthropic's API answered {exc.status_code}: {exc.message}") from exc
+            raise LLMError(
+                f"Anthropic's API answered {exc.status_code}: {exc.message}",
+                status=exc.status_code,
+                reason=said_by_provider(exc.body),
+            ) from exc
         except APIError as exc:
             raise LLMError(f"Anthropic's API can't be reached: {type(exc).__name__}") from exc
         REFUSED.worked(self._key)
@@ -191,11 +212,18 @@ class OpenAICompatibleClient:
         elif self._key is not None and response.is_success:
             REFUSED.worked(self._key)
         if response.status_code >= 400:
+            status = response.status_code
             if self._quiet:
-                raise LLMError(f"The model server answered {response.status_code}.")
+                raise LLMError(f"The model server answered {status}.", status=status)
             # The body says why (unknown model, no tool support...), never the key.
+            try:
+                reason = said_by_provider(response.json())
+            except ValueError:
+                reason = ""
             raise LLMError(
-                f"The model server answered {response.status_code}: {response.text[:300]}"
+                f"The model server answered {status}: {reason or response.text[:300]}",
+                status=status,
+                reason=reason,
             )
         try:
             choice = response.json()["choices"][0]

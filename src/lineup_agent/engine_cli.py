@@ -523,6 +523,7 @@ class Program:
     RETRY_SECONDS; a checksum that doesn't match is not, until the agent restarts."""
 
     RETRY_SECONDS = 600
+    SETTLE_SECONDS = 8
 
     def __init__(self, cli: Cli, root: Path, clock: Callable[[], float] = time.monotonic) -> None:
         self.cli = cli
@@ -549,6 +550,15 @@ class Program:
         if self.state == "failed" and (self._retry_at is None or self._clock() < self._retry_at):
             return
         self._task = asyncio.get_running_loop().create_task(self.ensure())
+
+    async def settle(self) -> None:
+        """Waits a little for a program installed already, which is only being checked: a
+        download is not worth waiting for."""
+        target = self.root / self.cli.name / self.cli.version / self.cli.program
+        if self.path is None and target.is_file():
+            self.start()
+            if self._task is not None:
+                await asyncio.wait({self._task}, timeout=self.SETTLE_SECONDS)
 
     async def stop(self) -> None:
         if self._task is not None and not self._task.done():

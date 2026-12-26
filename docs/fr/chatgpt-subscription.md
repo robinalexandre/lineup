@@ -1,6 +1,6 @@
 ---
 source: docs/chatgpt-subscription.md
-source-sha256: 544db5c80d90a48498653e3e8f765b0055a29972909d0f830971eac5917d9206
+source-sha256: 445b9e2f20f7abc5a9ed857c06f928c5870f57ef49dcb5bd9bc27a43fee03463
 ---
 
 # ChatGPT avec votre abonnement ChatGPT
@@ -173,7 +173,7 @@ abonnement Claude et rien de plus (toute la comparaison, le codeur compris :
 - `Je n'ai pas pu lancer la connexion à ChatGPT` : la connexion par code d'appareil n'est pas
   autorisée sur votre compte (étape 1), ou Codex n'a pas pu joindre OpenAI.
 - `Engine unavailable, the API takes this turn: ...` dans le journal : la raison suit (une
-  limite d'utilisation, une connexion qui ne marche plus : le message suivant reçoit un
-  nouveau code).
+  limite d'utilisation, une erreur). Une connexion qui ne marche plus reçoit un nouveau code
+  dans la réponse.
 - `Codex is signed in with apiKey, not a ChatGPT plan` : quelque chose a mis une connexion
   par clé d'API dans `DATA_DIR/codex` ; supprimez-y `auth.json` et redémarrez.

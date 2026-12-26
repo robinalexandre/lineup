@@ -381,6 +381,11 @@
       "es" : { "stringUnit" : { "state" : "translated", "value" : "Conéctate primero, una vez añadido el modelo." } },
       "fr" : { "stringUnit" : { "state" : "translated", "value" : "Connecte-toi d’abord, une fois le modèle ajouté." } },
       "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "请先登录（在添加模型之后）。" } } } },
+    "models.test.sign_in_added" : { "extractionState" : "manual", "localizations" : {
+      "en" : { "stringUnit" : { "state" : "translated", "value" : "Sign in to this account first." } },
+      "es" : { "stringUnit" : { "state" : "translated", "value" : "Conéctate primero a esta cuenta." } },
+      "fr" : { "stringUnit" : { "state" : "translated", "value" : "Connecte-toi d’abord à ce compte." } },
+      "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "请先登录此账户。" } } } },
     "models.test.timeout" : { "extractionState" : "manual", "localizations" : {
       "en" : { "stringUnit" : { "state" : "translated", "value" : "The model didn’t answer in time." } },
       "es" : { "stringUnit" : { "state" : "translated", "value" : "El modelo no ha respondido a tiempo." } },

@@ -60,7 +60,7 @@ from lineup_agent.engine import (
     SubscriptionUnavailable,
     sdk_installed,
 )
-from lineup_agent.engine_cli import CLAUDE_CODE
+from lineup_agent.engine_cli import CLAUDE_CODE, Program
 from lineup_agent.engines import SIGN_IN_PLANS, PlanEngine, config_dir, program_for
 from lineup_agent.llm import (
     ANTHROPIC,
@@ -511,6 +511,7 @@ class ModelsRuntime:
         self._brains: dict[str, Brain] = {}
         self._paused = False
         self._unusable: set[str] = set()
+        self._programs: list[Program] = []
 
     def _brain(self, spec: ModelSpec) -> Brain:
         if spec.id == SERVER:
@@ -791,6 +792,7 @@ class ModelsRuntime:
                 engine: Any = brain.engine
                 if getattr(engine, "signed_in", True) is False:
                     return signed_out
+                await engine.settle()
                 if why := engine.not_ready():
                     return {"ok": False, "error": "installing", "detail": str(why)}
                 async with asyncio.timeout(PLAN_TEST_SECONDS):
@@ -814,8 +816,25 @@ class ModelsRuntime:
         except SubscriptionUnavailable as exc:
             return {"ok": False, "error": "unavailable", "detail": str(exc)}
         except LLMError as exc:
-            return {"ok": False, "error": "refused", "detail": str(exc)}
+            return {"ok": False, "error": "refused", "detail": refusal(exc)}
         return {"ok": True}
+
+    def start_programs(self) -> None:
+        """At startup: the programs of the models picked in the app, for the chat and for the
+        background, installed or checked before the first message needs them."""
+        for model_id in {self.store.active, self.store.background}:
+            spec = self.find(model_id) if model_id else None
+            if spec is None or spec.id == SERVER or spec.engine == API:
+                continue
+            plan = SIGN_IN_PLANS.get(spec.engine)
+            if plan.installed() if plan else sdk_installed():
+                program = program_for(self.settings, plan.cli if plan else CLAUDE_CODE)
+                program.start()
+                self._programs.append(program)
+
+    async def stop_programs(self) -> None:
+        for program in self._programs:
+            await program.stop()
 
     async def sign_in(self, model_id: str) -> dict[str, Any]:
         """The device code of a model on a ChatGPT or GitHub Copilot plan: the address and the
@@ -831,12 +850,24 @@ class ModelsRuntime:
         engine = plan.build(self.settings, spec.model)
         if engine.signed_in:
             return {"signed_in": True}
+        await engine.settle()
         if why := engine.not_ready():
             raise ModelError(409, "installing", str(why))
         login = await engine.sign_in()
         if not login.url:
             raise ModelError(502, "upstream", f"The sign-in could not start: {login.error}")
         return {"signed_in": False, "url": login.url, "code": login.code}
+
+
+def refusal(exc: LLMError) -> str:
+    """Why a provider refused the test, with nothing of its answer but its own message; the
+    hub says it in the app's language (hub_messages.py)."""
+    if not exc.status:
+        return str(exc)
+    refused = exc.status == 401
+    what = "This key isn't accepted." if refused else f"The provider answered {exc.status}."
+    says = "The provider says" if refused else "It says"
+    return f"{what} {says}: {exc.reason}" if exc.reason else what
 
 
 def _text(body: dict[str, Any], key: str, limit: int) -> str | None:

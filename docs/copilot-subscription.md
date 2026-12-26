@@ -6,7 +6,7 @@
 | **What you need** | A GitHub Copilot plan and the `subscription` extra (in the published image). The agent downloads the Copilot CLI itself at its first start: some 600 MB of disk once unpacked. |
 | **Settings** | `LLM_PROVIDER=github-copilot`, `ENGINE=copilot-subscription`, `SUBSCRIPTION_MODEL`; the wizard's "github-copilot" model choice, « Abonnement GitHub Copilot » on the setup page, or "GitHub Copilot" under Add a model in the app. |
 | **Check it works** | The startup log says `engine: GitHub Copilot subscription (the plan's default) for every display, no API key for the rest`; your first message gets a sign-in address and code in reply. |
-| **Verified** | The real Copilot CLI 1.0.129 driven by the agent's own engine on macOS arm64 and in a Debian container on Linux arm64, without an account, against a stand-in model on the same machine: every request offered the agent's tools and no other, the system prompt was the agent's alone, a picture arrived, `bash`, `create` and `web_fetch` asked for by the model did not run, each `bash` asked for ended its turn at once, and the third turned the plan off. The program of each platform was downloaded and checked against GitHub's published checksums. The GitHub sign-in and an answer from a real plan: not run yet, the test suite only, with a stand-in for the CLI. |
+| **Verified** | The real Copilot CLI 1.0.129 driven by the agent's own engine on macOS arm64 and in a Debian container on Linux arm64, without an account, against a stand-in model on the same machine: every request offered the agent's tools and no other, the system prompt was the agent's alone, a picture arrived, `bash`, `create` and `web_fetch` asked for by the model did not run, each `bash` asked for ended its turn at once, and the third paused the plan. The program of each platform was downloaded and checked against GitHub's published checksums. The GitHub sign-in and an answer from a real plan: not run yet, the test suite only, with a stand-in for the CLI. |
 
 With `ENGINE=copilot-subscription`, replies are written by a model of your GitHub Copilot plan.
 The [Copilot CLI](https://docs.github.com/en/copilot/concepts/copilot-surfaces/copilot-cli) runs
@@ -107,24 +107,25 @@ Nothing that runs on your server. It is the model, and nothing more:
   tools, and only those are available to it (`custom:*`). Each call comes back to the agent and
   runs through its tool registry, so every rule holds as on the API, one call at a time.
 - It fails closed, in three ways. Once the session is up and before a word is sent, the tools it
-  lists must all be the agent's. During the turn, a permission it asks for, a tool of an MCP
+  lists must be exactly the agent's. During the turn, a permission it asks for, a tool of an MCP
   server, or any other sign that it acts by itself (a hook, a sub-agent, a skill, a command, a
   search made at the provider) kills the process at once. And a tool that ended well without the
-  agent having run it counts as such. Each time the plan is off until the agent restarts, and the
-  log says why. GitHub's servers could offer a signed-in plan a tool that no test without an
+  agent having run it counts as such. Each time the plan is off until the agent restarts, for
+  every model on it and for the app's Test too, and the log says why. GitHub's servers could offer a signed-in plan a tool that no test without an
   account shows: this is what stops it.
 - A model sometimes asks by mistake for a tool it was never given. The process is killed at once
   there too and the turn ends, but the plan stays on: the assistant says so and you ask again.
-  What its own tools had already done in that turn stays done, and is never done a second time by
-  itself. Three such turns within an hour look like someone's text trying to make it act: the plan
-  is then off until the agent restarts.
+  What its own tools had already done in that turn stays done, and the conversation keeps it, so
+  that asking again doesn't do it twice. Three such turns within an hour look like someone's text
+  trying to make it act: the plan is then left alone for half an hour, never longer, so that a page
+  it read can't take your only model away.
 - It runs with an environment that holds nothing of the agent's: no API key, no `GITHUB_TOKEN`
   or `GH_TOKEN`, no setting. Only the GitHub sign-in of `DATA_DIR/copilot` is accepted: any other
   credential turns the plan off until the agent restarts. A model provider or an MCP server
   written in that folder is erased before each run.
 - Each turn is a fresh process, in an empty folder of its own, that gets the conversation as
   text; it is killed when the turn ends, is cancelled or takes too long, and the session and logs
-  it wrote are erased. Its telemetry is off. The conversation itself goes to GitHub, and to the
+  it wrote are erased (after a crash, when the agent next starts). Its telemetry is off. The conversation itself goes to GitHub, and to the
   company whose model your plan runs.
 
 The CLI adds the current date and time in front of each message it sends to the model.
@@ -136,9 +137,12 @@ The CLI adds the current date and time in front of each message it sends to the 
   reaches `https://github.com` and has the disk for it.
 - `I couldn't start the GitHub Copilot sign-in`: the reason follows; the server must reach
   `https://github.com`.
-- `Your GitHub Copilot subscription can't answer right now`: a limit of the plan (left alone as
-  long as GitHub says, half an hour otherwise), an error (five minutes), or an organization that
-  doesn't allow the Copilot CLI. The log has GitHub's own words.
+- `Your GitHub Copilot subscription has reached its usage limit`: the plan is left alone as long
+  as GitHub says, and the reply says until when; half an hour otherwise.
+- `Your GitHub Copilot subscription can't answer right now`: an error (the plan is left alone for
+  five minutes), or an organization that doesn't allow the Copilot CLI. The log has GitHub's own
+  words. GitHub not confirming the sign-in counts as such once; still so five minutes later, the
+  assistant asks you to sign in again.
 - `The model of your GitHub Copilot plan asked for a tool it doesn't have`: ask again. The log has
   the tool's name.
 - `Copilot acted by itself (...)`: what is described above; the plan is off until the agent

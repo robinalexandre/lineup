@@ -412,11 +412,16 @@ async def test_a_signed_out_plan_drops_its_login(tmp_path):
                 "status": "failed",
                 "error": {"message": "refresh token expired", "codexErrorInfo": "unauthorized"},
             },
+            "login": {"url": "https://auth.example.com/device", "code": "ABCD-1234"},
         },
     )
-    with pytest.raises(SubscriptionUnavailable, match="no longer works"):
+    # The code to sign in again comes in the same reply.
+    with pytest.raises(EngineNeedsLogin) as caught:
         await engine.complete("s", "Hi")
+    assert caught.value.code == "ABCD-1234"
     assert not (tmp_path / "codex" / "auth.json").exists()
+    for login in engine_plan.LOGINS.values():
+        login.task.cancel()
 
 
 async def test_a_turn_out_of_rounds_is_said(tmp_path):

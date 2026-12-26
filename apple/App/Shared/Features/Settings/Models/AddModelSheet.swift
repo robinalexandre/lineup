@@ -61,7 +61,7 @@ struct AddModelSheet: View {
                 } footer: {
                     if let fallback = provider?.defaultModel {
                         SettingsFooter(ModelsCopy.string("models.sheet.model.default \(fallback)"))
-                    } else if engine.signInAccount != nil {
+                    } else if engine.signInAccount != nil, !modelNeeded {
                         SettingsFooter(ModelsCopy.string("models.sheet.model.plan_default"))
                     }
                 }
@@ -113,7 +113,7 @@ struct AddModelSheet: View {
                 }
                 if let tested {
                     Section {
-                        Label(ModelsCopy.test(tested), systemImage: tested.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                        Label(ModelsCopy.test(tested, added: false), systemImage: tested.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                             .foregroundStyle(tested.ok ? Color.hub.statusOk : Color.hub.statusAttention)
                     }
                 }

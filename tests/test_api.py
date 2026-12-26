@@ -93,6 +93,13 @@ def test_health_is_public(client):
     assert "engine" not in client.get("/health").json()
 
 
+def test_the_conversation_a_crash_left_with_copilot_is_erased_at_startup(make_client, data_dir):
+    left = data_dir / "copilot" / "session-state" / "old"
+    left.mkdir(parents=True)
+    make_client()
+    assert not left.parent.exists() and (data_dir / "copilot").is_dir()
+
+
 def test_health_says_how_far_the_engine_s_program_is_never_why_it_failed(
     make_client, monkeypatch, tmp_path
 ):
