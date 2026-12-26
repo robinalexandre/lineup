@@ -37,7 +37,7 @@ const fr = {
   runNow: 'Lire maintenant',
   running: 'Lecture en cours…',
   runHint: 'Sans attendre demain matin, avec autant d’appels qu’un matin.',
-  runningHint: 'Tu peux quitter cet écran : la lecture continue sur le serveur.',
+  runningHint: 'Tu peux quitter cet écran : la lecture continue sur le serveur.',
   finished: 'Lecture terminée.',
   runFailed: 'La lecture n’a pas pu commencer.',
   saveFailed: 'Le choix n’a pas été enregistré.',
