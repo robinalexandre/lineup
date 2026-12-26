@@ -341,6 +341,7 @@ extension MockServer {
             if let job = current.assistantJob {
                 return .json(HandoffAssistantResponse(handoff: current, job: job, started: false))
             }
+            guard current.codingSession == nil else { throw .runsByItself }
             guard current.repo?.contains("/") == true else {
                 throw .server(status: 409, code: "needs_repo", detail: "This handoff names no repo.")
             }
@@ -367,6 +368,9 @@ extension MockServer {
             }
             guard machine.repos.contains(where: { $0.id == start.folder }) else {
                 throw .invalid(field: "folder", detail: "\(start.for) does not offer \(start.folder).")
+            }
+            guard !MachineAgent.actsUnasked(start.agent) || start.confirmUnasked == true else {
+                throw .server(status: 422, code: "confirmation_needed", detail: "\(start.agent) may act without asking.")
             }
             let session = UUID().uuidString.lowercased()
             let started = updateHandoff(index) {
