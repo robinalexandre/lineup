@@ -34,6 +34,7 @@ from starlette.concurrency import run_in_threadpool
 
 from lineup_agent import hub_dev, hub_prs, hub_session_drafts, hub_session_prs
 from lineup_agent.automations import TargetRefused
+from lineup_agent.coding_agents import ACTS_UNASKED, agent_name
 from lineup_agent.hub import ROUTE, AppDevice, HubError, invalid, not_found, read_json, respond
 from lineup_agent.hub_passkeys import positions_refusal
 from lineup_agent.hub_push import APPROVED_VOTES, CHANGES_VOTES, Event
@@ -49,7 +50,8 @@ router = APIRouter(prefix=ROUTE, include_in_schema=False)
 DB_FILE = "session_ci_watch.sqlite"
 DEFAULT_ATTEMPTS = 2
 MAX_ATTEMPTS = 5
-# The mode of every automatic message: Claude Code asks before it edits or runs anything.
+# The mode of every automatic message: the agent asks before it edits or runs anything. Those
+# that do not (ACTS_UNASKED) are sent none.
 MODE = "default"
 CHECK_SECONDS = 60.0
 KEEP_DAYS = 30
@@ -571,6 +573,8 @@ class CiWatcher:
                 except (TargetRefused, HubError) as refused:
                     log.info("the automatic fix of %s was not written: %s", session_id, refused)
                     return Stop("send_refused", pr["id"])
+                if await self.sender.session_agent(session_id) in ACTS_UNASKED:
+                    return Stop("send_refused", pr["id"])
                 taken, attempts = await run_in_threadpool(self.store.reserve, session_id, since)
                 if taken == "off":
                     return None
@@ -744,6 +748,14 @@ async def set_ci_watch(session_id: str, request: Request, device: AppDevice) -> 
                 "native_app_only",
                 "Fixing checks by itself is turned on from a trusted Apple app: a browser's "
                 "passkey check does not last.",
+            )
+        agent = await watcher.sender.session_agent(session_id)
+        if agent in ACTS_UNASKED:
+            raise HubError(
+                409,
+                "acts_unasked",
+                f"{agent_name(agent)} may act without asking: a check's log is never sent to it "
+                "by itself.",
             )
         opened = [pr["id"] for pr in prs if pr.get("status") == hub_session_prs.OPEN and pr["id"]]
         if not opened:

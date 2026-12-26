@@ -197,6 +197,19 @@ async def test_a_message_that_cannot_reach_the_session_stops_it(watched):
     assert len(watched.pushed) == 1
 
 
+async def test_an_agent_that_acts_without_asking_is_never_sent_a_log(watched):
+    await a_watched_pr(watched)
+    await switch(watched)
+    sessions = watched.app.state.hub_sessions
+    with sessions.lock, sessions.db:
+        sessions.db.execute("UPDATE sessions SET agent = 'opencode'")
+    await looking(watched, FAILING)
+    found = await state(watched)
+    assert found["watch"]["stopped"] == "send_refused" and found["watch"]["attempts"] == 0
+    refused = await switch(watched)
+    assert refused.status_code == 409 and refused.json()["code"] == "acts_unasked"
+
+
 async def test_turning_it_on_again_starts_the_count_over(watched):
     await a_watched_pr(watched)
     await switch(watched, max_attempts=1)

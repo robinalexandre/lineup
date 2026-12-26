@@ -4042,6 +4042,8 @@ from what the dev activity (§7) already holds: no new poll of the hosts.
     recorded by the hub's GitHub refresh); a fork, someone else's PR, or a record that does not
     say (another host, an older record) is never sent, and with none eligible the switch is
     refused (`409 not_your_pr`).
+  - **Not to every agent**: a session of an agent that may act without asking (OpenCode, Cursor
+    CLI) is refused (`409 acts_unasked`), as the message quotes a log others can write in.
   - **Native apps only**: the hub asks §8.4's trust rule again before each send, with no
     step-up token, so a browser (`403 native_app_only`) cannot keep it on; a device revoked or
     no longer trusted turns it off (`stopped: not_trusted`).

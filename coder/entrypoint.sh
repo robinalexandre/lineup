@@ -25,8 +25,9 @@ unset renewed
 llm_key="${CODER_LLM_API_KEY:-}"
 unset CODER_LLM_API_KEY
 # These need none of the keys, and a job's command can read what another process started with.
+# exec: else this shell would wait beside each of them, keys included.
 keyless() {
-  env -u CODER_TOKEN -u CLAUDE_CODE_OAUTH_TOKEN -u CODEX_API_KEY -u OPENAI_API_KEY \
+  exec env -u CODER_TOKEN -u CLAUDE_CODE_OAUTH_TOKEN -u CODEX_API_KEY -u OPENAI_API_KEY \
     -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN "$@"
 }
 if [ -n "${GH_TOKEN:-}" ] && [ "${CODER_SYNC_REPOS:-false}" = "true" ]; then
