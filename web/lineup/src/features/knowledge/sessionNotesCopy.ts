@@ -5,18 +5,18 @@ import { localized, pluralEn, pluralEs, pluralFr } from '../../shared/i18n';
 const fr = {
   title: 'Notes de tes sessions de code',
   on: (at: string) => `Chaque matin après ${at}, ce que tes sessions ont appris devient des fiches, quel que soit l’agent.`,
-  off: 'Éteint : tes sessions de code ne deviennent pas des fiches.',
+  off: 'Éteint : tes sessions de code ne deviennent pas des fiches.',
   turnOn: 'Voir les fonctionnalités',
-  notReady: 'L’assistant ne peut pas écrire dans tes fiches ici. Écris-les sur l’ordinateur : elles suivent tes autres fiches.',
+  notReady: 'L’assistant ne peut pas écrire dans tes fiches ici. Écris-les sur l’ordinateur : elles suivent tes autres fiches.',
   noSessions:
-    'Aucune session de code n’arrive sur ce serveur. Envoie-les depuis tes ordinateurs, ou écris les fiches sur l’ordinateur avec le kit : elles rejoignent Lineup par Syncthing ou par ton dépôt de notes.',
+    'Aucune session de code n’arrive sur ce serveur. Envoie-les depuis tes ordinateurs, ou écris les fiches sur l’ordinateur avec le kit : elles rejoignent Lineup par Syncthing ou par ton dépôt de notes.',
   howLocal: 'Écrire les fiches sur l’ordinateur',
   howReach: 'Comment elles rejoignent Lineup',
-  lastDay: (day: string) => `Dernier jour lu : ${day}`,
+  lastDay: (day: string) => `Dernier jour lu : ${day}`,
   notYet: 'Aucun jour lu pour l’instant.',
   written: (created: number, completed: number) =>
     `${created} ${pluralFr(created, 'fiche créée', 'fiches créées')}, ${completed} ${pluralFr(completed, 'complétée', 'complétées')} ces derniers jours`,
-  failed: (text: string) => `Le dernier passage n’a pas abouti : ${text}`,
+  failed: (text: string) => `Le dernier passage n’a pas abouti : ${text}`,
   computers: 'Qui écrit les fiches',
   writer: { server: 'le serveur', computer: 'l’ordinateur' },
   auto: (writer: string) => `Automatique (${writer})`,

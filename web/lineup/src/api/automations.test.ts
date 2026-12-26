@@ -12,6 +12,7 @@ describe('reading the automations leniently', () => {
       machine: 'mac',
       repo: 'widgets',
       branch: 'chore/deps',
+      agent: null,
       mode: 'acceptEdits',
       precheck: null,
       precheck_digest: null,
