@@ -89,7 +89,9 @@ le serveur écrit les notes lui-même, sans rien à installer sur les ordinateur
   Rien n'est lu deux fois.
 - **Des limites que vous pouvez changer** dans l'écran Savoir : l'heure (elle l'emporte alors sur
   `KB_SESSION_NOTES_AT`), le nombre de jours relus en arrière (1 à 30) et les appels au modèle par
-  passage (2 à 100). Elles comptent dès le passage suivant. « Revenir aux valeurs par défaut »
+  passage (2 à 100). Elles comptent dès le passage suivant. Sur un serveur venu de la
+  1.28, au-delà de deux semaines, les sessions dont il avait déjà tiré des notes sont laissées de
+  côté pour ces jours anciens. « Revenir aux valeurs par défaut »
   rend celles du serveur.
 - **Lire maintenant**, au même endroit, n'attend pas le matin : après avoir augmenté les appels ou
   laissé entrer les sessions professionnelles, par exemple. Le travail du matin est fait une fois,

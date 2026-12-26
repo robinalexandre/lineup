@@ -588,9 +588,11 @@ class SessionNotes:
         if nothing and getattr(runner, "refused", 0):
             # The model is out of reach: the day waits for it, as long as it can.
             raise DayFailed(f"{day.isoformat()}: {errors[0]}")
-        self.book.save(tries={**tries, key: count} if errors else tries)
+        # An asked run that fails does not count: tapping again and again never gives a day up.
+        if not (errors and ran.asked):
+            self.book.save(tries={**tries, key: count} if errors else tries)
         if errors and (nothing or count < TRIES_BEFORE_PART):
-            if nothing and count >= TRIES_IN_ALL:
+            if nothing and count >= TRIES_IN_ALL and not ran.asked:
                 ran.errors.append(_short(f"{day.isoformat()} given up: {errors[0]}"))
                 self._mark_read(day, sessions)
                 return

@@ -485,6 +485,18 @@ async def test_answers_nobody_can_read_are_given_up_after_a_while(tmp_path, sess
     assert written(notes) == []
 
 
+async def test_asking_again_and_again_never_gives_a_day_up(tmp_path, sessions, notes):
+    say(sessions, 1)
+    asks = 2 * session_notes.TRIES_IN_ALL
+    model = Model(*["I cannot help"] * asks)
+    kept = keeper(tmp_path, sessions, notes, model)
+    for _ in range(asks):
+        await kept.run_asked(MORNING)
+    assert len(model.calls) == asks and kept.as_json()["error"]
+    await kept.run_asked(MORNING)
+    assert len(model.calls) == asks + 1 and kept.as_json()["error"] is None
+
+
 async def test_a_long_day_is_cut_and_the_rest_waits(tmp_path, sessions, notes, monkeypatch):
     for number in range(1, 5):
         say(sessions, number, f"Session {number} " + "word " * 500)

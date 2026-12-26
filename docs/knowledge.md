@@ -77,7 +77,8 @@ server writes the notes itself, with nothing to install on the computers:
   up. A session that arrives late is read the next morning. Nothing is read twice.
 - **Limits you can change** in the Knowledge screen: the time (it then wins over
   `KB_SESSION_NOTES_AT`), the days it looks back (1 to 30) and the model calls of a run (2 to
-  100). They count from the next run. "Back to the defaults" returns to the server's own.
+  100). They count from the next run. On a server that comes from 1.28, looking farther back
+  than two weeks leaves out, for those older days, the sessions it had already written from. "Back to the defaults" returns to the server's own.
 - **Read now**, in the same place, does not wait for the morning: after raising the calls or
   letting professional sessions in, for instance. It does the morning's work once, with as many
   calls again; what fails or does not fit waits for the morning, or for the next tap.
