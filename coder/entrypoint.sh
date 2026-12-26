@@ -24,11 +24,16 @@ unset renewed
 # own environment (coder/opencode.py hold_key): no other process of this user has it.
 llm_key="${CODER_LLM_API_KEY:-}"
 unset CODER_LLM_API_KEY
+# These need none of the keys, and a job's command can read what another process started with.
+keyless() {
+  env -u CODER_TOKEN -u CLAUDE_CODE_OAUTH_TOKEN -u CODEX_API_KEY -u OPENAI_API_KEY \
+    -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN "$@"
+}
 if [ -n "${GH_TOKEN:-}" ] && [ "${CODER_SYNC_REPOS:-false}" = "true" ]; then
-  python -s -m coder.sync_repos --loop &
+  keyless python -s -m coder.sync_repos --loop &
 fi
-python -s -m coder.cleanup --loop &
-python -s -m coder.hub_report --loop &
+keyless python -s -m coder.cleanup --loop &
+keyless python -s -m coder.hub_report --loop &
 # What the Lineup app sends to the coder's sessions: asks nothing until it is paired and
 # turned on in the container (docs/sessions.md, "From the app").
 python -I /app/clients/session_upload/session_remote.py run &

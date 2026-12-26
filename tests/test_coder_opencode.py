@@ -185,6 +185,9 @@ async def test_the_proxy_adds_the_key_for_its_provider_and_nobody_else(monkeypat
                 assert (await http.post(f"{proxy}{path}", headers=bearer)).status_code == 403
             for path in ("/messages", "/files", "/models/../files", "/organization/users"):
                 assert (await http.get(f"{proxy}{path}", headers=bearer)).status_code == 403
+            # httpx resolves the dots itself: a raw request would not.
+            for path in ("/models/../files", "/models/..", "/models/a/./b"):
+                assert not model_proxy.MODELS.fullmatch(path)
             assert len(seen) == 1
             for path in ("/chat/completions", "/responses"):
                 assert (await http.post(f"{proxy}{path}", headers=bearer)).status_code == 200
@@ -248,6 +251,9 @@ def test_the_jobs_service_closes_its_environment_whatever_the_engine(monkeypatch
     assert calls == [(4, 0, 0, 0, 0)]
     entry = (Path(__file__).resolve().parents[1] / "coder/entrypoint.sh").read_text()
     assert entry.rstrip().endswith("exec python -s -m coder")
+    # The processes beside it that need no key are started without any.
+    assert all(f"-u {name}" in entry for name in hidden.HIDDEN if name != hidden.LLM_KEY)
+    assert entry.count("--loop &") == entry.count("keyless python") == 3
 
 
 def test_the_providers_are_the_agent_s_at_the_same_addresses():

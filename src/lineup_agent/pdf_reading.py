@@ -52,7 +52,7 @@ _read: OrderedDict[tuple[str, int], _Kept] = OrderedDict()
 # What could close the tags a file is given between, or open others like them: the end of a
 # ``file`` element, whatever is slipped before its name, or its start with a name. Any other
 # markup is left as it is.
-_FENCE = re.compile(r"<(?=[^\w<>]*/[^\w<>]*file\b|[^\w<>]*file\b[^<>]*\bname\s*=)", re.IGNORECASE)
+_FENCE = re.compile(r"<(?=[^\w<>/]*/[^\w<>]*file\b|[^\w<>]*file\b[^<>]*\bname\s*=)", re.IGNORECASE)
 
 
 class Unreadable(Exception):

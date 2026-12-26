@@ -118,6 +118,10 @@ def test_the_markup_of_other_files_reaches_the_model_as_it_is():
     kept = pdf_reading.unfenced(xml)
     assert kept == xml.replace("</file>", "&lt;/file>")
     assert pdf_reading.unfenced('<file name="other.pdf" pages="2">').startswith("&lt;file")
+    assert pdf_reading.unfenced("< / /file>").startswith("&lt;")
+    began = time.monotonic()
+    pdf_reading.unfenced("<" + "/" * 200_000)
+    assert time.monotonic() - began < 2
 
 
 async def test_a_file_that_is_no_pdf_too_big_or_too_slow_is_told_not_read(monkeypatch):

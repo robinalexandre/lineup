@@ -27,7 +27,7 @@ from starlette.responses import StreamingResponse
 # What a model is asked through (the Chat Completions, Messages and Responses APIs), and the
 # list of models: a key may open much more (files, batches, an organisation's settings).
 ASKED = frozenset({"/chat/completions", "/messages", "/responses"})
-MODELS = re.compile(r"/models(/[\w.:@-]+){0,3}")
+MODELS = re.compile(r"/models(/(?!\.{1,2}(?:/|$))[\w.:@-]+){0,3}")
 MAX_BODY = 32 * 1024 * 1024
 TIMEOUT = httpx.Timeout(600.0, connect=30.0)
 # The headers providers take a key in: OpenCode's made-up one is dropped, whichever it uses.
