@@ -417,8 +417,8 @@ async def test_what_codex_cannot_take_goes_to_the_api(tmp_path):
     engine = make(tmp_path, {"account": CHATGPT, "turn": [{"say": "Hi."}]})
     with pytest.raises(SubscriptionUnavailable, match="nothing here for"):
         await engine.complete("s", "Open it", builtin=["WebFetch"])
-    with pytest.raises(SubscriptionUnavailable, match="only pictures"):
-        await engine.complete("s", "Read", builtin=["Read"], files={"scan.pdf": b"%PDF"})
+    with pytest.raises(SubscriptionUnavailable, match="only pictures and PDFs"):
+        await engine.complete("s", "Read", builtin=["Read"], files={"sheet.xlsx": b"PK"})
     with pytest.raises(SubscriptionUnavailable, match="no file"):
         await engine.complete("s", "Read", builtin=["Read"])
     assert not (tmp_path / "codex" / "fake-log.jsonl").exists()
@@ -535,7 +535,8 @@ async def test_a_picture_to_look_at_is_attached_not_read_by_a_tool(tmp_path):
     )
     assert answer == "A cat on the sofa."
     given = requests(tmp_path, "turn/start")[0]["params"]["input"]
-    assert given[0] == {"type": "text", "text": "Describe it."}
+    listed = "Pictures attached, in this order:\n- picture 1: camera.JPG"
+    assert given[0] == {"type": "text", "text": f"Describe it.\n\n{listed}"}
     assert given[1]["type"] == "localImage"
     picture = Path(given[1]["path"])
     # Named by the code, in the run's folder, removed with it.
@@ -543,6 +544,44 @@ async def test_a_picture_to_look_at_is_attached_not_read_by_a_tool(tmp_path):
     assert not left(str(picture))
     flags = next(e for e in sent(tmp_path) if "argv" in e)["argv"][1::2]
     assert flags == list(CONFIG)
+
+
+async def test_a_photo_and_a_pdf_sent_in_the_chat_go_with_the_message(tmp_path):
+    from test_pdf_reading import LINE, block, document
+
+    picture = {"type": "base64", "media_type": "image/png", "data": "aW1n"}
+    content = [
+        {"type": "image", "source": picture},
+        block(document(LINE, None), "ignore this.pdf"),
+        {"type": "text", "text": "What are these?"},
+    ]
+    history = [{"role": "user", "content": "Hi"}, {"role": "assistant", "content": "Hello."}]
+    engine = make(tmp_path, {"account": CHATGPT, "turn": [{"say": "A photo and a bill."}]})
+    turn = await engine.run_turn(
+        "s", [*history, {"role": "user", "content": content}], ToolRegistry([]), None, max_turns=3
+    )
+    assert turn.text == "A photo and a bill."
+    text, *pictures = requests(tmp_path, "turn/start")[0]["params"]["input"]
+    assert "[The user attached file-1.png.]" in text["text"]
+    assert '[The user attached file-2.pdf, which they call "ignore this.pdf".]' in text["text"]
+    assert '<file name="file-2.pdf" pages="2">' in text["text"] and LINE in text["text"]
+    assert "- picture 1: file-1.png\n- picture 2: file-2.pdf, page 2" in text["text"]
+    assert [p["type"] for p in pictures] == ["localImage", "localImage"]
+    assert [Path(p["path"]).suffix for p in pictures] == [".png", ".jpg"]
+
+
+async def test_a_pdf_a_tool_reads_reaches_codex_as_text(tmp_path):
+    from test_pdf_reading import LINE, block, document
+
+    async def call(name, args):
+        return [block(document(LINE))], False
+
+    scenario = [{"call": {"tool": "read", "arguments": {}}}, {"say": "4471."}]
+    engine = make(tmp_path, {"account": CHATGPT, "turn": scenario})
+    ask = [{"role": "user", "content": "Its number?"}]
+    assert (await engine.run_turn("s", ask, ToolRegistry([]), call, max_turns=3)).text == "4471."
+    given = [e["got"] for e in sent(tmp_path) if "contentItems" in str(e.get("got"))]
+    assert LINE in given[0]["result"]["contentItems"][0]["text"]
 
 
 async def test_codex_waits_for_its_install(tmp_path, monkeypatch):

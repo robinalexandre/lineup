@@ -39,8 +39,8 @@ from lineup_agent.llm import (
     CUSTOM,
     DEFAULT_ANTHROPIC_MODEL,
     DEFAULT_ANTHROPIC_SEARCH_MODEL,
-    DOCUMENT_PROVIDERS,
     PROVIDERS,
+    SEARCH_APIS,
     WEB_SEARCH_PROVIDERS,
     needs_key,
 )
@@ -1465,8 +1465,8 @@ class Settings(BaseSettings):
     drive_trash_max_total_mb: int = Field(5120, ge=0)
     # Index the text inside the files (PDF, office, text) for search by content.
     drive_content: bool = True
-    # Scanned PDFs: "model" has the model read them (a few per hour, each a paid request;
-    # needs a provider that takes PDFs, anthropic today), "off" lists them by name only.
+    # Scanned PDFs: "model" has the model read them (a few per hour, each a paid request; it
+    # must be a model that sees pictures), "off" lists them by name only.
     drive_ocr: Literal["off", "model"] = "off"
     # Empty: a small Claude model with anthropic.
     drive_ocr_model: str = ""
@@ -1869,9 +1869,7 @@ class Settings(BaseSettings):
 
     @property
     def drive_ocr_enabled(self) -> bool:
-        """Scans are only read where the provider takes a PDF as a document; elsewhere
-        DRIVE_OCR=model falls back to the text layers alone (main logs it)."""
-        return self.drive_ocr == "model" and self.llm_provider in DOCUMENT_PROVIDERS
+        return self.drive_ocr == "model"
 
     @field_validator("llm_provider")
     @classmethod
@@ -2028,10 +2026,13 @@ class Settings(BaseSettings):
             self.web_search_backend = "native" if native else "duckduckgo"
         if not self.web_search_enabled:
             return self
-        if self.web_search_backend == "native" and not native:
+        # A search API of the provider's own (tools/provider_search.py), at its usual address.
+        by_api = self.llm_provider in SEARCH_APIS and self.llm_base_url is None
+        if self.web_search_backend == "native" and not (native or by_api):
+            known = ", ".join(sorted(WEB_SEARCH_PROVIDERS | SEARCH_APIS))
             raise ValueError(
                 f"WEB_SEARCH_BACKEND=native needs a provider with its own search tool "
-                f"({', '.join(sorted(WEB_SEARCH_PROVIDERS))}) or ENGINE={CHATGPT_ENGINE}, "
+                f"({known}, at its usual address) or ENGINE={CHATGPT_ENGINE}, "
                 f"not {self.llm_provider}"
             )
         if self.web_search_backend == "searxng" and not self.web_search_url:

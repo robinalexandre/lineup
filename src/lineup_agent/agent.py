@@ -459,8 +459,18 @@ class Agent:
             if not engine.available:
                 not_ready = getattr(engine, "not_ready", None)
                 raise (not_ready and not_ready()) or SubscriptionUnavailable("the engine is paused")
+            messages, reading = conv.messages, {}
+            # No API to read a file: Claude Code does (Codex takes it by itself).
+            if not brain.api_fallback and (read := getattr(engine, "files_to_read", None)):
+                messages, reading = read(messages)
             turn = await engine.run_turn(
-                system, conv.messages, self._tools, call, max_turns=rounds, progress=progress
+                system,
+                messages,
+                self._tools,
+                call,
+                max_turns=rounds,
+                progress=progress,
+                **reading,
             )
         except SubscriptionUnavailable as exc:
             if called:
@@ -724,8 +734,8 @@ def _add_note(message: dict[str, Any], note: str) -> None:
 
 
 def file_blocks(file: Attachment) -> list[dict[str, Any]]:
-    """Content blocks the model can read: PDFs and images natively (a provider that
-    can't is told so by its client, see llm.to_chat_messages), text and office files as
+    """Content blocks the model can read: PDFs and images natively (a provider that takes
+    no PDF gets its text and its scanned pages, pdf_reading.py), text and office files as
     text, Apple's iWork files as their first page's preview."""
     if file.mimetype == "application/pdf" and len(file.data) <= MAX_PDF_BYTES:
         source = {"type": "base64", "media_type": file.mimetype, "data": _b64(file.data)}

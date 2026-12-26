@@ -120,6 +120,7 @@ HELPERS = frozenset(
         "tools.memory_notes",
         "tools.outside_fetch",
         "tools.place_names",
+        "tools.provider_search",
         "tools.whereabouts",
         "tools.ridexp",
         "tools.tunnel",
@@ -293,6 +294,8 @@ def overview(
         if key not in WATCHER_NEEDS or getattr(registry, WATCHER_NEEDS[key], None) is not None
     ]
     everything = {"domains": [entry(k) for k in order], "watchers": [w for _, w in watchers]}
+    if registry.unavailable:
+        everything["asked_for_but_not_possible_here"] = list(registry.unavailable.values())
     if not wanted:
         return everything
     found = [k for k in order if matching(k)]

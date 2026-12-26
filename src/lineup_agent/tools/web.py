@@ -18,15 +18,18 @@ Two ways to search, chosen by ``WEB_SEARCH_BACKEND``:
   (ENGINE=subscription), Claude Code's own WebSearch first, in a run that only sees the
   query too, and the API's tool for the searches the subscription can't take; on a
   ChatGPT plan (ENGINE=chatgpt-subscription), Codex's hosted web search the same way, and
-  DuckDuckGo's results answered by the API for the searches the plan can't take;
+  DuckDuckGo's results answered by the API for the searches the plan can't take; for a
+  provider of ``llm.SEARCH_APIS``, its search API (tools/provider_search.py), then DuckDuckGo;
 - a search engine (:data:`ENGINES`: DuckDuckGo, a SearXNG instance, Brave, Tavily): our
   code fetches the results and the model the user chose writes the answer from them, so
-  search works with any provider, a local model included.
+  search works with any provider, a local model included. A search the engine refuses goes
+  to the provider's search API when it has one.
 """
 
 from __future__ import annotations
 
 import html
+import logging
 import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Protocol
@@ -36,12 +39,15 @@ import httpx
 
 from lineup_agent.engine import NoApiKey, subscription_first
 from lineup_agent.i18n import strings
-from lineup_agent.llm import LLMClient
+from lineup_agent.llm import LLMClient, LLMError
 from lineup_agent.tools.base import ParkInstead, Tool, ToolContext, ToolError
+from lineup_agent.tools.provider_search import ProviderSearch
 from lineup_agent.tools.web_pages import urls_in
 
 if TYPE_CHECKING:
     from lineup_agent.engines import PlanEngine
+
+log = logging.getLogger(__name__)
 
 MAX_CONTINUATIONS = 3
 # On the subscription: a search, maybe a second one, then the answer.
@@ -277,15 +283,32 @@ def build_engine_web_tools(
     model: str,
     max_results: int = 5,
     language: str = "en",
+    provider: ProviderSearch | None = None,
 ) -> list[Tool]:
-    """Search with an engine; the chosen model answers from the results, and sees only them."""
+    """Search with an engine; the chosen model answers from the results, and sees only them.
+    provider: the search API of the model's provider, for what the engine refuses or doesn't
+    find (DuckDuckGo limits automated searches)."""
 
     async def web_search(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
         query = checked_query(args, ctx)
+        refused: ToolError | None = None
+        answer, results = "", []
         try:
             answer, results = await _answer_from(client, engine, query, model, max_results)
         except NoApiKey as exc:
             raise ToolError(str(exc)) from exc
+        except ToolError as exc:
+            refused = exc
+        if not results and provider is not None:
+            try:
+                answer = await provider.answer(_SYSTEM, query)
+            except LLMError as exc:
+                log.info("The provider's own search could not take it either: %s", exc)
+            else:
+                ctx.offer_urls(urls_in(answer))
+                return {"query": query, "answer": answer}
+        if refused is not None:
+            raise refused
         if not results:
             return {"query": query, "answer": answer}
         # Its sources: addresses the search put forward, having seen nothing of the request.
@@ -328,12 +351,13 @@ def build_web_tools(
     language: str = "en",
     engine: PlanEngine | None = None,
     fallback: SearchEngine | None = None,
+    provider: ProviderSearch | None = None,
 ) -> list[Tool]:
     """Search with the provider's own server-side search tool. engine: the plan, which
     searches first with its own (Claude Code's WebSearch, Codex's hosted web search); the
-    API's search tool takes the searches it can't. fallback: for a plan whose API has no
-    search tool (OpenAI's chat completions), the search engine whose results the API
-    answers from instead."""
+    API's search tool takes the searches it can't. provider: the search API of a provider
+    whose chat has no search tool; fallback: the search engine whose results the model
+    answers from when neither can."""
     location: dict[str, Any] = {"type": "approximate", "timezone": timezone}
     if country:
         location["country"] = country
@@ -363,6 +387,13 @@ def build_web_tools(
         return {"query": query, "answer": answer}
 
     async def on_api(query: str) -> str:
+        if provider is not None:
+            try:
+                return await provider.answer(_SYSTEM, query)
+            except LLMError as exc:
+                if fallback is None:
+                    raise ToolError(str(exc)) from exc
+                log.info("The provider's own search could not run: %s", exc)
         if fallback is not None:
             answer, results = await _answer_from(client, fallback, query, model, 5)
             return "\n".join([answer, *(r.url for r in results[:3])])

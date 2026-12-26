@@ -12,7 +12,8 @@ and ends with a verdict and a memo the code lays out as a PDF for the chat.
 What that run holds is the startup's own documents and the deal's page, so a hostile
 document can only steer searches about it: web fetch opens only addresses already in the
 run (on the subscription, engine.BuiltinGuard holds Claude Code's WebFetch to that and its
-Read to the run's own files), and nothing of the user's is there to carry out. To keep it
+Read to the run's own files; WebRun holds the assistant's own page reader to it, for the
+other models), and nothing of the user's is there to carry out. To keep it
 so, the tool is refused in a request that read private content (emails, files, the
 calendar) or pages of a site the user is logged into other than their platform's
 (``STARTUP_REVIEW_SITES``); it takes only the files the user sent and those downloaded
@@ -44,15 +45,16 @@ from html import escape, unescape
 from pathlib import Path
 from typing import Any
 
-from lineup_agent.conversations import Attachment
+from lineup_agent.conversations import Attachment, Conversation
 from lineup_agent.engine import SubscriptionUnavailable, subscription_first
 from lineup_agent.i18n import strings
 from lineup_agent.llm import LLMClient
 from lineup_agent.office import EXCEL, POWERPOINT, WORD, office_text
+from lineup_agent.pdf_reading import without_pdfs
 from lineup_agent.progress import Run, Tracker
 from lineup_agent.tools.base import ParkInstead, Tool, ToolContext, ToolError
 from lineup_agent.tools.documents import render_pdf
-from lineup_agent.tools.web_pages import is_trusted
+from lineup_agent.tools.web_pages import is_trusted, urls_in
 
 log = logging.getLogger(__name__)
 
@@ -69,6 +71,9 @@ MAX_IMAGES = 90
 MAX_FILE_CHARS = 300_000
 MAX_NOTES_CHARS = 20_000
 MAX_ROUNDS = 12
+# With the assistant's own web tools, each round is only a few searches or pages.
+MAX_OWN_ROUNDS = 60
+MAX_FOUND_CHARS = 30_000
 # The subscription's run: searches, fetches and file reads, then the memo.
 SUBSCRIPTION_TURNS = 60
 # Under what the API takes without streaming (ten minutes).
@@ -83,7 +88,7 @@ COMPARE_POLL_SECONDS = 5.0
 # What a review and a comparison are expected to take until the tracker has timed some.
 REVIEW_SECONDS = 6 * 60
 COMPARISON_SECONDS = 2 * 60
-# The API's server-side tools the analyst uses (Anthropic's API only).
+# The API's server-side tools the analyst uses (Anthropic's API only; OwnWeb elsewhere).
 WEB_SEARCH_TOOL = "web_search_20260209"
 WEB_FETCH_TOOL = "web_fetch_20260209"
 # The memos' origin as files of the conversation: others' words (the startup's documents,
@@ -468,12 +473,110 @@ def _through(platform: str) -> str:
     return f" through {platform}" if platform else ""
 
 
+@dataclass
+class OwnWeb:
+    """The web for an analyst whose provider has no server-side search and fetch: the
+    assistant's own web search and page reader (their handlers), each call in a request of
+    its own that holds nothing. ``read`` never goes through the remote browser, where the
+    user is logged in."""
+
+    search: Callable[[dict[str, Any], ToolContext], Awaitable[Any]]
+    read: Callable[[dict[str, Any], ToolContext], Awaitable[Any]]
+
+
+OWN_SEARCH = {
+    "name": "web_search",
+    "description": "Search the web. Returns a short answer and the addresses it comes from.",
+    "input_schema": {
+        "type": "object",
+        "properties": {"query": {"type": "string"}},
+        "required": ["query"],
+    },
+}
+OWN_FETCH = {
+    "name": "web_fetch",
+    "description": (
+        "Read a web page or a PDF, at an address already given: in the deal's documents, a "
+        "search's answer, or a page read before. Never an address you make up."
+    ),
+    "input_schema": {
+        "type": "object",
+        "properties": {"url": {"type": "string"}},
+        "required": ["url"],
+    },
+}
+
+
+class WebRun:
+    """One run's calls to OwnWeb, held to what the providers' own tools are: so many
+    searches, so many pages, and only addresses the run was given."""
+
+    def __init__(self, web: OwnWeb, given: str, max_searches: int, max_fetches: int) -> None:
+        self._web = web
+        self._known = {u.rstrip("/") for u in urls_in(given)}
+        self._searches, self._fetches = max_searches, max_fetches
+        self.checks = 0
+
+    async def call(self, name: str, args: dict[str, Any]) -> tuple[Any, bool]:
+        try:
+            if name == OWN_SEARCH["name"]:
+                return await self._search(str(args.get("query") or "").strip()), False
+            if name == OWN_FETCH["name"]:
+                return await self._fetch(str(args.get("url") or "").strip()), False
+        except ToolError as exc:
+            return str(exc), True
+        except Exception as exc:
+            log.warning("A review's %s failed: %r", name, exc)
+            return "This call failed: go on without it.", True
+        return "Unknown tool.", True
+
+    async def _search(self, query: str) -> str:
+        if self._searches <= 0:
+            raise ToolError("No searches are left in this run: conclude with what you have.")
+        self._searches -= 1
+        found = await self._web.search({"query": query}, _alone())
+        self.checks += 1
+        # Never an address the query itself carried: the model wrote the query.
+        answer = {k: v for k, v in found.items() if k != "query"} if isinstance(found, dict) else ""
+        self._learn(answer, but=query)
+        return _as_text(found)
+
+    async def _fetch(self, url: str) -> Any:
+        if self._fetches <= 0:
+            raise ToolError("No more pages can be read in this run: conclude with what you have.")
+        if url.rstrip("/") not in self._known:
+            raise ToolError("Only addresses already in this run (documents, searches, pages).")
+        self._fetches -= 1
+        page = await self._web.read({"url": url}, _alone())
+        self.checks += 1
+        if isinstance(page, Attachment):
+            return await without_pdfs(await asyncio.to_thread(file_blocks, [page]))
+        self._learn(page)
+        return _as_text(page)
+
+    def _learn(self, found: Any, but: str = "") -> None:
+        for url in urls_in(_as_text(found)):
+            bare = url.rstrip("/")
+            if bare.partition("://")[2].casefold() not in but.casefold():
+                self._known.add(bare)
+
+
+def _alone() -> ToolContext:
+    return ToolContext(Conversation(id="startup-review"))
+
+
+def _as_text(found: Any) -> str:
+    text = found if isinstance(found, str) else json.dumps(found, ensure_ascii=False, default=str)
+    return text[:MAX_FOUND_CHARS]
+
+
 class StartupReviews:
     """The analyst runs, at most RUNNING_AT_ONCE at a time, each reported when it ends.
-    ``engine``: the subscription, which runs the analyst first (Claude Code's WebSearch,
-    WebFetch and Read on the deal's files); the API (``llm``, Anthropic's for its web
-    tools) takes the runs it can't. ``report`` and ``tracker`` are given once the app
-    knows where its words go (``attach``)."""
+    ``engine``: the user's plan, which runs the analyst first (on Claude's, with Claude Code's
+    WebSearch, WebFetch and Read on the deal's files); the API (``llm``) takes the runs it
+    can't. ``web``: the assistant's own search and page reader, for every model but Claude,
+    whose API and plan bring theirs. ``report`` and ``tracker`` are given once the app knows
+    where its words go (``attach``)."""
 
     def __init__(
         self,
@@ -486,20 +589,27 @@ class StartupReviews:
         max_fetches: int = 20,
         memos: MemoStore | None = None,
         engine: Any = None,
+        web: OwnWeb | None = None,
         report: Reporter | None = None,
         tracker: Tracker | None = None,
     ) -> None:
         self._llm = llm
         self._engine = engine
+        self._web = web
+        self._max_searches = max_searches
         self._max_fetches = max_fetches
         self._model = model
         self.platform = platform
         self.language = language
-        self._tools = [
-            {"type": WEB_SEARCH_TOOL, "name": "web_search", "max_uses": max_searches},
-            {"type": WEB_FETCH_TOOL, "name": "web_fetch", "max_uses": max_fetches},
-            MEMO_TOOL,
-        ]
+        self._tools = (
+            [
+                {"type": WEB_SEARCH_TOOL, "name": "web_search", "max_uses": max_searches},
+                {"type": WEB_FETCH_TOOL, "name": "web_fetch", "max_uses": max_fetches},
+                MEMO_TOOL,
+            ]
+            if web is None
+            else [OWN_SEARCH, OWN_FETCH, MEMO_TOOL]
+        )
         self.memos = memos
         self._report = report
         self._tracker = tracker
@@ -743,18 +853,37 @@ class StartupReviews:
         submit = tools[-1]
         handed: dict[str, Any] = {}
 
+        searches = len(tools) > 1
+        files, text = blocks_as_files(content)
+        web = self._web_run(text) if searches else None
+
         async def call(name: str, args: dict[str, Any]) -> tuple[Any, bool]:
-            if name != submit["name"]:
+            if name == submit["name"]:
+                handed.update(args)
+                return "Received.", False
+            if web is None:
                 return "Unknown tool.", True
-            handed.update(args)
-            return "Received.", False
+            answer = await web.call(name, args)
+            if review is not None:
+                review.checks = web.checks
+            return answer
 
         class Submit:
             def definitions(self) -> list[dict[str, Any]]:
-                return [submit]
+                return tools if web is not None else [submit]
 
-        searches = len(tools) > 1
-        files, text = blocks_as_files(content)
+        if web is not None:
+            await engine.run_turn(
+                system,
+                [{"role": "user", "content": text}],
+                Submit(),
+                call,
+                max_turns=SUBSCRIPTION_TURNS,
+                files=files,
+            )
+            if not handed:
+                raise SubscriptionUnavailable("the run ended without a memo")
+            return handed
         builtin = [*(["WebSearch", "WebFetch"] if searches else []), *(["Read"] if files else [])]
         turn = await engine.run_turn(
             system,
@@ -777,6 +906,11 @@ class StartupReviews:
             raise SubscriptionUnavailable("the run ended without a memo")
         return handed
 
+    def _web_run(self, given: str) -> WebRun | None:
+        if self._web is None:
+            return None
+        return WebRun(self._web, given, self._max_searches, self._max_fetches)
+
     async def _ask_api(
         self,
         system: str,
@@ -785,9 +919,14 @@ class StartupReviews:
         review: Review | None = None,
     ) -> dict[str, Any]:
         submit = tools[-1]["name"]
+        web = None
+        if self._web is not None:
+            # Once, rather than at each round by the client.
+            content = await without_pdfs(content)
+            web = self._web_run("\n".join(b["text"] for b in content if b["type"] == "text"))
         messages: list[dict[str, Any]] = [{"role": "user", "content": content}]
         nudged = False
-        for _ in range(MAX_ROUNDS):
+        for _ in range(MAX_ROUNDS if web is None else MAX_OWN_ROUNDS):
             response = await self._llm.create(
                 model=self._model,
                 max_tokens=MAX_TOKENS,
@@ -813,6 +952,22 @@ class StartupReviews:
             messages.append({"role": "assistant", "content": blocks})
             if response.stop_reason == "pause_turn":
                 continue  # a long search was paused: sent back as is, it goes on
+            calls = [b for b in blocks if b.get("type") == "tool_use"]
+            if web is not None and calls:
+                results = []
+                for block in calls:
+                    found, failed = await web.call(block["name"], block.get("input") or {})
+                    result = {
+                        "type": "tool_result",
+                        "tool_use_id": block["id"],
+                        "content": found,
+                        **({"is_error": True} if failed else {}),
+                    }
+                    results.append(result)
+                if review is not None:
+                    review.checks = web.checks
+                messages.append({"role": "user", "content": results})
+                continue
             if nudged:
                 break
             messages.append({"role": "user", "content": NUDGE.format(tool=submit)})

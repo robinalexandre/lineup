@@ -77,6 +77,28 @@ async def settled(runs):
     raise AssertionError("the run never ended")
 
 
+async def test_without_an_api_key_the_plan_runs_it(logged_in, ctx):
+    from lineup_agent.engine import EngineTurn, NoApi
+
+    class Plan:
+        available = True
+
+        async def run_turn(self, system, messages, offered, call, *, max_turns):
+            assert SITE.split("/")[2] in system and offered.get("browser_open") is not None
+            content, failed = await call("browser_open", {"url": SITE})
+            assert not failed, content
+            return EngineTurn("All invoices are there.")
+
+    for engine, status in ((Plan(), "done"), (None, "failed")):
+        reports = Reports()
+        runs = BrowserRuns(logged_in, NoApi(), "", max_steps=5, report=reports, engine=engine)
+        read_site(ctx, logged_in)
+        runs.start(runs.site_of(SITE), "Check my invoices", ctx)
+        await settled(runs)
+        assert reports.runs[0].status == status
+    assert "no API key is set" in reports.runs[0].error
+
+
 async def test_a_run_works_in_its_own_tab_keeps_the_files_and_reports(logged_in, ctx, tmp_path):
     invoice = base64.b64encode(b"%PDF-1.7 march").decode()
     runs, reports = runs_of(

@@ -613,6 +613,38 @@ async def test_a_plain_model_call_goes_to_the_plan_first_and_anything_else_to_th
         assert (await SubscriptionFirst(engine, api).create(**plain)).content[0]["text"] == "api"
 
 
+async def test_without_an_api_key_the_plan_looks_at_the_files_of_a_model_call():
+    from lineup_agent.engine import NoApi, NoApiKey, SubscriptionFirst
+
+    image = {"type": "base64", "media_type": "image/jpeg", "data": "aW1n"}
+    content = [{"type": "image", "source": image}, {"type": "text", "text": "What is it?"}]
+    ask = dict(model="m", system="s", messages=[{"role": "user", "content": content}])
+    plan = Plan("A cat.")
+    answer = await SubscriptionFirst(plan, NoApi()).create(**ask)
+    assert answer.content[0]["text"] == "A cat."
+    ((_, text, given),) = plan.asked
+    assert text == "[The user attached file-1.jpg.]\nWhat is it?"
+    assert given["files"] == {"file-1.jpg": b"img"} and given["builtin"] == ["Read"]
+    with pytest.raises(NoApiKey):
+        await SubscriptionFirst(plan, NoApi()).create(**ask, tools=[{"name": "look"}])
+
+
+async def test_claude_code_reads_the_files_of_a_turn_when_no_api_can():
+    from test_agent import guarded_registry, make_agent
+
+    from lineup_agent.conversations import Attachment, Conversation
+    from lineup_agent.engine import NoApi
+
+    sdk = FakeSdk([init(), AssistantMessage([TextBlock("Contract 4471.")]), ResultMessage()])
+    agent = make_agent(NoApi(), guarded_registry(), engine=engine(sdk), api_fallback=False)
+    conv = Conversation(id="f")
+    scan = Attachment("scan.pdf", "application/pdf", b"%PDF-1.4")
+    reply = await agent.ask(conv, "Read this", files=[scan])
+    assert reply.text == "Contract 4471."
+    assert sdk.options.tools == ["Read"] and "file-1.pdf" in sdk.prompts[0]
+    assert conv.messages[0]["content"] == "Read this\n\n[Files sent and read: scan.pdf]"
+
+
 async def test_without_an_api_key_what_the_plan_cannot_take_fails_with_the_reason():
     from lineup_agent.engine import NoApi, NoApiKey, SubscriptionFirst
     from lineup_agent.llm import LLMError

@@ -27,6 +27,9 @@ dependencies = [
     # the text of the PDFs in a drive (drive_content.py).
     "pillow>=10",
     "pypdf>=6.0",
+    # The PDFs sent to a model that takes none (pdf_reading.py): their text, their scanned
+    # pages as pictures. One wheel of some 4 MB, BSD-3-Clause and Apache-2.0, no system library.
+    "pypdfium2>=5",
     "dnspython>=2.6",
     # The WhatsApp chat (whatsapp.py): poll votes and reactions come over WAHA's socket.
     "websockets>=13",

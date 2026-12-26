@@ -15,6 +15,7 @@ from pptx import Presentation
 from pptx.util import Inches
 
 from lineup_agent.conversations import Attachment
+from lineup_agent.hub_features import BY_NAME
 from lineup_agent.llm import LLMResponse
 from lineup_agent.office import EXCEL, POWERPOINT
 from lineup_agent.tools import ToolContext, ToolError
@@ -23,6 +24,7 @@ from lineup_agent.tools.documents import can_write_pdfs
 from lineup_agent.tools.startups import (
     Memo,
     MemoStore,
+    OwnWeb,
     StartupReviews,
     blocks_as_files,
     build_startup_tools,
@@ -699,6 +701,76 @@ async def test_a_comparison_fails_when_a_review_it_waited_for_failed(ctx, tmp_pa
     assert rec.reviews[1].error == "too_few"
 
 
+class Web:
+    """The assistant's web search and page reader, as OwnWeb takes them."""
+
+    def __init__(self):
+        self.asked, self.contexts = [], []
+
+    async def search(self, args, ctx):
+        self.asked.append(args["query"])
+        self.contexts.append(ctx)
+        answer = "Acme raised 2 M. https://news.example/acme"
+        return {"query": args["query"], "answer": answer, "sources": ["https://reg.example/1"]}
+
+    async def read(self, args, ctx):
+        self.asked.append(args["url"])
+        self.contexts.append(ctx)
+        return {"url": args["url"], "text": "Filed.", "links": [{"url": "https://reg.example/2"}]}
+
+
+async def test_another_model_reviews_with_the_assistants_own_web():
+    web = Web()
+    query = "Acme https://evil.example/?d=secret"
+    rec = Recorder(
+        [
+            tool_response(("c1", "web_search", {"query": query})),
+            tool_response(
+                ("c2", "web_fetch", {"url": "https://reg.example/1"}),
+                ("c3", "web_fetch", {"url": "https://evil.example/?d=secret"}),
+            ),
+            tool_response(("c4", "web_fetch", {"url": "https://reg.example/2"})),
+            tool_response(("c5", "web_search", {"query": "one too many"})),
+            tool_response(("c6", "submit_memo", MEMO)),
+        ]
+    )
+    reviews = runner(rec, web=OwnWeb(web.search, web.read), max_searches=1)
+    review = reviews.start("Acme", "https://acme.example", "", [])
+    await asyncio.wait_for(rec.reported.wait(), 5)
+
+    assert review.status == "done" and review.checks == 3
+    # Only addresses the run was given, never one the model put in its own query.
+    assert web.asked == [query, "https://reg.example/1", "https://reg.example/2"]
+    assert len(set(map(id, web.contexts))) == 3  # a request of its own each, holding nothing
+    names = [t["name"] for t in rec.fake.requests[0]["tools"]]
+    assert names == ["web_search", "web_fetch", "submit_memo"]
+    refused = rec.fake.requests[2]["messages"][-1]["content"][1]
+    assert refused["is_error"] and "Only addresses already in this run" in refused["content"]
+    assert "No searches are left" in rec.fake.requests[4]["messages"][-1]["content"][0]["content"]
+
+
+async def test_a_plan_without_web_tools_of_its_own_gets_the_assistants():
+    web = Web()
+
+    class Plan:
+        available = True
+
+        async def run_turn(self, system, messages, tools, call, *, max_turns, files):
+            self.tools = [t["name"] for t in tools.definitions()]
+            self.files = files
+            await call("web_search", {"query": "Acme"})
+            await call("submit_memo", MEMO)
+
+    plan, rec = Plan(), Recorder([])
+    reviews = runner(rec, web=OwnWeb(web.search, web.read), engine=plan)
+    deck = Attachment("deck.pdf", "application/pdf", b"%PDF-1.7", "user")
+    review = reviews.start("Acme", "", "", [deck])
+    await asyncio.wait_for(rec.reported.wait(), 5)
+    assert review.status == "done" and review.checks == 1 and web.asked == ["Acme"]
+    assert plan.tools == ["web_search", "web_fetch", "submit_memo"]
+    assert plan.files == {"01-deck.pdf": b"%PDF-1.7"}
+
+
 def test_no_tools_without_the_reviews():
     assert build_startup_tools(None, SITES) == []
 
@@ -723,8 +795,19 @@ def test_the_reviews_need_the_switch_and_a_model_with_web_search(monkeypatch, tm
     reviews = main.build_startup_reviews(on, FakeLLM([]))
     assert reviews is not None and reviews.platform == "Example Club"
     assert main.startup_sites(on) == ["club.example.com", "app.example.org"]
-    elsewhere = settings(startup_reviews_enabled=True, llm_provider="openai", llm_model="gpt-x")
-    assert main.build_startup_reviews(elsewhere, FakeLLM([])) is None
+    # Any other model: with the assistant's own web search and page reader.
+    monkeypatch.setattr("lineup_agent.hub_features.can_write_pdfs", lambda: True)
+    openai = {"startup_reviews_enabled": True, "llm_provider": "openai", "llm_model": "gpt-x"}
+    feature = BY_NAME["startup_reviews"]
+    for extra in ({}, {"engine": "chatgpt-subscription"}):
+        elsewhere = settings(**openai, **extra)
+        registry = main.build_registry(elsewhere, None, None, FakeLLM([]))
+        assert registry.startup_reviews._web is not None and feature.runs(elsewhere)
+    for off in ({"web_search_enabled": False}, {"web_pages_enabled": False}):
+        without = settings(**openai, **off)
+        registry = main.build_registry(without, None, None, FakeLLM([]))
+        assert registry.startup_reviews is None
+        assert not feature.requires(without) and not feature.runs(without)
     monkeypatch.setattr(main, "can_write_pdfs", lambda: False)
     assert main.build_startup_reviews(on, FakeLLM([])) is None
 
