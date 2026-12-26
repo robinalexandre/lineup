@@ -5,14 +5,24 @@
  */
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useId } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import { Link } from 'react-router';
+import { isHubError } from '../../api/errors';
 import { hub } from '../../api/hub';
-import { chooseSessionNotes, sessionNotesKey, sessionNotesQuery, type NotesChoice, type NotesComputer, type SessionNotes } from '../../api/kb';
+import {
+  chooseSessionNotes,
+  runSessionNotes,
+  sessionNotesKey,
+  sessionNotesQuery,
+  type NotesChange,
+  type NotesChoice,
+  type NotesComputer,
+  type SessionNotes,
+} from '../../api/kb';
 import { paths } from '../../app/links';
 import { offers } from '../../shared/assistant';
 import { useToast } from '../../shared/toast';
-import { AssistantProblem, SwitchRow } from '../settings/AssistantParts';
+import { AssistantProblem, NumberRow, SwitchRow } from '../settings/AssistantParts';
 import { DOCS } from '../settings/featureList';
 import { longDay } from './model';
 import { sessionNotesCopy as copy } from './sessionNotesCopy';
@@ -26,11 +36,18 @@ export function SessionNotesPanel() {
   const toast = useToast();
   const title = useId();
   const choose = useMutation({
-    mutationFn: (change: { computers?: Record<string, NotesChoice>; professional?: boolean }) => chooseSessionNotes(hub, change),
+    mutationFn: (change: NotesChange) => chooseSessionNotes(hub, change),
     onSuccess: (after) => client.setQueryData(sessionNotesKey, after),
     onError: () => toast.show({ text: copy.saveFailed }),
   });
   const notes = query.data;
+  const running = notes?.running === true;
+  const wasRunning = useRef(false);
+  const failed = Boolean(notes?.error);
+  useEffect(() => {
+    if (wasRunning.current && !running && !failed) toast.show({ text: copy.finished });
+    wasRunning.current = running;
+  }, [running, failed, toast]);
   if (!notes) return null;
   return (
     <section className="kpanel__section" aria-labelledby={title}>
@@ -44,15 +61,87 @@ export function SessionNotesPanel() {
           {notes.computers.map((computer) => (
             <ComputerRow key={computer.machine} computer={computer} onChoose={(choice) => choose.mutate({ computers: { [computer.machine]: choice } })} />
           ))}
-          {notes.professional.include || notes.professional.left_out > 0 ? (
-            <>
-              <SwitchRow label={copy.professional} checked={notes.professional.include} onChange={(professional) => choose.mutate({ professional })} />
-              <p className="kpanel__note t-caption">{copy.professionalHint(notes.professional.left_out)}</p>
-            </>
-          ) : null}
+          <SwitchRow label={copy.professional} checked={notes.professional.include} onChange={(professional) => choose.mutate({ professional })} />
+          <p className="kpanel__note t-caption">
+            {notes.professional.include ? copy.professionalOn : copy.professionalHint(notes.professional.left_out)}
+          </p>
+          {notes.limits ? <Limits limits={notes.limits} onChange={(limits) => choose.mutate({ limits })} /> : null}
+          {notes.running === undefined ? null : <RunNow running={running} />}
         </>
       ) : null}
     </section>
+  );
+}
+
+function Limits({
+  limits,
+  onChange,
+}: {
+  limits: NonNullable<SessionNotes['limits']>;
+  onChange: (limits: NonNullable<NotesChange['limits']>) => void;
+}) {
+  const time = useId();
+  const { at, calls, days_back: days } = limits;
+  const changed = [at, calls, days].some((limit) => limit !== undefined && limit.value !== limit.default);
+  return (
+    <>
+      <h3 className="kfilters__legend">{copy.limits}</h3>
+      {at ? (
+        <div className="form-row">
+          <label htmlFor={time}>{copy.hour}</label>
+          {/* Saved once left: each key typed changes the value. */}
+          <input
+            key={at.value}
+            id={time}
+            type="time"
+            className="assistant__select"
+            defaultValue={at.value}
+            onBlur={(event) => {
+              const chosen = event.target.value;
+              if (!chosen) event.target.value = at.value;
+              else if (chosen !== at.value) onChange({ at: chosen });
+            }}
+          />
+        </div>
+      ) : null}
+      {days ? (
+        <NumberRow label={copy.daysBack} value={days.value} min={days.min} max={days.max} format={copy.days} onChange={(n) => onChange({ days_back: n })} />
+      ) : null}
+      {calls ? (
+        <>
+          <NumberRow label={copy.calls} value={calls.value} min={calls.min} max={calls.max} format={String} onChange={(n) => onChange({ calls: n })} />
+          <p className="kpanel__note t-caption">{copy.callsHint}</p>
+        </>
+      ) : null}
+      {changed ? (
+        <button type="button" className="button button--plain" onClick={() => onChange({ at: null, calls: null, days_back: null })}>
+          {copy.reset}
+        </button>
+      ) : null}
+    </>
+  );
+}
+
+function RunNow({ running }: { running: boolean }) {
+  const client = useQueryClient();
+  const toast = useToast();
+  const run = useMutation({
+    mutationFn: () => runSessionNotes(hub),
+    onSuccess: (after) => client.setQueryData(sessionNotesKey, after),
+    onError: (error) => {
+      if (!isHubError(error) || error.body?.code !== 'already_running') toast.show({ text: copy.runFailed });
+      void client.invalidateQueries({ queryKey: sessionNotesKey });
+    },
+  });
+  return (
+    <>
+      <button type="button" className="button" disabled={running || run.isPending} onClick={() => run.mutate()}>
+        {running ? copy.running : copy.runNow}
+      </button>
+      <p className="kpanel__note t-caption" role="status">
+        {running ? copy.runningHint : copy.runHint}
+      </p>
+    </>
   );
 }
 

@@ -167,6 +167,51 @@ final class KnowledgeStore {
         return true
     }
 
+    /// The limits as the user is moving them, shown at once and sent when they settle.
+    private(set) var movedLimits = KBSessionNotesChoice.LimitValues()
+    private var limitsSend: Task<Void, Never>?
+
+    /// A stepper held down or a wheel turning is one change for the hub. Kept by the store, so
+    /// a screen left at once does not lose it. `failed`: the hub did not take them.
+    func moveLimits(_ change: KBSessionNotesChoice.LimitValues, failed: @escaping @MainActor () -> Void) {
+        movedLimits = movedLimits.merging(change)
+        limitsSend?.cancel()
+        limitsSend = Task {
+            try? await Task.sleep(for: .milliseconds(700))
+            guard !Task.isCancelled else { return }
+            let saved = await chooseSessionNotes(KBSessionNotesChoice(limits: .set(movedLimits)))
+            // Moved again meanwhile: the next send carries these too.
+            guard !Task.isCancelled else { return }
+            movedLimits = .init()
+            if !saved { failed() }
+        }
+    }
+
+    func resetLimits() async -> Bool {
+        limitsSend?.cancel()
+        movedLimits = .init()
+        return await chooseSessionNotes(KBSessionNotesChoice(limits: .defaults))
+    }
+
+    /// False when the hub refused. One already running is not a refusal: it is shown running.
+    func runSessionNotes() async -> Bool {
+        do throws(APIError) {
+            sessionNotes = try await repository.client.send(Routes.Knowledge.runSessionNotes())
+            return true
+        } catch {
+            await loadSessionNotes()
+            return sessionNotes?.running == true
+        }
+    }
+
+    /// Reads where the notes stand until the run under way is over.
+    func followSessionNotes() async {
+        while sessionNotes?.running == true {
+            do { try await Task.sleep(for: .seconds(3)) } catch { return }
+            await loadSessionNotes()
+        }
+    }
+
     /// Pull to refresh and ⌘R: ask the hub to read kb again, then reload.
     func requestRefresh() async {
         _ = try? await repository.client.send(Routes.refresh([.kb]))

@@ -3814,6 +3814,64 @@
         }
       }
     },
+    "knowledge.session_notes.calls" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Model calls per run"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Llamadas al modelo por pasada"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appels au modèle par passage"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每次运行的模型调用数"
+          }
+        }
+      }
+    },
+    "knowledge.session_notes.calls.hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "More calls read more sessions in a run, and use more of your plan or API key. What does not fit waits for the next run."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Con más llamadas se leen más sesiones por pasada, y se gasta más de tu plan o de tu clave de API. Lo que no cabe espera a la pasada siguiente."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plus d’appels lisent plus de sessions par passage, et consomment plus de ton forfait ou de ta clé API. Ce qui ne tient pas attend le passage suivant."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "调用越多，每次读取的会话越多，也会消耗更多套餐额度或 API 密钥用量。放不下的留到下次运行。"
+          }
+        }
+      }
+    },
     "knowledge.session_notes.computer" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3843,6 +3901,35 @@
         }
       }
     },
+    "knowledge.session_notes.days_back" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Days to look back"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Días hacia atrás"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jours relus en arrière"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回溯天数"
+          }
+        }
+      }
+    },
     "knowledge.session_notes.failed %@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3868,6 +3955,64 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "上次运行未完成：%@"
+          }
+        }
+      }
+    },
+    "knowledge.session_notes.finished" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reading done."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lectura terminada."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lecture terminée."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "读取完成。"
+          }
+        }
+      }
+    },
+    "knowledge.session_notes.hour" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Time"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hora"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Heure"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "时间"
           }
         }
       }
@@ -3955,6 +4100,64 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "最近读到：%@"
+          }
+        }
+      }
+    },
+    "knowledge.session_notes.left_out %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pro sessions left out: %lld"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sesiones Pro apartadas: %lld"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sessions Pro laissées de côté : %lld"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已跳过的工作会话：%lld"
+          }
+        }
+      }
+    },
+    "knowledge.session_notes.limits" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Limits of these notes"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Límites de estas notas"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Limites de ces fiches"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这些笔记的限制"
           }
         }
       }
@@ -4139,25 +4342,228 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The content of Pro sessions would go to your model and to your notes, marked Pro."
+            "value" : "Once on, your background model reads your Pro sessions and writes their notes, marked Pro; those left out are read at the next run."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "El contenido de las sesiones Pro iría a tu modelo y a tus notas, marcadas como Pro."
+            "value" : "Al activarlo, tu modelo en segundo plano lee tus sesiones Pro y escribe sus notas, marcadas como Pro; las apartadas se leen en la próxima pasada."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le contenu des sessions Pro irait à ton modèle et dans tes fiches, marquées Pro."
+            "value" : "Activé, ton modèle d’arrière-plan lit tes sessions Pro et écrit leurs fiches, marquées Pro. Celles laissées de côté sont lues au prochain passage."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "工作会话的内容会发送给你的模型，并写入标为工作的笔记。"
+            "value" : "开启后，后台模型会读取你的工作会话，并编写标为工作的笔记；已跳过的会在下次运行时读取。"
+          }
+        }
+      }
+    },
+    "knowledge.session_notes.professional.on" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your background model reads your Pro sessions and writes their notes, marked Pro."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu modelo en segundo plano lee tus sesiones Pro y escribe sus notas, marcadas como Pro."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ton modèle d’arrière-plan lit tes sessions Pro et écrit leurs fiches, marquées Pro."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "后台模型会读取你的工作会话，并编写标为工作的笔记。"
+          }
+        }
+      }
+    },
+    "knowledge.session_notes.reset" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back to the defaults"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Volver a los valores por defecto"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Revenir aux valeurs par défaut"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "恢复默认值"
+          }
+        }
+      }
+    },
+    "knowledge.session_notes.run" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Read now"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leer ahora"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lire maintenant"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "立即读取"
+          }
+        }
+      }
+    },
+    "knowledge.session_notes.run.failed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The reading could not start."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo iniciar la lectura."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La lecture n’a pas pu commencer."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法开始读取。"
+          }
+        }
+      }
+    },
+    "knowledge.session_notes.run.hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Without waiting for tomorrow morning, with as many calls as a morning."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin esperar a mañana por la mañana, con tantas llamadas como una mañana."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sans attendre demain matin, avec autant d’appels qu’un matin."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不必等到明天早上，调用数与早上的运行相同。"
+          }
+        }
+      }
+    },
+    "knowledge.session_notes.running" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reading…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leyendo…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lecture en cours…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在读取…"
+          }
+        }
+      }
+    },
+    "knowledge.session_notes.running.hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You can leave this screen: the server goes on reading."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Puedes salir de esta pantalla: el servidor sigue leyendo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu peux quitter cet écran : la lecture continue sur le serveur."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你可以离开此页面：服务器会继续读取。"
           }
         }
       }

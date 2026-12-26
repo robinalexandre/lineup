@@ -1147,6 +1147,10 @@ public enum Routes {
         public static func chooseSessionNotes(_ choice: KBSessionNotesChoice) -> Endpoint<KBSessionNotes> {
             .send(.put, "/kb/session-notes", body: choice)
         }
+
+        /// Asks for a run now, on a hub whose answer says `running`. `409 already_running` or
+        /// `not_on`; the answer comes at once, not when the run is over.
+        public static func runSessionNotes() -> Endpoint<KBSessionNotes> { .send(.post, "/kb/session-notes/run") }
     }
 }
 

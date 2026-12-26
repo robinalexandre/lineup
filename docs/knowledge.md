@@ -75,11 +75,18 @@ server writes the notes itself, with nothing to install on the computers:
 - **Each morning**, after 05:00 (`KB_SESSION_NOTES_AT`, your time zone), it reads the sessions of
   each finished day it has not read yet, up to a week back, so a server that was off catches
   up. A session that arrives late is read the next morning. Nothing is read twice.
+- **Limits you can change** in the Knowledge screen: the time (it then wins over
+  `KB_SESSION_NOTES_AT`), the days it looks back (1 to 30) and the model calls of a run (2 to
+  100). They count from the next run. "Back to the defaults" returns to the server's own.
+- **Read now**, in the same place, does not wait for the morning: after raising the calls or
+  letting professional sessions in, for instance. It does the morning's work once, with as many
+  calls again; what fails or does not fit waits for the morning, or for the next tap.
 - **Whatever the agent**: Claude Code, Codex, Cursor, Gemini CLI, GitHub Copilot or OpenCode,
   read by the background model you chose in Lineup ([models.md](models.md)), whoever its
   provider is.
 - **What it costs**: a full day of work is a few calls, and a morning makes ten answered calls at
-  most; the rest waits for the next. Each call carries the list of your notes and up to 90,000
+  most unless you change that; the rest waits for the next. More calls use more of your plan or
+  API key. With very few, a long session is cut in its middle to fit. Each call carries the list of your notes and up to 90,000
   characters in all; once that list passes 60,000 characters (some 700 notes), a call grows
   with it and holds 30,000 characters of sessions, so the same day takes more calls.
 - **What is kept**: a decision and its reasons, a lasting fact, a rule you stated, a lesson that
@@ -97,8 +104,9 @@ server writes the notes itself, with nothing to install on the computers:
 - **Professional sessions are left out** (the Pro rules of [hub.md](hub.md): a kind, a host, a
   repository, a computer), judged on all the session ever said, once and for all when it is
   Pro: their content would go to your model and to your notes. A switch
-  in the Knowledge screen lets them in; their notes are then marked `space: pro`, and nothing
-  of them goes to a personal note.
+  in the Knowledge screen lets them in, those left out in the days looked back included, from the
+  next run; the background model then reads them, their notes are marked `space: pro`, and
+  nothing of them goes to a personal note.
 - **They go** where the chat's pictures go ([below](#pictures-you-send-the-assistant)): the
   server's notes, the shared folder or a private repository.
 - **A computer that already writes its own notes is left to it**, so nothing is done twice. Its
