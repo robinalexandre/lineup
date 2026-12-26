@@ -288,6 +288,8 @@ def installer(tmp_path, monkeypatch):
     monkeypatch.setattr(module, "download", download)
     monkeypatch.setattr(module, "request", hub)
     monkeypatch.setattr(module.subprocess, "call", call)
+    monkeypatch.setattr(module, "claude_here", lambda: True)
+    monkeypatch.setattr(module, "other_agents", list)
     module.calls = calls
     module.hub = hub
     module.home = tmp_path / "claude" / "session-upload"
@@ -329,6 +331,83 @@ def test_sending_only_leaves_the_runner_alone(installer):
     assert installer.main(["CODE", "--url", URL, "--no-statusline"]) == 0
     scripts = {call[0] for call in installer.calls}
     assert "session_remote.py" not in scripts and "statusline.py" not in scripts
+
+
+def test_a_computer_with_codex_only_gets_nothing_of_claude_code_s(installer, monkeypatch, capsys):
+    monkeypatch.setattr(installer, "claude_here", lambda: False)
+    monkeypatch.setattr(installer, "other_agents", lambda: ["Codex"])
+    installer.hub.claims["CODE"] = {"machine": "mac", "uploader_code": "UP12", "runner_code": None}
+    assert installer.main(["CODE", "--url", URL]) == 0
+    assert [call[:2] for call in installer.calls] == [
+        ["session_upload.py", "pair"],
+        ["session_upload.py", "backfill"],
+        ["session_remote.py", "service"],
+        ["session_upload.py", "status"],
+    ]
+    out = capsys.readouterr().out
+    assert "found here: Codex" in out and "cannot drive anything here" in out
+    assert "Claude Code (" not in out and "run this line again" in out
+
+
+def test_codex_s_hook_comes_with_the_runner_only(installer, monkeypatch):
+    monkeypatch.setattr(installer, "other_agents", lambda: ["Codex", "Gemini CLI"])
+    paired(installer, "token", "runner-token")
+    assert installer.main(["--url", URL]) == 0
+    hook = ["session_remote.py", "codex-hook", "install", "--if-present"]
+    service = ["session_remote.py", "service", "install"]
+    assert installer.calls.index(hook) < installer.calls.index(service)
+    installer.calls.clear()
+    (installer.home / "runner-token").unlink()
+    assert installer.main(["--url", URL]) == 0
+    assert service in installer.calls and hook not in installer.calls
+
+
+def test_a_background_program_that_does_not_start_stops_nothing(installer, monkeypatch, capsys):
+    monkeypatch.setattr(installer, "other_agents", lambda: ["Codex"])
+    paired(installer, "token")
+    monkeypatch.setattr(
+        installer.subprocess, "call", lambda c: int(c[3:] == ["service", "install"])
+    )
+    assert installer.main(["--url", URL]) == 0
+    assert "sent only when you run" in capsys.readouterr().out
+
+
+def test_what_is_here_is_told_from_what_each_agent_leaves(tmp_path, monkeypatch):
+    spec = importlib.util.spec_from_file_location("lineup_install4", CLIENTS / "install.py")
+    fresh = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(fresh)
+    for name in ("CLAUDE_CONFIG_DIR", "CODEX_HOME", "COPILOT_HOME", "GEMINI_CLI_HOME"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.delenv("XDG_DATA_HOME", raising=False)
+    monkeypatch.setattr(fresh.Path, "home", lambda: tmp_path)
+    monkeypatch.setattr(fresh.shutil, "which", lambda name: None)
+    # Our own scripts in Claude Code's folder do not make a Claude Code.
+    (tmp_path / ".claude" / "hooks").mkdir(parents=True)
+    (tmp_path / ".claude" / "session-upload").mkdir()
+    assert not fresh.claude_here() and fresh.other_agents() == []
+    (tmp_path / ".claude" / "projects").mkdir()
+    (tmp_path / ".cursor" / "projects").mkdir(parents=True)
+    assert fresh.claude_here() and fresh.other_agents() == ["Cursor"]
+    monkeypatch.setattr(fresh.shutil, "which", lambda name: name == "codex" or None)
+    assert fresh.other_agents() == ["Codex", "Cursor"]
+
+
+def test_uninstall_takes_out_what_was_added_and_keeps_the_pairing(installer, capsys):
+    paired(installer, "token", "runner-token")
+    hooks = installer.home.parent / "hooks"
+    for name in SCRIPTS:
+        installer.download(URL, name, hooks / name)
+    (hooks / "mine.sh").write_text("mine")
+    assert installer.main(["--uninstall", "--url", URL]) == 0
+    assert installer.calls == [
+        ["session_remote.py", "service", "uninstall"],
+        ["session_remote.py", "codex-hook", "uninstall", "--if-present"],
+        ["session_upload.py", "hooks", "uninstall"],
+        ["statusline.py", "uninstall"],
+    ]
+    assert [p.name for p in hooks.iterdir()] == ["mine.sh"] and installer.hub.asked == []
+    assert (installer.home / "token").exists()
+    assert str(installer.home) in capsys.readouterr().out
 
 
 def test_run_again_it_pairs_nothing_twice_and_updates(installer):

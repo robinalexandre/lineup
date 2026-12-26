@@ -249,8 +249,95 @@ def hook_input(thread: str = THREAD, tool: str = "Bash", **extra: Any) -> io.Str
 
 def test_the_codex_hook_leaves_a_thread_it_does_not_run_to_codex(paired, monkeypatch):
     monkeypatch.setattr(sr, "CODEX_WAIT_STATE", 0.0)
+    monkeypatch.setenv("LINEUP_RUNNER", "1")
+    monkeypatch.setattr(sr, "tell_terminal_waits", lambda *args: pytest.fail("not a terminal"))
     assert sr.codex_permission(paired, hook_input()) is None
     assert sr.codex_permission(paired, hook_input("not-a-thread")) is None
+
+
+def test_a_codex_session_in_a_terminal_is_said_to_wait_and_never_held(
+    paired, hub, monkeypatch, tmp_path
+):
+    monkeypatch.delenv("LINEUP_RUNNER", raising=False)
+    monkeypatch.setattr(sr, "CODEX_WAIT_STATE", 60.0)
+    started = []
+
+    class Process:
+        def __init__(self, argv, **options):
+            started.append(argv)
+            self.stdin = (tmp_path / "event.json").open("wb")
+
+    monkeypatch.setattr(sr.subprocess, "Popen", Process)
+    # Codex asks in the terminal at once: no answer, no wait for a run that is not there.
+    assert sr.codex_permission(paired, hook_input()) is None
+    assert started[0][-2:] == ["live", "--hook"] and hub.prompts == {}
+    event = json.loads((tmp_path / "event.json").read_text())
+    assert event == {
+        "hook_event_name": "PermissionRequest",
+        "session_id": THREAD,
+        "tool_name": "Bash",
+        "cwd": "/Users/sam/dev/widgets",
+    }, "never the command"
+    su.remember_codex_id(paired.paths, NEW, THREAD)
+    sr.codex_permission(paired, hook_input())
+    assert json.loads((tmp_path / "event.json").read_text())["session_id"] == NEW
+
+
+def test_the_installer_adds_the_codex_hook_only_where_codex_is(codex_files, monkeypatch, capsys):
+    hooks = codex_files.paths.codex / "hooks.json"
+    monkeypatch.setattr(sr, "installed", lambda program: False)
+    assert sr.main(["codex-hook", "install", "--if-present"], codex_files) == 0
+    assert capsys.readouterr().out == "" and not hooks.exists()
+    monkeypatch.setattr(sr, "installed", lambda program: True)
+    sr.main(["codex-hook", "install", "--if-present"], codex_files)
+    assert "trust the Lineup hook" in capsys.readouterr().out
+    # Codex trusts a hook as it is written: an update leaves the file alone.
+    before = hooks.stat().st_mtime_ns
+    sr.main(["codex-hook", "install", "--if-present"], codex_files)
+    assert hooks.stat().st_mtime_ns == before
+    # The installer's own uninstall is no choice of the user's; one by hand is, and stays.
+    sr.main(["codex-hook", "uninstall", "--if-present"], codex_files)
+    assert not hooks.exists(), "a file that held nothing else goes with it"
+    sr.main(["codex-hook", "install", "--if-present"], codex_files)
+    assert hooks.exists()
+    sr.main(["codex-hook", "uninstall"], codex_files)
+    sr.main(["codex-hook", "install", "--if-present"], codex_files)
+    assert not hooks.exists() and "left so" in capsys.readouterr().out
+    sr.main(["codex-hook", "install"], codex_files)
+    assert hooks.exists()
+
+
+def test_the_runner_knows_the_sessions_it_drove(paired):
+    found = runner(paired)
+    assert not found.drives(SESSION, 1000.0)
+    found.ended[SESSION] = 1000.0
+    assert found.drives(SESSION, 1001.0) and not found.drives(SESSION, 1010.0)
+
+
+def test_the_agents_are_watched_while_the_runner_is_off(files, monkeypatch):
+    looks = []
+
+    class Stop(BaseException):
+        pass
+
+    class Watch:
+        def __init__(self, paths, send, driven):
+            assert driven(SESSION, 0.0) is False
+
+        def look(self):
+            looks.append(1)
+            if len(looks) == 1:
+                raise RuntimeError("read badly")
+
+    def sleep(seconds):
+        if len(looks) == 2:
+            raise Stop
+
+    monkeypatch.setattr(sr.su, "AgentWatch", Watch)
+    monkeypatch.setattr(sr.time, "sleep", sleep)
+    with pytest.raises(Stop):
+        sr.watch_agents(files, lambda: None)
+    assert "watch: RuntimeError: read badly" in files.log.read_text()
 
 
 def test_the_codex_hook_asks_the_app_and_allows_only_on_its_yes(paired, hub):

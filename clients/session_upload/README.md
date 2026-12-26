@@ -1,19 +1,24 @@
 # Session uploader
 
-`session_upload.py` sends each computer's Claude Code transcripts to the hub, so the
+`session_upload.py` sends the transcripts of each computer's coding agents to the hub, so the
 Lineup app can list, read and search every session (`docs/hub-api.md` §8,
-[docs/sessions.md](../../docs/sessions.md)).
+[docs/sessions.md](../../docs/sessions.md)). Claude Code, Codex, Gemini CLI, Copilot CLI, OpenCode
+and Cursor are read alike, and any one of them is enough.
 
 It is one Python 3 file, standard library only, running with Python 3.9 or later on macOS,
-Linux and Windows (Git Bash). This repository is its source of truth. Installing it as a
-hook (below) changes the Claude Code setup of a computer: do it one computer at a time.
+Linux and Windows (Git Bash). This repository is its source of truth. With Claude Code,
+installing it as a hook (below) changes that computer's setup: do it one computer at a time.
 
 ## What leaves the computer
 
 For every transcript that changed (`~/.claude/projects/<dir>/<session>.jsonl` and the
 sub-agents' `<session>/subagents/**/agent-<id>.jsonl`), the lines after the stored offset
 become messages, as in API §8.1. Only sessions named by a lower-case UUID, as Claude Code
-names them, are read: the Hub refuses any other session id.
+names them, are read: the Hub refuses any other session id. The other agents' files, and what is
+never opened beside them, are in
+[docs/sessions.md](../../docs/sessions.md#other-coding-agents); the table below holds for all, as
+far as each writes it. An agent whose session ids are no UUID (OpenCode) gets one made from its id,
+always the same.
 
 | Sent | Never sent |
 |---|---|
@@ -143,8 +148,13 @@ branch, title and last prompt.
 | `~/.claude/session-upload/rate-limits.json` | The plan's windows as Claude Code last showed them (`statusline.py`, or the runner's `rate_limit_event`): when, from where, each window's share and reset |
 | `~/.claude/session-upload/statusline.json` | The status line command `statusline.py` runs for you |
 | `~/.claude/session-upload/live.json` | The live state last sent per session (a day at most), the sends of the last minute, a pause after a hub without the route |
+| `~/.claude/session-upload/codex-sessions.json`, `acp-sessions.json` | The agent's own id of each session the app started |
+| `~/.claude/session-upload/acp-transcripts/` | What the runner saw of an OpenCode or Cursor session it drove, sent when the agent's own transcript is not found; 90 days |
 
-`CLAUDE_CONFIG_DIR` moves `~/.claude`. `SESSION_UPLOAD_HOME` moves the uploader's folder
+The folder is the same without Claude Code: it is made, and holds only what is above and the
+scripts in `hooks/`. `CLAUDE_CONFIG_DIR` moves `~/.claude`; `CODEX_HOME`, `GEMINI_CLI_HOME`,
+`COPILOT_HOME` and `XDG_DATA_HOME` say where the others keep their sessions, and
+`service install` writes them into the background program. `SESSION_UPLOAD_HOME` moves the uploader's folder
 for the commands run by hand; the hooks ignore it, so the hook's environment cannot point
 them at another token. `SESSION_UPLOAD_HUB_URL` overrides the paired URL (a name of its
 own, so a project's `HUB_URL` never redirects the token), within the origin the token was
@@ -167,7 +177,10 @@ curl -fsSL https://agent.example.com/hub/v1/computers/install.sh | sh -s -- ABCD
 
 It does every step below, and the runner's when asked ([The runner](#the-runner)); in the
 Mac app, **Set up this Mac** copies it and opens Terminal. Running it again is safe (nothing
-is paired twice, the scripts are updated); without the code it only updates. `install.sh`
+is paired twice, the scripts are updated); without the code it only updates, and with
+`--uninstall` in its place it takes everything out but the pairing. Claude Code's hooks and
+status line are left out where there is no Claude Code, and `service install` keeps the other
+agents' sessions going up. `install.sh`
 finds Python and runs `install.py`, both served by the hub with its address and the scripts'
 digests written in (`src/lineup_agent/hub_computer_setup.py`,
 [docs/sessions.md](../../docs/sessions.md#adding-a-computer)).
@@ -183,7 +196,10 @@ digests written in (`src/lineup_agent/hub_computer_setup.py`,
    python3 -I ~/.claude/hooks/session_upload.py pair --url https://agent.example.com/hub/v1 --code <CODE>
    ```
 
-3. Add the hooks to `~/.claude/settings.json`, next to yours:
+3. For the agents other than Claude Code, copy `session_remote.py` beside it and run
+   `python3 -I ~/.claude/hooks/session_remote.py service install`: not paired as a runner, it
+   only sends what they write. For Claude Code, add the hooks to `~/.claude/settings.json`, next
+   to yours:
 
    ```sh
    python3 -I ~/.claude/hooks/session_upload.py hooks install
@@ -322,7 +338,7 @@ on in the iPhone or Mac app, runs `pair`, `allow`, `on` and `service install` fo
 | `status` | The switch, the hub, the folders, the shell commands' switch |
 | `shell [on \| off]` | This computer's own switch for `!` shell commands from the app (`remote.json` `shell`, off by default; the hub never writes it); says it to the hub. No state: shows it ([docs/sessions.md](../../docs/sessions.md#shell-commands-from-the-app)) |
 | `sleep [allow \| deny]` | This computer's own switch for Sleep from the app (`remote.json` `sleep`, off by default; the hub never writes it); says it to the hub. Allowed, the runner runs `pmset sleepnow`, `systemctl suspend` or `SetSuspendState` on a trusted app's request, refused while one of its runs goes on unless the user confirmed. No state: shows it ([docs/sessions.md](../../docs/sessions.md#sleep-from-the-app)). Runner 1.8 |
-| `run [--once]` | Long-polls the hub and runs what comes. Keep it running with `service install` (below); not paired or off, it looks again every minute. Every ten minutes it also tidies its worktrees (below) |
+| `run [--once]` | Long-polls the hub and runs what comes. Keep it running with `service install` (below); not paired or off, it looks again every minute. Beside that, on a thread of its own and whatever the switch, it looks every 15 seconds at the transcripts of the agents that call no hook and sends what changed, by a separate `upload` process ([docs/sessions.md](../../docs/sessions.md#the-background-program); runner 1.24). Every ten minutes it also tidies its worktrees (below) |
 | `service [install \| uninstall]` | Keeps `run` running at login and restarts it if it stops: a LaunchAgent (`~/Library/LaunchAgents/tech.lineup.session-remote.plist`) on macOS, a systemd user unit (`~/.config/systemd/user/lineup-session-remote.service`) on Linux, a scheduled task "Lineup session runner" at logon on Windows (when that is refused for lack of administrator rights, a launcher `Lineup session runner.cmd` in your Startup folder, `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup`, and the runner starts at once, detached; `uninstall` removes both). It uses the Python that runs it, this script's path and a `PATH` that finds `claude`, `codex` and `git`; run it again after moving either or changing Python. No argument: says whether it is installed and running, and on Windows which form (`status` shows it too). Runner 1.7 |
 | `worktrees` | The worktrees this runner made, each with why it stays (`uncommitted`, `unpushed`…) or `clean` |
 | `tidy [--dry-run]` | One pass now: reports its worktrees to the hub and removes those the hub says ended (after their archive script). `--dry-run`, or `cleanup off`, reports and prints what the pass would remove and keep, with why, and removes nothing |
@@ -336,8 +352,8 @@ on in the iPhone or Mac app, runs `pair`, `allow`, `on` and `service install` fo
 | `setup NAME [--script CMD \| --no-script] [--timeout S] [--archive-script CMD \| --no-archive-script] [--archive-timeout S] [--link PATH]… [--no-link \| --auto-link] [--include \| --no-include] [--approve-repo-file \| --revoke-repo-file] [--env NAME=SOURCE]… [--no-env NAME]…` | How a new worktree of that folder is made ready, on this computer only: the ignored files `.worktreeinclude` names copied, then the setup script (none unless set here) or, without one, `node_modules` and `.venv` linked when safe (shared with the main checkout: an install in the worktree acts on both). `--approve-repo-file` shows the repository's committed `.lineup/worktree.yaml` in full and approves those exact bytes (bound to their SHA-256; a changed file is not approved again), `--env` sets a variable from the keychain, `op` or a file outside the folders, injected and never written (runner 1.16). No option: shows them ([docs/sessions.md](../../docs/sessions.md), "A new worktree is ready to work") |
 | `permission --command ID --run ID [--live KEY] [--shared] --home DIR` | The `PermissionRequest` hook the runner writes into each process's settings; not for you to call |
 | `shared-guard --home DIR` | The `PreToolUse` hook (matcher `Bash`) of a run in a worktree with shared `node_modules`/`.venv`: a command that would change them asks, whatever the project's allow rules say; not for you to call |
-| `codex-hook [install \| uninstall]` | Writes (or takes out) the runner's `PermissionRequest` hook in Codex's `$CODEX_HOME/hooks.json` (`~/.codex` by default), so a Codex run's approvals reach the app; then trust it once in Codex (`/hooks`). Without it, Codex rejects every approval request of a run from the app. No argument: says whether it is there |
-| `codex-permission --home DIR` | That hook; answers only for a Codex thread a run of this runner holds, and lets anything else through to Codex unchanged; not for you to call |
+| `codex-hook [install \| uninstall] [--if-present]` | Writes (or takes out) the runner's `PermissionRequest` hook in Codex's `$CODEX_HOME/hooks.json` (`~/.codex` by default), so a Codex run's approvals reach the app; then trust it once in Codex (`/hooks`). Without it, Codex rejects every approval request of a run from the app. The one command runs it with `--if-present`: nothing without Codex, nor after an `uninstall` by hand. A hook already right is not rewritten, so Codex keeps its trust. No argument: says whether it is there |
+| `codex-permission --home DIR` | That hook; answers only for a Codex thread a run of this runner holds, and lets anything else through to Codex unchanged (a session in a terminal is only said to need you, and Codex asks there at once); not for you to call |
 | `models AGENT [NAME…] [--default]` | The models the app may pick for `claude` or `codex` on this computer (a race picks among them; `remote.json` `models`, the hub never writes it): Claude Code offers `opus`, `sonnet` and `haiku` by default, Codex none (its own default). Names replace the list, `--default` goes back, nothing shows it. Runner 1.6 ([docs/sessions.md](../../docs/sessions.md#racing-agents-on-one-task)) |
 
 **The service.** `service install` writes the file above (the launchd agent logs to

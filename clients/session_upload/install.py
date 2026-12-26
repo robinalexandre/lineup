@@ -245,6 +245,8 @@ def uninstall() -> int:
             raise Stop(f"Stopped: '{script.name} {' '.join(words)}' failed (above).")
     for script in (uploader, runner, statusline):
         script.unlink(missing_ok=True)
+    if hooks.is_dir() and not any(hooks.iterdir()):
+        hooks.rmdir()
     say("\nDone: this computer sends nothing to Lineup any more.")
     say("Remove it in the app too: Settings > Devices. What was sent stays there.")
     if upload_home().is_dir():

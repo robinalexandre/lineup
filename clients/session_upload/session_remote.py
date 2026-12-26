@@ -7256,8 +7256,9 @@ def install_codex_hook(files: Files, remove: bool = False, home: Path | None = N
 
 
 CODEX_TRUST = (
-    "One step is yours: open codex, type /hooks and trust the Lineup hook. Until then Codex "
-    "never runs it, and rejects whatever needs your approval in a session driven from Lineup."
+    "One step is yours: the next time you open codex it says that hooks need review (or type "
+    "/hooks): trust the Lineup hook. Until then Codex never runs it, and rejects whatever needs "
+    "your approval in a session driven from Lineup."
 )
 CODEX_TRUST_AGAIN = "If you did not trust it yet: open codex, type /hooks, trust the Lineup hook."
 
@@ -14209,7 +14210,7 @@ def main(argv: list[str] | None = None, files: Files | None = None) -> int:
                 print(said)
             return 0
         if args.action is not None and not args.if_present:
-            change_config(files, "codex_hook","off" if args.action == "uninstall" else "on")
+            change_config(files, "codex_hook", "off" if args.action == "uninstall" else "on")
         # Every Codex home of this computer (its own and each declared account's).
         homes = [other_home(a) for a in files.paths.accounts("codex")] or [None]
         for home in homes:

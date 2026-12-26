@@ -383,6 +383,16 @@ def test_on_tells_the_one_command_left_until_a_service_exists(shell, files, monk
     assert "service install" not in capsys.readouterr().out
 
 
+def test_the_service_keeps_where_the_agents_keep_their_sessions(files, monkeypatch):
+    for name in sr.SERVICE_ENV:
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("CODEX_HOME", "/x/my codex")
+    assert 'Environment="CODEX_HOME=/x/my codex"' in sr.service_unit(["python3"], "/x")
+    plist = plistlib.loads(sr.service_plist(files, ["python3"], "/x"))
+    assert plist["EnvironmentVariables"]["CODEX_HOME"] == "/x/my codex"
+    assert "COPILOT_HOME" not in plist["EnvironmentVariables"]
+
+
 def test_exec_answers_a_missing_program(monkeypatch):
     code, out = sr.service_exec(["lineup-no-such-program-here"])
     assert code == 127 and out

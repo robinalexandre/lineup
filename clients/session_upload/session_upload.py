@@ -8601,7 +8601,7 @@ def _hook_input() -> dict[str, Any]:
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="session_upload", description="Send Claude Code transcripts to the Hub."
+        prog="session_upload", description="Send coding agents' transcripts to the Hub."
     )
     commands = parser.add_subparsers(dest="command", required=True)
     up = commands.add_parser("upload", help="send what changed (Stop hook)")

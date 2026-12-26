@@ -403,6 +403,27 @@ def test_each_session_gets_its_share_of_the_rise_by_price(client, uploader, app_
     assert listed[opus] == quota
 
 
+def test_another_agent_s_claude_model_takes_no_share_of_the_plan(client, uploader, app_token):
+    report(client, uploader, observed_at=ago(60), **windows(10, 20))
+    mine, other = sid("mine"), sid("other")
+    for session, message in ((mine, "msg_a"), (other, "copilot-2")):
+        counted(
+            client,
+            uploader,
+            [prompt(1, "Fix the importer")],
+            to_line=2,
+            usage=[usage(2, message, output=1_000, at=ago(30))],
+            session_id=session,
+            **({"coding_agent": "copilot"} if session == other else {}),
+        )
+    report(client, uploader, observed_at=ago(1), **windows(14, 21))
+    found = summary(client, app_token, other)["usage"]
+    assert found["output_tokens"] == 1_000 and found["quota"] is None
+    # The whole rise is Claude Code's own session's.
+    share = summary(client, app_token, mine)["usage"]["quota"]["five_hour"]["share"]
+    assert share == pytest.approx(4)
+
+
 def test_a_response_without_its_time_takes_its_message_time(client, uploader, app_token):
     report(client, uploader, observed_at=ago(60), **windows(10, 20))
     answer = {"line": 2, "ts": ago(30), "role": "assistant", "kind": "text", "text": "Done"}
