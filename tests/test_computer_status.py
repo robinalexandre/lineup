@@ -291,8 +291,10 @@ def test_only_numbers_and_the_computer_name_leave(paired, hub, monkeypatch):
     monkeypatch.setattr(
         su, "computer_presence", lambda now=None: {"idle_seconds": 7, "locked": False}
     )
+    monkeypatch.setattr(su, "local_notes", lambda: {"until": "2026-12-09", "agents": None})
     assert su.send_status(paired, client, "mac", {}, now=now)
     (sent,) = hub.statuses
+    assert sent.pop("notes") == {"until": "2026-12-09", "agents": None}
     assert set(sent) == {
         "machine",
         "os",

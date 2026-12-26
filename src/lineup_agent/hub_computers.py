@@ -18,6 +18,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, Request, Response
 from starlette.concurrency import run_in_threadpool
 
+from lineup_agent import session_notes
 from lineup_agent.config import get_settings
 from lineup_agent.device_wake import DEFAULT_MINUTES, MAX_MINUTES, WakeError, WakeRefused, Wakers
 from lineup_agent.hub import (
@@ -472,6 +473,7 @@ async def put_status(request: Request, device: UploaderDevice) -> Response:
     store = session_store(request)
     body = await read_json(request, STATUS_BODY)
     machine = uploader_machine(body, device)
+    await run_in_threadpool(session_notes.note_report, request.app, machine, body)
     stored = await note_status(request.app, store, machine, body)
     return respond(request, {"machine": machine, "stored": stored})
 

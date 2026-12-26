@@ -1445,6 +1445,12 @@ class Settings(BaseSettings):
     # already writes to it, else NOTES_DIR). A repository must be private.
     kb_pictures: bool = True
     kb_pictures_at: time = time(4, 15)
+    # The coding sessions the computers send (HUB_SESSIONS), read each morning after
+    # KB_SESSION_NOTES_AT (local time) for each finished day, and turned into notes
+    # (session_notes.py), written where the pictures' notes go. A computer that already
+    # writes its own is left to it.
+    kb_session_notes: bool = True
+    kb_session_notes_at: time = time(5, 0)
 
     # --- File drives through an rclone sidecar (compose/drive.yml, docs/drives.md) -----
     # Where the sidecar's API is (set by compose/drive.yml) and the password both share.

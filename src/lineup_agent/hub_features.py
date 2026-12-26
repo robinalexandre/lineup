@@ -193,6 +193,11 @@ def _kb_pictures_ready(settings: Settings) -> bool:
     return bool(settings.kb_url) and where
 
 
+def session_notes_ready(settings: Settings) -> bool:
+    """The same notes, and the coding sessions the computers send."""
+    return _kb_pictures_ready(settings) and settings.hub_enabled and settings.hub_sessions
+
+
 FEATURES: tuple[Feature, ...] = (
     Feature(
         "push",
@@ -435,7 +440,7 @@ FEATURES: tuple[Feature, ...] = (
             "你的笔记，可搜索，并绘成一张地图。",
         ),
         paths=("/kb",),
-        also=("knowledge",),
+        also=("knowledge", "session_notes"),
         not_in_app=_about(
             "The knowledge base is a container next to the agent (compose/kb.yml), added on "
             "the server.",
@@ -1178,6 +1183,34 @@ FEATURES: tuple[Feature, ...] = (
         ),
         requires=_kb_pictures_ready,
         runs=lambda s: s.kb_pictures and _kb_pictures_ready(s),
+    ),
+    Feature(
+        "kb_session_notes",
+        "KB_SESSION_NOTES",
+        {
+            "en": "Notes from your coding sessions",
+            "fr": "Des notes tirées de tes sessions de code",
+            "es": "Notas de tus sesiones de código",
+            "zh": "从编程会话中整理笔记",
+        },
+        _wizard(
+            "Needs the knowledge base (compose/kb.yml), with notes the assistant can write to, "
+            "and your computers' coding sessions (HUB_SESSIONS)",
+            "Il faut la base de connaissances (compose/kb.yml), avec des notes que "
+            "l'assistant peut écrire, et les sessions de code de vos ordinateurs (HUB_SESSIONS)",
+            "Necesita la base de conocimiento (compose/kb.yml), con notas en las que el "
+            "asistente pueda escribir, y las sesiones de código de tus ordenadores "
+            "(HUB_SESSIONS)",
+            "需要知识库（compose/kb.yml，助手可以写入笔记）以及你电脑上的编程会话（HUB_SESSIONS）",
+        ),
+        _about(
+            "Each morning it keeps what your coding sessions taught, whatever the agent.",
+            "Chaque matin, il garde ce que tes sessions de code ont appris, quel que soit l'agent.",
+            "Cada mañana guarda lo aprendido en tus sesiones de código, sea cual sea el agente.",
+            "每天早上保留编程会话中值得记住的内容，不限编程助手。",
+        ),
+        requires=session_notes_ready,
+        runs=lambda s: s.kb_session_notes and session_notes_ready(s),
     ),
     Feature(
         "workouts",

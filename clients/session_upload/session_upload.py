@@ -6992,6 +6992,32 @@ def status_due(state: dict[str, Any], now: float) -> bool:
     return not (_finite(last.get("at")) and 0 <= now - last["at"] < STATUS_MIN_GAP)
 
 
+def local_notes(folder: Path | None = None) -> dict[str, Any] | None:
+    """Whether this computer writes notes from its own sessions (claude-code-kit's `kb
+    curate`): the last day it did and, when not all, the agents it reads. None: it does not,
+    and the server does it. Never raises."""
+    folder = folder or Path.home() / ".claude" / "kb"
+
+    def read(name: str) -> str:
+        try:
+            return (folder / name).read_text(encoding="utf-8", errors="replace").strip()
+        except OSError:
+            return ""
+
+    settings = dict(
+        re.findall(r"(?m)^\s*(?:export\s+)?(KB_\w+)=[\"']?([^\"'\n#]*)", read("kb.env"))
+    )
+    until = read("curated-until")
+    if settings.get("KB_CURATE", "").strip() == "off" or not re.fullmatch(r"[\d-]{10}", until):
+        return None
+    named = settings.get("KB_CURATE_AGENTS", "").split(",")
+    agents = [name.strip().lower() for name in named if name.strip()]
+    version = re.match(r"(\d+)\.(\d+)", read("version"))
+    if version and (int(version[1]), int(version[2])) < (1, 10):
+        agents = ["claude"]  # Before 1.10 the kit read Claude Code's sessions only.
+    return {"until": until, "agents": agents or None}
+
+
 def send_status(
     paths: Paths, client: Client, machine: str, state: dict[str, Any], now: float | None = None
 ) -> bool:
@@ -7000,6 +7026,7 @@ def send_status(
     if not status_due(state, now):
         return False
     body = {"machine": machine, **computer_status(now), "uploader_version": VERSION}
+    body["notes"] = local_notes()
     presence = computer_presence(now)
     if presence:
         body["presence"] = presence

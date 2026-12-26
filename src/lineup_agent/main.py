@@ -351,6 +351,10 @@ from lineup_agent.sentinel import Outbox as SentinelOutbox
 from lineup_agent.server_bricks import open_supervisor
 from lineup_agent.server_bricks import router as server_bricks_router
 from lineup_agent.service_switches import open_switches, watch_settings
+from lineup_agent.session_notes import MAX_TOKENS as SESSION_NOTES_TOKENS
+from lineup_agent.session_notes import STATE_FILE as SESSION_NOTES_FILE
+from lineup_agent.session_notes import NotesRunner, SessionNotes
+from lineup_agent.session_notes import router as session_notes_router
 from lineup_agent.setup_token import SetupToken
 from lineup_agent.shared_links import LINKS
 from lineup_agent.sign_in_watch import CoderToken, Secret, SignInWatch, TokenLogin
@@ -3007,25 +3011,22 @@ def curated_notes(
     )
 
 
-def build_picture_keeper(
-    settings: Settings, http: httpx.AsyncClient, llm: LLMClient
-) -> PictureKeeper | None:
-    """The pictures sent in a chat, kept in the knowledge base (picture_notes.py)."""
-    data = Path(settings.data_dir)
-    inbox = PictureInbox(data / "kb-pictures", settings.timezone)
-    if not (settings.kb_pictures and settings.kb_url):
-        inbox.clear()
-        return None
+def private_notes(
+    settings: Settings, http: httpx.AsyncClient, what: str
+) -> tuple[Notes | kb_store.NotesStore, str, Callable[[], Awaitable[bool]]] | None:
+    """Where the notes made of private content go (the chat's pictures, the coding
+    sessions), their folder, and the check that nobody else can read them there; None, with
+    a line in the log, when nothing can be written."""
     repo = pictures_repo(settings)
     notes = curated_notes(settings, http, repo)
     in_folder = repo is None and kb_store.in_folder(settings)
     if in_folder:
         repo = settings.notes_repo
     if notes is None:
-        log.warning("pictures in the notes: off, the assistant cannot write to the notes")
+        log.warning("%s: off, the assistant cannot write to the notes", what)
         return None
     if not curation.available():
-        log.warning('pictures in the notes: off: pip install ".[curation]"')
+        log.warning('%s: off: pip install ".[curation]"', what)
         return None
     folder = settings.review_lessons_path.strip("/") or curation.NOTES_FOLDER
 
@@ -3039,6 +3040,68 @@ def build_picture_keeper(
             await repo_is_private(http, token.get_secret_value() if token else None, repo) is True
         )
 
+    return notes, folder, allowed
+
+
+def start_session_notes(app: FastAPI, http: httpx.AsyncClient, background: list) -> None:
+    """The notes from the coding sessions (session_notes.py): written each morning with
+    KB_SESSION_NOTES; with the knowledge base on, the app reads where they stand either way."""
+    settings: Settings = app.state.settings
+    app.state.session_notes = None
+    if getattr(app.state, "hub_kb", None) is None:
+        return
+    ready = hub_features.session_notes_ready(settings)
+    on = settings.kb_session_notes and ready
+    target = private_notes(settings, http, "notes from the coding sessions") if on else None
+    notes, folder, allowed = target or (None, curation.NOTES_FOLDER, None)
+    llm = SubscriptionFirst(
+        subscription_engine(settings, settings.subscription_model or settings.llm_model),
+        app.state.agent.tools.llm,
+    )
+
+    def is_worker(session_id: str) -> bool:
+        workers = getattr(app.state, "hub_workers", None)
+        return workers is not None and workers.store.get(session_id) is not None
+
+    kept = SessionNotes(
+        Path(settings.data_dir) / SESSION_NOTES_FILE,
+        settings.timezone,
+        settings.kb_session_notes_at,
+        sessions=app.state.hub_sessions,
+        notes=notes,
+        runner=lambda: NotesRunner(
+            llm, settings.llm_model, asyncio.get_running_loop(), SESSION_NOTES_TOKENS
+        ),
+        folder=folder,
+        allowed=allowed,
+        space=app.state.hub_space.space,
+        is_worker=is_worker,
+        on=on,
+        ready=ready and curation.available(),
+    )
+    app.state.session_notes = kept
+    app.state.hub_features.add("session_notes")
+    if notes is not None:
+        background.append(kept.run)
+        log.info(
+            "notes from the coding sessions: on, after %s",
+            settings.kb_session_notes_at.strftime("%H:%M"),
+        )
+
+
+def build_picture_keeper(
+    settings: Settings, http: httpx.AsyncClient, llm: LLMClient
+) -> PictureKeeper | None:
+    """The pictures sent in a chat, kept in the knowledge base (picture_notes.py)."""
+    data = Path(settings.data_dir)
+    inbox = PictureInbox(data / "kb-pictures", settings.timezone)
+    if not (settings.kb_pictures and settings.kb_url):
+        inbox.clear()
+        return None
+    target = private_notes(settings, http, "pictures in the notes")
+    if target is None:
+        return None
+    notes, folder, allowed = target
     model = settings.subscription_model or settings.llm_model
     engine = plan_for(llm, subscription_engine(settings, model))
     return PictureKeeper(
@@ -5506,6 +5569,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     start_browser_runs(app, background)
     # The night's dream, told by the morning briefing (docs/dreams.md).
     app.state.dreamer = start_dreams(app, http, background)
+    # The notes from the coding sessions, each morning (docs/knowledge.md).
+    start_session_notes(app, http, background)
     # The server's updates, on the user's say-so (docs/updates.md).
     app.state.self_update = start_self_update(app, http, background)
     # What the night learns of the user, told by the briefing too; it runs after the dream.
@@ -5689,6 +5754,7 @@ app.include_router(hub_notes_router)
 app.include_router(hub_assistant_router)
 app.include_router(hub_chat_router)
 app.include_router(hub_kb_router)
+app.include_router(session_notes_router)
 app.include_router(hub_whatsapp_router)
 app.include_router(hub_browser_door_router)
 app.include_router(hub_password_fill_router)

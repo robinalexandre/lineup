@@ -4,7 +4,7 @@
 |---|---|
 | **What it does** | Searches your own Markdown notes (by text, by meaning, by links) before the agent says it doesn't know. On by default. |
 | **What you need** | Docker and `compose/kb.yml`. The notes are kept on your server; a GitHub repository is optional. About 500 MB of disk for the search model, about 0.6 GB of memory at rest. |
-| **Settings** | None by default. `KB_REPO`, `KB_GITHUB_TOKEN` to sync with a notes repository; `KB_URL`, `KB_STORE_DIR` are set by the Compose file; the wizard's `knowledge` item. |
+| **Settings** | None by default. `KB_REPO`, `KB_GITHUB_TOKEN` to sync with a notes repository; `KB_SESSION_NOTES`, `KB_PICTURES` to turn off what it writes by itself; `KB_URL`, `KB_STORE_DIR` are set by the Compose file; the wizard's `knowledge` item. |
 | **Check it works** | `scripts/dc logs -f kb` shows `index ready` and `recall` is in the startup log's tools; ask what it knows about something it remembered. |
 | **Verified** | The notes on the server: started with `docker compose` on a Mac (agent and kb built there), a remembered fact found by kb's search, the backup and the export read back. A notes repository: switched to one and cloned. Not run on Hostinger, whose image comes with the next release. |
 
@@ -63,10 +63,63 @@ was. Any repository with a `knowledge/` folder of Markdown notes works:
   Nightly to the NAS, weekly to the cloud bucket. See [[restore-procedure]].
   ```
 
-- **With claude-code-kit**, if you use Claude Code: its config sync keeps a private
-  repository of your settings and notes across your computers, and its `kb` skill curates
-  notes from your coding sessions every morning (`kb curate`). Point `KB_REPO` at that
-  repository and the agent knows what your coding assistant learned.
+- **With claude-code-kit**, whichever coding agent you use: its `kb` writes notes on the
+  computer from your coding sessions ([below](#when-the-sessions-stay-on-the-computer)).
+  Point `KB_REPO` at the repository that holds them and the agent knows what they say.
+
+## Notes from your coding sessions
+
+When your computers send their coding sessions to the server ([sessions.md](sessions.md)), the
+server writes the notes itself, with nothing to install on the computers:
+
+- **Each morning**, after 05:00 (`KB_SESSION_NOTES_AT`, your time zone), it reads the sessions of
+  each finished day it has not read yet, up to a week back, so a server that was off catches
+  up. A session that arrives late is read the next morning. Nothing is read twice.
+- **Whatever the agent**: Claude Code, Codex, Cursor, Gemini CLI, GitHub Copilot or OpenCode,
+  read by the background model you chose in Lineup ([models.md](models.md)), whoever its
+  provider is. A full day of work is a few calls; one morning reads about ten calls' worth at
+  most, and the rest waits for the next.
+- **What is kept**: a decision and its reasons, a lasting fact, a rule you stated, a lesson that
+  cost time; not the routine edits. The rules are claude-code-kit's: at most 15 new notes
+  a day, an existing note completed rather than doubled, `trust: user` only for what you said.
+  `knowledge/.curator/<day>-server.md` lists what each day gave.
+- **What is read**: your messages, the agent's replies and the names of its tools, never their
+  output. The model has no tool. Keys and tokens are replaced before the call, and a note that
+  would hold one is not written. An archived, deleted or automated session is not read, nor
+  the messages you rewound.
+- **Professional sessions are left out** (the Pro rules of [hub.md](hub.md): a kind, a host, a
+  repository, a computer): their content would go to your model and to your notes. A switch
+  in the Knowledge screen lets them in; their notes are then marked `space: pro`, and nothing
+  of them goes to a personal note.
+- **They go** where the chat's pictures go ([below](#pictures-you-send-the-assistant)): the
+  server's notes, the shared folder or a private repository.
+- **A computer that already writes its own notes is left to it**, so nothing is done twice. Its
+  uploader says so. With an older uploader, the server knows it from the notes, which name the
+  sessions they come from. The Knowledge screen lists the computers, and you can choose there:
+  the server, or the computer.
+- It is on by default with the knowledge base and the sessions. The app's Features list turns it
+  off, or `KB_SESSION_NOTES=false`. The Knowledge screen says the last day read, what was
+  written and the last error; a day that failed is tried again an hour later, then the next
+  mornings.
+
+It was run for real once on made-up sessions of four agents, with a runner calling Codex; the
+other providers and a whole server were only tested with simulated answers.
+
+### When the sessions stay on the computer
+
+If you do not send your sessions to the server, write the notes on the computer: the knowledge
+still ends up in Lineup, usable everywhere.
+
+1. Install the `kb` of
+   [claude-code-kit](https://github.com/robinalexandre/claude-code-kit/tree/main/skills/kb#readme)
+   on the computer. Its `kb curate` reads the day's sessions of the coding agents it finds
+   there and asks one of them, or an API, to write the notes (every agent from version 1.10;
+   Claude Code only before).
+2. Bring the notes to Lineup, one way or the other:
+   - **Syncthing** shares the folder with the server in seconds, with no git host
+     ([tasks.md](tasks.md#the-notes-folder));
+   - **a git repository** holds them, and `KB_REPO` names it ([Setup](#setup));
+   - **by hand**: any Markdown note put in the `knowledge/` folder of either is read.
 
 ## Pictures and videos
 
@@ -85,10 +138,10 @@ The NAS stays in U4, the switch above it, the UPS at the bottom.
 ```
 
 - **Found by what they show.** The search reads the note's text, so the text says what is in
-  the picture. The kit writes it for you: `kb add rack.png` (or asking Claude Code to keep an
-  image) has Claude look at the picture, or at a few frames of the video, and write the title,
-  the description, the text it reads in it and the subjects. That sends the picture to the
-  Claude account the kit uses; nothing else does.
+  the picture. The kit writes it for you: `kb add rack.png` (or asking your coding agent to
+  keep an image) has a model look at the picture, or at a few frames of the video, and write
+  the title, the description, the text it reads in it and the subjects. That sends the picture
+  to the agent or the API the kit is set to use; nothing else does.
 - **Curated like the rest.** The kit's morning curation (`kb curate`) gives a note to a file
   dropped in `media/` without one, and keeps the useful images of your coding sessions,
   with no limit on how many. `KB_CURATE_MEDIA=off` turns this off.
@@ -227,7 +280,7 @@ Without Docker, run `kb serve` from the kit yourself and set `KB_URL` and `KB_TO
 - `recall` leaves `trust: third-party` notes out unless asked for them, and then the
   request counts as having read someone else's content, like after an email: home control
   and web search are off for the rest of it.
-- A note written by the kit's curator is shown to the agent as `written_by: curator`: a
+- A note written by the curator (the server's or the kit's) is shown to the agent as `written_by: curator`: a
   model's reading of a coding session, to be weighed, not your word.
 - kb has none of the agent's secrets: it reads the notes' volume read-only, and with a
   notes repository it gets its own GitHub token, read-only. The agent reaches it with its

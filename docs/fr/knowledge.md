@@ -1,6 +1,6 @@
 ---
 source: docs/knowledge.md
-source-sha256: b95bdb54f4247774e35990fd1313aac11df8ae09bff8c4d5685705e5d248dc01
+source-sha256: 6d41129f48327e34e60fcf0b3baf8729a39f57de7023252e299f457600fcb634
 ---
 
 # Base de connaissances
@@ -9,7 +9,7 @@ source-sha256: b95bdb54f4247774e35990fd1313aac11df8ae09bff8c4d5685705e5d248dc01
 |---|---|
 | **Ce que ça fait** | Cherche dans vos propres notes Markdown (par les mots, par le sens, par les liens) avant que l'assistant dise qu'il ne sait pas. Active par défaut. |
 | **Ce qu'il vous faut** | Docker et `compose/kb.yml`. Les notes sont gardées sur votre serveur ; un dépôt GitHub est facultatif. Environ 500 Mo de disque pour le modèle de recherche, environ 0,6 Go de mémoire au repos. |
-| **Réglages** | Aucun par défaut. `KB_REPO`, `KB_GITHUB_TOKEN` pour synchroniser avec un dépôt de notes ; `KB_URL`, `KB_STORE_DIR` sont fixés par le fichier Compose ; l'élément `knowledge` de l'assistant d'installation. |
+| **Réglages** | Aucun par défaut. `KB_REPO`, `KB_GITHUB_TOKEN` pour synchroniser avec un dépôt de notes ; `KB_SESSION_NOTES`, `KB_PICTURES` pour éteindre ce qu'elle écrit d'elle-même ; `KB_URL`, `KB_STORE_DIR` sont fixés par le fichier Compose ; l'élément `knowledge` de l'assistant d'installation. |
 | **Vérifier que ça marche** | `scripts/dc logs -f kb` affiche `index ready` et `recall` figure parmi les outils du journal de démarrage ; demandez-lui ce qu'il sait d'une chose qu'il a retenue. |
 | **Vérifié** | Les notes sur le serveur : démarré avec `docker compose` sur un Mac (agent et kb construits sur place), un fait retenu retrouvé par la recherche de kb, la sauvegarde et l'export relus. Un dépôt de notes : bascule vers un dépôt, cloné. Pas essayé chez Hostinger, dont l'image arrive avec la prochaine version. |
 
@@ -73,11 +73,69 @@ fait ; le dépôt du serveur reste tel quel. N'importe quel dépôt avec un doss
   Nightly to the NAS, weekly to the cloud bucket. See [[restore-procedure]].
   ```
 
-- **Avec claude-code-kit**, si vous utilisez Claude Code : sa synchronisation de
-  configuration garde un dépôt privé de vos réglages et de vos notes sur tous vos
-  ordinateurs, et son skill `kb` tire chaque matin des notes de vos sessions de code
-  (`kb curate`). Pointez `KB_REPO` vers ce dépôt et l'assistant sait ce que votre
-  assistant de code a appris.
+- **Avec claude-code-kit**, quel que soit votre agent de code : son `kb` écrit sur
+  l'ordinateur des notes tirées de vos sessions de code
+  ([plus bas](#quand-les-sessions-restent-sur-lordinateur)). Pointez `KB_REPO` vers le dépôt
+  qui les contient et l'assistant sait ce qu'elles disent.
+
+## Des notes tirées de vos sessions de code
+
+Quand vos ordinateurs envoient leurs sessions de code au serveur ([sessions.md](../sessions.md)),
+le serveur écrit les notes lui-même, sans rien à installer sur les ordinateurs :
+
+- **Chaque matin**, après 5 h (`KB_SESSION_NOTES_AT`, dans votre fuseau horaire), il lit les
+  sessions de chaque jour terminé qu'il n'a pas encore lu, jusqu'à une semaine en arrière : un
+  serveur resté éteint se rattrape. Une session arrivée en retard est lue le lendemain matin.
+  Rien n'est lu deux fois.
+- **Quel que soit l'agent** : Claude Code, Codex, Cursor, Gemini CLI, GitHub Copilot ou OpenCode,
+  lus par le modèle d'arrière-plan choisi dans Lineup ([models.md](../models.md)), chez
+  n'importe quel fournisseur. Une journée de travail bien remplie demande quelques appels ; un
+  matin lit au plus l'équivalent d'une dizaine d'appels, le reste attend le suivant.
+- **Ce qui est gardé** : une décision et ses raisons, un fait durable, une règle que vous avez
+  énoncée, une leçon qui a coûté du temps ; pas les modifications de routine. Les règles sont
+  celles de claude-code-kit : 15 nouvelles notes par jour au plus, une note existante complétée
+  plutôt que doublée, `trust: user` seulement pour ce que vous avez dit.
+  `knowledge/.curator/<day>-server.md` liste ce que chaque jour a donné.
+- **Ce qui est lu** : vos messages, les réponses de l'agent et le nom de ses outils, jamais ce
+  qu'ils ont renvoyé. Le modèle n'a aucun outil. Les clés et les jetons sont remplacés avant
+  l'appel, et une note qui en contiendrait un n'est pas écrite. Une session archivée, supprimée
+  ou automatique n'est pas lue, ni les messages sur lesquels vous êtes revenu en arrière.
+- **Les sessions professionnelles sont laissées de côté** (les règles Pro de
+  [hub.md](hub.md) : un type, un hôte, un dépôt, un ordinateur) : leur contenu irait à votre
+  modèle et dans vos notes. Un interrupteur de l'écran Savoir les laisse entrer ; leurs notes
+  sont alors marquées `space: pro`, et rien d'elles ne va dans une note personnelle.
+- **Elles vont** où vont les images des discussions
+  ([plus bas](#les-images-que-vous-envoyez-à-lassistant)) : les notes du serveur, le dossier
+  partagé ou un dépôt privé.
+- **Un ordinateur qui écrit déjà ses propres notes garde la main**, pour que rien ne soit fait
+  deux fois. Son programme d'envoi le dit. Avec un programme plus ancien, le serveur le voit aux
+  notes, qui nomment les sessions dont elles viennent. L'écran Savoir liste les ordinateurs, et
+  vous pouvez y choisir : le serveur, ou l'ordinateur.
+- C'est allumé par défaut avec la base de connaissances et les sessions. La liste des fonctions
+  de l'app l'éteint, ou `KB_SESSION_NOTES=false`. L'écran Savoir dit le dernier jour lu, ce qui
+  a été écrit et la dernière erreur ; un jour qui a échoué est repris une heure plus tard, puis
+  les matins suivants.
+
+C'est passé une fois pour de vrai, sur des sessions inventées de quatre agents, avec des appels
+à Codex ; les autres fournisseurs et un serveur complet n'ont été testés qu'avec des réponses
+simulées.
+
+### Quand les sessions restent sur l'ordinateur
+
+Si vous n'envoyez pas vos sessions au serveur, écrivez les notes sur l'ordinateur : les
+connaissances arrivent quand même dans Lineup, utilisables partout.
+
+1. Installez le `kb` de
+   [claude-code-kit](https://github.com/robinalexandre/claude-code-kit/tree/main/skills/kb#readme)
+   sur l'ordinateur. Son `kb curate` lit les sessions du jour des agents de code qu'il y trouve
+   et demande à l'un d'eux, ou à une API, d'écrire les notes (tous les agents à partir de la
+   version 1.10 ; seulement Claude Code avant).
+2. Amenez les notes à Lineup, d'une façon ou d'une autre :
+   - **Syncthing** partage le dossier avec le serveur en quelques secondes, sans hébergeur git
+     ([tasks.md](tasks.md#le-dossier-de-notes)) ;
+   - **un dépôt git** les contient, et `KB_REPO` le nomme ([Installation](#installation)) ;
+   - **à la main** : toute note Markdown mise dans le dossier `knowledge/` de l'un ou l'autre
+     est lue.
 
 ## Images et vidéos
 
@@ -98,9 +156,10 @@ The NAS stays in U4, the switch above it, the UPS at the bottom.
 
 - **Retrouvées par ce qu'elles montrent.** La recherche lit le texte de la note : c'est donc
   lui qui dit ce qu'il y a dans l'image. Le kit l'écrit pour vous : `kb add rack.png` (ou
-  demander à Claude Code de garder une image) fait regarder l'image à Claude, ou quelques
-  images de la vidéo, et écrit le titre, la description, le texte qu'on y lit et les sujets.
-  L'image est alors envoyée au compte Claude que le kit utilise ; rien d'autre ne l'envoie.
+  demander à votre agent de code de garder une image) fait regarder l'image à un modèle, ou
+  quelques images de la vidéo, et écrit le titre, la description, le texte qu'on y lit et les
+  sujets. L'image est alors envoyée à l'agent ou à l'API que le kit utilise ; rien d'autre ne
+  l'envoie.
 - **Triées comme le reste.** Le tri du matin du kit (`kb curate`) donne une note à un fichier
   déposé dans `media/` sans la sienne, et garde les images utiles de vos sessions de code,
   sans limite de nombre. `KB_CURATE_MEDIA=off` désactive cela.
@@ -248,7 +307,7 @@ depuis le kit et réglez `KB_URL` et `KB_TOKEN`.
   la demande compte alors comme ayant lu le contenu de quelqu'un d'autre, comme après un
   mail : la commande de la maison et la recherche web sont coupées pour le reste de la
   demande.
-- Une note écrite par le curateur du kit est montrée à l'assistant avec
+- Une note écrite par le curateur (celui du serveur ou du kit) est montrée à l'assistant avec
   `written_by: curator` : la lecture d'une session de code par un modèle, à peser, pas
   votre parole.
 - kb n'a aucun des secrets de l'agent : il lit le volume des notes en lecture seule et, avec
