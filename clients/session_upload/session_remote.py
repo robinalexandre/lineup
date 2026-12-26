@@ -14921,7 +14921,7 @@ SERVICE_DIRS = (
     "/sbin",
 )
 STARTUP_FILE = "Lineup session runner.cmd"
-STARTUP_STOP_HINT = "A runner it already started keeps running until 'off' or the next logoff."
+STARTUP_STOP_HINT = "No running program was found: one started another way runs until you log off."
 SERVICE_TIMEOUT = 30
 LINGER_HINT = (
     "On a server nobody logs in to, run 'loginctl enable-linger' once so it starts at boot."
@@ -15039,8 +15039,26 @@ def service_spawn(argv: list[str]) -> None:
     )
 
 
+def stop_windows_runner() -> int:
+    """Ends the runners started from this very script (the Startup launcher's: no task to end),
+    told by their whole command line; how many there were."""
+    asked = (
+        "Get-CimInstance Win32_Process -Filter \"Name LIKE 'python%'\" | "
+        'ForEach-Object { "$($_.ProcessId)|$($_.CommandLine)" }'
+    )
+    _, out = service_exec(["powershell", "-NoProfile", "-NonInteractive", "-Command", asked])
+    ours = " " + " ".join(" ".join(service_command("windows")[1:]).split()).lower()
+    stopped = 0
+    for line in out.splitlines():
+        pid, _, command = line.partition("|")
+        if pid.isdigit() and " ".join(command.replace('"', "").split()).lower().endswith(ours):
+            stopped += service_exec(["taskkill", "/PID", pid, "/T", "/F"])[0] == 0
+    return stopped
+
+
 def _service_install_startup(command: list[str], refused: str) -> int:
     launcher = service_startup_file()
+    stop_windows_runner()
     try:
         launcher.parent.mkdir(parents=True, exist_ok=True)
         launcher.write_bytes(service_startup_script(command).encode("utf-8"))
@@ -15203,6 +15221,7 @@ def service_uninstall(platform: str) -> int:
         service_exec(["systemctl", "--user", "disable", "--now", SERVICE_UNIT])
     elif platform == "windows":
         service_exec(["schtasks", "/End", "/TN", SERVICE_TASK])
+        stopped = stop_windows_runner()
         launcher = service_startup_file()
         had_launcher = launcher.is_file()
         try:
@@ -15211,11 +15230,15 @@ def service_uninstall(platform: str) -> int:
             return _service_failed("Removing the Startup launcher", str(error))
         code, out = service_exec(["schtasks", "/Delete", "/TN", SERVICE_TASK, "/F"])
         if code != 0 and not _task_installed():
-            if not had_launcher:
-                print("No service installed.")
-                return 0
-            print("Service removed: the Startup launcher.")
-            print(STARTUP_STOP_HINT)
+            print(
+                "Service removed: the Startup launcher."
+                if had_launcher
+                else "No service installed."
+            )
+            if stopped:
+                print("The running program was stopped.")
+            elif had_launcher:
+                print(STARTUP_STOP_HINT)
             return 0
         if code != 0:
             return _service_failed("schtasks /Delete", out)
