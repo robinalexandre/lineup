@@ -112,6 +112,17 @@ struct AutomationsTests {
         #expect((body["trigger"] as? [String: String]) == ["kind": "schedule", "cron": "0 3 * * *"])
     }
 
+    @Test("A target's agent is sent inside it and read back")
+    func agent() throws {
+        let input = AutomationInput(target: .session(machine: "mac", repo: "w", branch: nil, mode: "default"), agent: "codex")
+        let body = bodyObject(Routes.Automations.update("au_1", input).body)
+        #expect((body["target"] as? [String: String])?["agent"] == "codex")
+        let read = try HubJSON.decode(Automation.self, from: Data(#"""
+            {"id": "au_1", "target": {"kind": "session", "machine": "mac", "repo": "w", "mode": "default", "agent": "codex"}}
+            """#.utf8))
+        #expect(read.agent == "codex")
+    }
+
     @Test("A precheck, a grace, an event and a session to continue are sent inside the target and the trigger")
     func newBodies() throws {
         let input = AutomationInput(

@@ -31,6 +31,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Request, Response
 
+from lineup_agent.coding_agents import resume_command
 from lineup_agent.hub import (
     APP_AUTHOR,
     ROUTE,
@@ -131,6 +132,8 @@ SCOPES = ("read", "review", "edit", "push", "ops")
 # that job gives a note when it waits for the user.
 ASSISTANT_JOB = "assistant_job"
 JOB_WAITS = frozenset({"needs-you", "failed"})
+# The coding session started on a handoff (POST /handoffs/{id}/session): its id.
+CODING_SESSION = "coding_session"
 # Set on a finished review the hub closed by itself (hub_reviews.py): ``yes``; ``no`` on one
 # the user restored, which is never closed by itself again.
 AUTO_CLOSED = "auto_closed"
@@ -502,8 +505,11 @@ def finished_review(meta: dict[str, str]) -> bool:
 
 def launchable(meta: dict[str, str], text: str) -> bool:
     """A note whose computer and run may still change: a plain one, or one set to run later
-    that has not started; never one sent to the assistant's job, which is the job's."""
-    if not (meta and has_front_matter(text)) or _field(meta, ASSISTANT_JOB):
+    that has not started; never one sent to the assistant's job, which is the job's, nor one
+    a coding session already works on."""
+    if not (meta and has_front_matter(text)):
+        return False
+    if _field(meta, ASSISTANT_JOB) or _field(meta, CODING_SESSION):
         return False
     if not runs_by_itself(meta):
         return True
@@ -570,6 +576,7 @@ def handoff_item(
         and fields["scope"] != "review",
         "waits_for_you": state == "open" and waits,
         ASSISTANT_JOB: _field(meta, ASSISTANT_JOB),
+        CODING_SESSION: _field(meta, CODING_SESSION),
         "body": body,
     }
 
@@ -1477,7 +1484,8 @@ async def launch_handoff(note_id: str, request: Request, me: AppDevice) -> Respo
             raise HubError(
                 409,
                 "runs_by_itself",
-                "This handoff runs by itself or was sent to a coding job: change it there.",
+                "This handoff runs by itself, or a coding job or session works on it: change it "
+                "there.",
             )
         if scope == "review" and not _field(meta, "pr"):
             raise invalid("scope", "scope review needs the note's pull request (pr).")
@@ -1672,7 +1680,7 @@ def copied_note(
     if _field(meta, ASSISTANT_JOB):
         # The job's note was for the assistant: the copy is nobody's yet.
         note = without_field(note, "for")
-    for key in (*RUN_FIELDS, "pr", ASSISTANT_JOB, "signed_by", "signature"):
+    for key in (*RUN_FIELDS, "pr", ASSISTANT_JOB, CODING_SESSION, "signed_by", "signature"):
         note = without_field(note, key)
     return note
 
@@ -2200,7 +2208,9 @@ def _session_source(
     facts = [words["session_fact"].format(id=session_id, on=on)]
     if branch:
         facts.append(words["branch"].format(branch=branch))
-    facts.append(words["resume"].format(id=session_id))
+    command = resume_command(session.get("agent"), session_id, session.get("native_id"))
+    if command:
+        facts.append(words["resume"].format(command=command))
     last = session.get("last_prompt")
     written = [
         f"{words['title']}{safe_line(session.get('title'), 160)}",

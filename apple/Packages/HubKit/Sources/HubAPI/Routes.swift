@@ -388,7 +388,16 @@ public enum Routes {
                 .reusing(idempotencyKey)
         }
 
-        /// "Confier à Claude": the server proposes a note; nothing is written.
+        /// Starts a coding session on the note, against the version shown. Carries an
+        /// `Idempotency-Key`, so a tap sent again never starts a second one.
+        public static func startSession(
+            _ id: String, _ start: HandoffSessionStart, rev: String?, idempotencyKey: String? = nil
+        ) -> Endpoint<HandoffSessionResponse> {
+            Endpoint.send(.post, "/handoffs/\(segment(id))/session", body: start, creating: true)
+                .reusing(idempotencyKey).ifMatch(rev)
+        }
+
+        /// "Confier à un agent": the server proposes a note; nothing is written.
         public static func draft(_ request: HandoffDraftRequest) -> Endpoint<HandoffDraft> {
             .send(.post, "/handoffs/draft", body: request)
         }
@@ -1130,6 +1139,13 @@ public enum Routes {
             query.append(QueryItem("expired", includeExpired ? "1" : "0"))
             query.append(QueryItem("mode", mode.rawValue))
             return .get("/kb/search", query: query)
+        }
+
+        /// The notes the server writes from the coding sessions (§14.8, feature `session_notes`).
+        public static func sessionNotes() -> Endpoint<KBSessionNotes> { .get("/kb/session-notes") }
+
+        public static func chooseSessionNotes(_ choice: KBSessionNotesChoice) -> Endpoint<KBSessionNotes> {
+            .send(.put, "/kb/session-notes", body: choice)
         }
     }
 }

@@ -1,5 +1,6 @@
-"""The programs a subscription engine runs (Claude Code, Codex), fetched at the agent's first
-start into DATA_DIR/engines/<name>/<version>/ instead of being baked into the image.
+"""The programs a subscription engine runs (Claude Code, Codex) and those of the coder
+(Codex, OpenCode), fetched at the agent's first start, or at a first job, into
+DATA_DIR/engines/<name>/<version>/ instead of being baked into the image.
 
 Each is pinned here: an exact version and, per platform, the SHA-256 of the download and
 of the program itself. A download comes over HTTPS from the vendor's own release host
@@ -16,11 +17,14 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import hashlib
+import json
 import logging
 import os
 import platform
 import shutil
+import subprocess
 import tarfile
+import threading
 import time
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
@@ -161,7 +165,7 @@ def _codex(version: str, pins: dict[str, tuple[str, int, str]]) -> Cli:
 
 
 # https://github.com/openai/codex/releases/tag/rust-v<version>; scripts/engine_pins.py
-# prints a new pin.
+# prints a new pin, and what to check in engine_codex.py before taking it.
 CODEX = _codex(
     "0.174.0",
     {
@@ -184,6 +188,106 @@ CODEX = _codex(
             "aa52912c59d71e6bfd61ec8af2b5da193a36a333fb54bb81cc2a51da45d5957c",
             121166866,
             "eb2f2f803a94c7e2299f79c4fbd08c465bba0c09c6ab9e084f88e43cb4e054a8",
+        ),
+    },
+)
+
+
+# Codex's list of models gives each the way it gets its tools. "code_mode_only", every
+# model's since late 2026, is one tool that runs code in a program shipped beside Codex
+# (codex-code-mode-host): without it, as installed here, the model is offered no tool at all,
+# neither the client's nor Codex's own. "direct" offers them one by one, as before; Responses
+# Lite, which goes with the first, would replace the hosted web search by a tool of its own.
+DIRECT_TOOLS = {"tool_mode": "direct", "use_responses_lite": False}
+CATALOG_SECONDS = 24 * 3600
+CATALOG_TIMEOUT = 60
+CATALOG_RETRY = 3600
+
+
+def codex_catalog(
+    command: list[str], env: Mapping[str, str], folder: Path, **change: object
+) -> str:
+    """The setting that gives Codex its own list of models with the tools offered directly
+    (and ``change``), written in ``folder`` once a day. ``command``: Codex. Blocking."""
+    path = folder / "models-direct.json"
+    with _catalog_lock:
+        _renew_catalog(path, command, env, change)
+    return f"model_catalog_json={json.dumps(str(path))}"
+
+
+_catalog_lock = threading.Lock()
+_catalog_failed: dict[Path, float] = {}
+
+
+def _renew_catalog(
+    path: Path, command: list[str], env: Mapping[str, str], change: Mapping[str, object]
+) -> None:
+    folder = path.parent
+    with contextlib.suppress(OSError):
+        written = path.stat().st_mtime
+        if time.time() - CATALOG_SECONDS < written > Path(command[0]).stat().st_mtime:
+            return
+        if time.monotonic() < _catalog_failed.get(path, 0):
+            return
+    try:
+        said = subprocess.run(  # noqa: S603 (the pinned program)
+            [*command, "debug", "models"],
+            env=dict(env),
+            cwd=folder,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            timeout=CATALOG_TIMEOUT,
+            check=True,
+        ).stdout
+        models = [{**m, **DIRECT_TOOLS, **change} for m in json.loads(said)["models"]]
+        if not models:
+            raise ValueError("no model")
+    except (OSError, subprocess.SubprocessError, ValueError, LookupError, TypeError) as exc:
+        if not path.is_file():
+            raise InstallError(f"Codex did not give its list of models: {exc!r}") from exc
+        log.warning("Codex did not give its list of models, the last one is kept: %r", exc)
+        _catalog_failed[path] = time.monotonic() + CATALOG_RETRY
+    else:
+        # Named after the process: the assistant and a job may share the folder.
+        part = path.with_suffix(f".{os.getpid()}.part")
+        part.write_text(json.dumps({"models": models}))
+        part.replace(path)
+        _catalog_failed.pop(path, None)
+
+
+def _opencode(version: str, pins: dict[str, tuple[str, int, str]]) -> Cli:
+    """pins: per platform, the archive's SHA-256 (GitHub's own digest of the release asset),
+    its size, and the SHA-256 of the program inside. Linux with glibc only: the coder's
+    container is what runs it (coder/opencode.py)."""
+    base = f"https://github.com/anomalyco/opencode/releases/download/v{version}"
+    return Cli(
+        name="opencode",
+        label="OpenCode",
+        version=version,
+        program="opencode",
+        hosts=CODEX.hosts,
+        downloads={
+            key: Download(f"{base}/opencode-{key}.tar.gz", *pin, member="opencode")
+            for key, pin in pins.items()
+        },
+    )
+
+
+# https://github.com/anomalyco/opencode/releases/tag/v<version>; scripts/engine_pins.py
+# prints a new pin.
+OPENCODE = _opencode(
+    "2.6.7",
+    {
+        "linux-x64": (
+            "528ca8f31e1260ac12e3a1898227637fec5254fd0286f0b56dbe740b8ba87217",
+            129773307,
+            "e92f7128630d206bd32ae5a8e9adfed106b1c97082ffdc591e742ae6a396d34f",
+        ),
+        "linux-arm64": (
+            "0dfa90d9c80b232d017b6d14432306e47ed491eb9e99efdf2a8c2b4e261ee184",
+            127608651,
+            "1eeba81d810fff55f6cfbbacbeb566ee8b39c542b21650137000879294643634",
         ),
     },
 )

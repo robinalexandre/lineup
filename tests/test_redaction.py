@@ -110,6 +110,42 @@ def test_both_layers_are_the_same_functions():
     assert su.clean.__globals__["redact"] is su.redact
 
 
+@pytest.mark.parametrize("name", ["session_upload.py", "session_remote.py", "install.py"])
+def test_no_name_of_a_client_script_is_defined_twice(name):
+    """The uploader holds the shared rules and its own code in one file: a function named like
+    one of the rules' would silently take its place."""
+    seen: set[str] = set()
+    for node in ast.parse((UPLOADER.parent / name).read_text(encoding="utf-8")).body:
+        if isinstance(node, (ast.FunctionDef, ast.ClassDef)):
+            names = [node.name]
+        elif isinstance(node, (ast.Assign, ast.AnnAssign)):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            names = [target.id for target in targets if isinstance(target, ast.Name)]
+        else:
+            names = []
+        for found in names:
+            assert found not in seen, f"{name} defines {found} twice"
+            seen.add(found)
+
+
+@pytest.mark.parametrize("layer", LAYERS)
+@pytest.mark.parametrize(
+    "text",
+    [
+        "the key is ghp\\_{key} here",
+        "password%3D{key}",
+        "&quot;password&quot;: &quot;{key}&quot;",
+        "\\u0070assword={key}",
+    ],
+)
+def test_a_secret_spelled_with_escapes_is_masked(layer, text):
+    key = "Zx9" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q"
+    masked = LAYERS[layer].redact(text.replace("{key}", key))
+    assert key not in masked and "[secret]" in masked
+    # An encoded spelling with nothing to hide stays as it was typed.
+    assert LAYERS[layer].redact("50%25 of a \\_name\\_") == "50%25 of a \\_name\\_"
+
+
 # --- The corpus -----------------------------------------------------------------------------
 
 

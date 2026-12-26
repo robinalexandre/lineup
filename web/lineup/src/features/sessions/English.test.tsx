@@ -124,8 +124,8 @@ describe('Sessions in English', () => {
   it('drafts a handoff in English around the hub’s text', async () => {
     const user = userEvent.setup();
     open(`/session/${SESSION_ID}`);
-    await user.click(await screen.findByRole('button', { name: 'Hand off to Claude' }));
-    const dialog = screen.getByRole('dialog', { name: 'Hand off to Claude' });
+    await user.click(await screen.findByRole('button', { name: 'Hand off to an agent' }));
+    const dialog = screen.getByRole('dialog', { name: 'Hand off to an agent' });
     await within(dialog).findByDisplayValue(sessionFixtures.draft.title);
     expect(within(dialog).getByRole('radio', { name: 'Edit' })).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: 'Create the handoff' })).toBeInTheDocument();

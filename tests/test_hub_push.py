@@ -767,7 +767,9 @@ def test_every_kind_of_push_maps_to_one_state():
 )
 def test_a_push_title_leads_with_its_state_word(language, title):
     s = strings(language)
-    event = replace(PROMPT, title=s.hub_push_session_prompt.format(machine="mac"))
+    event = replace(
+        PROMPT, title=s.hub_push_session_prompt.format(agent="Claude Code", machine="mac")
+    )
     assert led(event, s).title == title
 
 

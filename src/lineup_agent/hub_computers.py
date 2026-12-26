@@ -18,6 +18,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, Request, Response
 from starlette.concurrency import run_in_threadpool
 
+from lineup_agent import session_notes
 from lineup_agent.config import get_settings
 from lineup_agent.device_wake import DEFAULT_MINUTES, MAX_MINUTES, WakeError, WakeRefused, Wakers
 from lineup_agent.hub import (
@@ -65,8 +66,8 @@ WARNINGS = ("disk_low", "battery_low")
 
 # The versions of clients/session_upload this hub expects (API §8.9): a computer whose uploader
 # or runner reports an older one shows "needs update". Raised with the client's own VERSION.
-EXPECTED_UPLOADER = "1.8"
-EXPECTED_RUNNER = "1.23"
+EXPECTED_UPLOADER = "1.9"
+EXPECTED_RUNNER = "1.24"
 MAX_VERSION = 20
 
 # A computer's state (API §8.9): online while its runner asks (it polls at least every 25 s;
@@ -472,6 +473,7 @@ async def put_status(request: Request, device: UploaderDevice) -> Response:
     store = session_store(request)
     body = await read_json(request, STATUS_BODY)
     machine = uploader_machine(body, device)
+    await run_in_threadpool(session_notes.note_report, request.app, machine, body)
     stored = await note_status(request.app, store, machine, body)
     return respond(request, {"machine": machine, "stored": stored})
 

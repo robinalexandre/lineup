@@ -30,6 +30,7 @@ from typing import Any, Protocol
 
 import httpx
 
+from lineup_agent.pdf_reading import MAX_SCANS, messages_without_pdfs
 from lineup_agent.sign_ins import REFUSED, fingerprint
 
 ANTHROPIC = "anthropic"
@@ -43,14 +44,16 @@ class Endpoint:
     base_url: str
     # Local servers take any key, or none.
     needs_key: bool = True
+    # The pictures one request may hold, where the provider sets a low limit.
+    max_images: int = MAX_SCANS
 
 
 # Chat Completions endpoints known by name. Model names change often and differ from one
 # to the next, so none is assumed: LLM_MODEL is required for all of them.
 OPENAI_COMPATIBLE: dict[str, Endpoint] = {
     "openai": Endpoint("https://api.openai.com/v1"),
-    "mistral": Endpoint("https://api.mistral.ai/v1"),
-    "groq": Endpoint("https://api.groq.com/openai/v1"),
+    "mistral": Endpoint("https://api.mistral.ai/v1", max_images=8),
+    "groq": Endpoint("https://api.groq.com/openai/v1", max_images=5),
     "openrouter": Endpoint("https://openrouter.ai/api/v1"),
     "gemini": Endpoint("https://generativelanguage.googleapis.com/v1beta/openai"),
     "ollama": Endpoint("http://localhost:11434/v1", needs_key=False),
@@ -59,9 +62,20 @@ OPENAI_COMPATIBLE: dict[str, Endpoint] = {
 PROVIDERS = (ANTHROPIC, *OPENAI_COMPATIBLE, CUSTOM)
 # Providers that run the server-side web search tool used by tools/web.py.
 WEB_SEARCH_PROVIDERS = {ANTHROPIC}
-# Providers whose client sends a PDF to the model as a document (the OpenAI-compatible
-# client replaces it with a note): what reads scanned PDFs needs one (drive_content.py).
+# Those that search in a call of their own instead (tools/provider_search.py).
+SEARCH_APIS = frozenset({"openai", "openrouter", "gemini", "mistral"})
+# Providers whose client sends a PDF to the model as a document; the OpenAI-compatible
+# client sends its text, and its scanned pages as pictures (pdf_reading.py).
 DOCUMENT_PROVIDERS = {ANTHROPIC}
+# On a block of an answer: what its provider wants back as it gave it, and who it was
+# ({"at": its address, "model", "call": {...}, "message": {...}}). Gemini 3 signs its tool calls
+# (extra_content.google.thought_signature) and refuses the next request of the turn without
+# the signature; OpenRouter gives a message's reasoning_details for the same reason. Sent back
+# to that provider's same model only: another one, picked in the middle of a conversation,
+# never sees it.
+VENDOR = "vendor"
+CALL_EXTRAS = ("extra_content",)
+MESSAGE_EXTRAS = ("extra_content", "reasoning_details")
 
 
 def needs_key(provider: str) -> bool:
@@ -104,6 +118,7 @@ class AnthropicClient:
     async def create(self, **kwargs: Any) -> LLMResponse:
         from anthropic import APIError, APIStatusError
 
+        kwargs["messages"] = without_vendor(kwargs["messages"])
         try:
             response = await self._messages.create(**kwargs)
         except APIStatusError as exc:
@@ -131,8 +146,10 @@ class OpenAICompatibleClient:
         timeout: float = 120.0,
         http: httpx.AsyncClient | None = None,
         quiet: bool = False,
+        max_images: int = MAX_SCANS,
     ) -> None:
         self._url = base_url.rstrip("/") + "/chat/completions"
+        self._max_images = max_images
         self._headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
         self._key = fingerprint(api_key) if api_key else None
         self._http = http or httpx.AsyncClient(timeout=timeout)
@@ -143,20 +160,26 @@ class OpenAICompatibleClient:
         self._limit_key = "max_completion_tokens" if "api.openai.com" in base_url else "max_tokens"
 
     async def create(self, **kwargs: Any) -> LLMResponse:
+        messages = await messages_without_pdfs(kwargs["messages"], self._max_images)
         body: dict[str, Any] = {
             "model": kwargs["model"],
             self._limit_key: kwargs["max_tokens"],
-            "messages": to_chat_messages(kwargs.get("system"), kwargs["messages"]),
+            "messages": to_chat_messages(
+                kwargs.get("system"), messages, self._url, kwargs["model"]
+            ),
         }
         if tools := kwargs.get("tools"):
             body["tools"] = [to_chat_tool(tool) for tool in tools]
             # {"type": "none"}: answer in words, as when the agent is out of tool rounds.
             if (kwargs.get("tool_choice") or {}).get("type") == "none":
                 body["tool_choice"] = "none"
-        try:
-            response = await self._http.post(self._url, json=body, headers=self._headers)
-        except httpx.HTTPError as exc:
-            raise LLMError(f"The model server can't be reached: {type(exc).__name__}") from exc
+        response = await self._post(body)
+        if response.status_code in UNSEEN and tools and _has_images(body["messages"]):
+            # A model that doesn't see refuses the whole request: in a conversation it can
+            # still answer, knowing what it wasn't shown. A call of the server's own, made to
+            # look at the picture, fails instead.
+            unseen = await self._post({**body, "messages": _without_images(body["messages"])})
+            response = unseen if unseen.is_success else response
         if self._key is not None and response.status_code == 401:
             REFUSED.refused(self._key)
         elif self._key is not None and response.is_success:
@@ -170,9 +193,60 @@ class OpenAICompatibleClient:
             )
         try:
             choice = response.json()["choices"][0]
-            return from_chat_choice(choice)
+            return from_chat_choice(choice, self._url, kwargs["model"])
         except (ValueError, LookupError, TypeError, AttributeError) as exc:
             raise LLMError("The model server's answer isn't a chat completion.") from exc
+
+    async def _post(self, body: dict[str, Any]) -> httpx.Response:
+        try:
+            return await self._http.post(self._url, json=body, headers=self._headers)
+        except httpx.HTTPError as exc:
+            raise LLMError(f"The model server can't be reached: {type(exc).__name__}") from exc
+
+
+# How a server refuses a picture sent to a model that takes none.
+UNSEEN = frozenset({400, 404, 415, 422})
+UNSEEN_NOTE = (
+    "[A picture was here and the model configured can't see pictures: say so plainly if the "
+    "answer depends on it.]"
+)
+
+
+def _has_images(messages: list[dict[str, Any]]) -> bool:
+    return any(
+        part.get("type") == "image_url"
+        for message in messages
+        if isinstance(message.get("content"), list)
+        for part in message["content"]
+    )
+
+
+def _without_images(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The same messages in words only, as a model without sight takes them."""
+    out = []
+    for message in messages:
+        content = message.get("content")
+        if isinstance(content, list):
+            words = [p["text"] if p.get("type") == "text" else UNSEEN_NOTE for p in content]
+            message = {**message, "content": "\n".join(words)}
+        out.append(message)
+    return out
+
+
+def without_vendor(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The messages without what another provider asked to get back (VENDOR), which an API
+    that checks its fields refuses."""
+    out = []
+    for message in messages:
+        content = message["content"]
+        if isinstance(content, list) and any(isinstance(b, dict) and VENDOR in b for b in content):
+            kept = [
+                {k: v for k, v in b.items() if k != VENDOR} if isinstance(b, dict) else b
+                for b in content
+            ]
+            message = {**message, "content": kept}
+        out.append(message)
+    return out
 
 
 def to_chat_tool(tool: dict[str, Any]) -> dict[str, Any]:
@@ -190,14 +264,19 @@ def to_chat_tool(tool: dict[str, Any]) -> dict[str, Any]:
 
 
 def to_chat_messages(
-    system: str | list[dict[str, Any]] | None, messages: list[dict[str, Any]]
+    system: str | list[dict[str, Any]] | None,
+    messages: list[dict[str, Any]],
+    at: str = "",
+    model: str = "",
 ) -> list[dict[str, Any]]:
     """Messages format to Chat Completions: tool calls and results become their own shape.
 
     What only the Messages API knows is carried as well as the other format allows: cache
     markers are dropped, an image becomes an ``image_url`` data URL (for models that see),
-    a PDF document becomes a note saying it can't be read, and an image inside a tool
-    result follows it in a user message, as a tool message only holds text.
+    and an image inside a tool result follows it in a user message, as a tool message only
+    holds text. A PDF is text and pictures by now (pdf_reading.py); a document of another
+    kind becomes a note saying it can't be read. ``at`` and ``model``: where the request
+    goes, which gets back what it asked to (VENDOR).
     """
     out: list[dict[str, Any]] = []
     if system:
@@ -219,11 +298,14 @@ def to_chat_messages(
                         "name": block["name"],
                         "arguments": json.dumps(block.get("input") or {}, ensure_ascii=False),
                     },
+                    **_vendor(block, at, model, "call"),
                 }
                 for block in content
                 if block.get("type") == "tool_use"
             ]
             entry: dict[str, Any] = {"role": "assistant", "content": "\n".join(texts) or None}
+            for block in content:
+                entry |= _vendor(block, at, model, "message")
             if calls:
                 entry["tool_calls"] = calls
             out.append(entry)
@@ -252,6 +334,20 @@ def to_chat_messages(
         else:
             out.append({"role": "user", "content": parts})
     return out
+
+
+def _vendor(block: dict[str, Any], at: str, model: str, what: str) -> dict[str, Any]:
+    kept = block.get(VENDOR)
+    if not at or not isinstance(kept, dict):
+        return {}
+    if (kept.get("at"), kept.get("model", "")) != (at, model):
+        return {}
+    given = kept.get(what)
+    return dict(given) if isinstance(given, dict) else {}
+
+
+def _given(value: dict[str, Any], names: tuple[str, ...]) -> dict[str, Any]:
+    return {name: value[name] for name in names if value.get(name)}
 
 
 def _image_part(block: dict[str, Any]) -> dict[str, Any]:
@@ -294,7 +390,8 @@ def _result_text(block: dict[str, Any]) -> str:
     return f"Error: {content}" if block.get("is_error") else content
 
 
-def from_chat_choice(choice: dict[str, Any]) -> LLMResponse:
+def from_chat_choice(choice: dict[str, Any], at: str = "", model: str = "") -> LLMResponse:
+    """``at`` and ``model``: who answered, noted with what it wants back (VENDOR)."""
     message = choice["message"]
     content: list[dict[str, Any]] = []
     if text := (message.get("content") or "").strip():
@@ -305,15 +402,19 @@ def from_chat_choice(choice: dict[str, Any]) -> LLMResponse:
             args = json.loads(function.get("arguments") or "{}")
         except ValueError:
             args = {}
-        content.append(
-            {
-                "type": "tool_use",
-                # Some local servers leave the id out.
-                "id": call.get("id") or f"call_{index}",
-                "name": function["name"],
-                "input": args if isinstance(args, dict) else {},
-            }
-        )
+        block = {
+            "type": "tool_use",
+            # Some local servers leave the id out.
+            "id": call.get("id") or f"call_{index}",
+            "name": function["name"],
+            "input": args if isinstance(args, dict) else {},
+        }
+        if extras := _given(call, CALL_EXTRAS):
+            block[VENDOR] = {"at": at, "model": model, "call": extras}
+        content.append(block)
+    if content and (extras := _given(message, MESSAGE_EXTRAS)):
+        kept = content[0].get(VENDOR, {})
+        content[0][VENDOR] = {"at": at, "model": model, **kept, "message": extras}
     if any(block["type"] == "tool_use" for block in content):
         # Some servers say "stop" even when the answer holds tool calls.
         return LLMResponse("tool_use", content)
@@ -347,4 +448,10 @@ def build_llm_client(
         ) from None
     if endpoint.needs_key and not api_key:
         raise ValueError(f"LLM_PROVIDER={provider} needs LLM_API_KEY")
-    return OpenAICompatibleClient(base_url or endpoint.base_url, api_key, http=http, quiet=quiet)
+    return OpenAICompatibleClient(
+        base_url or endpoint.base_url,
+        api_key,
+        http=http,
+        quiet=quiet,
+        max_images=endpoint.max_images,
+    )

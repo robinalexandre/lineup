@@ -181,6 +181,8 @@ enum HandoffsRoute: Hashable, Sendable {
     case sendToAssistant(id: String)
     /// "Lancer sur un ordinateur…": its computer, now or later (sheet).
     case launch(id: String)
+    /// "Démarrer une session…": the note given to a coding agent on one of the computers (sheet).
+    case session(id: String)
     /// "Relancer avec d'autres réglages…": a run that came back, its scope, repo and branch (sheet).
     case rerun(id: String)
     /// "Copier pour un autre dépôt…": the note again for a second repo (sheet).
@@ -188,7 +190,7 @@ enum HandoffsRoute: Hashable, Sendable {
 
     var presentation: Route.Presentation {
         switch self {
-        case .new, .sendToAssistant, .launch, .rerun, .copyForRepo: .sheet
+        case .new, .sendToAssistant, .launch, .session, .rerun, .copyForRepo: .sheet
         default: .push
         }
     }

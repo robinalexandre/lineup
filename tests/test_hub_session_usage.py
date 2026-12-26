@@ -78,7 +78,14 @@ def summary(client, token, session_id=SID) -> dict:
         ("claude-sonnet-4-5[1m]", "claude-sonnet-4-5"),
         ("<synthetic>", None),
         ("claude-opus-9-9", None),
+        ("gpt-5.4", "gpt-5.4"),
+        ("openai/gpt-5.4-2026-03-05", "gpt-5.4"),
+        ("gpt-5.4[reasoning=medium]", "gpt-5.4"),
+        ("google/gemini-2.5-pro", "gemini-2.5-pro"),
+        # Never its neighbour's price.
         ("gpt-5", None),
+        ("gpt-5.5-codex", None),
+        ("gemini-2.5-pro-exp", None),
         (None, None),
     ],
 )
@@ -105,6 +112,14 @@ def test_a_request_past_the_long_context_threshold_is_billed_at_its_rates():
         (300_000 * 3 + 1_000 * 15) / 1_000_000
     )
     assert 200_000 in claude_prices.LONG_CONTEXT_THRESHOLDS
+    # OpenAI's tier starts further, at twice the input and one and a half times the output.
+    over = {200_000: tokens, 272_000: tokens}
+    assert estimate("gpt-6.3-astra", tokens, over) == pytest.approx(
+        (300_000 * 16 + 1_000 * 60) / 1_000_000
+    )
+    assert estimate("gpt-6.3-astra", tokens, {200_000: tokens}) == pytest.approx(
+        (300_000 * 8 + 1_000 * 40) / 1_000_000
+    )
 
 
 # --- A session's usage -------------------------------------------------------------------
@@ -401,6 +416,27 @@ def test_each_session_gets_its_share_of_the_rise_by_price(client, uploader, app_
     listed = {s["id"]: s["usage"]["quota"] for s in get(client, app_token, "/sessions")["sessions"]}
     assert listed[haiku]["five_hour"]["share"] == pytest.approx(0.8)
     assert listed[opus] == quota
+
+
+def test_another_agent_s_claude_model_takes_no_share_of_the_plan(client, uploader, app_token):
+    report(client, uploader, observed_at=ago(60), **windows(10, 20))
+    mine, other = sid("mine"), sid("other")
+    for session, message in ((mine, "msg_a"), (other, "copilot-2")):
+        counted(
+            client,
+            uploader,
+            [prompt(1, "Fix the importer")],
+            to_line=2,
+            usage=[usage(2, message, output=1_000, at=ago(30))],
+            session_id=session,
+            **({"coding_agent": "copilot"} if session == other else {}),
+        )
+    report(client, uploader, observed_at=ago(1), **windows(14, 21))
+    found = summary(client, app_token, other)["usage"]
+    assert found["output_tokens"] == 1_000 and found["quota"] is None
+    # The whole rise is Claude Code's own session's.
+    share = summary(client, app_token, mine)["usage"]["quota"]["five_hour"]["share"]
+    assert share == pytest.approx(4)
 
 
 def test_a_response_without_its_time_takes_its_message_time(client, uploader, app_token):

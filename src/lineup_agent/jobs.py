@@ -3,10 +3,10 @@
 A job is a coding session the user starts by asking the agent: a fix, a feature, a pull
 request on one of their GitHub repositories. Off until configured (docs/jobs.md). Two
 runners exist: the ``coder`` container next to the agent (compose/coder.yml), where Claude
-Code through the Agent SDK works on the user's Claude subscription, or Codex on their
-ChatGPT plan with JOBS_ENGINE=codex (lineup_agent.jobs_claude_code speaks to either); or a
-Managed Agents session, where Anthropic
-runs the agent loop and a sandbox, billed to the API (lineup_agent.jobs_managed).
+Code through the Agent SDK works on the user's Claude subscription, Codex on their ChatGPT
+plan or OpenCode on any provider (JOBS_ENGINE; lineup_agent.jobs_claude_code speaks to all
+three); or a Managed Agents session, where Anthropic runs the agent loop and a sandbox,
+billed to the API (lineup_agent.jobs_managed).
 Another coding agent is one more class with the same small protocol (``Backend``): start
 a session, send it a message, interrupt it, and follow its events, reduced here to what
 the coder said and when it stopped.
@@ -438,6 +438,8 @@ class JobRunner:
             branch,
             model,
         )
+        if used := getattr(self._backend, "model_used", None):
+            model = used(session, model)
         job = Job(job_id, title, request, session, repo, model=model, created_at=now(), quiet=quiet)
         self._store.put(job)
         if announce and not quiet:

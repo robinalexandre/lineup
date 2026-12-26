@@ -146,6 +146,35 @@
         }
       }
     },
+    "automations.code.acts_unasked" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "An event never starts an agent that may act without asking (OpenCode, Cursor CLI): pick another agent."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un evento nunca inicia un agente que puede actuar sin preguntar (OpenCode, Cursor CLI): elige otro agente."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un événement ne lance jamais un agent qui peut agir sans demander (OpenCode, Cursor CLI) : choisis un autre agent."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "事件绝不会启动可能不经询问就行动的智能体（OpenCode、Cursor CLI）：请选择其他智能体。"
+          }
+        }
+      }
+    },
     "automations.code.computer_off" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -345,6 +374,35 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "本小时运行次数过多：后续运行将等到下一个小时。"
+          }
+        }
+      }
+    },
+    "automations.code.no_plan_mode" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This computer’s agent has no plan mode from Lineup: change the mode or pick another agent."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El agente de este ordenador no tiene modo plan desde Lineup: cambia el modo o elige otro agente."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’agent de cet ordinateur n’a pas de mode plan depuis Lineup : change le mode ou choisis un autre agent."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这台电脑的智能体没有来自 Lineup 的计划模式：请更改模式或选择其他智能体。"
           }
         }
       }
@@ -1196,25 +1254,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A run started by an event (a check, a label, a webhook) asks before acting, even in “Accept edits”: whatever Claude Code doesn’t already allow waits for your go in the app."
+            "value" : "A run started by an event (a check, a label, a webhook) asks before acting, even in “Accept edits”: whatever the agent doesn’t already allow waits for your go in the app."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Una ejecución iniciada por un evento (check, etiqueta, webhook) pregunta antes de actuar, incluso en «Aceptar las modificaciones»: lo que Claude Code no permite ya espera tu aprobación en la app."
+            "value" : "Una ejecución iniciada por un evento (check, etiqueta, webhook) pregunta antes de actuar, incluso en «Aceptar las modificaciones»: lo que el agente no permite ya espera tu aprobación en la app."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Une exécution lancée par un événement (check, étiquette, webhook) demande avant d’agir, même en « Accepter les modifications » : ce que Claude Code ne permet pas déjà attend ton accord dans l’app."
+            "value" : "Une exécution lancée par un événement (check, étiquette, webhook) demande avant d’agir, même en « Accepter les modifications » : ce que l’agent ne permet pas déjà attend ton accord dans l’app."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "由事件（检查、标签、webhook）触发的运行，即使设为“接受修改”，也会在执行前询问：Claude Code 尚未允许的操作都会在 App 中等待你的确认。"
+            "value" : "由事件（检查、标签、webhook）触发的运行，即使设为“接受修改”，也会在执行前询问：智能体尚未允许的操作都会在 App 中等待你的确认。"
           }
         }
       }
@@ -1602,25 +1660,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "What Claude should do on each run…"
+            "value" : "What the agent should do on each run…"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lo que Claude debe hacer en cada ejecución…"
+            "value" : "Lo que el agente debe hacer en cada ejecución…"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ce que Claude doit faire à chaque exécution…"
+            "value" : "Ce que l’agent doit faire à chaque exécution…"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "每次运行时 Claude 要做什么……"
+            "value" : "每次运行时智能体要做什么……"
           }
         }
       }

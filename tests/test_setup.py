@@ -758,9 +758,10 @@ def test_wizard_offers_every_provider_and_every_compose_file():
     for access, gate in setup.BROWSER_ACCESS.items():
         assert access in setup.ACCESS
         assert (ROOT / f"compose/browser/gate-{gate}.Caddyfile").is_file()
+    from lineup_agent.llm import SEARCH_APIS
     from lineup_agent.tools.web import ENGINES
 
-    assert set(setup.SEARCH) == {*ENGINES, "off"}
+    assert set(setup.SEARCH) == {*ENGINES, "off"} and setup.NATIVE_SEARCH == SEARCH_APIS
     from lineup_agent.tools.documents import LETTER_COUNTRIES, PAPER_SIZES, paper_for
 
     assert set(setup.PAPERS) == set(PAPER_SIZES)
@@ -1313,6 +1314,73 @@ def test_telegram_without_a_chat_found_takes_the_id_typed_or_says_what_is_missin
     assert "TELEGRAM_BOT_TOKEN" not in env and "Skipped" in output
 
 
+def coder_env(env, answers, secrets=()):
+    read, queue = scripted(answers)
+    read_secret, secret_queue = scripted(list(secrets))
+    printed = []
+    given = set(env)
+    setup.ask_coder(setup.Prompter(read, read_secret, printed.append), env)
+    assert queue == [] and secret_queue == []
+    assert set(env) <= {k for _, keys in setup.GROUPS for k in keys}
+    return {k: v for k, v in env.items() if k not in given}, "\n".join(printed)
+
+
+def test_the_coder_runs_on_what_the_user_has():
+    # A ChatGPT plan: its sign-in, no key asked for twice.
+    plan = {"LLM_PROVIDER": "openai", "ENGINE": "chatgpt-subscription"}
+    env, output = coder_env(plan, [""], [""])
+    assert env == {"JOBS_ENGINE": "codex"} and "coder.codex login" in output
+
+    openai = {"LLM_PROVIDER": "openai", "LLM_API_KEY": "sk-1", "LLM_MODEL": "gpt-test"}
+    env, output = coder_env(openai, ["", ""])
+    assert env == {"JOBS_ENGINE": "codex", "JOBS_OPENAI_API_KEY": "sk-1"}
+    assert "sk-1" not in output and "login" not in output
+
+    gemini = {"LLM_PROVIDER": "gemini", "LLM_API_KEY": "g-1", "LLM_MODEL": "gemini-test"}
+    env, _ = coder_env(dict(gemini), ["", "", "", ""])
+    assert env == {
+        "JOBS_ENGINE": "opencode",
+        "JOBS_LLM_PROVIDER": "gemini",
+        "JOBS_LLM_API_KEY": "g-1",
+        "JOBS_LLM_MODEL": "gemini-test",
+    }
+    # Another provider for the code, with a key of its own.
+    env, _ = coder_env(dict(gemini), ["opencode", "mistral", "", "code-test"], ["m-1"])
+    assert env["JOBS_LLM_API_KEY"] == "m-1" and env["JOBS_LLM_MODEL"] == "code-test"
+
+    # Ollama next to the agent: an address the coder's container reaches.
+    env, _ = coder_env({"LLM_PROVIDER": "ollama", "LLM_MODEL": "qwen"}, ["", "", "", ""], [""])
+    assert env["JOBS_LLM_BASE_URL"] == "http://host.docker.internal:11434/v1"
+    assert "JOBS_LLM_API_KEY" not in env and env["JOBS_LLM_MODEL"] == "qwen"
+
+    env, _ = coder_env({"LLM_PROVIDER": "anthropic", "LLM_API_KEY": "a"}, [""], ["token"])
+    assert env == {"JOBS_ENGINE": "claude", "CLAUDE_CODE_OAUTH_TOKEN": "token"}
+
+
+def test_the_search_question_offers_the_provider_s_own_and_a_plan_needs_none():
+    def ask(env, answers):
+        read, queue = scripted(answers)
+        printed = []
+        setup.ask_search(setup.Prompter(read, None, printed.append), env, docker=True)
+        assert queue == []
+        return "\n".join(printed)
+
+    env = {"LLM_PROVIDER": "gemini"}
+    output = ask(env, ["native"])
+    assert env["WEB_SEARCH_BACKEND"] == "native" and "Brave" in output and "Tavily" in output
+    assert "native" not in ask({"LLM_PROVIDER": "ollama"}, [""])
+    env = {"LLM_PROVIDER": "openai", "ENGINE": "chatgpt-subscription"}
+    assert "Codex searches" in ask(env, []) and "WEB_SEARCH_BACKEND" not in env
+
+
+def test_a_coding_tool_s_sign_in_alone_is_said_not_to_be_enough(tmp_path):
+    _, output = run_with(tmp_path, essentials(), ["key"])
+    assert "Cursor, Copilot, OpenCode, Gemini CLI" in output and "aistudio.google.com" in output
+    strings = json.loads((ROOT / "scripts/setup_web/strings.json").read_text())
+    for language, words in strings.items():
+        assert "Gemini CLI" in words["model_text"] and "Ollama" in words["model_text"], language
+
+
 def test_coding_jobs_need_a_chat_or_a_push_for_their_reports(monkeypatch):
     quiet = lambda _line: None  # noqa: E731
     # Without a chat or a push nothing is asked: a job's report could not reach the user.
@@ -1324,7 +1392,7 @@ def test_coding_jobs_need_a_chat_or_a_push_for_their_reports(monkeypatch):
     setup.add_file(env, "kb")
     # The commits' name (the user's, by default) and email; the review, on a repository
     # typed wrong then right.
-    read, queue = scripted(["", "sam@example.com", "y", "my-agent", "sam/my-agent"])
+    read, queue = scripted(["", "sam@example.com", "", "y", "my-agent", "sam/my-agent"])
     read_secret, secret_queue = scripted(["jobs-token", "claude-login"])
     setup.ask_jobs(setup.Prompter(read, read_secret, quiet), env)
     assert queue == [] and secret_queue == []

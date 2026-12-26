@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 import base64
-import logging
+import io
 
-import httpx
 from conftest import FakeLLM, text_response
+from pypdf import PdfWriter
 
 from lineup_agent import main
 from lineup_agent.drive_content import (
@@ -14,7 +14,6 @@ from lineup_agent.drive_content import (
     model_ocr,
     pdf_text,
 )
-from lineup_agent.llm import OpenAICompatibleClient
 from lineup_agent.tools import RcloneDrive
 
 
@@ -214,28 +213,24 @@ async def test_configured_drives_get_their_tools_their_jobs_and_ocr(monkeypatch,
     assert "pw" not in str(settings.model_dump(mode="json")["drive_password"])
 
 
-async def test_other_providers_index_text_layers_only(monkeypatch, tmp_path, caplog):
+async def test_a_provider_that_takes_no_pdf_reads_the_scans_pages(monkeypatch, tmp_path):
     settings = drive_settings(
         monkeypatch, tmp_path, DRIVE_OCR="model", LLM_PROVIDER="mistral", LLM_MODEL="m"
     )
-    assert not settings.drive_ocr_enabled
-    with caplog.at_level(logging.WARNING):
-        registry = main.build_registry(settings, None, None, FakeLLM([]))
+    registry = main.build_registry(settings, None, None, FakeLLM([]))
+    assert "OCR" in registry.get("search_drive_content").description
 
-    assert "scanned PDFs stay listed by name" in caplog.text
-    assert "OCR" not in registry.get("search_drive_content").description
-    # Why: that client replaces a PDF by a note, so the model would transcribe nothing.
-    sent = []
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        sent.append(request.content.decode())
-        reply = {"choices": [{"message": {"content": "x"}, "finish_reason": "stop"}]}
-        return httpx.Response(200, json=reply)
-
-    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
-        client = OpenAICompatibleClient("http://model.test/v1", http=http)
-        await model_ocr(client, "m")(pdf(""))
-    assert "a PDF this model can't read here" in sent[0]
+    monkeypatch.setattr("lineup_agent.drive_content.PAGES_PER_REQUEST", 2)
+    writer = PdfWriter()
+    for _ in range(3):
+        writer.append(io.BytesIO(pdf("")))
+    scan = io.BytesIO()
+    writer.write(scan)
+    llm = FakeLLM([text_response("Pages one and two."), text_response("Page three.")])
+    read = await model_ocr(llm, "m", takes_pdfs=False)(scan.getvalue())
+    assert read == "Pages one and two.\nPage three."
+    kinds = [[b["type"] for b in r["messages"][0]["content"]] for r in llm.requests]
+    assert kinds == [["image", "image", "text"], ["image", "text"]]
 
 
 def test_drives_stay_off_until_the_sidecar_the_password_and_a_drive_are_set(monkeypatch, tmp_path):

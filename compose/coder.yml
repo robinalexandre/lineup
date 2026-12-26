@@ -1,8 +1,9 @@
 # Coding jobs for people who code: a "coder" container next to the agent runs Claude Code on
-# your Claude subscription (or Codex on your ChatGPT plan, JOBS_ENGINE=codex), and the agent
-# hands it work on your GitHub repositories (a fix, a feature, a pull request). See
+# your Claude subscription (or Codex on your ChatGPT plan or an OpenAI key, or OpenCode with
+# any other provider: JOBS_ENGINE), and the agent hands it work on your GitHub repositories (a fix, a feature, a pull request). See
 # docs/jobs.md. Needs in .env: CODER_TOKEN (a shared secret you generate),
-# CLAUDE_CODE_OAUTH_TOKEN (from `claude setup-token`; with Codex, its sign-in instead),
+# CLAUDE_CODE_OAUTH_TOKEN (from `claude setup-token`; with Codex, its sign-in or key; with
+# OpenCode, JOBS_LLM_*),
 # JOBS_GITHUB_TOKEN (a token on the repositories the coder may work on) and
 # JOBS_RUNNER=claude_code.
 # The coder gets its own secrets and none of the agent's: no env_file here. It keeps its
@@ -28,10 +29,16 @@ services:
     environment:
       CODER_TOKEN: ${CODER_TOKEN:?Set CODER_TOKEN in .env}
       # Who codes: claude (Claude Code, CLAUDE_CODE_OAUTH_TOKEN) or codex (Codex, signed in
-      # once with `scripts/dc exec coder python -m coder.codex login`, or an API key).
-      CODER_ENGINE: ${JOBS_ENGINE:-claude}
+      # once with `scripts/dc exec coder python -m coder.codex login`, or an API key) or
+      # opencode (JOBS_LLM_*). Empty: the first of the three you have what it needs for.
+      CODER_ENGINE: ${JOBS_ENGINE:-}
+      CODER_AGENT_ENGINE: ${ENGINE:-}
       CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}
       CODEX_API_KEY: ${JOBS_OPENAI_API_KEY:-}
+      CODER_LLM_PROVIDER: ${JOBS_LLM_PROVIDER:-}
+      CODER_LLM_API_KEY: ${JOBS_LLM_API_KEY:-}
+      CODER_LLM_BASE_URL: ${JOBS_LLM_BASE_URL:-}
+      CODER_LLM_MODEL: ${JOBS_LLM_MODEL:-}
       GH_TOKEN: ${JOBS_GITHUB_TOKEN:-}
       GIT_AUTHOR_NAME: ${JOBS_GIT_NAME:-coder}
       GIT_AUTHOR_EMAIL: ${JOBS_GIT_EMAIL:-coder@invalid}
@@ -60,6 +67,9 @@ services:
       CODER_EXTRA_RULES: ${CODER_EXTRA_RULES:-}
       # Where its permission prompts are posted (the agent asks you).
       AGENT_URL: http://agent:8000
+    # A model server on this machine (JOBS_LLM_BASE_URL), on Linux too.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - coder_work:/work
     # The agent reaches it on a network with no way out, where the agent answers it only

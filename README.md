@@ -131,10 +131,10 @@ model costs, what leaves your server, the hardware and platforms it runs on.
 Everything is off until you configure it, and the assistant only knows about what is on.
 
 <!-- features:start -->
-323 features in 18 categories, each in a line here:
+325 features in 18 categories, each in a line here:
 
 - **It gets to know you** (13): Over time it learns how you live and work, does more before you ask and asks you less: a thought each morning, habits it checks against what you really did, ideas, small jobs it offers to do by itself once you keep saying yes, a portrait of you that you read and adopt or drop. All of it stays on your computer.<br><img src="docs/images/features/learns.webp" width="420" alt="It gets to know you">
-- **It remembers, and you see it all** (15): It remembers what you tell it, keeps track of your past conversations and searches your own notes before it says it doesn't know. Everything it knows sits in files you can read and tidy, and in the app as a map.<br><img src="docs/images/features/memory.webp" width="420" alt="It remembers, and you see it all">
+- **It remembers, and you see it all** (16): It remembers what you tell it, keeps track of your past conversations and searches your own notes before it says it doesn't know. Everything it knows sits in files you can read and tidy, and in the app as a map.<br><img src="docs/images/features/memory.webp" width="420" alt="It remembers, and you see it all">
 - **Talk to it** (23): A chat in the app, Siri, WhatsApp, Telegram, Home Assistant Assist, Google Home and Alexa, voice notes understood and answered aloud, push notifications, a morning briefing, your own client.<br><img src="docs/images/features/talk.webp" width="420" alt="Talk to it">
 - **The Lineup app** (31): On the App Store for iPhone, iPad and Mac, and on the web: Today and its one "Needs you" inbox, reminders, handoffs, the assistant's tasks, Work and Personal spaces, widgets, Live Activities, Shortcuts, search, notifications, a demo with no server, in English, French, Spanish and Simplified Chinese.<br><img src="docs/images/features/app.webp" width="420" alt="The Lineup app">
 - **Mail & calendar** (14): Any IMAP mailbox read, searched, drafted and filed, a draft sent only on your tap on it, CalDAV calendars, birthdays, follow-ups, parcels, when to leave.<br><img src="docs/images/features/mail.webp" width="420" alt="Mail &amp; calendar">
@@ -146,13 +146,13 @@ Everything is off until you configure it, and the assistant only knows about wha
 - **Food & health** (18): A food journal from a photo, workout programmes and their runner, recipes with timers, Withings weight, sleep, heart and sport, all kept on your server.<br><img src="docs/images/features/health.webp" width="420" alt="Food &amp; health">
 - **Reminders & tasks** (7): Scheduled tasks that stay quiet when there is nothing new, reminders on your phone, in a repository or in Apple Reminders.<br><img src="docs/images/features/tasks.webp" width="420" alt="Reminders &amp; tasks">
 - **Web & browser** (25): Search with any model, pages read from site to site, hostile pages caught, investigations, and a real Chrome for the sites behind your login.<br><img src="docs/images/features/web.webp" width="420" alt="Web &amp; browser">
-- **Work & code** (72): For people who code: your Claude Code sessions followed and driven from your phone (a screenshot marked up with numbered pins, boxes and arrows goes with its notes), pull requests with their files and conversation, deployments to approve, coding jobs that end in a pull request, a security watch, handoffs that run by themselves, your servers.<br><img src="docs/images/features/code.webp" width="420" alt="Work &amp; code">
+- **Work & code** (73): For people who code: your Claude Code sessions followed and driven from your phone (a screenshot marked up with numbered pins, boxes and arrows goes with its notes), pull requests with their files and conversation, deployments to approve, coding jobs that end in a pull request, a security watch, handoffs that run by themselves, your servers.<br><img src="docs/images/features/code.webp" width="420" alt="Work &amp; code">
 - **Money** (9): Your investments, read-only, Qonto and its paperwork, your rentals, and any bank or accounting tool that has an MCP server.
 - **Apps & services** (4): Apple Notes and the iCloud login, any service with an MCP server.
 - **Security** (13): Enforced in the code, whatever the model is told: what it reads can't make it act, every write is shown first, word for word, and locks, deletes and the outside world wait for your yes.<br><img src="docs/images/features/security.webp" width="420" alt="Security">
 - **Self-hosting** (21): A wizard, the AI model you choose, Docker anywhere, Tailscale or your own domain, secrets in Doppler, updates and backups in one command.
 
-**[All 323 features, one line each](docs/features.md)**, also on [lineup-agent.tech](https://lineup-agent.tech/en/features/).
+**[All 325 features, one line each](docs/features.md)**, also on [lineup-agent.tech](https://lineup-agent.tech/en/features/).
 <!-- features:end -->
 
 The native app for iPhone, iPad and Mac is
@@ -263,6 +263,7 @@ Each feature adds its own rules on top, described on its page:
 | [Where you are](docs/location.md#what-the-assistant-does-with-it) | Off by default. A write of a request that read your position is refused when it carries it (street, landmark, map link, coordinates); such a turn keeps its tool names only in the journal. Place names are off by default: on, each lookup sends a position outside your places to the map server you chose, and its names reach the model cut short, without any that speak to an assistant. Past positions open in the Apple app behind its device lock, and in a browser only after a passkey check made in the minutes after pairing; a code a browser makes never pairs a device that reads them. |
 | [Memory on the knowledge map](docs/memory-notes.md#what-it-writes-and-where) | On by default with the knowledge base. A copy of the memory, written only on your server or in a folder a notes repository encrypts, and never pushed to a remote when the notes move there; a line that looks like a key, a token or a password gets no note. Each fact's text goes to the model once, as data, for its subject topics. |
 | [Pictures kept in the notes](docs/knowledge.md#pictures-you-send-the-assistant) | On by default with the knowledge base. Only pictures you sent yourself, never from a scheduled task or a locked device; without their metadata; written only on your server or in a private repository. The model is told to refuse passwords, keys, payment cards and identity documents. What a picture says is data, and a forwarded one's note is marked as someone else's. |
+| [Notes from the coding sessions](docs/knowledge.md#notes-from-your-coding-sessions) | On by default with the knowledge base and the sessions. What a session says is data, read by the background model without tools, keys and tokens replaced first; tool output, archived, deleted and automated sessions are never read. Professional sessions are left out unless you let them in, and their notes stay marked professional. Written only on your server or in a private repository. |
 | [Night dreams](docs/dreams.md#rules) | Off by default. Two model calls without tools; what the journal, notes, events and reminders say is data. A thought or a fact to remember is a proposal told in the briefing, and nothing is written to the memory without your yes. |
 | [Foresight](docs/foresight.md#rules) | Off by default. No tools; guesses are told only once they prove right and never acted on. The portrait is read by requests only after your own clean yes, its text the night's; the score keeps numbers only, so others' words never reach what lasts. |
 | [Coding sessions](docs/sessions.md#what-leaves-a-computer-and-what-the-hub-keeps) | Off by default. Each computer's uploader has its own token, which can send but read nothing, and only for its own machine; it sends prompts, replies and tool names, never tool output, thinking or images, with secrets masked by the same rules on both sides. The sessions are data: no tool of the assistant reads them. Talking to a session from the app is off until a computer is turned on both in the app and on the computer; a separate runner token reads only its computer's queue, which only the app's token fills (never the assistant, a mail or a page); it runs only in the folders allowed there, by default in the agent's own auto mode (Claude Code's classifier or Codex's auto-reviewer decides each call and refuses what looks risky; the modes that skip every check are refused by the hub and the runner, and a run that read others' words starts in `default`), and every prompt the agent still puts to a person waits for your answer in the app. Claude Code sessions also open under its Remote Control in your claude.ai account, unless turned off on the computer (`session_remote.py remote-control off`). A `!` shell command from the app needs a third switch, turned on on the computer itself (never by the hub), a trusted app, and your confirmation of the exact command; it runs in the session's folder with a time limit, its whole process group stopped at the end, and only its output, bounded and with secrets masked, leaves the computer; one that would change dependencies shared with the main checkout asks a second time. A terminal from the app is another switch of the computer's own (`terminal on`, off by default, never on Windows), a trusted device that opened it and your confirmation each time: no port is opened on the computer, what is shown is masked before it leaves it, what you type and see is kept nowhere and the terminal closes when you leave, when the shell exits or after 30 minutes without a key. A failed check, a review comment, a conflict or your review notes on its diff go to a pull request's session only on your tap, after you read the message, alone or several in one message: others' words (comments, log lines, the code) are quoted in it as data, secrets masked. The one exception is a switch per session, off by default and turned on only from a trusted app: it sends that session its failed checks by itself, in the mode where the agent asks before acting, at most N times (2 by default, enforced by the hub), and stops with a "needs you" push past the cap, on a conflict, or when the PR merges or closes; every automatic send is listed on the session. |
@@ -349,10 +350,11 @@ rules; with `ENGINE=chatgpt-subscription`, Codex on your ChatGPT plan. A provide
 With the hub, more models are added from the Lineup app and the one that answers is picked
 there, from the next message on ([models.md](docs/models.md)).
 
-A few features need something only some providers have, and say so: web search uses
-Anthropic's own tool with Claude and a search engine of your choice with the others; the
-code sandbox and reading scanned PDFs of a drive need Anthropic's API; coding jobs are run
-by Claude whatever model answers you.
+Files, web search, startup reviews and coding jobs work with every provider: web search uses
+the provider's own tool or a search engine of your choice, a PDF goes as its text and its
+scanned pages to the models that take none, and coding jobs are run by Claude Code, Codex or
+OpenCode, whichever you have a plan or a key for. One feature needs something only one
+provider has, and says so: the code sandbox runs at Anthropic.
 
 ## Development
 
@@ -528,10 +530,10 @@ was **not run against the real service** yet, collected from the feature pages:
   Codex's auto-reviewer in `codex exec`, ran against stand-ins only
   ([sessions.md](docs/sessions.md#from-the-app)).
 - **Gemini CLI, OpenCode, GitHub Copilot CLI and Cursor's CLI through ACP**: the runner's
-  Agent Client Protocol adapter ran against a stand-in on stdio only, written from the
-  protocol's specification and another client's launch table; none of the four ran for real,
-  and the transcripts of Gemini CLI and Copilot CLI are read from their published source, never
-  from a real session ([sessions.md](docs/sessions.md#agents-through-the-agent-client-protocol)).
+  Agent Client Protocol adapter drove the real OpenCode with a stand-in model, and the three
+  others only as a stand-in on stdio. Sessions the real Gemini CLI, Copilot CLI and OpenCode
+  wrote in a terminal were listed, with a stand-in model too; Cursor's reader only saw the shape
+  of its files, and none of them ran with an account ([sessions.md](docs/sessions.md#agents-through-the-agent-client-protocol)).
 - **Shell commands in a session**: the runner ran them in the tests (a Mac's `sh`, its
   process group stopped at the time limit) against the tests' fake hub, and a real Claude
   Code (2.1.346) resumed a session after the runner wrote a command and its output into the
@@ -571,6 +573,9 @@ was **not run against the real service** yet, collected from the feature pages:
 - **Memory on the knowledge map**: ported from a private deployment where it runs against
   GitHub and the kb container; from this repository only against a simulated GitHub and
   model.
+- **Notes from the coding sessions**: written for real once, by Codex, from made-up sessions of
+  four agents; other providers, and a whole server's morning, only with simulated answers
+  ([knowledge.md](docs/knowledge.md#notes-from-your-coding-sessions)).
 - **WhatsApp**: this version ran only against a fake WAHA; `compose/waha.yml` was not started.
 - **Private bridge**: tested against a fake MCP server only; not started on a real
   computer from this repository, with Playwright's MCP server or another.

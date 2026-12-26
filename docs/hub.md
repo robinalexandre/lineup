@@ -208,6 +208,14 @@ written by others, or from a scheduled task, it is refused; in a reply to its ow
 waits for your yes. `change_handoff_scope` always waits for your yes and never runs from a
 scheduled task ([tasks.md](tasks.md#the-notes-repository)).
 
+**Without the runner, with any agent.** The runner above belongs to Claude Code. On a computer
+that has only Codex, Gemini CLI, OpenCode, GitHub Copilot CLI or Cursor's, "Start a session" on
+an open handoff gives the note to the agent you pick, as a session driven from the app
+([sessions.md](sessions.md#from-the-app)): the same switches on that computer, the same
+approvals, and read only unless you pick more. OpenCode and Cursor's CLI may act without asking:
+they are never started read only, and only edit once you accept it. It starts now, never at a set time. "Copy the
+note as a prompt" gives the same text to paste in a terminal.
+
 ## The knowledge base
 
 With the `kb` container (`compose/kb.yml`, `KB_URL` and `KB_TOKEN`, [knowledge.md](knowledge.md))

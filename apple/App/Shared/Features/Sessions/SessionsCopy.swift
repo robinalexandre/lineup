@@ -102,11 +102,11 @@ enum SessionsCopy {
 
     static func prLabel(_ pr: SessionPR) -> String { "#\(pr.number)" }
 
-    /// "Toi", "Claude", or what a sub-agent's prompt is: the order it was given.
-    static func role(_ role: MessageRole, inAgent: Bool = false) -> String {
+    /// "Toi", the session's agent, or what a sub-agent's prompt is: the order it was given.
+    static func role(_ role: MessageRole, inAgent: Bool = false, agent: String? = nil) -> String {
         switch role {
         case .user: inAgent ? string("sessions.transcript.role.brief") : string("sessions.transcript.role.you")
-        case .assistant: string("sessions.transcript.role.claude")
+        case .assistant: MachineAgent.speaker(agent)
         case .marker, .tool, .unknown: string("sessions.transcript.role.system")
         }
     }
@@ -221,9 +221,9 @@ enum SessionsCopy {
 /// `cd <folder> && claude --resume <id>` (`claude --resume <id>` without a known folder), offered
 /// only for a real session id (a UUID), never for anything else the server might send.
 enum ResumeCommand {
-    static func command(for id: String, cwd: String? = nil) -> String? {
+    static func command(for id: String, cwd: String? = nil, agent: String? = nil) -> String? {
         guard let uuid = UUID(uuidString: id), uuid.uuidString.lowercased() == id.lowercased() else { return nil }
-        return SessionResumeCommand.line(sessionID: id.lowercased(), cwd: cwd)
+        return SessionResumeCommand.line(sessionID: id.lowercased(), cwd: cwd, agent: agent)
     }
 }
 

@@ -22,6 +22,7 @@ from fastapi import APIRouter, Depends, Request, Response
 from starlette.concurrency import run_in_threadpool
 
 from lineup_agent import hub_needs_you
+from lineup_agent.coding_agents import agent_name
 from lineup_agent.config import get_settings
 from lineup_agent.hub import (
     ROUTE,
@@ -208,14 +209,22 @@ def _wait_facts(store: SessionStore, session_id: str, live: dict[str, Any]) -> d
     }
 
 
+def _agent_of(store: SessionStore, session_id: str) -> str:
+    """The name of the session's coding agent."""
+    with store.lock:
+        row = store.db.execute("SELECT agent FROM sessions WHERE id = ?", (session_id,)).fetchone()
+    return agent_name(row["agent"] if row else None)
+
+
 def wait_event(app: Any, store: SessionStore, session_id: str, live: dict[str, Any]) -> Event:
     """The push of a terminal session's wait: who waits, on which computer, for what."""
     s = strings(get_settings().language or "en")
     facts = _wait_facts(store, session_id, live)
+    agent = _agent_of(store, session_id)
     what = s.hub_push_session_waits.get(live["reason"] or "input", "")
     if live.get("tool") and live["reason"] == "permission":
         what = f"{what}: {live['tool']}"
-    title = s.hub_push_session_terminal.format(machine=live["machine"])
+    title = s.hub_push_session_terminal.format(agent=agent, machine=live["machine"])
     body = s.hub_push_session_terminal_body.format(what=what)
     return Event(
         kind="session.prompt",
@@ -238,7 +247,7 @@ def end_event(app: Any, store: SessionStore, session_id: str, live: dict[str, An
     facts = _wait_facts(store, session_id, live)
     failed = live["state"] == "failed"
     title = (s.hub_push_session_failed if failed else s.hub_push_session_done).format(
-        machine=live["machine"]
+        agent=_agent_of(store, session_id), machine=live["machine"]
     )
     body = clean_line(facts["title"] or facts["repo"], 140)
     return Event(

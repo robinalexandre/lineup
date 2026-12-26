@@ -9,6 +9,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { cancelContinuation, getHandover, handOff, type Handover } from '../../api/handover';
 import { hub } from '../../api/hub';
+import type { RemoteMachine } from '../../api/sessionsRemote';
 import { useToast } from '../../shared/toast';
 import { handoverCopy } from './handoverCopy';
 import { transcriptPath } from './links';
@@ -23,13 +24,16 @@ function clock(iso: string): string {
   return Number.isNaN(moment.getTime()) ? '' : moment.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
-export function HandoverStrip({ sessionId, canHandOff }: { sessionId: string; canHandOff: boolean }) {
+export function HandoverStrip({ sessionId, canHandOff, machine }: { sessionId: string; canHandOff: boolean; machine?: RemoteMachine }) {
+  const installed = machine?.runner ? machine.agents.map((item) => item.id) : [];
+  const agents: readonly string[] = installed.length > 0 ? installed : AGENTS;
   const copy = handoverCopy;
   const key = ['sessions', 'handover', sessionId] as const;
   const queryClient = useQueryClient();
   const toast = useToast();
   const navigate = useNavigate();
-  const [agent, setAgent] = useState<string>(AGENTS[1]);
+  const [picked, setAgent] = useState<string>(AGENTS[1]);
+  const agent = agents.includes(picked) ? picked : agents[0]!;
   const query = useQuery({ queryKey: key, queryFn: ({ signal }) => getHandover(hub, sessionId, signal), refetchInterval: livePoll(), staleTime: 15_000 });
   const cancel = useMutation({
     mutationFn: () => cancelContinuation(hub, sessionId),
@@ -98,7 +102,7 @@ export function HandoverStrip({ sessionId, canHandOff }: { sessionId: string; ca
           <label className="t-footnote">
             <span className="t-secondary">{copy.handOff}</span>{' '}
             <select value={agent} onChange={(event) => setAgent(event.target.value)} disabled={start.isPending}>
-              {AGENTS.map((id) => (
+              {agents.map((id) => (
                 <option key={id} value={id}>
                   {agentName(id)}
                 </option>

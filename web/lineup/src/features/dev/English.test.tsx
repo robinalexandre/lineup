@@ -77,8 +77,8 @@ describe('Dev screens in English', () => {
     await user.click(within(ack).getByRole('button', { name: 'Cancel' }));
 
     await user.click(within(bar).getByRole('button', { name: 'More' }));
-    await user.click(screen.getByRole('menuitem', { name: /Hand to Claude…/ }));
-    const sheet = screen.getByRole('dialog', { name: 'Hand to Claude' });
+    await user.click(screen.getByRole('menuitem', { name: /Hand to an agent…/ }));
+    const sheet = screen.getByRole('dialog', { name: 'Hand to an agent' });
     await within(sheet).findByDisplayValue(devFixtures.handoffDraft.title);
     expect(within(sheet).getByRole('button', { name: 'Create the handoff' })).toBeInTheDocument();
     expect(frenchLeft(sheet, data(devFixtures.handoffDraft))).toEqual([]);

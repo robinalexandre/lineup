@@ -30,6 +30,8 @@ export interface Handoff {
   signed: boolean;
   waits_for_you: boolean;
   assistant_job: string | null;
+  /** The coding session started from it (feature `handoff_sessions`); absent on an older hub. */
+  coding_session?: string | null;
   body: string;
 }
 
@@ -102,6 +104,31 @@ export function replyToHandoff(client: HubClient, id: string, text: string, key 
 
 export function sendHandoffToAssistant(client: HubClient, id: string, rev: string, key = newIdempotencyKey()) {
   return client.request<SentToAssistant>(`${path(id)}/assistant`, { method: 'POST', ifMatch: rev, idempotencyKey: key });
+}
+
+export interface HandoffSessionStart {
+  /** The computer the session runs on. */
+  for: string;
+  agent: string;
+  folder: string;
+  scope: HandoffScope;
+  /** The user accepted that this agent may act without asking (OpenCode, Cursor CLI). */
+  confirm_unasked?: true;
+}
+
+/** Starts a coding session on the note, against the version shown (feature `handoff_sessions`). */
+export function startHandoffSession(client: HubClient, id: string, start: HandoffSessionStart, rev: string, key = newIdempotencyKey()) {
+  return client.request<{ handoff: Handoff; session_id: string; started: boolean }>(`${path(id)}/session`, {
+    method: 'POST',
+    body: start,
+    ifMatch: rev,
+    idempotencyKey: key,
+  });
+}
+
+/** The computers whose handoff runner published its key (feature `handoff_signing`). */
+export function getHandoffTrust(client: HubClient) {
+  return client.request<{ computers: { computer: string; published: boolean }[] }>('/handoff-trust');
 }
 
 export function deleteHandoff(client: HubClient, id: string, rev?: string) {

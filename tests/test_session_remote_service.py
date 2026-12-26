@@ -228,10 +228,35 @@ def test_windows_prefers_pythonw_when_it_sits_beside_python(shell, files, monkey
 def test_windows_uninstall_ends_and_deletes_the_task(shell, files, monkeypatch):
     on(monkeypatch, "windows")
     assert sr.main(["service", "uninstall"], files) == 0
-    assert shell.lines() == [
+    assert [line for line in shell.lines() if not line.startswith("powershell")] == [
         "schtasks /End /TN Lineup session runner",
         "schtasks /Delete /TN Lineup session runner /F",
     ]
+
+
+def test_windows_uninstall_stops_only_the_runner_of_this_script(shell, files, monkeypatch, capsys):
+    on(monkeypatch, "windows")
+    startup_launcher().parent.mkdir(parents=True)
+    startup_launcher().write_text("old")
+    shell.answers["/Delete"] = shell.answers["/Query"] = (1, "ERROR")
+    script = Path(sr.__file__).resolve()
+    processes = [
+        f'11|"C:\\Py\\pythonw.exe" "-I" "{script}" "run"',
+        f"12|C:\\Py\\python.exe -I {script} service uninstall",
+        f"13|C:\\Py\\python.exe -I C:\\other{script} run",
+        "14|python manage.py run",
+        "15|",
+    ]
+    shell.answers["Get-CimInstance"] = (0, "\r\n".join(processes))
+    assert sr.main(["service", "uninstall"], files) == 0
+    assert [c for c in shell.calls if c[0] == "taskkill"] == [
+        ["taskkill", "/PID", "11", "/T", "/F"]
+    ]
+    assert "The running program was stopped." in capsys.readouterr().out
+    shell.answers["Get-CimInstance"] = (0, "")
+    startup_launcher().write_text("old")
+    assert sr.main(["service", "uninstall"], files) == 0
+    assert "No running program was found" in capsys.readouterr().out
 
 
 def test_windows_uninstall_of_nothing_says_so(shell, files, monkeypatch, capsys):
@@ -381,6 +406,16 @@ def test_on_tells_the_one_command_left_until_a_service_exists(shell, files, monk
     assert "service install" not in capsys.readouterr().out
     sr.main(["off"], files)
     assert "service install" not in capsys.readouterr().out
+
+
+def test_the_service_keeps_where_the_agents_keep_their_sessions(files, monkeypatch):
+    for name in sr.SERVICE_ENV:
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("CODEX_HOME", "/x/my codex")
+    assert 'Environment="CODEX_HOME=/x/my codex"' in sr.service_unit(["python3"], "/x")
+    plist = plistlib.loads(sr.service_plist(files, ["python3"], "/x"))
+    assert plist["EnvironmentVariables"]["CODEX_HOME"] == "/x/my codex"
+    assert "COPILOT_HOME" not in plist["EnvironmentVariables"]
 
 
 def test_exec_answers_a_missing_program(monkeypatch):

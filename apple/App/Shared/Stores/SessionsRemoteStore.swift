@@ -51,6 +51,9 @@ final class SessionsRemoteStore {
     /// Told when a read finds the routes missing, so the capabilities hide the feature.
     @ObservationIgnored var onAbsent: (@MainActor () -> Void)?
 
+    /// The live model's, for the action builders that hold no model (a row's menu).
+    static weak var current: SessionsRemoteStore?
+
     init(repository: Repository) {
         self.repository = repository
     }

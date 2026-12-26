@@ -27,8 +27,9 @@ The rules, each held by a test (tests/test_automations.py):
   is left out), and a label or a check the user named is given in the user's own spelling.
   They go under the prompt as data; nothing else of a payload is read.
 - A run started by an event is tainted, as a request that read others' content is: a
-  session runs in ``default`` mode whatever the automation says (each action Claude Code
-  does not already allow asks in the app, and is denied unanswered), and a job's request is
+  session runs in ``default`` mode whatever the automation says (each action its agent
+  does not already allow asks in the app, and is denied unanswered), never with an agent
+  that acts without asking (coding_agents.ACTS_UNASKED: refused), and a job's request is
   written by the code from the user's prompt and the checked facts, as
   ``start_security_bump``'s is (tools/base.py, ``writes_from_data``).
 - Once per event id per automation (ids kept ``SEEN_DAYS``), and at most ``RUNS_PER_HOUR``
@@ -53,6 +54,7 @@ from pathlib import Path
 from typing import Any, Protocol
 from zoneinfo import ZoneInfo
 
+from lineup_agent.coding_agents import ACTS_UNASKED, CODING_AGENTS, NO_PLAN_MODE, agent_name
 from lineup_agent.tools.base import ToolError
 
 log = logging.getLogger(__name__)
@@ -358,6 +360,10 @@ def _target(value: Any) -> dict[str, Any]:
         "branch": branch,
         "mode": _choice(value, "mode", SESSION_MODES, "default"),
     }
+    if value.get("agent") is not None:
+        # Absent: the computer's own (hub_sessions_remote's default), picked at each run.
+        found["agent"] = _choice(value, "agent", CODING_AGENTS, "")
+        _check_plan(found)
     if precheck := _precheck(value.get("precheck")):
         found["precheck"] = precheck
     return found
@@ -464,7 +470,26 @@ def checked_spec(body: dict[str, Any], current: dict[str, Any] | None = None) ->
             spec[key] = check(body)
         else:
             spec[key] = copy.deepcopy(current[key])
+    if current is not None and "target" in body:
+        _keep_agent(body["target"], spec["target"], current["target"])
     return spec
+
+
+def _keep_agent(sent: dict[str, Any], target: dict[str, Any], stored: dict[str, Any]) -> None:
+    """An app that does not know ``agent`` leaves it out of the whole target it sends: the
+    stored one stays while the kind and the computer do. ``null`` gives it back to the
+    computer."""
+    if "agent" in sent or not stored.get("agent") or target["kind"] != "session":
+        return
+    if (target["kind"], target["machine"]) != (stored["kind"], stored.get("machine")):
+        return
+    target["agent"] = stored["agent"]
+    _check_plan(target)
+
+
+def _check_plan(target: dict[str, Any]) -> None:
+    if target.get("agent") in NO_PLAN_MODE and target["mode"] == "plan":
+        raise SpecError("target.mode", "This agent has no plan mode from Lineup.")
 
 
 # --- Facts an event gives ------------------------------------------------------------------
@@ -807,9 +832,16 @@ class SessionTarget(Protocol):
         mode: str,
         by: str,
         precheck: str | None = None,
+        agent: str | None = None,
+        *,
+        title: str | None = None,
     ) -> dict[str, Any]: ...
 
     async def send(self, session_id: str, text: str, mode: str, by: str) -> dict[str, Any]: ...
+
+    async def default_agent(self, machine: str) -> str: ...
+
+    async def session_agent(self, session_id: str) -> str | None: ...
 
     async def state(self, command_id: str) -> dict[str, Any] | None: ...
 
@@ -1614,10 +1646,13 @@ class AutomationRunner:
                     mode = "default"
                 run["mode"] = mode
                 by = f"automation:{automation_id}"
+                agent = await self._agent_for(target, mode, run["tainted"])
                 if target["kind"] == "continue":
                     command = await self.sessions.send(target["session_id"], text, mode, by)
                 else:
-                    command = await self._start_session(target, text, mode, by, cause, run)
+                    command = await self._start_session(
+                        target, text, mode, by, cause, run, agent, automation["name"]
+                    )
                 run["command"], run["session"] = command.get("id"), command.get("session_id")
             else:
                 if self.jobs is None:
@@ -1632,17 +1667,57 @@ class AutomationRunner:
         log.info("automations: %s started (%s)", automation_id, cause)
         return self._keep(run, "started")
 
+    async def _agent_for(self, target: dict[str, Any], mode: str, tainted: bool) -> str | None:
+        """The agent the run goes to, settled before anything is queued when the run depends on
+        what that agent can hold to; None leaves it to the computer."""
+        assert self.sessions is not None
+        if target["kind"] == "continue":
+            agent, where = await self.sessions.session_agent(target["session_id"]), "This session"
+        else:
+            agent, where = target.get("agent"), target["machine"]
+            if agent is None and (tainted or mode == "plan"):
+                agent = await self.sessions.default_agent(target["machine"])
+        name = agent_name(agent)
+        if tainted and agent in ACTS_UNASKED:
+            raise TargetRefused(
+                "acts_unasked",
+                f"{where} runs {name}, which may act without asking: a run started by an event "
+                "never goes to it. Pick an agent that asks first, or run it on a schedule.",
+            )
+        if mode == "plan" and agent in NO_PLAN_MODE:
+            raise TargetRefused(
+                "no_plan_mode",
+                f"{where} runs {name}, which has no plan mode from Lineup: change this "
+                "automation's mode, or pick another agent.",
+            )
+        return agent
+
     async def _start_session(
-        self, target: dict[str, Any], text: str, mode: str, by: str, cause: str, run: dict[str, Any]
+        self,
+        target: dict[str, Any],
+        text: str,
+        mode: str,
+        by: str,
+        cause: str,
+        run: dict[str, Any],
+        agent: str | None,
+        title: str,
     ) -> dict[str, Any]:
-        """A new session; its precheck rides along for the computer to run before the
-        session (never for a run the user started by hand). A runner too old to know it
-        starts the run without, and the run says so."""
+        """A new session, titled with the automation's name; its precheck rides along for
+        the computer to run before the session (never for a run the user started by hand). A
+        runner too old to know it starts the run without, and the run says so."""
         assert self.sessions is not None
         precheck = target.get("precheck") if cause != "manual" else None
         if not precheck:
             return await self.sessions.start(
-                target["machine"], target["repo"], target.get("branch"), text, mode, by
+                target["machine"],
+                target["repo"],
+                target.get("branch"),
+                text,
+                mode,
+                by,
+                agent=agent,
+                title=title,
             )
         run["precheck"] = precheck_digest(precheck)
         command = await self.sessions.start(
@@ -1653,6 +1728,8 @@ class AutomationRunner:
             mode,
             by,
             precheck=precheck,
+            agent=agent,
+            title=title,
         )
         if command.get("precheck") == "unsupported":
             run["note"] = (

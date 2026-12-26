@@ -175,31 +175,31 @@
         }
       }
     },
-    "Cherche un mot dans les titres et les messages des sessions Claude Code." : {
+    "Cherche un mot dans les titres et les messages de tes sessions de code." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Searches for a word in the titles and messages of Claude Code sessions."
+            "value" : "Searches for a word in the titles and messages of your coding sessions."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Busca una palabra en los títulos y mensajes de las sesiones de Claude Code."
+            "value" : "Busca una palabra en los títulos y mensajes de tus sesiones de código."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cherche un mot dans les titres et les messages des sessions Claude Code."
+            "value" : "Cherche un mot dans les titres et les messages de tes sessions de code."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在 Claude Code 会话的标题和消息中搜索一个词。"
+            "value" : "在你的编程会话的标题和消息中搜索一个词。"
           }
         }
       }

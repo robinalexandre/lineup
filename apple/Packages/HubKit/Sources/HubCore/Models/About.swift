@@ -381,6 +381,9 @@ public enum HubFeature: String, CaseIterable, Codable, Hashable, Sendable {
     /// Hand a session to another agent or model, and continue one after its usage limit resets
     /// (§8.16). Only with `sessions`; an older hub has none of these routes.
     case sessionsHandoff = "sessions_handoff"
+    /// An open handoff started as a coding session, with the agent the user picks (§6.2). Only with
+    /// `handoffs` and `sessions_remote`; an older hub has no route for it.
+    case handoffSessions = "handoff_sessions"
     /// A session's dev servers, opened at the computer's own address (§8.15). Only with
     /// `sessions`; an older hub has no route for it.
     case sessionsDevServers = "sessions_dev_servers"
@@ -487,6 +490,10 @@ public enum HubFeature: String, CaseIterable, Codable, Hashable, Sendable {
     /// The Pro hub's Qonto part: each organisation's accounts, unpaid invoices and drafts, read-only
     /// (`GET /qonto`). Listed when the hub has a Qonto connector.
     case qonto
+
+    /// The notes the server writes from the coding sessions, in Savoir (§14.8). An older hub
+    /// never has them.
+    case sessionNotes = "session_notes"
 
     /// The user's health profile and their own daily targets (§43). Checked with
     /// `HubCapabilities.servesHealthProfile`.

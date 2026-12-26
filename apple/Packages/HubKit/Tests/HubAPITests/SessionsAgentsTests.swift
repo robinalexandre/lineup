@@ -52,6 +52,47 @@ struct SessionsAgentsTests {
         #expect(MachineAgent.name(of: nil) == "Claude Code" && MachineAgent.name(of: "codex") == "Codex")
     }
 
+    @Test("Each agent resumes with its own command, one without a session id with none")
+    func resumeLines() {
+        #expect(SessionResumeCommand.line(sessionID: "abc", cwd: nil, agent: "gemini") == "gemini --resume abc")
+        #expect(SessionResumeCommand.line(sessionID: "abc", cwd: "/w", agent: "copilot") == "cd '/w' && copilot --resume=abc")
+        #expect(SessionResumeCommand.line(sessionID: "abc", cwd: "/w", agent: "opencode") == nil)
+        #expect(MachineAgent.speaker(nil) == "Claude" && MachineAgent.speaker("gemini") == "Gemini CLI")
+    }
+
+    @Test("A handoff's pick-up line needs Claude Code on a computer; the note is a prompt for any agent")
+    func handoffPickUp() throws {
+        let overview = try HubJSON.decode(RemoteOverview.self, from: Data(#"""
+            {"machines": [{"machine": "mac", "runner": true, "agents": [{"id": "codex"}]},
+                          {"machine": "windows", "runner": true, "agents": [{"id": "claude"}]}]}
+            """#.utf8))
+        let note = Handoff(id: "h", title: "Tidy up", for: "mac", body: "Do it.")
+        #expect(note.resumeCommand(on: []) == #"claude "pick up the handoff h""#)
+        #expect(note.resumeCommand(on: overview.machines) == nil)
+        #expect(Handoff(id: "h", title: "Tidy up").resumeCommand(on: overview.machines) != nil)
+        #expect(note.prompt == "# Tidy up\n\nDo it." && note.canStartSession)
+        #expect(!Handoff(id: "h", title: "Tidy up", codingSession: "s").canStartSession)
+    }
+
+    @Test("A note a session works on is not sent to a job")
+    func handoffWithASession() {
+        #expect(Handoff(id: "h", title: "Tidy up", repo: "acme/widgets").canSendToAssistant)
+        #expect(!Handoff(id: "h", title: "Tidy up", repo: "acme/widgets", codingSession: "s").canSendToAssistant)
+    }
+
+    @Test("An agent that acts unasked is never read only, and a handoff says the user accepted it")
+    func actsUnasked() {
+        #expect(MachineAgent.acp.filter { MachineAgent.actsUnasked($0) } == ["opencode", "cursor"])
+        #expect(!MachineAgent.actsUnasked("claude") && !MachineAgent.actsUnasked("codex"))
+        #expect(MachineAgent(id: "codex").canReadOnly && !MachineAgent(id: "opencode").canReadOnly)
+        #expect(MachineAgent(id: "gemini", modes: [AgentMode(id: "plan", kind: .plan)]).canReadOnly)
+        #expect(!MachineAgent(id: "gemini", modes: [AgentMode(id: "yolo", kind: .skip)]).canReadOnly)
+        let accepted = HandoffSessionStart(for: "mac", agent: "opencode", folder: "w", scope: .edit, confirmUnasked: true)
+        #expect(bodyObject(Routes.Handoffs.startSession("h", accepted, rev: "r").body)["confirm_unasked"] as? Bool == true)
+        let asks = HandoffSessionStart(for: "mac", agent: "codex", folder: "w", scope: .edit)
+        #expect(bodyObject(Routes.Handoffs.startSession("h", asks, rev: "r").body)["confirm_unasked"] == nil)
+    }
+
     @Test("A start names its agent only when it is not Claude Code")
     func startBody() {
         let codex = bodyObject(Routes.SessionsRemote.start(RemoteStart(machine: "mac", text: "Go", agent: "codex")).body)

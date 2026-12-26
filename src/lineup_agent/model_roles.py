@@ -24,8 +24,8 @@ from typing import Any
 import httpx
 
 from lineup_agent.agent import Brain
-from lineup_agent.engine import SubscriptionUnavailable, _one_prompt, _system_text
-from lineup_agent.llm import DOCUMENT_PROVIDERS, WEB_SEARCH_PROVIDERS, LLMError, LLMResponse
+from lineup_agent.engine import SubscriptionUnavailable, _system_text, plan_request
+from lineup_agent.llm import WEB_SEARCH_PROVIDERS, LLMError, LLMResponse
 
 log = logging.getLogger(__name__)
 
@@ -70,7 +70,7 @@ def fell_back(role: Role, exc: BaseException) -> None:
 
 def portable(kwargs: dict[str, Any], provider: str) -> bool:
     """Whether a request can go to another provider than .env's: no server-side tool its
-    API lacks, no file uploaded to .env's account, no PDF it would not read."""
+    API lacks, no file uploaded to .env's account. A PDF can go to any (pdf_reading.py)."""
     for tool in kwargs.get("tools") or []:
         if "input_schema" not in tool and provider not in WEB_SEARCH_PROVIDERS:
             return False
@@ -87,8 +87,6 @@ def portable(kwargs: dict[str, Any], provider: str) -> bool:
                 return False
             if isinstance(source, dict) and source.get("type") == "file":
                 return False
-            if kind == "document" and provider not in DOCUMENT_PROVIDERS:
-                return False
     return True
 
 
@@ -96,10 +94,10 @@ async def ask_role(role: Role, kwargs: dict[str, Any]) -> LLMResponse:
     """One request to the role's model: its plan for a plain prompt when it has one, its API
     for the rest, with the role's own model name."""
     brain = role.brain
-    prompt = None if kwargs.get("tools") else _one_prompt(kwargs.get("messages") or [])
-    if brain.engine is not None and prompt is not None and brain.engine.available:
+    asked = plan_request(kwargs, files=not brain.api_fallback)
+    if brain.engine is not None and asked is not None and brain.engine.available:
         try:
-            answer = await brain.engine.complete(_system_text(kwargs.get("system")), prompt)
+            answer = await brain.engine.complete(_system_text(kwargs.get("system")), **asked)
             return LLMResponse("end_turn", [{"type": "text", "text": answer}])
         except SubscriptionUnavailable:
             if not brain.api_fallback:

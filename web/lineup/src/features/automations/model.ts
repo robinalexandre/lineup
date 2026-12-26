@@ -18,7 +18,7 @@ import { shortDate, timeOfDay } from '../../shared/format';
 import { locale } from '../../shared/i18n';
 import type { WorkStatus } from '../../shared/workStatus';
 import { remoteCopy } from '../sessions/remote/copy';
-import { serverCode } from '../sessions/remote/model';
+import { agentName, serverCode } from '../sessions/remote/model';
 import { automationsCopy as copy } from './copy';
 
 // --- Schedules ---------------------------------------------------------------------------
@@ -174,7 +174,7 @@ export function momentText(date: Date, now: Date = new Date()): string {
 export function targetSummary(target: Target): string {
   switch (target.kind) {
     case 'session':
-      return [target.machine, target.repo, target.branch].filter(Boolean).join(' · ');
+      return [target.machine, target.repo, target.branch, target.agent ? agentName(target.agent) : null].filter(Boolean).join(' · ');
     case 'continue':
       return `${copy.more.targetContinue} · ${target.session_id}`;
     case 'job':
@@ -315,6 +315,7 @@ export function specOf(automation: Automation): Partial<AutomationSpec> {
       repo: target.repo,
       branch: target.branch,
       mode: target.mode,
+      ...(target.agent ? { agent: target.agent } : {}),
       ...(target.precheck ? { precheck: target.precheck } : {}),
     };
   } else if (target.kind === 'continue') {
@@ -344,15 +345,18 @@ export function changedParts(before: Partial<AutomationSpec>, next: AutomationSp
 }
 
 /** The form's field a `422` names (`target.repo`, `trigger.cron`…), or null for the form as a whole. */
-export type FormField = 'name' | 'prompt' | 'machine' | 'folder' | 'branch' | 'mode' | 'repo' | 'complexity' | 'cron' | 'triggerRepo' | 'check' | 'label';
+export type FormField = 'name' | 'prompt' | 'machine' | 'folder' | 'branch' | 'agent' | 'mode' | 'repo' | 'complexity' | 'cron' | 'triggerRepo' | 'check' | 'label';
 
 export function fieldOf(field: string | undefined, targetKind: 'session' | 'continue' | 'job'): FormField | null {
   switch (field) {
     case 'name':
     case 'prompt':
     case 'mode':
+    case 'agent':
     case 'complexity':
       return field;
+    case 'target.mode':
+      return 'mode';
     case 'target.machine':
       return 'machine';
     case 'target.repo':

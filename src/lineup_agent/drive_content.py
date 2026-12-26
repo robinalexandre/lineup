@@ -7,9 +7,9 @@ their text stored; files gone from the drive leave the index. Nothing unchanged 
 twice.
 
 A PDF without a text layer (a scan) can go to OCR: the model reads it (``DRIVE_OCR=model``),
-a few per hour, or it stays listed by name only (``off``, the default). Reading a PDF as a
-document is something only some providers do (``llm.DOCUMENT_PROVIDERS``, Anthropic today):
-with another one, scans stay listed by name and only text layers are indexed.
+a few per hour, or it stays listed by name only (``off``, the default). A provider that takes
+no PDF as a document (``llm.DOCUMENT_PROVIDERS``) gets its pages as pictures: the model must
+be one that sees.
 
 Each drive has its own SQLite file (full-text search, accents ignored) on the agent's data
 volume: no other service. What it holds was written by others (letters, invoices): a
@@ -33,6 +33,7 @@ from typing import Any
 from lineup_agent.conversations import Attachment
 from lineup_agent.engine import ClaudeCodeEngine, subscription_first
 from lineup_agent.llm import LLMClient
+from lineup_agent.pdf_reading import page_image, read_pdf
 from lineup_agent.tools.base import Tool, ToolContext, ToolError
 
 log = logging.getLogger(__name__)
@@ -46,6 +47,8 @@ MAX_TEXT_CHARS = 400_000
 MIN_CHARS_PER_PAGE = 40
 MAX_OCR_BYTES = 20 * 1024 * 1024
 MAX_OCR_PAGES = 40
+# Sent as pictures: few enough for every provider, and for the transcription to fit.
+PAGES_PER_REQUEST = 5
 # Per pass (an hour): the first pass over a whole drive takes a few days, gently.
 MAX_FILES_PER_PASS = 150
 MAX_OCR_PER_PASS = 10
@@ -62,11 +65,18 @@ Ocr = Callable[[bytes], Awaitable[str]]
 Reader = Callable[[str], Awaitable[bytes]]
 
 
-def model_ocr(llm: LLMClient, model: str, engine: ClaudeCodeEngine | None = None) -> Ocr:
-    """Scans read by the model, sent as a PDF document: the provider must take those
-    (llm.DOCUMENT_PROVIDERS). engine: the Claude subscription, which reads the scan with
-    Claude Code's Read first (of that one file, in a folder of its own); the API takes
-    the scans it can't."""
+def model_ocr(
+    llm: LLMClient,
+    model: str,
+    engine: ClaudeCodeEngine | None = None,
+    *,
+    takes_pdfs: bool = True,
+) -> Ocr:
+    """Scans read by the model, sent as a PDF document where the provider takes those
+    (llm.DOCUMENT_PROVIDERS), else page by page as pictures, a few per request
+    (``takes_pdfs`` off). engine: the user's plan, which reads the scan first (Claude Code's
+    Read of that one file, in a folder of its own; its pages attached for Codex); the API
+    takes the scans it can't."""
 
     async def ocr(pdf: bytes) -> str:
         async def on_subscription(engine: ClaudeCodeEngine) -> str:
@@ -74,30 +84,36 @@ def model_ocr(llm: LLMClient, model: str, engine: ClaudeCodeEngine | None = None
                 "", OCR_PROMPT, builtin=["Read"], files={"scan.pdf": pdf}, max_turns=4
             )
 
-        return await subscription_first(engine, on_subscription, lambda: on_api(pdf))
+        return await subscription_first(
+            engine, on_subscription, lambda: on_api(pdf) if takes_pdfs else by_pages(pdf)
+        )
 
-    async def on_api(pdf: bytes) -> str:
+    async def ask(content: list[dict[str, Any]]) -> str:
         response = await llm.create(
             model=model,
             max_tokens=16_000,
             messages=[
-                {
-                    "role": "user",
-                    "content": [
-                        {
-                            "type": "document",
-                            "source": {
-                                "type": "base64",
-                                "media_type": "application/pdf",
-                                "data": base64.b64encode(pdf).decode(),
-                            },
-                        },
-                        {"type": "text", "text": OCR_PROMPT},
-                    ],
-                }
+                {"role": "user", "content": [*content, {"type": "text", "text": OCR_PROMPT}]}
             ],
         )
         return " ".join(b.get("text", "") for b in response.content if b.get("type") == "text")
+
+    async def on_api(pdf: bytes) -> str:
+        source = {
+            "type": "base64",
+            "media_type": "application/pdf",
+            "data": base64.b64encode(pdf).decode(),
+        }
+        return await ask([{"type": "document", "source": source}])
+
+    async def by_pages(pdf: bytes) -> str:
+        pages = await read_pdf(pdf, MAX_OCR_PAGES)
+        scans = [page_image(image) for _, _, image in pages.pages if image is not None]
+        read = [
+            await ask(scans[start : start + PAGES_PER_REQUEST])
+            for start in range(0, len(scans), PAGES_PER_REQUEST)
+        ]
+        return "\n".join(read)
 
     return ocr
 

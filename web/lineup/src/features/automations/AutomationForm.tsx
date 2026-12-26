@@ -29,8 +29,9 @@ import { paths } from '../../app/links';
 import { Dialog, FieldProblem } from '../../design/Dialog';
 import { PendingButton } from '../../design/PendingButton';
 import { commonCopy } from '../../shared/copy';
-import { modeLabel, plainBranch } from '../sessions/remote/model';
-import { remoteOffered, trusted, useRemoteStatus } from '../sessions/remote/queries';
+import { remoteCopy } from '../sessions/remote/copy';
+import { agentName, hasPlanMode, modeLabel, plainBranch, startAgents } from '../sessions/remote/model';
+import { agentsOffered, remoteOffered, trusted, useRemoteStatus } from '../sessions/remote/queries';
 import { automationsCopy as copy } from './copy';
 import {
   automationErrorText,
@@ -103,6 +104,7 @@ export function AutomationForm({
   const [pickedFolder, setFolder] = useState(target?.kind === 'session' ? target.repo : '');
   const folder = pickedFolder || firstFolder(offered);
   const [branch, setBranch] = useState(target?.kind === 'session' ? (target.branch ?? '') : '');
+  const [pickedAgent, setAgent] = useState(target?.kind === 'session' ? (target.agent ?? '') : '');
   const [mode, setMode] = useState(
     target?.kind === 'session' || target?.kind === 'continue' ? target.mode : startingMode(list.session_modes, list.default_session_mode),
   );
@@ -138,6 +140,13 @@ export function AutomationForm({
   const folderChoices = offered ? offered.repos.map((repo) => repo.id) : [];
   if (folder && !folderChoices.includes(folder)) folderChoices.unshift(folder);
 
+  const agentsHere = list.capabilities.includes('agent') && agentsOffered();
+  const agentChoices = agentsHere ? startAgents(offered, true).map((item) => item.id) : [];
+  if (pickedAgent && !offered && !agentChoices.includes(pickedAgent)) agentChoices.unshift(pickedAgent);
+  const agent = agentChoices.includes(pickedAgent) ? pickedAgent : (agentChoices[0] ?? '');
+  const sessionModes = agent && !hasPlanMode(agent) ? list.session_modes.filter((value) => value !== 'plan') : list.session_modes;
+  const shownMode = sessionModes.includes(mode) ? mode : startingMode(sessionModes, list.default_session_mode);
+
   const cron = triggerKind === 'schedule' ? cronOf(schedule) : null;
   const spec = ((): AutomationSpec | null => {
     if (!name.trim() || !prompt.trim()) return null;
@@ -150,7 +159,9 @@ export function AutomationForm({
         machine,
         repo: folder,
         branch: branch.trim() || null,
-        mode,
+        mode: shownMode,
+        // One made before agents could be picked keeps leaving it to the computer until changed.
+        ...(agentsHere && (pickedAgent || !automation) && agent ? { agent } : {}),
         ...(precheck.trim() ? { precheck: precheck.trim() } : {}),
       };
     } else if (targetKind === 'continue') {
@@ -367,9 +378,21 @@ export function AutomationForm({
                 />
                 {under('branch', !plainBranch(branch))}
               </Field>
+              {agentChoices.length > 1 || (agent !== '' && agent !== 'claude') ? (
+                <Field id={ids('agent')} label={remoteCopy.agent.label} help={remoteCopy.agent.help}>
+                  <select id={ids('agent')} className="assistant__select" value={agent} onChange={(event) => setAgent(event.target.value)}>
+                    {agentChoices.map((choice) => (
+                      <option key={choice} value={choice}>
+                        {agentName(choice)}
+                      </option>
+                    ))}
+                  </select>
+                  {under('agent', false)}
+                </Field>
+              ) : null}
               <Field id={ids('mode')} label={words.mode}>
-                <select id={ids('mode')} className="assistant__select" value={mode} onChange={(event) => setMode(event.target.value)}>
-                  {list.session_modes.map((value) => (
+                <select id={ids('mode')} className="assistant__select" value={shownMode} onChange={(event) => setMode(event.target.value)}>
+                  {sessionModes.map((value) => (
                     <option key={value} value={value}>
                       {modeLabel(value)}
                     </option>

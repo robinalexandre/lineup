@@ -172,9 +172,24 @@ public struct CreatedConnectedTool: Codable, Sendable, CustomStringConvertible, 
     public var debugDescription: String { description }
     public var customMirror: Mirror { Mirror(self, children: ["token": token.id]) }
 
-    /// The line that connects Claude Code.
-    public func command(endpoint: String) -> String {
-        "claude mcp add --transport http lineup \(endpoint) --header \"Authorization: Bearer \(secret)\""
+    /// The coding agents `command(endpoint:agent:)` knows the line of.
+    public static let agents = [MachineAgent.claude, MachineAgent.codex, "gemini", "opencode", "copilot"]
+
+    /// The line that connects a coding agent, as its own CLI takes it.
+    public func command(endpoint: String, agent: String = MachineAgent.claude) -> String {
+        let bearer = "Bearer \(secret)"
+        switch agent {
+        case MachineAgent.codex: return "codex mcp add lineup --url \(endpoint) --bearer-token-env-var LINEUP_TOKEN"
+        case "gemini": return "gemini mcp add --scope user --transport http --header \"Authorization: \(bearer)\" lineup \(endpoint)"
+        case "opencode": return "opencode mcp add lineup --url \(endpoint) --header \"Authorization=\(bearer)\""
+        case "copilot": return "copilot mcp add --transport http --header \"Authorization: \(bearer)\" lineup \(endpoint)"
+        default: return "claude mcp add --transport http lineup \(endpoint) --header \"Authorization: \(bearer)\""
+        }
+    }
+
+    /// Codex takes no header: it reads the token from this variable each time it starts.
+    public func variable(agent: String) -> String? {
+        agent == MachineAgent.codex ? "LINEUP_TOKEN=\(secret)" : nil
     }
 }
 

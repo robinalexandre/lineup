@@ -79,6 +79,19 @@ struct ConnectedToolsTests {
         #expect(
             created.command(endpoint: "https://hub.example.com/mcp")
                 == #"claude mcp add --transport http lineup https://hub.example.com/mcp --header "Authorization: Bearer hub_mcp_secret""#)
+        #expect(created.variable(agent: "claude") == nil)
+    }
+
+    @Test("Codex is given the variable that holds the token, the others the header")
+    func otherAgents() {
+        let created = CreatedConnectedTool(token: ConnectedTool(id: "m_1a2b3c4d", name: "CLI", scopes: []), secret: "hub_mcp_secret")
+        let codex = created.command(endpoint: "https://hub.example.com/mcp", agent: "codex")
+        #expect(codex == "codex mcp add lineup --url https://hub.example.com/mcp --bearer-token-env-var LINEUP_TOKEN")
+        #expect(created.variable(agent: "codex") == "LINEUP_TOKEN=hub_mcp_secret")
+        for agent in CreatedConnectedTool.agents where agent != "codex" {
+            let line = created.command(endpoint: "https://hub.example.com/mcp", agent: agent)
+            #expect(line.hasPrefix("\(agent) mcp add ") && line.contains("Bearer hub_mcp_secret"))
+        }
     }
 
     @Test("An answer carries the digest of the request that was shown")

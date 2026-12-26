@@ -41,6 +41,8 @@ export interface SessionTarget {
   repo: string;
   branch: string | null;
   mode: string;
+  /** The coding agent; none leaves it to the computer (an older server says none). */
+  agent?: string | null;
   /** A command the computer runs in the folder before a run; it skips the run when it fails. */
   precheck: string | null;
   /** What to accept on the computer for that command (its first digits). */
@@ -215,7 +217,7 @@ export interface AutomationSpec {
   name: string;
   prompt: string;
   target:
-    | { kind: 'session'; machine: string; repo: string; branch: string | null; mode: string; precheck?: string | null }
+    | { kind: 'session'; machine: string; repo: string; branch: string | null; mode: string; agent?: string; precheck?: string | null }
     | { kind: 'continue'; session_id: string; mode: string }
     | { kind: 'job'; repo: string; complexity: string };
   trigger:
@@ -254,6 +256,7 @@ export function readTarget(raw: unknown): Target {
       repo: str(t.repo) ?? '',
       branch: str(t.branch) || null,
       mode: str(t.mode) ?? 'default',
+      agent: str(t.agent) || null,
       precheck: str(t.precheck) || null,
       precheck_digest: str(t.precheck_digest) || null,
     };

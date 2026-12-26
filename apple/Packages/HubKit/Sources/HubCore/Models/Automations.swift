@@ -69,7 +69,7 @@ public enum AutomationTarget: Hashable, Sendable {
 
 extension AutomationTarget: Codable {
     enum CodingKeys: String, CodingKey {
-        case kind, machine, repo, branch, mode, complexity, precheck
+        case kind, machine, repo, branch, mode, complexity, precheck, agent
         case sessionID = "session_id"
         case precheckDigest = "precheck_digest"
     }
@@ -487,13 +487,16 @@ public struct Automation: Codable, Hashable, Sendable, Identifiable {
     public var precheckDigest: String?
     /// How late a schedule's missed time may still start, in minutes; nil from a hub with no such setting.
     public var graceMinutes: Int?
+    /// A new-session target's coding agent; nil leaves it to the computer.
+    public var agent: String?
 
     public init(
         id: String, name: String, prompt: String = "", enabled: Bool = false, target: AutomationTarget,
         trigger: AutomationTrigger, createdAt: Date? = nil, updatedAt: Date? = nil, enabledAt: Date? = nil,
         lastRun: AutomationRun? = nil, precheck: String? = nil, precheckDigest: String? = nil,
-        graceMinutes: Int? = nil
+        graceMinutes: Int? = nil, agent: String? = nil
     ) {
+        self.agent = agent
         self.precheck = precheck
         self.precheckDigest = precheckDigest
         self.graceMinutes = graceMinutes
@@ -534,6 +537,8 @@ public struct Automation: Codable, Hashable, Sendable, Identifiable {
         precheck = (precheckText?.isEmpty ?? true) ? nil : precheckText
         let digestText = (try? targetFields?.decodeIfPresent(String.self, forKey: .precheckDigest)) ?? nil
         precheckDigest = (digestText?.isEmpty ?? true) ? nil : digestText
+        let agentText = (try? targetFields?.decodeIfPresent(String.self, forKey: .agent)) ?? nil
+        agent = (agentText?.isEmpty ?? true) ? nil : agentText
         let triggerFields = try? c.nestedContainer(keyedBy: AutomationTrigger.CodingKeys.self, forKey: .trigger)
         graceMinutes = (try? triggerFields?.decodeIfPresent(Int.self, forKey: .graceMinutes)) ?? nil
     }
@@ -721,11 +726,14 @@ public struct AutomationInput: Codable, Hashable, Sendable {
     public var precheck: String? = nil
     /// A schedule's grace in minutes, sent inside `trigger`; only with a hub that has `grace`.
     public var graceMinutes: Int? = nil
+    /// A new-session target's coding agent, sent inside `target`; only with a hub that has `agent`.
+    public var agent: String? = nil
 
     public init(
         name: String? = nil, prompt: String? = nil, target: AutomationTarget? = nil,
-        trigger: AutomationTrigger? = nil, precheck: String? = nil, graceMinutes: Int? = nil
+        trigger: AutomationTrigger? = nil, precheck: String? = nil, graceMinutes: Int? = nil, agent: String? = nil
     ) {
+        self.agent = agent
         self.name = name
         self.prompt = prompt
         self.target = target
@@ -745,20 +753,21 @@ public struct AutomationInput: Codable, Hashable, Sendable {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encodeIfPresent(name, forKey: .name)
         try c.encodeIfPresent(prompt, forKey: .prompt)
-        if let target { try c.encode(TargetBody(target: target, precheck: precheck), forKey: .target) }
+        if let target { try c.encode(TargetBody(target: target, precheck: precheck, agent: agent), forKey: .target) }
         if let trigger { try c.encode(TriggerBody(trigger: trigger, grace: graceMinutes), forKey: .trigger) }
     }
 
     private struct TargetBody: Encodable {
         var target: AutomationTarget
         var precheck: String?
+        var agent: String?
 
         func encode(to encoder: any Encoder) throws {
             try target.encode(to: encoder)
-            if case .session = target, let precheck, !precheck.isEmpty {
-                var c = encoder.container(keyedBy: AutomationTarget.CodingKeys.self)
-                try c.encode(precheck, forKey: .precheck)
-            }
+            guard case .session = target else { return }
+            var c = encoder.container(keyedBy: AutomationTarget.CodingKeys.self)
+            if let precheck, !precheck.isEmpty { try c.encode(precheck, forKey: .precheck) }
+            try c.encodeIfPresent(agent, forKey: .agent)
         }
     }
 

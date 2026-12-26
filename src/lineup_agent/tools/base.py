@@ -791,6 +791,9 @@ class ToolRegistry:
         self.tool_domains: dict[str, str] = {}
         self.domain_words: dict[str, tuple[str, str]] = {}
         self.watcher_words: dict[str, tuple[str, str]] = {}
+        # What the user turned on and this server can't do with the model it has, each with
+        # the reason, for what_i_can_do to say plainly.
+        self.unavailable: dict[str, str] = {}
         # Every repo the user reaches on GitHub (owned, shared, their organisations'), when
         # the agent may read them: the Lineup app's list of the repos a handoff may work in.
         self.reachable_repos: Callable[[], Awaitable[list[dict[str, Any]]]] | None = None

@@ -317,7 +317,10 @@ async def test_a_test_before_saving_asks_the_model_and_never_repeats_the_key(rig
     answer = await rig.call("POST", "/models/test", body)
     assert answer.status_code == 200, answer.text
     assert answer.json()["test"] == {"ok": True}
-    assert route.calls[0].request.headers["authorization"] == f"Bearer {APP_KEY}"
+    request = route.calls[0].request
+    assert request.headers["authorization"] == f"Bearer {APP_KEY}"
+    # Room for a reasoning model to think before its one word.
+    assert json.loads(request.content)["max_completion_tokens"] >= 1024
     assert not (tmp_path / "other.json").exists()
 
     respx.post(OPENAI).mock(return_value=httpx.Response(401, json={"error": "bad key"}))

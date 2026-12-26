@@ -92,6 +92,15 @@ SEARCH = {
     "tavily": "Tavily, with an API key",
     "off": "no web search",
 }
+# The providers with a search of their own behind their API key (llm.SEARCH_APIS).
+NATIVE_SEARCH = {"openai", "openrouter", "gemini", "mistral"}
+NATIVE_SEARCH_HELP = "your provider's own search, on the same key: dependable, billed there"
+# Who codes the coding jobs (JOBS_ENGINE, docs/jobs.md).
+CODERS = {
+    "claude": "Claude Code, on your Claude subscription",
+    "codex": "Codex, on your ChatGPT plan or an OpenAI API key",
+    "opencode": "OpenCode, on any other provider's API key or your own model server",
+}
 ACCESS = {
     "local": "this machine only (127.0.0.1:8000): to try it, or behind your own proxy",
     "lan": "the home network, plain HTTP on port 8000: clients at home only",
@@ -227,6 +236,8 @@ SECRET_KEYS = {
     "DRIVE_PASSWORD",
     "CODER_TOKEN",
     "JOBS_GITHUB_TOKEN",
+    "JOBS_OPENAI_API_KEY",
+    "JOBS_LLM_API_KEY",
     "HUE_APP_KEY",
     "NUKI_API_TOKEN",
     "PETKIT_PASSWORD",
@@ -467,6 +478,10 @@ def ask_model(p: Prompter, env: dict[str, str], *, docker: bool) -> None:
         CHATGPT: CHATGPT_HELP,
         **MODELS,
     }
+    p.say("  A sign-in to a coding tool alone (Cursor, Copilot, OpenCode, Gemini CLI) can't")
+    p.say("  answer for the assistant. Without another one, take gemini: Google AI Studio")
+    p.say("  (aistudio.google.com) gives a key with a free tier; or ollama, on a machine")
+    p.say("  with the memory for it.")
     provider = p.pick("Provider", choices, "anthropic")
     if provider == SUBSCRIPTION:
         ask_subscription(p, env)
@@ -508,9 +523,9 @@ def ask_subscription(p: Prompter, env: dict[str, str]) -> None:
     if token := p.secret("Token from `claude setup-token`"):
         env["CLAUDE_CODE_OAUTH_TOKEN"] = token
     p.say("  An Anthropic API key as well is optional. With one, the API answers what the")
-    p.say("  subscription can't (a file you send, a usage limit, an error) and the replies")
-    p.say("  you'd rather not wait for. Without one, the subscription answers everything")
-    p.say("  and says so when it can't.")
+    p.say("  subscription can't (a usage limit, an error), the files you send and the")
+    p.say("  replies you'd rather not wait for. Without one, the subscription answers")
+    p.say("  everything and says so when it can't.")
     if key := p.secret("Anthropic API key, to take what the subscription can't"):
         env["LLM_API_KEY"] = key
         displays = p.choose("The subscription answers (the API the rest)", DISPLAYS, ["chat"])
@@ -531,8 +546,8 @@ def ask_chatgpt_subscription(p: Prompter, env: dict[str, str]) -> None:
     p.say("  ChatGPT (device code sign-in, to allow in your ChatGPT security settings); the")
     p.say("  login stays on the server. See docs/chatgpt-subscription.md.")
     p.say("  An OpenAI API key as well is optional. With one, the API answers what the plan")
-    p.say("  can't (a file you send, a usage limit, an error) and the replies you'd rather")
-    p.say("  not wait for. Without one, the plan answers everything and says so when it can't.")
+    p.say("  can't (a usage limit, an error) and the replies you'd rather not wait for.")
+    p.say("  Without one, the plan answers everything and says so when it can't.")
     if key := p.secret("OpenAI API key, to take what the plan can't"):
         env["LLM_API_KEY"] = key
         displays = p.choose("The plan answers (the API the rest)", DISPLAYS, ["chat"])
@@ -549,8 +564,16 @@ def ask_search(p: Prompter, env: dict[str, str], *, docker: bool) -> None:
     if env.get("LLM_PROVIDER", "anthropic") == "anthropic":
         p.say("  Web search: Claude searches with its own tool, nothing to choose.")
         return
+    if env.get("ENGINE") == CHATGPT:
+        p.say("  Web search: Codex searches on your ChatGPT plan, nothing to choose.")
+        return
     p.say("  Web search: your model writes the answer, a search engine finds the pages.")
-    backend = p.pick("Search with", SEARCH, "duckduckgo")
+    p.say("  DuckDuckGo needs nothing but often refuses a server's searches: a key at Brave")
+    p.say("  or Tavily, or your own SearXNG, answers every time. What you pick here is all")
+    p.say("  that is used: your provider's own search, billed on your key, only if you pick it.")
+    own = env["LLM_PROVIDER"] in NATIVE_SEARCH
+    choices = {**SEARCH, "native": NATIVE_SEARCH_HELP} if own else SEARCH
+    backend = p.pick("Search with", choices, "duckduckgo")
     if backend == "off":
         env["WEB_SEARCH_ENABLED"] = "false"
         return
@@ -760,6 +783,9 @@ def ask_documents(p: Prompter, env: dict[str, str]) -> None:
     sandbox = env.get("LLM_PROVIDER", "anthropic") == "anthropic" and (
         "ENGINE" not in env or "LLM_API_KEY" in env
     )
+    if not sandbox:
+        p.say("  Exact calculations and charts run in Anthropic's code sandbox only: with your")
+        p.say("  model, the assistant has none (docs/documents.md).")
     if sandbox and p.yes(
         "Exact calculations and charts in Anthropic's code sandbox (billed with the model)?",
         False,
@@ -1313,7 +1339,8 @@ def ask_investments(p: Prompter, env: dict[str, str]) -> None:
 def ask_startups(p: Prompter, env: dict[str, str]) -> None:
     p.say("\n# Startup reviews: a deal's documents checked on the web (docs/startup-reviews.md)")
     p.say("  An analyst run reads the deck and the data room, checks them on the web and")
-    p.say("  sends a verdict with a PDF memo. It needs the Claude subscription or Anthropic's API.")
+    p.say("  sends a verdict with a PDF memo. Any model does it; other models than Claude")
+    p.say("  need the assistant's web search and web pages on.")
     env["STARTUP_REVIEWS_ENABLED"] = "true"
     platform = p.ask("  The club or platform you invest through, if any (empty to skip)")
     if not platform:
@@ -1409,8 +1436,10 @@ def ask_drives(p: Prompter, env: dict[str, str]) -> None:
     env["DRIVES"] = json.dumps(drives, separators=(",", ":"))
     env["DRIVE_PASSWORD"] = secrets.token_hex(24)
     add_file(env, "drive")
-    if env.get("LLM_PROVIDER", "anthropic") == "anthropic" and p.yes(
-        "Have the model read scanned PDFs so they can be searched (a paid request each)?", False
+    if p.yes(
+        "Have the model read scanned PDFs so they can be searched (a model request each; the "
+        "model must see pictures)?",
+        False,
     ):
         env["DRIVE_OCR"] = "model"
 
@@ -1580,6 +1609,54 @@ def ask_activity_alerts(p: Prompter, env: dict[str, str]) -> None:
     env["ACTIVITY_ALERTS_QUIET_END"] = str(ask_hour(p, "... until (hour, 0-23)", 8))
 
 
+def usual_coder(env: dict[str, str]) -> str:
+    """The coding agent that runs on what the user already gave."""
+    provider = env.get("LLM_PROVIDER", "anthropic")
+    if "CLAUDE_CODE_OAUTH_TOKEN" in env or provider == "anthropic":
+        return "claude"
+    return "codex" if provider == "openai" else "opencode"
+
+
+def ask_coder(p: Prompter, env: dict[str, str]) -> None:
+    coder = env["JOBS_ENGINE"] = p.pick("Who codes", CODERS, usual_coder(env))
+    if coder == "claude":
+        if "CLAUDE_CODE_OAUTH_TOKEN" not in env:
+            p.say("  The coder signs in to your Claude plan: on a computer with a browser, install")
+            p.say("  Claude Code and run `claude setup-token` (the token is valid a year).")
+            if token := p.secret("Token from `claude setup-token`"):
+                env["CLAUDE_CODE_OAUTH_TOKEN"] = token
+        return
+    if coder == "codex":
+        same = env.get("LLM_PROVIDER") == "openai" and "ENGINE" not in env
+        if same and "LLM_API_KEY" in env and p.yes("On the OpenAI API key you gave?", True):
+            env["JOBS_OPENAI_API_KEY"] = env["LLM_API_KEY"]
+        elif key := p.secret("OpenAI API key (empty: your ChatGPT plan)"):
+            env["JOBS_OPENAI_API_KEY"] = key
+        else:
+            p.say("  Once the coder runs, sign it in on the server (a code to type in a browser):")
+            p.say("  scripts/dc exec coder python -m coder.codex login")
+        return
+    given = env.get("LLM_PROVIDER", "") if "ENGINE" not in env else ""
+    provider = env["JOBS_LLM_PROVIDER"] = p.pick("Its model at", MODELS, given or "gemini")
+    if provider in KEYLESS:
+        p.say("  Its address as the coder's container reaches it: a server on this machine is")
+        p.say("  host.docker.internal, and must listen for more than localhost.")
+        port = "1234" if provider == "lmstudio" else "11434"
+        known = env.get("LLM_BASE_URL") if provider == given else None
+        env["JOBS_LLM_BASE_URL"] = p.ask(
+            "Server URL, ending in /v1", known or f"http://host.docker.internal:{port}/v1"
+        )
+    same = provider == given and "LLM_API_KEY" in env
+    if same and p.yes("With the API key you gave for the assistant?", True):
+        env["JOBS_LLM_API_KEY"] = env["LLM_API_KEY"]
+    elif key := p.secret("API key" + (" (if the server wants one)" if provider in KEYLESS else "")):
+        env["JOBS_LLM_API_KEY"] = key
+    usual = env.get("LLM_MODEL", "") if provider == given else ""
+    while not (model := p.ask("Model, as the provider spells it (one good at code)", usual)):
+        p.say("  A model name is needed.")
+    env["JOBS_LLM_MODEL"] = model
+
+
 def ask_jobs(p: Prompter, env: dict[str, str]) -> None:
     """Coding jobs report in a chat or as a push, and their coder is a container of the
     stack: on offer only with both. They are for people who code."""
@@ -1589,8 +1666,8 @@ def ask_jobs(p: Prompter, env: dict[str, str]) -> None:
         return
     p.say("\n# Coding jobs, for people who code (docs/jobs.md)")
     p.say("  Ask the assistant for a fix or a feature on one of your GitHub repositories:")
-    p.say("  Claude Code (or Codex) does it in a container of its own, on your plan,")
-    p.say(f"  opens a pull request and reports {where}. Needs a Claude or ChatGPT plan, GitHub.")
+    p.say("  Claude Code, Codex or OpenCode does it in a container of its own, opens a pull")
+    p.say(f"  request and reports {where}. Needs GitHub, and a plan or an API key for it.")
     env["JOBS_RUNNER"] = "claude_code"
     env["CODER_TOKEN"] = secrets.token_urlsafe(32)
     p.say("  The coder can touch what its GitHub token can: make a fine-grained one, limited")
@@ -1601,17 +1678,7 @@ def ask_jobs(p: Prompter, env: dict[str, str]) -> None:
         env["JOBS_GIT_NAME"] = name
     if email := p.ask("Email on the coder's commits (the one of your GitHub account)"):
         env["JOBS_GIT_EMAIL"] = email
-    if env.get("ENGINE") == CHATGPT and p.yes(
-        "Have Codex code, on your ChatGPT plan, instead of Claude Code?", True
-    ):
-        env["JOBS_ENGINE"] = "codex"
-        p.say("  Once the coder runs, sign it in on the server (a code to type in a browser):")
-        p.say("  scripts/dc exec coder python -m coder.codex login")
-    elif "CLAUDE_CODE_OAUTH_TOKEN" not in env:
-        p.say("  The coder signs in to your Claude plan: on a computer with a browser, install")
-        p.say("  Claude Code and run `claude setup-token` (the token is valid a year).")
-        if token := p.secret("Token from `claude setup-token`"):
-            env["CLAUDE_CODE_OAUTH_TOKEN"] = token
+    ask_coder(p, env)
     add_file(env, "coder")
     p.say("  Nightly review (docs/review.md): each night a coding job can read the day's")
     p.say("  journal, which holds what you asked the assistant, and open a pull request")
@@ -1839,6 +1906,11 @@ GROUPS = [
         [
             "JOBS_RUNNER",
             "JOBS_ENGINE",
+            "JOBS_OPENAI_API_KEY",
+            "JOBS_LLM_PROVIDER",
+            "JOBS_LLM_API_KEY",
+            "JOBS_LLM_BASE_URL",
+            "JOBS_LLM_MODEL",
             "CODER_TOKEN",
             "JOBS_GITHUB_TOKEN",
             "JOBS_GIT_NAME",
@@ -2291,7 +2363,12 @@ def closing(
             (
                 "CLAUDE_CODE_OAUTH_TOKEN",
                 env.get("ENGINE") == "subscription"
-                or ("JOBS_RUNNER" in env and env.get("JOBS_ENGINE") != "codex"),
+                or ("JOBS_RUNNER" in env and env.get("JOBS_ENGINE", "claude") == "claude"),
+            ),
+            (
+                "JOBS_LLM_API_KEY",
+                env.get("JOBS_ENGINE") == "opencode"
+                and env.get("JOBS_LLM_PROVIDER") not in KEYLESS,
             ),
             ("JOBS_GITHUB_TOKEN", "JOBS_RUNNER" in env),
             ("TELEGRAM_CHAT_IDS", "TELEGRAM_BOT_TOKEN" in env),

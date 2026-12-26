@@ -12,7 +12,7 @@ const CODEX_HOOK_CMD = 'session_remote.py codex-hook install';
 const fr = {
   settings: {
     title: 'Sessions',
-    linkFooter: 'Piloter les sessions Claude Code depuis Lineup, ordinateur par ordinateur.',
+    linkFooter: 'Piloter tes sessions de code depuis Lineup, ordinateur par ordinateur.',
     section: 'Piloter les sessions depuis Lineup',
     footer: `Deux interrupteurs${NNB}: celui-ci, et celui de l’ordinateur lui-même (${CMD} sur l’ordinateur). Éteindre un ordinateur ici annule ce qui l’attend et arrête ce qui tourne.`,
     empty: 'Aucun ordinateur pour l’instant. Un ordinateur apparaît ici dès qu’il a envoyé des sessions ou appairé un runner.',
@@ -227,13 +227,13 @@ const fr = {
 
   prompt: {
     list: 'Attend ta réponse',
-    permission: (tool: string) => `Claude demande à utiliser ${tool}`,
-    permissionAny: 'Claude demande une permission',
-    plan: 'Claude propose un plan',
-    question: 'Claude pose une question',
+    permission: (agent: string, tool: string) => `${agent} demande à utiliser ${tool}`,
+    permissionAny: (agent: string) => `${agent} demande une permission`,
+    plan: (agent: string) => `${agent} propose un plan`,
+    question: (agent: string) => `${agent} pose une question`,
     allow: 'Autoriser',
     deny: 'Refuser',
-    reason: 'Raison (facultatif, dite à Claude)',
+    reason: 'Raison (facultatif, dite à l’agent)',
     single: 'Un seul choix',
     multi: 'Plusieurs choix possibles',
     own: 'Ta réponse',
@@ -281,7 +281,7 @@ const fr = {
     title: 'Droits accordés',
     back: 'Retour à la session',
     intro:
-      'Ce qu’une session lancée depuis Lineup peut faire ici, d’après les réglages du dossier, comme quand tu lances claude là-bas toi-même.',
+      'Ce qu’une session lancée depuis Lineup peut faire ici, d’après les réglages du dossier, comme quand tu y lances l’agent toi-même.',
     reported: (machine: string, when: string) => `Signalés par ${machine}, ${when}`,
     none: 'Aucune exécution depuis Lineup n’a encore signalé ses droits pour cette session.',
     loading: 'Lecture des droits…',
@@ -397,7 +397,7 @@ const fr = {
 const en: typeof fr = {
   settings: {
     title: 'Sessions',
-    linkFooter: 'Pilot Claude Code sessions from Lineup, one computer at a time.',
+    linkFooter: 'Pilot your coding sessions from Lineup, one computer at a time.',
     section: 'Pilot sessions from Lineup',
     footer: `Two switches: this one, and the computer’s own (${CMD} on the computer). Turning a computer off here cancels what waits for it and stops what runs.`,
     empty: 'No computer yet. A computer shows here once it has sent sessions or paired a runner.',
@@ -613,13 +613,13 @@ const en: typeof fr = {
 
   prompt: {
     list: 'Waiting for your answer',
-    permission: (tool: string) => `Claude asks to use ${tool}`,
-    permissionAny: 'Claude asks for a permission',
-    plan: 'Claude proposes a plan',
-    question: 'Claude asks a question',
+    permission: (agent: string, tool: string) => `${agent} asks to use ${tool}`,
+    permissionAny: (agent: string) => `${agent} asks for a permission`,
+    plan: (agent: string) => `${agent} proposes a plan`,
+    question: (agent: string) => `${agent} asks a question`,
     allow: 'Allow',
     deny: 'Deny',
-    reason: 'Reason (optional, told to Claude)',
+    reason: 'Reason (optional, told to the agent)',
     single: 'One choice',
     multi: 'Several choices allowed',
     own: 'Your answer',
@@ -669,7 +669,7 @@ const en: typeof fr = {
     title: 'Rights granted',
     back: 'Back to the session',
     intro:
-      'What a session run from Lineup may do here, from the folder’s settings, as when you run claude there yourself.',
+      'What a session run from Lineup may do here, from the folder’s settings, as when you run the agent there yourself.',
     reported: (machine: string, when: string) => `Reported by ${machine}, ${when}`,
     none: 'No run from Lineup has reported its rights for this session yet.',
     loading: 'Reading the rights…',
@@ -784,7 +784,7 @@ const en: typeof fr = {
 const es: typeof fr = {
   settings: {
     title: 'Sesiones',
-    linkFooter: 'Pilotar las sesiones de Claude Code desde Lineup, ordenador por ordenador.',
+    linkFooter: 'Pilotar tus sesiones de código desde Lineup, ordenador por ordenador.',
     section: 'Pilotar las sesiones desde Lineup',
     footer: `Dos interruptores: este, y el del propio ordenador (${CMD} en el ordenador). Apagar un ordenador aquí cancela lo que lo espera y detiene lo que se ejecuta.`,
     empty: 'Ningún ordenador por ahora. Un ordenador aparece aquí en cuanto ha enviado sesiones o emparejado un runner.',
@@ -1000,13 +1000,13 @@ const es: typeof fr = {
 
   prompt: {
     list: 'Espera tu respuesta',
-    permission: (tool: string) => `Claude pide usar ${tool}`,
-    permissionAny: 'Claude pide un permiso',
-    plan: 'Claude propone un plan',
-    question: 'Claude hace una pregunta',
+    permission: (agent: string, tool: string) => `${agent} pide usar ${tool}`,
+    permissionAny: (agent: string) => `${agent} pide un permiso`,
+    plan: (agent: string) => `${agent} propone un plan`,
+    question: (agent: string) => `${agent} hace una pregunta`,
     allow: 'Permitir',
     deny: 'Denegar',
-    reason: 'Motivo (opcional, se le dice a Claude)',
+    reason: 'Motivo (opcional, se le dice al agente)',
     single: 'Una sola opción',
     multi: 'Varias opciones posibles',
     own: 'Tu respuesta',
@@ -1056,7 +1056,7 @@ const es: typeof fr = {
     title: 'Permisos concedidos',
     back: 'Volver a la sesión',
     intro:
-      'Lo que una sesión iniciada desde Lineup puede hacer aquí, según los ajustes de la carpeta, como cuando ejecutas claude allí tú mismo.',
+      'Lo que una sesión iniciada desde Lineup puede hacer aquí, según los ajustes de la carpeta, como cuando ejecutas el agente allí tú mismo.',
     reported: (machine: string, when: string) => `Comunicados por ${machine}, ${when}`,
     none: 'Ninguna ejecución desde Lineup ha comunicado aún sus permisos para esta sesión.',
     loading: 'Leyendo los permisos…',
@@ -1171,7 +1171,7 @@ const es: typeof fr = {
 const zh: typeof fr = {
   settings: {
     title: '会话',
-    linkFooter: '在 Lineup 中逐台电脑操控 Claude Code 会话。',
+    linkFooter: '在 Lineup 中逐台电脑操控你的编程会话。',
     section: '在 Lineup 中操控会话',
     footer: `两个开关：这里的一个，以及电脑自己的一个（在电脑上运行 ${CMD}）。在这里关闭一台电脑会取消等待它的内容，并停止正在运行的内容。`,
     empty: '暂时没有电脑。电脑发送过会话或配对了 runner 后会显示在这里。',
@@ -1386,13 +1386,13 @@ const zh: typeof fr = {
 
   prompt: {
     list: '等你回复',
-    permission: (tool: string) => `Claude 请求使用 ${tool}`,
-    permissionAny: 'Claude 请求一项权限',
-    plan: 'Claude 提出了一个计划',
-    question: 'Claude 提了一个问题',
+    permission: (agent: string, tool: string) => `${agent} 请求使用 ${tool}`,
+    permissionAny: (agent: string) => `${agent} 请求一项权限`,
+    plan: (agent: string) => `${agent} 提出了一个计划`,
+    question: (agent: string) => `${agent} 提了一个问题`,
     allow: '允许',
     deny: '拒绝',
-    reason: '原因（可选，会告诉 Claude）',
+    reason: '原因（可选，会告诉智能体）',
     single: '单选',
     multi: '可多选',
     own: '你的回答',
@@ -1439,7 +1439,7 @@ const zh: typeof fr = {
   rights: {
     title: '已授予的权限',
     back: '返回会话',
-    intro: '从 Lineup 启动的会话在这里能做什么，依据文件夹的设置，和你自己在那里运行 claude 时一样。',
+    intro: '从 Lineup 启动的会话在这里能做什么，依据文件夹的设置，和你自己在那里运行智能体时一样。',
     reported: (machine: string, when: string) => `由 ${machine} 报告，${when}`,
     none: '还没有从 Lineup 启动的运行报告此会话的权限。',
     loading: '正在读取权限…',

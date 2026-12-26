@@ -23,6 +23,7 @@ from test_session_remote import (  # noqa: F401 (the fixtures)
     repo,
     runner,
     sr,
+    su,
 )
 
 AGENTS = ("gemini", "opencode", "copilot", "cursor")
@@ -586,6 +587,27 @@ def test_a_model_the_runner_never_saw_offered_is_refused_before_anything_runs(
     found.step(0)
     assert found.lives == {}
     assert "offers no model made-up" in hub.events[-1]["detail"]
+
+
+@pytest.mark.parametrize("agent", ["cursor", "gemini"])
+def test_the_runner_writes_down_a_session_whose_agent_may_leave_no_transcript(
+    codex_paired, hub, fake_acp, agent
+):
+    hub.offer(command(agent=agent))
+    found = acp_runner(codex_paired, agent)
+    found.step(0)
+    found.join(60)
+    session = command()["session_id"]
+    path = codex_paired.home / su.OWN_TRANSCRIPTS / f"{session}.jsonl"
+    if agent == "gemini":
+        assert not path.exists(), "its own transcript is read"
+        return
+    items = [json.loads(line) for line in path.read_text().splitlines()]
+    assert items[0]["k"] == "prompt" and items[0]["text"] == command()["text"]
+    assert {i["k"] for i in items} >= {"prompt", "tool", "text"} and items[-1]["k"] == "text"
+    assert path.stat().st_mode & 0o077 == 0
+    (source,) = su.discover_own_transcripts(codex_paired.paths)
+    assert source.session_id == session and source.kind == "cursor" and source.cwd
 
 
 def test_a_mode_chosen_in_the_app_is_set_after_the_session_opens(codex_paired, hub, fake_acp):

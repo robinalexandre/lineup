@@ -186,7 +186,7 @@ export function RemoteDock({
       {pending.length > 0 ? (
         <div className="remote-prompts" role="list" aria-label={remoteCopy.prompt.list}>
           {pending.map((prompt) => (
-            <PromptCard key={prompt.id} prompt={prompt} sessionId={sessionId} />
+            <PromptCard key={prompt.id} prompt={prompt} sessionId={sessionId} agent={agent} />
           ))}
         </div>
       ) : null}
@@ -1209,7 +1209,7 @@ function Composer({
   );
 }
 
-export function PromptCard({ prompt, sessionId }: { prompt: RemotePrompt; sessionId?: string }) {
+export function PromptCard({ prompt, sessionId, agent }: { prompt: RemotePrompt; sessionId?: string; agent?: string }) {
   const copy = remoteCopy.prompt;
   const toast = useToast();
   const queryClient = useQueryClient();
@@ -1263,14 +1263,14 @@ export function PromptCard({ prompt, sessionId }: { prompt: RemotePrompt; sessio
     <article
       className={`remote-prompt${risky ? ' remote-prompt--risky' : ''}`}
       role="listitem"
-      aria-label={promptTitle(prompt)}
+      aria-label={promptTitle(prompt, agent)}
       data-session={sessionId}
       data-prompt-card
       ref={card}
     >
       <header className="remote-prompt__head">
         <Icon name="attention" size={14} />
-        <span className="t-headline">{promptTitle(prompt)}</span>
+        <span className="t-headline">{promptTitle(prompt, agent)}</span>
         {left !== null ? <span className="t-caption t-secondary">{copy.expires(left)}</span> : null}
       </header>
       {risky ? (
@@ -1374,7 +1374,7 @@ export function PromptCard({ prompt, sessionId }: { prompt: RemotePrompt; sessio
       </div>
       {confirming ? (
         <AllowConfirm
-          title={promptTitle(prompt)}
+          title={promptTitle(prompt, agent)}
           riskNote={risky ? (prompt.risk.reasons.length > 0 ? copy.risky(prompt.risk.reasons.join(', ')) : copy.riskyAny) : null}
           summary={prompt.summary}
           detail={prompt.detail}

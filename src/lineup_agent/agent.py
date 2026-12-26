@@ -13,6 +13,7 @@ import logging
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
+from html import escape
 from typing import Any, Protocol
 
 from lineup_agent.conversations import Attachment, Conversation
@@ -27,6 +28,7 @@ from lineup_agent.i18n import strings
 from lineup_agent.journal import Journal, Turn, masked
 from lineup_agent.llm import LLMClient
 from lineup_agent.office import is_iwork, iwork_preview, office_text
+from lineup_agent.pdf_reading import unfenced
 from lineup_agent.picture_notes import PictureKeeper
 from lineup_agent.prompts import PromptConfig, build_system_prompt
 from lineup_agent.tools import ToolContext, ToolError, ToolRegistry
@@ -459,8 +461,18 @@ class Agent:
             if not engine.available:
                 not_ready = getattr(engine, "not_ready", None)
                 raise (not_ready and not_ready()) or SubscriptionUnavailable("the engine is paused")
+            messages, reading = conv.messages, {}
+            # No API to read a file: Claude Code does (Codex takes it by itself).
+            if not brain.api_fallback and (read := getattr(engine, "files_to_read", None)):
+                messages, reading = read(messages)
             turn = await engine.run_turn(
-                system, conv.messages, self._tools, call, max_turns=rounds, progress=progress
+                system,
+                messages,
+                self._tools,
+                call,
+                max_turns=rounds,
+                progress=progress,
+                **reading,
             )
         except SubscriptionUnavailable as exc:
             if called:
@@ -724,8 +736,8 @@ def _add_note(message: dict[str, Any], note: str) -> None:
 
 
 def file_blocks(file: Attachment) -> list[dict[str, Any]]:
-    """Content blocks the model can read: PDFs and images natively (a provider that
-    can't is told so by its client, see llm.to_chat_messages), text and office files as
+    """Content blocks the model can read: PDFs and images natively (a provider that takes
+    no PDF gets its text and its scanned pages, pdf_reading.py), text and office files as
     text, Apple's iWork files as their first page's preview."""
     if file.mimetype == "application/pdf" and len(file.data) <= MAX_PDF_BYTES:
         source = {"type": "base64", "media_type": file.mimetype, "data": _b64(file.data)}
@@ -767,7 +779,9 @@ def _image(media_type: str, data: bytes) -> dict[str, Any]:
 
 
 def _file_text(name: str, content: str) -> dict[str, Any]:
-    return _text(f'<file name="{name}">\n{content[:MAX_TEXT_FILE_CHARS]}\n</file>')
+    return _text(
+        f'<file name="{escape(name)}">\n{unfenced(content[:MAX_TEXT_FILE_CHARS])}\n</file>'
+    )
 
 
 def _error_result(tool_use_id: str, message: str) -> dict[str, Any]:

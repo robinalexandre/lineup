@@ -17,6 +17,9 @@ import time
 from pathlib import Path
 
 HOME = Path(os.environ["CODEX_HOME"])
+if sys.argv[1:] == ["debug", "models"]:
+    print((HOME / "fake-models.json").read_text())
+    raise SystemExit(0)
 SCENARIO = json.loads((HOME / "fake.json").read_text())
 LOG = HOME / "fake-log.jsonl"
 ids = iter(range(1000, 100000))

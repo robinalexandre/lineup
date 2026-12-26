@@ -11,8 +11,9 @@
 An automation is three things: **where** its prompt goes, **the prompt**, and **when**.
 
 - **Where.** A new session in a folder a computer offers (the computer, the folder, an
-  optional branch whose worktree it runs in, and the mode: ask before acting, accept edits,
-  plan first), queued exactly as the app's own "New session" is
+  optional branch whose worktree it runs in, the coding agent among those installed there, and
+  the mode: ask before acting, accept edits, plan first; an agent with no plan mode does not
+  offer it), queued exactly as the app's own "New session" is
   ([sessions.md](sessions.md#from-the-app)); or a coding job on a GitHub repository followed
   with coding jobs allowed ([jobs.md](jobs.md)).
 - **Or the session you already have.** "Continue this session" sends the prompt into an
@@ -82,8 +83,10 @@ The same guardrails as driving a session from the app:
   a webhook's body are never read, but for the `@logins` a text names, to know whether it
   names you.
 - **Event runs are tainted**, as a request that read others' content is: a session runs in
-  "ask before acting" even when the automation says "accept edits", so whatever Claude Code
-  does not already allow on that computer asks you in the app. A job's request is written by
+  "ask before acting" even when the automation says "accept edits", so whatever its agent
+  does not already allow on that computer asks you in the app. OpenCode and Cursor CLI may act
+  without asking, so an event never starts them: the run is refused and says so (a schedule and
+  "Run now" still do). A job's request is written by
   the code from your prompt and those facts, as the security watch's upgrades are
   ([jobs.md](jobs.md#tasks-allowed-to-start-jobs)); the coder works in its container,
   bounded by its GitHub token, as for every job.

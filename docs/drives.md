@@ -352,10 +352,9 @@ model to be transcribed, 10 per hour at most, 20 MB and 40 pages at most each. K
 
 - each scan is a paid request to your model provider, and the document leaves your
   server for it (like any file you ask the agent to read);
-- **it only works with `LLM_PROVIDER=anthropic` today**: the other providers are reached
-  through an API that takes no PDF. With them `DRIVE_OCR=model` changes nothing: the log
-  says so at start, scans stay findable by name, and PDFs with a text layer are indexed
-  as usual.
+- Anthropic's API gets the PDF itself; any other model gets its pages as pictures, five a
+  request, so it must be one that sees pictures. On a Claude or ChatGPT plan, the plan
+  reads them first.
 
 ## When a login fails
 
@@ -384,7 +383,7 @@ rclone's own error is in the agent's log (`scripts/dc logs agent | grep Drive`),
 | `DRIVE_TRASH_MAX_ITEM_MB` | `1024` | The biggest file or folder copied before a deletion. |
 | `DRIVE_TRASH_MAX_TOTAL_MB` | `5120` | The most the copies may take; also, the disk must keep 15 % free. |
 | `DRIVE_CONTENT` | `true` | Search inside the files. |
-| `DRIVE_OCR` | `off` | `model`: the model reads scanned PDFs (Anthropic only). |
-| `DRIVE_OCR_MODEL` | a small Claude model | The model that reads them. |
+| `DRIVE_OCR` | `off` | `model`: the model reads scanned PDFs (one that sees pictures). |
+| `DRIVE_OCR_MODEL` | a small Claude model, else `LLM_MODEL` | The model that reads them. |
 
 Email is not a drive: mailboxes are read over IMAP (`MAIL_ACCOUNTS`).

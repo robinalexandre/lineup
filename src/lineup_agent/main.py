@@ -103,7 +103,7 @@ from lineup_agent.drive_content import (
     build_drive_contents,
     model_ocr,
 )
-from lineup_agent.engine import ClaudeCodeEngine, NoApi, SubscriptionFirst
+from lineup_agent.engine import NoApi, SubscriptionFirst
 from lineup_agent.engine_cli import CLAUDE_CODE
 from lineup_agent.engines import (
     check_subscription,
@@ -180,6 +180,8 @@ from lineup_agent.hub_github_projects import router as hub_github_projects_route
 from lineup_agent.hub_github_sync import open_github_sync
 from lineup_agent.hub_goals import router as hub_goals_router
 from lineup_agent.hub_guides import router as hub_guides_router
+from lineup_agent.hub_handoff_sessions import router as hub_handoff_sessions_router
+from lineup_agent.hub_handoff_sessions import serve as serve_handoff_sessions
 from lineup_agent.hub_handoff_trust import router as hub_handoff_trust_router
 from lineup_agent.hub_health import router as hub_health_router
 from lineup_agent.hub_health_profile import router as hub_health_profile_router
@@ -295,6 +297,7 @@ from lineup_agent.lineup_web import router as lineup_web_router
 from lineup_agent.llm import (
     ANTHROPIC,
     DEFAULT_ANTHROPIC_SEARCH_MODEL,
+    DOCUMENT_PROVIDERS,
     WEB_SEARCH_PROVIDERS,
     LLMClient,
     LLMError,
@@ -351,6 +354,10 @@ from lineup_agent.sentinel import Outbox as SentinelOutbox
 from lineup_agent.server_bricks import open_supervisor
 from lineup_agent.server_bricks import router as server_bricks_router
 from lineup_agent.service_switches import open_switches, watch_settings
+from lineup_agent.session_notes import MAX_TOKENS as SESSION_NOTES_TOKENS
+from lineup_agent.session_notes import STATE_FILE as SESSION_NOTES_FILE
+from lineup_agent.session_notes import NotesRunner, SessionNotes
+from lineup_agent.session_notes import router as session_notes_router
 from lineup_agent.setup_token import SetupToken
 from lineup_agent.shared_links import LINKS
 from lineup_agent.sign_in_watch import CoderToken, Secret, SignInWatch, TokenLogin
@@ -493,6 +500,7 @@ from lineup_agent.tools.pdf_forms import build_pdf_form_tools
 from lineup_agent.tools.pdf_pages import build_pdf_page_tools
 from lineup_agent.tools.place_names import NEIGHBOURHOOD_M, PlaceNamer
 from lineup_agent.tools.proposals import build_proposal_tools
+from lineup_agent.tools.provider_search import ProviderSearch, build_provider_search
 from lineup_agent.tools.qonto import build_qonto_tools
 from lineup_agent.tools.qonto_transfers import (
     TRANSFER_ACTION,
@@ -508,6 +516,7 @@ from lineup_agent.tools.startups import (
     FAILURES,
     VERDICTS,
     MemoStore,
+    OwnWeb,
     StartupReviews,
     build_startup_tools,
 )
@@ -524,6 +533,7 @@ from lineup_agent.tools.vulnerabilities import (
     build_vulnerability_tools,
 )
 from lineup_agent.tools.wake import build_wake_tools
+from lineup_agent.tools.web import SearchEngine
 from lineup_agent.tools.whatsapp_chats import build_whatsapp_chat_tools
 from lineup_agent.tools.whereabouts import build_where_away
 from lineup_agent.tools.withings import (
@@ -1182,10 +1192,14 @@ def build_registry(
                 timezone=settings.timezone,
                 language=settings.language,
                 engine=plan_for(llm, subscription_engine(settings, settings.web_search_model)),
-                # On a ChatGPT plan, OpenAI's API has no search tool: DuckDuckGo's results.
-                fallback=None
-                if settings.llm_provider in WEB_SEARCH_PROVIDERS
-                else build_search_engine("duckduckgo", http),
+                # The other providers' chat has no search tool: their search API, then
+                # DuckDuckGo's results.
+                fallback=native_fallback(settings, http),
+                provider=provider_search(settings, http),
+                # Its results answered on the plan first: a plan alone has no other model.
+                writer=SubscriptionFirst(
+                    subscription_engine(settings, settings.web_search_model), llm
+                ),
             )
         )
     elif settings.web_search_enabled:
@@ -1206,9 +1220,12 @@ def build_registry(
                 model=settings.web_search_model,
                 max_results=settings.web_search_results,
                 language=settings.language,
+                provider=provider_search(settings, http) if settings.search_by_provider else None,
             )
         )
     registry.extend(build_document_side_tools(settings, http, llm, drives))
+    if settings.code_execution_enabled and registry.get("run_code") is None:
+        registry.unavailable["run_code"] = NO_SANDBOX
     registry.extend_group("pictures", picture_tools(settings, http))
     # What the agent keeps: facts about the user, how-tos, alerts turned down, the journal.
     kept = kept or build_kept(settings, http)
@@ -1252,6 +1269,7 @@ def build_registry(
             settings.llm_model,
             max_steps=settings.browser_run_max_steps,
             language=settings.language,
+            engine=subscription_engine(settings, settings.subscription_model or settings.llm_model),
         )
         if browser is not None
         else None
@@ -1280,7 +1298,7 @@ def build_registry(
         build_security_bump_tools(registry.vulnerabilities, registry.job_runner, settings.language)
     )
     # Startup reviews (docs/startup-reviews.md): lifespan gives them where they report.
-    registry.startup_reviews = build_startup_reviews(settings, llm)
+    registry.startup_reviews = build_startup_reviews(settings, llm, registry)
     registry.extend(build_startup_tools(registry.startup_reviews, startup_sites(settings)))
     # Every Claude Code session of the coder container, the ones the user opened too
     # (coder_sessions.py): with the jobs, and only where the coder runs them.
@@ -1484,6 +1502,26 @@ def build_folder_suggestions(
     )
 
 
+def provider_search(settings: Settings, http: httpx.AsyncClient | None) -> ProviderSearch | None:
+    """The search API of the model's provider, when it has one (tools/provider_search.py)."""
+    key = settings.llm_api_key
+    return build_provider_search(
+        settings.llm_provider,
+        key.get_secret_value() if key else None,
+        settings.web_search_model,
+        settings.llm_base_url,
+        http,
+    )
+
+
+def native_fallback(settings: Settings, http: httpx.AsyncClient | None) -> SearchEngine | None:
+    """WEB_SEARCH_BACKEND=native: the engine for what the plan or the search API can't take;
+    none where the provider's chat has a search tool."""
+    if settings.llm_provider in WEB_SEARCH_PROVIDERS:
+        return None
+    return build_search_engine("duckduckgo", http)
+
+
 def build_watches(
     settings: Settings,
     http: httpx.AsyncClient | None,
@@ -1517,12 +1555,15 @@ def build_watches(
             language=settings.language,
             country=settings.home_country,
         )
-        search = SearchUrls(engine=engine)
+        own = provider_search(settings, http) if settings.search_by_provider else None
+        search = SearchUrls(engine=engine, provider=own)
     elif settings.web_search_enabled:
         search = SearchUrls(
             llm=llm,
             model=settings.web_search_model,
             plan=plan_for(llm, subscription_engine(settings, settings.web_search_model)),
+            provider=provider_search(settings, http),
+            fallback=native_fallback(settings, http),
         )
     bridge = next((c for c in connectors or [] if c.name == settings.watches_computer), None)
     if settings.watches_computer and bridge is None:
@@ -1643,6 +1684,13 @@ def build_meals(
     return store
 
 
+NO_SANDBOX = (
+    "Calculations and charts in a code sandbox (CODE_EXECUTION_ENABLED) run at Anthropic: they "
+    "need LLM_PROVIDER=anthropic and its API key in the server's settings; no other provider "
+    "nor a plan alone has them here."
+)
+
+
 def build_document_side_tools(
     settings: Settings, http: httpx.AsyncClient, llm: LLMClient, drives: list[RcloneDrive]
 ) -> list[Tool]:
@@ -1662,10 +1710,11 @@ def build_document_side_tools(
         bank = http if settings.exercise_photos_enabled else None
         tools += build_illustration_tools(bank, fonts, language=language)
     if settings.code_execution_enabled:
-        # Anthropic only: the other providers have no sandbox, so run_code stays off.
+        # Anthropic only: code never runs on this server, and no other provider's sandbox is
+        # wired here (docs/documents.md), so run_code stays off.
         files = getattr(llm, "files", None) if settings.llm_provider == ANTHROPIC else None
         if files is None:
-            log.warning("CODE_EXECUTION_ENABLED needs LLM_PROVIDER=anthropic: run_code is off")
+            log.warning("CODE_EXECUTION_ENABLED: run_code is off. %s", NO_SANDBOX)
         model = settings.code_execution_model or settings.llm_model
         tools += build_code_tools(llm, files, model, language=language)
     return tools
@@ -1770,16 +1819,11 @@ def add_drives(
     registry.jobs += [drive.keep_index_fresh for drive in drives]
     if not settings.drive_content:
         return drives
-    if settings.drive_ocr == "model" and not settings.drive_ocr_enabled:
-        log.warning(
-            "DRIVE_OCR=model needs a provider that reads PDFs, not %s: scanned PDFs stay "
-            "listed by name, only text layers are indexed.",
-            settings.llm_provider,
-        )
     ocr = None
     if settings.drive_ocr_enabled:
         plan = plan_for(llm, subscription_engine(settings, settings.drive_ocr_model))
-        ocr = model_ocr(llm, settings.drive_ocr_model, plan)
+        takes_pdfs = settings.llm_provider in DOCUMENT_PROVIDERS
+        ocr = model_ocr(llm, settings.drive_ocr_model, plan, takes_pdfs=takes_pdfs)
     contents = build_drive_contents(drives, data, ocr)
     registry.extend(build_drive_content_tools(contents, ocr=ocr is not None))
     for drive in drives:
@@ -2506,7 +2550,8 @@ def build_job_runner(settings: Settings, http: httpx.AsyncClient) -> JobRunner |
         log.warning("Job %s reported before the app was up", job.id)
 
     if settings.jobs_runner == "claude_code":
-        log.info("coding jobs: on, run by claude_code (%s in the coder)", settings.jobs_engine)
+        engine = settings.jobs_engine or "the engine it has a sign-in or a key for"
+        log.info("coding jobs: on, run by claude_code (%s in the coder)", engine)
     else:
         log.info("coding jobs: on, run by %s", settings.jobs_runner)
     return JobRunner(
@@ -2645,10 +2690,13 @@ def startup_sites(settings: Settings) -> list[str]:
     return hosts
 
 
-def build_startup_reviews(settings: Settings, llm: LLMClient) -> StartupReviews | None:
-    """The startup reviews' analyst runs (docs/startup-reviews.md): on the Claude
-    subscription first, else Anthropic's API, the only ones with the web search and fetch
-    they need; and the documents extra, which writes their memos as PDFs."""
+def build_startup_reviews(
+    settings: Settings, llm: LLMClient, registry: ToolRegistry | None = None
+) -> StartupReviews | None:
+    """The startup reviews' analyst runs (docs/startup-reviews.md): on the user's plan first,
+    else the API. Claude brings its web search and fetch; any other model gets the
+    assistant's own (``registry``'s web_search, and the page reader without the remote
+    browser). They need the documents extra, which writes their memos as PDFs."""
     if not settings.startup_reviews_enabled:
         return None
     if not can_write_pdfs():
@@ -2656,11 +2704,17 @@ def build_startup_reviews(settings: Settings, llm: LLMClient) -> StartupReviews 
         return None
     model = settings.startup_review_model or settings.subscription_model or settings.llm_model
     engine = subscription_engine(settings, model)
-    if not isinstance(engine, ClaudeCodeEngine):
-        engine = None
-    if engine is None and settings.llm_provider not in WEB_SEARCH_PROVIDERS:
-        log.warning("startup reviews: off, they need the Claude subscription or Anthropic's API")
-        return None
+    web = None
+    if settings.llm_provider not in WEB_SEARCH_PROVIDERS:
+        search = registry.get("web_search") if registry is not None else None
+        if search is None or not settings.web_pages_enabled:
+            log.warning(
+                "startup reviews: off, they need web search and web pages "
+                "(WEB_SEARCH_ENABLED, WEB_PAGES_ENABLED)"
+            )
+            return None
+        pages = WebPages(trusted_domains(settings.home_country, settings.web_trusted_domains))
+        web = OwnWeb(search.handler, build_web_page_tools(pages)[0].handler)
     return StartupReviews(
         llm,
         model=settings.startup_review_model or settings.llm_model,
@@ -2670,6 +2724,7 @@ def build_startup_reviews(settings: Settings, llm: LLMClient) -> StartupReviews 
         max_fetches=settings.startup_review_max_fetches,
         memos=MemoStore(Path(settings.data_dir) / "startup-memos.json"),
         engine=engine,
+        web=web,
     )
 
 
@@ -3007,25 +3062,22 @@ def curated_notes(
     )
 
 
-def build_picture_keeper(
-    settings: Settings, http: httpx.AsyncClient, llm: LLMClient
-) -> PictureKeeper | None:
-    """The pictures sent in a chat, kept in the knowledge base (picture_notes.py)."""
-    data = Path(settings.data_dir)
-    inbox = PictureInbox(data / "kb-pictures", settings.timezone)
-    if not (settings.kb_pictures and settings.kb_url):
-        inbox.clear()
-        return None
+def private_notes(
+    settings: Settings, http: httpx.AsyncClient, what: str
+) -> tuple[Notes | kb_store.NotesStore, str, Callable[[], Awaitable[bool]]] | None:
+    """Where the notes made of private content go (the chat's pictures, the coding
+    sessions), their folder, and the check that nobody else can read them there; None, with
+    a line in the log, when nothing can be written."""
     repo = pictures_repo(settings)
     notes = curated_notes(settings, http, repo)
     in_folder = repo is None and kb_store.in_folder(settings)
     if in_folder:
         repo = settings.notes_repo
     if notes is None:
-        log.warning("pictures in the notes: off, the assistant cannot write to the notes")
+        log.warning("%s: off, the assistant cannot write to the notes", what)
         return None
     if not curation.available():
-        log.warning('pictures in the notes: off: pip install ".[curation]"')
+        log.warning('%s: off: pip install ".[curation]"', what)
         return None
     folder = settings.review_lessons_path.strip("/") or curation.NOTES_FOLDER
 
@@ -3039,6 +3091,68 @@ def build_picture_keeper(
             await repo_is_private(http, token.get_secret_value() if token else None, repo) is True
         )
 
+    return notes, folder, allowed
+
+
+def start_session_notes(app: FastAPI, http: httpx.AsyncClient, background: list) -> None:
+    """The notes from the coding sessions (session_notes.py): written each morning with
+    KB_SESSION_NOTES; with the knowledge base on, the app reads where they stand either way."""
+    settings: Settings = app.state.settings
+    app.state.session_notes = None
+    if getattr(app.state, "hub_kb", None) is None:
+        return
+    ready = hub_features.session_notes_ready(settings)
+    on = settings.kb_session_notes and ready
+    target = private_notes(settings, http, "notes from the coding sessions") if on else None
+    notes, folder, allowed = target or (None, curation.NOTES_FOLDER, None)
+    llm = SubscriptionFirst(
+        subscription_engine(settings, settings.subscription_model or settings.llm_model),
+        app.state.agent.tools.llm,
+    )
+
+    def is_worker(session_id: str) -> bool:
+        workers = getattr(app.state, "hub_workers", None)
+        return workers is not None and workers.store.get(session_id) is not None
+
+    kept = SessionNotes(
+        Path(settings.data_dir) / SESSION_NOTES_FILE,
+        settings.timezone,
+        settings.kb_session_notes_at,
+        sessions=app.state.hub_sessions,
+        notes=notes,
+        runner=lambda: NotesRunner(
+            llm, settings.llm_model, asyncio.get_running_loop(), SESSION_NOTES_TOKENS
+        ),
+        folder=folder,
+        allowed=allowed,
+        space=app.state.hub_space.space,
+        is_worker=is_worker,
+        on=on,
+        ready=ready and curation.available(),
+    )
+    app.state.session_notes = kept
+    app.state.hub_features.add("session_notes")
+    if notes is not None:
+        background.append(kept.run)
+        log.info(
+            "notes from the coding sessions: on, after %s",
+            settings.kb_session_notes_at.strftime("%H:%M"),
+        )
+
+
+def build_picture_keeper(
+    settings: Settings, http: httpx.AsyncClient, llm: LLMClient
+) -> PictureKeeper | None:
+    """The pictures sent in a chat, kept in the knowledge base (picture_notes.py)."""
+    data = Path(settings.data_dir)
+    inbox = PictureInbox(data / "kb-pictures", settings.timezone)
+    if not (settings.kb_pictures and settings.kb_url):
+        inbox.clear()
+        return None
+    target = private_notes(settings, http, "pictures in the notes")
+    if target is None:
+        return None
+    notes, folder, allowed = target
     model = settings.subscription_model or settings.llm_model
     engine = plan_for(llm, subscription_engine(settings, model))
     return PictureKeeper(
@@ -4040,6 +4154,11 @@ def start_hub(
         workers = serve_workers(app, settings.hub_path, AutomationSessions(app), check_trusted)
         tasks.append(asyncio.create_task(workers.run()))
         features.add("sessions_workers")
+        if app.state.hub_cache is not None:
+            # A handoff started as a session, for a computer without the handoff runner
+            # (hub_handoff_sessions.py).
+            serve_handoff_sessions(app, AutomationSessions(app), check_trusted)
+            features.add("handoff_sessions")
     if {"sessions", "dev"} <= features:
         # A PR's or a run's failure offered to its session (hub_session_drafts.py).
         features |= {"dev_to_session", "dev_batch_send"}
@@ -5506,6 +5625,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     start_browser_runs(app, background)
     # The night's dream, told by the morning briefing (docs/dreams.md).
     app.state.dreamer = start_dreams(app, http, background)
+    # The notes from the coding sessions, each morning (docs/knowledge.md).
+    start_session_notes(app, http, background)
     # The server's updates, on the user's say-so (docs/updates.md).
     app.state.self_update = start_self_update(app, http, background)
     # What the night learns of the user, told by the briefing too; it runs after the dream.
@@ -5683,12 +5804,14 @@ app.include_router(hub_features_router)
 app.include_router(hub_feature_settings_router)
 app.include_router(hub_connector_sign_in_router)
 app.include_router(hub_handoff_trust_router)
+app.include_router(hub_handoff_sessions_router)
 app.include_router(main_channels_router)
 app.include_router(hub_cache_router)
 app.include_router(hub_notes_router)
 app.include_router(hub_assistant_router)
 app.include_router(hub_chat_router)
 app.include_router(hub_kb_router)
+app.include_router(session_notes_router)
 app.include_router(hub_whatsapp_router)
 app.include_router(hub_browser_door_router)
 app.include_router(hub_password_fill_router)

@@ -95,6 +95,15 @@ describe('the agents of a computer', () => {
     expect(within(section).getAllByRole('button', { name: 'Update' })).toHaveLength(1);
   });
 
+  it('names every agent, never its raw id', async () => {
+    const other = (id: string) => ({ ...codex, id });
+    open(view({ clis: ['gemini', 'opencode', 'copilot', 'cursor'].map(other) }));
+    for (const name of ['Gemini CLI', 'OpenCode', 'GitHub Copilot CLI', 'Cursor CLI']) {
+      expect(await screen.findByText(name)).toBeInTheDocument();
+    }
+    expect(screen.queryByText('opencode')).toBeNull();
+  });
+
   it('asks before updating and sends the confirmation', async () => {
     const { calls } = open(view(), {
       [`POST ${ROUTE}/claude/update`]: { status: 202, body: { request: { id: 'cl_1', kind: 'update', target: 'claude', state: 'queued' } } },

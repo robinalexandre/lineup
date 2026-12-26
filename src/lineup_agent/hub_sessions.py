@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import hashlib
 import json
 import logging
 import re
@@ -26,7 +27,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from fastapi import APIRouter, Depends, FastAPI, Request, Response
 from starlette.concurrency import run_in_threadpool
 
-from lineup_agent import claude_prices, claude_quota, hub_session_prs
+from lineup_agent import claude_prices, claude_quota, coding_agents, hub_session_prs
 from lineup_agent.hub import (
     ROUTE,
     HubError,
@@ -80,7 +81,8 @@ HITS_PER_SESSION = 3
 SNIPPET_TOKENS = 16
 # A title hit outranks a message hit of the same bm25 score.
 TITLE_WEIGHT = 2.0
-INTERACTIVE_ENTRYPOINTS = ("cli", "claude-desktop")
+# ``codex-vscode`` is Codex in its editor extension and its desktop app; ``codex exec`` is not.
+INTERACTIVE_ENTRYPOINTS = ("cli", "claude-desktop", "codex-vscode")
 SESSION_KINDS = ("interactive", "automation", "all")
 SEARCH_SCOPES = ("all", "titles", "messages")
 SPACES = ("all", "pro", "perso")
@@ -184,6 +186,11 @@ class SessionMeta:
     # its own id for the session when that is not the hub's.
     coding_agent: str | None = None
     native_id: str | None = None
+
+
+def prompt_digest(text: str) -> str:
+    """What finds a queued message again in the transcript, whatever its spaces became."""
+    return hashlib.sha256(" ".join(redact(text).split()).encode()).hexdigest()
 
 
 def session_kind(entrypoint: str | None, scripted: bool) -> str:
@@ -1298,11 +1305,19 @@ _SCHEMA = (
     """
     ALTER TABLE sessions ADD COLUMN start_title TEXT;
     """,
+    # Whose words a message sent through the queue is, for the notes made from the sessions
+    # (session_notes.py): ``typed`` by the user in the app, else the hub's own (a CI watch, a
+    # worker's report, an automation) or a draft that quotes others. The text goes when the
+    # message ran; its digest finds it again in the transcript.
+    """
+    ALTER TABLE remote_commands ADD COLUMN typed INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE remote_commands ADD COLUMN text_digest TEXT;
+    """,
 )
 
 # The coding agents a session may come from; the first is the one a session without a word
 # of it is (every session before this field).
-CODING_AGENTS = ("claude", "codex", "gemini", "opencode", "copilot", "cursor")
+CODING_AGENTS = coding_agents.CODING_AGENTS
 
 # How long a live state says something (API §8.7): working needs a fresh hook within
 # minutes, a wait or an ended turn holds for half a day at most.
@@ -2003,12 +2018,15 @@ class SessionStore:
 
     def _context_of(self, ids: list[str]) -> dict[str, dict[str, Any]]:
         """Each session's context window as its last response left it (API §8.3
-        ``usage.context``): the prompt that response read, and the window it counts against."""
+        ``usage.context``): the prompt that response read, and the window it counts against.
+        Claude Code's sessions only: the other agents' windows depend on the model, and no
+        uploader says them."""
         rows = self._db.execute(
             "SELECT session_id, model, input + cache_read + cache_write AS used FROM ("  # noqa: S608
             "SELECT *, ROW_NUMBER() OVER (PARTITION BY session_id "
             "ORDER BY COALESCE(at, '') DESC, line DESC) AS n FROM session_usage "
-            f"WHERE session_id IN ({_placeholders(ids)})) WHERE n = 1",
+            f"WHERE session_id IN (SELECT id FROM sessions WHERE id IN ({_placeholders(ids)}) "
+            "AND COALESCE(agent, 'claude') = 'claude')) WHERE n = 1",
             ids,
         ).fetchall()
         return {
@@ -2027,11 +2045,14 @@ class SessionStore:
         counts are partial."""
         db = self._db
         ids = list(counted)
+        # Claude Code's sessions only: another agent may answer with a Claude model (Copilot,
+        # OpenCode), which its own plan or key pays.
         columns = (
             "u.session_id, u.stream, u.key, s.machine, u.at, u.model, u.input, u.output, "
             "u.cache_read, "
             "u.cache_write, u.cache_write_1h FROM session_usage u "
-            "JOIN sessions s ON s.id = u.session_id"
+            # The windows are the Claude plan's: another agent's responses never moved them.
+            "JOIN sessions s ON s.id = u.session_id AND COALESCE(s.agent, 'claude') = 'claude'"
         )
         own = [
             response

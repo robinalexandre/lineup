@@ -14,6 +14,7 @@ struct HandoffsRootView: View {
         case .new: NewHandoffSheet()
         case .sendToAssistant(let id): SendToAssistantSheet(item: .handoff(id: id))
         case .launch(let id): HandoffLaunchSheet(id: id)
+        case .session(let id): HandoffSessionSheet(id: id)
         case .rerun(let id): HandoffRepoSheet(id: id, mode: .rerun)
         case .copyForRepo(let id): HandoffRepoSheet(id: id, mode: .copy)
         }

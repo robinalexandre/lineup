@@ -130,11 +130,8 @@ extension Handoff {
 
     var dateValue: Date? { NoteDates.date(latestStamp) }
 
-    /// What a session types to pick the note up on a computer.
-    var resumeCommand: String { "claude \"pick up the handoff \(id)\"" }
-
     /// Only an open plain note is picked up by hand; a run note runs by itself.
-    var offersResumeCommand: Bool { actionCase == .openPlain && !HandoffsStore.isLocal(id) }
+    var isPickedUpByHand: Bool { actionCase == .openPlain && !HandoffsStore.isLocal(id) }
 
     var bodySegments: [HandoffBodySegment] { HandoffBodySegment.parse(body) }
 

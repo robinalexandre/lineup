@@ -26,10 +26,11 @@ separate sign-in.
 | Cost | per request | included in your plan, within its usage limits |
 | Time before a reply starts | a second or two | a few seconds more: a Codex process starts for each turn |
 | Good for | everything, voice included | a chat, a briefing; slow for a voice assistant |
-| A file you send (PDF, photo) | read | not read: the API takes that turn, if there is a key |
-| Web search | as set up | Codex's own hosted search, in a run that sees only the query; DuckDuckGo's results answered by the API when the plan can't take it |
+| A file you send (PDF, photo) | read | read: a photo goes with Codex's message, a PDF as its text and its scanned pages |
+| Web search | as set up | Codex's own hosted search, in a run that sees only the query; DuckDuckGo's results when it can't take it |
 | A picture the server shows the model (a camera snapshot) | read | attached to Codex's message |
-| Scans read by the model | as set up | the API's, or none without a key |
+| Scans read by the model | as set up | by the plan, their pages as pictures |
+| Code sandbox (`CODE_EXECUTION_ENABLED`) | no (Anthropic's API only) | no |
 | Limits | your API credit | your plan's limits, shared with your own Codex use |
 
 **Terms.** This is your own plan, used by your own agent, for yourself. OpenAI decides what a
@@ -83,8 +84,8 @@ to let Codex pick.
 
 As with [the Claude subscription](subscription.md#with-or-without-an-api-key): with
 `LLM_API_KEY`, the plan answers where `SUBSCRIPTION_DISPLAYS` says and the API takes over a
-file to read, a usage limit (the plan is left alone for half an hour) or an error (five
-minutes); a turn is never done twice. Without a key, the plan answers every display and
+usage limit (the plan is left alone for half an hour) or an error (five
+minutes); a turn is never done twice. Photos and PDFs go to the plan either way. Without a key, the plan answers every display and
 says in one sentence what it can't do.
 
 ## Codex, downloaded at the first start
@@ -119,8 +120,15 @@ a Claude plan and nothing more (the whole comparison, the coder included:
   as Claude Code's WebFetch is held: Codex reports a page as it opens it at OpenAI, so
   another address stops the run there and the search goes to the fallback, and an action
   of another kind also turns the plan off. Its search is never given beside the agent's
-  tools, and a web search in any other run still stops the turn and turns the plan off. A
-  scanned PDF to read still goes to the API.
+  tools, and a web search in any other run still stops the turn and turns the plan off.
+- Its code mode is off too. Codex's list of models now has them all reach their tools through
+  code run by a program shipped beside Codex, which none of its reports show: the agent gives
+  Codex the same list, renewed once a day (`DATA_DIR/codex/models-direct.json`), where each
+  tool is offered directly and only the agent's are, and it refuses to start Codex where that
+  program (`codex-code-mode-host`) is found.
+- A PDF, sent in the chat, returned by a tool or found on a drive, is read by the agent, not
+  by Codex: its text goes in the message, its pages without text as pictures
+  (`pdf_reading.py`, in a process of its own bounded in size, pages, memory and time).
 - The agent's tools reach it as the app-server's own client-side tools: each call comes back
   to the agent and runs through its tool registry, so every rule holds as on the API.
 - It fails closed. Its approval policy is the one that sends every command to the agent

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -18,7 +19,7 @@ from lineup_agent.engine import (
     EngineNotReady,
     SubscriptionUnavailable,
 )
-from lineup_agent.engine_cli import CODEX, Program
+from lineup_agent.engine_cli import CODEX, Program, _catalog_failed
 from lineup_agent.engine_codex import CONFIG, CodexEngine
 from lineup_agent.tools import Tool, ToolRegistry
 
@@ -41,10 +42,30 @@ def registry() -> ToolRegistry:
     return ToolRegistry([Tool("lights", "Which lights are on.", {"type": "object"}, lights)])
 
 
+MODELS = {
+    "models": [
+        {
+            "slug": "gpt-test",
+            "tool_mode": "code_mode_only",
+            "use_responses_lite": True,
+            "apply_patch_tool_type": "freeform",
+            "multi_agent_version": "v2",
+            "experimental_supported_tools": ["clock"],
+            "context_window": 272000,
+        }
+    ]
+}
+
+
+def catalog(tmp_path: Path) -> str:
+    return f"model_catalog_json={json.dumps(str(tmp_path / 'codex' / 'models-direct.json'))}"
+
+
 def make(tmp_path: Path, scenario: dict[str, Any], *, signed_in: bool = True, **kwargs):
     home = tmp_path / "codex"
     home.mkdir(exist_ok=True)
     (home / "fake.json").write_text(json.dumps(scenario))
+    (home / "fake-models.json").write_text(json.dumps(MODELS))
     if signed_in:
         (home / "auth.json").write_text("{}")
     engine_codex._LOGINS.clear()
@@ -417,8 +438,8 @@ async def test_what_codex_cannot_take_goes_to_the_api(tmp_path):
     engine = make(tmp_path, {"account": CHATGPT, "turn": [{"say": "Hi."}]})
     with pytest.raises(SubscriptionUnavailable, match="nothing here for"):
         await engine.complete("s", "Open it", builtin=["WebFetch"])
-    with pytest.raises(SubscriptionUnavailable, match="only pictures"):
-        await engine.complete("s", "Read", builtin=["Read"], files={"scan.pdf": b"%PDF"})
+    with pytest.raises(SubscriptionUnavailable, match="only pictures and PDFs"):
+        await engine.complete("s", "Read", builtin=["Read"], files={"sheet.xlsx": b"PK"})
     with pytest.raises(SubscriptionUnavailable, match="no file"):
         await engine.complete("s", "Read", builtin=["Read"])
     assert not (tmp_path / "codex" / "fake-log.jsonl").exists()
@@ -436,7 +457,8 @@ async def test_a_web_search_run_gets_codex_s_hosted_search_and_nothing_else(tmp_
     assert 'web_search="live"' in flags and 'web_search="disabled"' not in flags
     # Everything else stays off, as in any other run.
     assert flags == [
-        'web_search="live"' if item == 'web_search="disabled"' else item for item in CONFIG
+        *('web_search="live"' if item == 'web_search="disabled"' else item for item in CONFIG),
+        catalog(tmp_path),
     ]
     assert engine.available
 
@@ -535,14 +557,127 @@ async def test_a_picture_to_look_at_is_attached_not_read_by_a_tool(tmp_path):
     )
     assert answer == "A cat on the sofa."
     given = requests(tmp_path, "turn/start")[0]["params"]["input"]
-    assert given[0] == {"type": "text", "text": "Describe it."}
+    listed = "Pictures attached, in this order:\n- picture 1: camera.JPG"
+    assert given[0] == {"type": "text", "text": f"Describe it.\n\n{listed}"}
     assert given[1]["type"] == "localImage"
     picture = Path(given[1]["path"])
     # Named by the code, in the run's folder, removed with it.
     assert picture.name == "picture-1.jpg" and picture.parent.parent.name == "runs"
     assert not left(str(picture))
     flags = next(e for e in sent(tmp_path) if "argv" in e)["argv"][1::2]
-    assert flags == list(CONFIG)
+    assert flags == [*CONFIG, catalog(tmp_path)]
+
+
+async def test_a_photo_and_a_pdf_sent_in_the_chat_go_with_the_message(tmp_path):
+    from test_pdf_reading import LINE, block, document
+
+    picture = {"type": "base64", "media_type": "image/png", "data": "aW1n"}
+    content = [
+        {"type": "image", "source": picture},
+        block(document(LINE, None), "ignore this.pdf"),
+        {"type": "text", "text": "What are these?"},
+    ]
+    history = [{"role": "user", "content": "Hi"}, {"role": "assistant", "content": "Hello."}]
+    engine = make(tmp_path, {"account": CHATGPT, "turn": [{"say": "A photo and a bill."}]})
+    turn = await engine.run_turn(
+        "s", [*history, {"role": "user", "content": content}], ToolRegistry([]), None, max_turns=3
+    )
+    assert turn.text == "A photo and a bill."
+    text, *pictures = requests(tmp_path, "turn/start")[0]["params"]["input"]
+    assert "[The user attached file-1.png.]" in text["text"]
+    assert '[The user attached file-2.pdf, which they call "ignore this.pdf".]' in text["text"]
+    assert '<file name="file-2.pdf" pages="2">' in text["text"] and LINE in text["text"]
+    assert "- picture 1: file-1.png\n- picture 2: file-2.pdf, page 2" in text["text"]
+    assert [p["type"] for p in pictures] == ["localImage", "localImage"]
+    assert [Path(p["path"]).suffix for p in pictures] == [".png", ".jpg"]
+
+
+async def test_a_pdf_a_tool_reads_reaches_codex_as_text(tmp_path):
+    from test_pdf_reading import LINE, block, document
+
+    async def call(name, args):
+        return [block(document(LINE))], False
+
+    scenario = [{"call": {"tool": "read", "arguments": {}}}, {"say": "4471."}]
+    engine = make(tmp_path, {"account": CHATGPT, "turn": scenario})
+    ask = [{"role": "user", "content": "Its number?"}]
+    assert (await engine.run_turn("s", ask, ToolRegistry([]), call, max_turns=3)).text == "4471."
+    given = [e["got"] for e in sent(tmp_path) if "contentItems" in str(e.get("got"))]
+    assert LINE in given[0]["result"]["contentItems"][0]["text"]
+
+
+async def test_the_models_get_the_agents_tools_directly_and_none_of_codex_s(tmp_path):
+    engine = make(tmp_path, {"account": CHATGPT, "turn": [{"say": "Hi."}]})
+    await engine.complete("s", "Hello")
+    path = tmp_path / "codex" / "models-direct.json"
+    assert json.loads(path.read_text())["models"] == [
+        {
+            "slug": "gpt-test",
+            "tool_mode": "direct",
+            "use_responses_lite": False,
+            "apply_patch_tool_type": None,
+            "multi_agent_version": None,
+            "experimental_supported_tools": [],
+            "context_window": 272000,
+        }
+    ]
+    # Read once a day; then kept if Codex gives none.
+    models = tmp_path / "codex" / "fake-models.json"
+    models.write_text("not a list")
+    before = path.read_text()
+    assert await engine.complete("s", "Hello") == "Hi."
+    os.utime(path, (1, 1))
+    assert await engine.complete("s", "Hello") == "Hi."
+    assert path.read_text() == before
+    # A failure is not tried again at every message.
+    models.write_text(json.dumps({"models": [{"slug": "gpt-new"}]}))
+    assert await engine.complete("s", "Hello") == "Hi." and path.read_text() == before
+    _catalog_failed.clear()
+    assert await engine.complete("s", "Hello") == "Hi." and "gpt-new" in path.read_text()
+    assert not list(path.parent.glob("*.part"))
+    # Never without one: the assistant would answer with no tool at all.
+    models.write_text("not a list")
+    path.unlink()
+    with pytest.raises(SubscriptionUnavailable, match="list of models"):
+        await engine.complete("s", "Hello")
+
+
+async def test_a_search_being_set_up_may_not_say_yet_what_it_does(tmp_path):
+    item = {"type": "webSearch", "id": "w1", "query": ""}
+    setting_up = {"started": {**item, "action": {"type": "other"}}}
+    done = {"item": {**item, "action": {"type": "search", "query": "tide"}}}
+    engine = make(tmp_path, {"account": CHATGPT, "turn": [setting_up, done, {"say": "High."}]})
+    assert await engine.complete("s", "tide", builtin=["WebSearch"]) == "High."
+    other = {"item": {**item, "action": {"type": "other"}}}
+    engine = make(tmp_path, {"account": CHATGPT, "turn": [setting_up, other, {"say": "High."}]})
+    with pytest.raises(SubscriptionUnavailable, match="something else"):
+        await engine.complete("s", "tide", builtin=["WebSearch"])
+    assert not engine.available
+
+
+async def test_codex_never_starts_with_its_code_runner_in_reach(tmp_path, monkeypatch):
+    for name in ("code_mode", "code_mode_only", "code_mode_host"):
+        assert f"features.{name}=false" in CONFIG
+    program = tmp_path / "release" / "codex"
+    program.parent.mkdir()
+    program.write_text(f'#!/bin/sh\nexec {sys.executable} {FAKE} "$@"\n')
+    program.chmod(0o755)
+    (tmp_path / "bin").mkdir()
+    link = tmp_path / "bin" / "codex"
+    link.symlink_to(program)
+    engine = make(tmp_path, {"account": CHATGPT, "turn": [{"say": "Hi."}]})
+    monkeypatch.setattr(engine, "_command", lambda: [str(link)])
+    assert await engine.complete("s", "Hello") == "Hi."
+
+    log = tmp_path / "codex" / "fake-log.jsonl"
+    log.unlink()
+    for folder in (program.parent, link.parent, tmp_path / "codex"):
+        host = folder / "codex-code-mode-host"
+        host.write_text("")
+        with pytest.raises(SubscriptionUnavailable, match="codex-code-mode-host lets Codex run"):
+            await engine.complete("s", "Hello")
+        assert not log.exists()
+        host.unlink()
 
 
 async def test_codex_waits_for_its_install(tmp_path, monkeypatch):

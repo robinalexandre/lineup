@@ -97,7 +97,8 @@ NAMES = {
     CUSTOM: "OpenAI-compatible",
 }
 MAX_MODELS = 20
-TEST_SECONDS = 30.0
+TEST_SECONDS = 60.0
+TEST_TOKENS = 2048
 PLAN_TEST_SECONDS = 120.0
 _ID = re.compile(r"\Amdl_[0-9a-f]{8}\Z")
 _MODEL = re.compile(r"\A[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,199}\Z")
@@ -768,7 +769,9 @@ class ModelsRuntime:
                 async with asyncio.timeout(TEST_SECONDS):
                     await brain.llm.create(
                         model=brain.model,
-                        max_tokens=16,
+                        # A reasoning model spends its first tokens thinking, and OpenAI
+                        # refuses a request it can't finish thinking about.
+                        max_tokens=TEST_TOKENS,
                         system=system,
                         messages=[{"role": "user", "content": question}],
                     )

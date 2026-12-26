@@ -250,7 +250,9 @@ class FakeSessions:
         self.refuse = refuse
         self.states = {}
 
-    async def start(self, machine, repo, branch, text, mode, by, precheck=None):
+    async def start(
+        self, machine, repo, branch, text, mode, by, precheck=None, agent=None, title=None
+    ):
         if self.refuse:
             raise TargetRefused(self.refuse, "Turn on sessions from the app for mac.")
         command = {"id": f"rc_{len(self.started):016x}", "session_id": f"s{len(self.started)}"}
@@ -263,6 +265,8 @@ class FakeSessions:
                 "mode": mode,
                 "by": by,
                 "precheck": precheck,
+                "agent": agent,
+                "title": title,
             }
         )
         self.states[command["id"]] = {"state": "queued", "session_id": command["session_id"]}
@@ -273,6 +277,15 @@ class FakeSessions:
         self.started.append({"send": session_id, "text": text, "mode": mode, "by": by})
         self.states[command["id"]] = {"state": "queued", "session_id": session_id}
         return command
+
+    # The computer's agent when a target names none, and every existing session's.
+    agent = "claude"
+
+    async def default_agent(self, machine):
+        return self.agent
+
+    async def session_agent(self, session_id):
+        return self.agent
 
     async def outcome(self, command_id):
         return self.outcomes.get(command_id)
@@ -770,6 +783,17 @@ def test_a_run_by_hand_queues_a_session_the_runner_gets(client):
     )
     detail = client.get(f"{BASE}/automations/{automation['id']}", headers=bearer(app_token)).json()
     assert detail["runs"][0]["result"]["session_id"] == commands[0]["session_id"]
+    (session,) = client.get(f"{BASE}/sessions", headers=bearer(app_token)).json()["sessions"]
+    assert session["title"] == automation["name"]
+
+
+async def test_a_session_is_titled_with_its_automation_with_or_without_a_precheck(tmp_path):
+    for precheck in ({}, {"precheck": "true"}):
+        sessions = FakeSessions()
+        runner, store, _ = runner_with(tmp_path / str(len(precheck)), sessions=sessions)
+        on(store, spec(target={**spec()["target"], **precheck}))
+        await runner.tick(datetime(2026, 12, 12, 3, 0, tzinfo=UTC))
+        assert [s["title"] for s in sessions.started] == [spec()["name"]]
 
 
 def test_a_computer_turned_off_refuses_the_run(client):

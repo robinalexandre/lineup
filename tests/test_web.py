@@ -271,6 +271,26 @@ async def test_a_chatgpt_plan_falls_back_to_a_search_engine_answered_by_the_api(
     assert engine.queries == [("when is the game", 5)] and ctx.offered("https://example.com/game")
 
 
+async def test_a_chatgpt_plan_alone_still_answers_from_the_fallbacks_results(ctx):
+    from lineup_agent.engine import NoApi, SubscriptionFirst
+
+    results = [SearchResult("Game tonight", "https://example.com/game", "Kick-off at 9 pm.")]
+    (tool,) = build_web_tools(
+        NoApi(),
+        model="m",
+        max_uses=2,
+        city=None,
+        country=None,
+        timezone="UTC",
+        engine=Plan(None),
+        fallback=FakeEngine(results),
+        writer=SubscriptionFirst(Plan("At 9 pm."), NoApi()),
+    )
+    result = await tool.handler({"query": "when is the game"}, ctx)
+    assert result["answer"].startswith("At 9 pm.")
+    assert result["sources"] == ["https://example.com/game"]
+
+
 async def test_the_rules_of_a_search_hold_on_the_subscription_too(ctx):
     plan = Plan("never")
     tool = plan_search_tool(FakeLLM([]), plan)

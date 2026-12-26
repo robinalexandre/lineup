@@ -150,6 +150,12 @@ calendar or switches a light.
 This is the server's own model. With the hub, more can be added later from the Lineup app
 and picked there, without touching `.env` ([models.md](models.md)).
 
+**Only a sign-in to a coding tool** (Cursor, GitHub Copilot, OpenCode, Gemini CLI): it is
+not a model for the assistant, which has no way to answer through it. Two ways to start
+without paying: a Gemini key from [Google AI Studio](https://aistudio.google.com), which has a
+free tier (Google may use what a free key sends: read its terms), or a model of your own with
+Ollama, on a machine with the memory for it.
+
 Model names change often, so only Anthropic has a default: copy the name from your
 provider's model list. Small local models call tools less reliably than large hosted ones;
 if the agent answers without looking anything up, try a larger model.
@@ -158,9 +164,8 @@ if the agent answers without looking anything up, try a larger model.
 signed in to your plan, and answers through the agent's own tools and rules. On a computer
 with a browser run `claude setup-token` and paste the token (the wizard's
 "claude-subscription" choice). Each reply starts a Claude Code process: fine in a chat or
-for a briefing, slow for a voice assistant. It can't read a file you send; with an API
-key as well, the API takes those turns and the spoken replies
-(`SUBSCRIPTION_DISPLAYS`). Don't count on the plan alone: Anthropic asks products like this
+for a briefing, slow for a voice assistant. With an API key as well, the API takes the
+files you send and the spoken replies (`SUBSCRIPTION_DISPLAYS`). Don't count on the plan alone: Anthropic asks products like this
 one to use an API key, and decides what a plan may be used for.
 [subscription.md](subscription.md) has the details.
 
@@ -173,7 +178,10 @@ one to use an API key, and decides what a plan may be used for.
   `OLLAMA_HOST=0.0.0.0`); nothing to set without Docker.
 - *Ollama on another machine*: `LLM_BASE_URL=http://<its address>:11434/v1`.
 
-Web search works with every model with nothing to set: see [the web](#the-web) below.
+Web search works with every model with nothing to set: see [the web](#the-web) below. With an
+OpenAI, Gemini, Mistral or OpenRouter key, the searches DuckDuckGo refuses then go to your
+provider's own search, billed on that key, unless you choose a `WEB_SEARCH_BACKEND`
+([web.md](web.md#search)).
 
 ## 3. The home
 

@@ -438,6 +438,7 @@ class Strings:
     # The Lineup app: a request typed there, shown in the chat; a handoff sent to a job.
     app_request_heading: str
     handoff_sent_to_job: str
+    handoff_sent_to_session: str  # {agent} {machine} {id}
     # A handoff copied for another repo, and one whose job runs again with other settings.
     handoff_copied: str
     handoff_rerun: str
@@ -643,15 +644,16 @@ class Strings:
     hub_push_other_computer: str
     hub_push_handoff_new: str  # {author}
     hub_push_handoff_needs_you: str  # {where}
-    hub_push_session_prompt: str  # {machine}
-    hub_push_session_question: str  # {machine}
-    hub_push_session_plan: str  # {machine}
+    # {agent} is the session's own coding agent (coding_agents.agent_name).
+    hub_push_session_prompt: str  # {agent} {machine}
+    hub_push_session_question: str  # {agent} {machine}
+    hub_push_session_plan: str  # {agent} {machine}
     # A run from the app, or a terminal session, ended (API §11.3); led by its state's word.
-    hub_push_session_done: str  # {machine}
-    hub_push_session_failed: str  # {machine}
-    hub_push_session_stopped: str  # {machine}
+    hub_push_session_done: str  # {agent} {machine}
+    hub_push_session_failed: str  # {agent} {machine}
+    hub_push_session_stopped: str  # {agent} {machine}
     # A terminal session waiting for the user (API §8.7); answered in that terminal only.
-    hub_push_session_terminal: str  # {machine}
+    hub_push_session_terminal: str  # {agent} {machine}
     hub_push_session_terminal_body: str  # {what}
     hub_push_session_waits: dict[str, str]  # reason -> words
     hub_push_computer_disk: str  # {machine}
@@ -1319,6 +1321,7 @@ LANGUAGES: dict[str, Strings] = {
         job_news_title="Coding jobs",
         app_request_heading="📱 From Lineup",
         handoff_sent_to_job="Sent to {assistant}: job {id}",
+        handoff_sent_to_session="Started with {agent} on {machine}: session {id}",
         handoff_copied=(
             "Copy of {id} for the repo {repo} (one note per repo): handle only this repo here."
         ),
@@ -1461,7 +1464,7 @@ LANGUAGES: dict[str, Strings] = {
             "the_reminder": "the reminder {id}",
             "session_fact": "Coding session `{id}`{on}.",
             "on_machine": " on {machine}",
-            "resume": "To reopen it: `claude --resume {id}`.",
+            "resume": "To reopen it: `{command}`.",
             "last_request": "Last request: ",
             "the_session": "the session {id}",
             "the_pr": "the pull request",
@@ -1875,13 +1878,13 @@ LANGUAGES: dict[str, Strings] = {
         hub_push_other_computer="the other computer",
         hub_push_handoff_new="Handoff from {author}",
         hub_push_handoff_needs_you="{where} is waiting for your answer",
-        hub_push_session_prompt="Claude Code on {machine} asks for your go",
-        hub_push_session_question="Claude Code on {machine} has a question",
-        hub_push_session_plan="Claude Code on {machine} has a plan for you",
-        hub_push_session_done="Claude Code on {machine} finished",
-        hub_push_session_failed="Claude Code on {machine} failed",
-        hub_push_session_stopped="Claude Code on {machine} was stopped",
-        hub_push_session_terminal="Claude Code on {machine} is waiting for you",
+        hub_push_session_prompt="{agent} on {machine} asks for your go",
+        hub_push_session_question="{agent} on {machine} has a question",
+        hub_push_session_plan="{agent} on {machine} has a plan for you",
+        hub_push_session_done="{agent} on {machine} finished",
+        hub_push_session_failed="{agent} on {machine} failed",
+        hub_push_session_stopped="{agent} on {machine} was stopped",
+        hub_push_session_terminal="{agent} on {machine} is waiting for you",
         hub_push_session_terminal_body="{what} · answer in the terminal",
         hub_push_session_waits={
             "permission": "Waiting for your go",
@@ -2635,6 +2638,9 @@ LANGUAGES: dict[str, Strings] = {
         job_news_title="Jobs de code",
         app_request_heading="📱 Depuis Lineup",
         handoff_sent_to_job="Envoyé à {assistant}\N{NARROW NO-BREAK SPACE}: job {id}",
+        handoff_sent_to_session=(
+            "Lancé avec {agent} sur {machine}\N{NARROW NO-BREAK SPACE}: session {id}"
+        ),
         handoff_copied=(
             "Copie de {id} pour le dépôt {repo} (une note par dépôt)\N{NARROW NO-BREAK SPACE}: "
             "ne traiter ici que ce dépôt."
@@ -2787,7 +2793,7 @@ LANGUAGES: dict[str, Strings] = {
             "the_reminder": "le rappel {id}",
             "session_fact": "Session de code `{id}`{on}.",
             "on_machine": " sur {machine}",
-            "resume": "Pour la rouvrir\N{NARROW NO-BREAK SPACE}: `claude --resume {id}`.",
+            "resume": "Pour la rouvrir\N{NARROW NO-BREAK SPACE}: `{command}`.",
             "last_request": "Dernière demande\N{NARROW NO-BREAK SPACE}: ",
             "the_session": "la session {id}",
             "the_pr": "la PR",
@@ -3239,13 +3245,13 @@ LANGUAGES: dict[str, Strings] = {
         hub_push_other_computer="l'autre ordinateur",
         hub_push_handoff_new="Handoff de {author}",
         hub_push_handoff_needs_you="{where} attend ta réponse",
-        hub_push_session_prompt="Claude Code sur {machine} attend ton accord",
-        hub_push_session_question="Claude Code sur {machine} a une question",
-        hub_push_session_plan="Claude Code sur {machine} te propose un plan",
-        hub_push_session_done="Claude Code sur {machine} a terminé",
-        hub_push_session_failed="Claude Code sur {machine} a échoué",
-        hub_push_session_stopped="Claude Code sur {machine} s'est arrêté",
-        hub_push_session_terminal="Claude Code sur {machine} t'attend",
+        hub_push_session_prompt="{agent} sur {machine} attend ton accord",
+        hub_push_session_question="{agent} sur {machine} a une question",
+        hub_push_session_plan="{agent} sur {machine} te propose un plan",
+        hub_push_session_done="{agent} sur {machine} a terminé",
+        hub_push_session_failed="{agent} sur {machine} a échoué",
+        hub_push_session_stopped="{agent} sur {machine} s'est arrêté",
+        hub_push_session_terminal="{agent} sur {machine} t'attend",
         hub_push_session_terminal_body="{what} · réponds dans le terminal",
         hub_push_session_waits={
             "permission": "Attend ton accord",
@@ -3992,6 +3998,7 @@ LANGUAGES: dict[str, Strings] = {
         job_news_title="Jobs de código",
         app_request_heading="📱 Desde Lineup",
         handoff_sent_to_job="Enviado a {assistant}: job {id}",
+        handoff_sent_to_session="Iniciado con {agent} en {machine}: sesión {id}",
         handoff_copied=(
             "Copia de {id} para el repo {repo} (una nota por repo): ocúpate aquí solo de este repo."
         ),
@@ -4134,7 +4141,7 @@ LANGUAGES: dict[str, Strings] = {
             "the_reminder": "el recordatorio {id}",
             "session_fact": "Sesión de código `{id}`{on}.",
             "on_machine": " en {machine}",
-            "resume": "Para reabrirla: `claude --resume {id}`.",
+            "resume": "Para reabrirla: `{command}`.",
             "last_request": "Última petición: ",
             "the_session": "la sesión {id}",
             "the_pr": "la pull request",
@@ -4569,13 +4576,13 @@ LANGUAGES: dict[str, Strings] = {
         hub_push_other_computer="el otro ordenador",
         hub_push_handoff_new="Handoff de {author}",
         hub_push_handoff_needs_you="{where} espera tu respuesta",
-        hub_push_session_prompt="Claude Code en {machine} espera tu aprobación",
-        hub_push_session_question="Claude Code en {machine} tiene una pregunta",
-        hub_push_session_plan="Claude Code en {machine} te propone un plan",
-        hub_push_session_done="Claude Code en {machine} ha terminado",
-        hub_push_session_failed="Claude Code en {machine} ha fallado",
-        hub_push_session_stopped="Claude Code en {machine} se ha detenido",
-        hub_push_session_terminal="Claude Code en {machine} te espera",
+        hub_push_session_prompt="{agent} en {machine} espera tu aprobación",
+        hub_push_session_question="{agent} en {machine} tiene una pregunta",
+        hub_push_session_plan="{agent} en {machine} te propone un plan",
+        hub_push_session_done="{agent} en {machine} ha terminado",
+        hub_push_session_failed="{agent} en {machine} ha fallado",
+        hub_push_session_stopped="{agent} en {machine} se ha detenido",
+        hub_push_session_terminal="{agent} en {machine} te espera",
         hub_push_session_terminal_body="{what} · responde en el terminal",
         hub_push_session_waits={
             "permission": "Espera tu aprobación",
@@ -5258,6 +5265,7 @@ LANGUAGES: dict[str, Strings] = {
         job_news_title="代码作业",
         app_request_heading="📱 来自 Lineup",
         handoff_sent_to_job="已发送给 {assistant}：作业 {id}",
+        handoff_sent_to_session="已在 {machine} 上用 {agent} 开始：会话 {id}",
         handoff_copied=("{id} 针对仓库 {repo} 的副本（每个仓库一条笔记）：这里只处理这个仓库。"),
         handoff_rerun=(
             "已再次发送给 {assistant}：作业 {id}，仓库 {repo}，分支 {branch}，"
@@ -5388,7 +5396,7 @@ LANGUAGES: dict[str, Strings] = {
             "the_reminder": "提醒 {id}",
             "session_fact": "编码会话 `{id}`{on}。",
             "on_machine": "，在 {machine} 上",
-            "resume": "重新打开：`claude --resume {id}`。",
+            "resume": "重新打开：`{command}`。",
             "last_request": "最后的请求：",
             "the_session": "会话 {id}",
             "the_pr": "这个拉取请求",
@@ -5786,13 +5794,13 @@ LANGUAGES: dict[str, Strings] = {
         hub_push_other_computer="另一台电脑",
         hub_push_handoff_new="来自 {author} 的交接",
         hub_push_handoff_needs_you="{where}在等你回答",
-        hub_push_session_prompt="{machine} 上的 Claude Code 等你同意",
-        hub_push_session_question="{machine} 上的 Claude Code 有个问题",
-        hub_push_session_plan="{machine} 上的 Claude Code 有个计划给你",
-        hub_push_session_done="{machine} 上的 Claude Code 完成了",
-        hub_push_session_failed="{machine} 上的 Claude Code 出错了",
-        hub_push_session_stopped="{machine} 上的 Claude Code 已停止",
-        hub_push_session_terminal="{machine} 上的 Claude Code 在等你",
+        hub_push_session_prompt="{machine} 上的 {agent} 等你同意",
+        hub_push_session_question="{machine} 上的 {agent} 有个问题",
+        hub_push_session_plan="{machine} 上的 {agent} 有个计划给你",
+        hub_push_session_done="{machine} 上的 {agent} 完成了",
+        hub_push_session_failed="{machine} 上的 {agent} 出错了",
+        hub_push_session_stopped="{machine} 上的 {agent} 已停止",
+        hub_push_session_terminal="{machine} 上的 {agent} 在等你",
         hub_push_session_terminal_body="{what} · 请在终端中回答",
         hub_push_session_waits={
             "permission": "等你同意",

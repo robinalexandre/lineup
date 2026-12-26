@@ -1428,25 +1428,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hand off to Claude…"
+            "value" : "Hand off to an agent…"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Encargárselo a Claude…"
+            "value" : "Encargárselo a un agente…"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Confier à Claude…"
+            "value" : "Confier à un agent…"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "交给 Claude…"
+            "value" : "交给智能体…"
           }
         }
       }

@@ -29,6 +29,8 @@ import { agoAge, clock, parseInstant, shortDate } from '../../shared/format';
 import { useToast } from '../../shared/toast';
 import { trusted } from '../sessions/remote/queries';
 import { AssistantPage, AssistantProblem, FormSection, SwitchRow, assistantErrorText } from '../settings/AssistantParts';
+import { agentName } from '../sessions/remote/model';
+import { connectCommands } from './connectCommands';
 import { toolsCopy as copy } from './copy';
 import './tools.css';
 
@@ -328,19 +330,35 @@ function Secret({ name, endpoint, secret, onDone }: { name: string; endpoint: st
       toast.show({ text: copy.secret.copyFailed });
     }
   };
-  const command = `claude mcp add --transport http lineup ${endpoint} --header "Authorization: Bearer ${secret}"`;
+  const commands = connectCommands(endpoint, secret);
+  const [agent, setAgent] = useState('claude');
+  const chosen = commands.find((item) => item.agent === agent) ?? commands[0]!;
+  const agentId = useId();
   return (
     <section className="settings__group" aria-label={copy.secret.title(name)} data-testid="tool-secret">
       <h2 className="t-section-header">{copy.secret.title(name)}</h2>
       <p role="status">{copy.secret.once}</p>
+      <label className="field" htmlFor={agentId}>
+        <span className="field__label">{copy.secret.agent}</span>
+        <select id={agentId} className="assistant__select" value={agent} onChange={(event) => setAgent(event.target.value)}>
+          {commands.map((item) => (
+            <option key={item.agent} value={item.agent}>
+              {agentName(item.agent)}
+            </option>
+          ))}
+        </select>
+        <span className="field__help">{copy.secret.other}</span>
+      </label>
       {[
         { label: copy.secret.endpoint, text: endpoint },
         { label: copy.secret.token, text: secret },
-        { label: copy.secret.command, text: command },
-      ].map(({ label, text }) => (
+        ...(chosen.variable ? [{ label: copy.secret.variable, text: chosen.variable, help: copy.secret.variableHelp }] : []),
+        { label: copy.secret.command(agentName(chosen.agent)), text: chosen.command },
+      ].map(({ label, text, help }: { label: string; text: string; help?: string }) => (
         <div key={label} className="settings__card">
           <p className="t-subheadline t-secondary">{label}</p>
           <code className="tool-secret__text">{text}</code>
+          {help ? <p className="field__help">{help}</p> : null}
           <div className="assistant-row__actions">
             <button type="button" className="button" aria-label={copy.secret.copy(label)} onClick={() => void copyText(text)}>
               {copy.secret.copyShort}

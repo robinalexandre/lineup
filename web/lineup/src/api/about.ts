@@ -95,6 +95,10 @@ export const FEATURES = [
   'sessions_status',
   // A session's PR news as lines, and the switch that fixes failed checks by itself (§8.14).
   'sessions_ci_watch',
+  // An open handoff started as a coding session with the agent the user picks (§6.2).
+  'handoff_sessions',
+  // The hub signs the handoffs that run by themselves (§6.2).
+  'handoff_signing',
   // Hand a session to another agent and continue one after its limit resets (§8.16).
   'sessions_handoff',
   // Each computer's battery, CPU, memory and disk (§8.9): absent from a hub that predates it.
@@ -153,6 +157,8 @@ export const FEATURES = [
   'mcp_server',
   // Réglages › Comptes bancaires (§41): the read-only bank connector; absent when not configured.
   'banking',
+  // The notes the server writes from the coding sessions, on the knowledge map's panel (§14.8).
+  'session_notes',
   // The Pro hub's Qonto part: each organisation's accounts, unpaid invoices and drafts (`GET /qonto`).
   'qonto',
 ] as const;

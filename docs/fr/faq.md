@@ -1,6 +1,6 @@
 ---
 source: docs/faq.md
-source-sha256: baf762bd545ed7371131e726a6ffcec950329d73ba661688b3ec1fd4150cb8e2
+source-sha256: 0800de71214eb27e2163f5dc5eae7301fbe0a5ad3b8328c6f5ca57ebc619d5c3
 ---
 
 # Questions fréquentes
@@ -65,8 +65,9 @@ facture :
   la discussion passe par le forfait (`SUBSCRIPTION_DISPLAYS=chat`) ; la voix et le point
   du matin restent sur l'API, où l'attente est plus courte. Si vous avez aussi une clé
   d'API, l'API prend le relais pour un fichier que vous envoyez, pendant une limite d'usage
-  (pour une demi-heure) ou après une erreur (pour cinq minutes) ; sans clé, l'assistant dit
-  qu'il ne peut pas répondre à ce tour. Les appels au modèle du serveur lui-même (une
+  (pour une demi-heure) ou après une erreur (pour cinq minutes) ; sans clé, le forfait
+  lit le fichier, et pendant une limite ou une erreur l'assistant dit qu'il ne peut pas
+  répondre à ce tour. Les appels au modèle du serveur lui-même (une
   réponse de recherche web, la lecture d'un PDF scanné) passent aussi d'abord par le
   forfait. C'est Anthropic qui décide à quoi un forfait peut servir, et qui demande aux produits
   comme celui-ci d'utiliser une clé d'API : ne comptez pas sur le forfait seul, lisez ses

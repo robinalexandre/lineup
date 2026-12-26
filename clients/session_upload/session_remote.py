@@ -1,12 +1,17 @@
-"""Runs on a computer what the Lineup app sends to its Claude Code sessions.
+"""Runs on a computer what the Lineup app sends to its coding agents' sessions.
 
 The app sends a message to a session, or starts a new one; this runner asks the hub for
 them through a channel it opens itself (a long poll, with a token of kind ``runner`` that
-can read its own computer's queue and nothing else), runs Claude Code headless, relays its
+can read its own computer's queue and nothing else), runs the agent headless (Claude Code,
+Codex, Gemini CLI, OpenCode, Copilot CLI, Cursor's CLI: none of them is needed), relays its
 permission prompts and questions to the app, and leaves the reply to the uploader
 (session_upload.py, beside it), which sends the transcript as it always does.
 
-Off until this computer says so (``session_remote.py on``, a local file the hub never
+``run`` also looks, every few seconds, for the terminal sessions of the agents that call no
+hook, and has the uploader send them (``watch_agents``). That part needs only the uploader
+paired: on a computer that sends its sessions and is not driven from the app, it is all it does.
+
+Driving is off until this computer says so (``session_remote.py on``, a local file the hub never
 writes) and the app turns the computer on too. It starts sessions only in the folders
 allowed here (``allow``), and continues only the sessions that worked in one of them.
 A worktree it adds for a branch is made ready first (``setup``, settings kept on this
@@ -52,7 +57,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any, Callable
 
-VERSION = "1.23"
+VERSION = "1.24"
 POLL_WAIT = 25
 # A Claude Code process stays this long after its last turn, for a follow-up.
 KEEP_ALIVE = 180.0
@@ -5161,6 +5166,10 @@ class CodexRun(Live):
         if not SESSION_ID.fullmatch(thread) or self.thread_id == thread:
             return
         self.thread_id = thread
+        if self.first.command.get("coordinator") is None:
+            # Before the id: from then on the uploader reads the thread.
+            text = str(self.first.command.get("text") or "")
+            su.remember_app_prompt(self.runner.paths, thread, text)
         if thread != self.session_id:
             su.remember_codex_id(self.runner.paths, self.session_id, thread)
         self._save_thread()
@@ -6290,6 +6299,70 @@ class AcpActivity(CodexActivity):
                 self.planned.add(command_id)
 
 
+OWN_TRANSCRIPT_DAYS = 90
+
+
+class AcpTranscript:
+    """What the runner itself saw of a session, for an agent whose own transcript may not be
+    found (``su.ITEM_AGENTS``): the message, each reply whole and each tool call, as the lines
+    the uploader reads (``su.convert_item``), in a file only this account reads. The uploader
+    uses it only when the agent left none for that session."""
+
+    def __init__(self, files: Files, session_id: str) -> None:
+        self.files = files
+        self.path = files.home / su.OWN_TRANSCRIPTS / f"{session_id}.jsonl"
+        self.said: list[str] = []
+        self.lock = threading.Lock()
+
+    def _write(self, **item: Any) -> None:
+        line = json.dumps({**item, "ts": su._iso_ms(time.time())}, ensure_ascii=True) + "\n"
+        try:
+            su.private_dir(self.path.parent)
+            fd = os.open(str(self.path), os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+            with os.fdopen(fd, "ab") as fh:
+                fh.write(line.encode("ascii"))
+        except OSError as error:
+            log(self.files, f"transcript: {error}")
+
+    def _flush(self) -> None:
+        text, self.said = "".join(self.said), []
+        if text.strip():
+            self._write(k="text", text=mask_secrets(text))
+
+    def prompt(self, text: str) -> None:
+        old = time.time() - OWN_TRANSCRIPT_DAYS * 86400
+        for path in self.path.parent.glob("*.jsonl"):
+            with contextlib.suppress(OSError):
+                if path.stat().st_mtime < old:
+                    path.unlink()
+        with self.lock:
+            self._write(k="prompt", text=text)
+
+    def update(self, update: Any) -> None:
+        kind = update.get("sessionUpdate") if isinstance(update, dict) else None
+        with self.lock:
+            if kind == "agent_message_chunk":
+                content = update.get("content")
+                text = content.get("text") if isinstance(content, dict) else None
+                if isinstance(text, str):
+                    self.said.append(text)
+            elif kind == "tool_call":
+                self._flush()
+                what = update.get("kind") if isinstance(update.get("kind"), str) else "other"
+                title = update.get("title") if isinstance(update.get("title"), str) else ""
+                name = ACP_TOOLS.get(what) or title or "Tool"
+                shown = {k: mask_secrets(v) for k, v in acp_tool_input(what, update).items()}
+                self._write(k="tool", id=str(update.get("toolCallId") or ""), name=name, **shown)
+            if kind in ("tool_call", "tool_call_update"):
+                if update.get("status") in ("completed", "failed"):
+                    call, ok = str(update.get("toolCallId") or ""), update["status"] == "completed"
+                    self._write(k="result", id=call, ok=ok)
+
+    def end(self) -> None:
+        with self.lock:
+            self._flush()
+
+
 class AcpRun(Live):
     """One message to an ACP agent: its server started for it (``initialize``, then
     ``session/new``, or ``session/load`` for a session it already has), the text as one
@@ -6302,6 +6375,9 @@ class AcpRun(Live):
         self.agent = agent_of(first.command)
         self.quirks = ACP_QUIRKS[self.agent]
         self.activity = AcpActivity()
+        self.written = (
+            AcpTranscript(self.files, self.session_id) if self.agent in su.ITEM_AGENTS else None
+        )
         self.acp_session: str | None = None
         self.replaying = False
         self.wanted_mode: str | None = None
@@ -6537,6 +6613,8 @@ class AcpRun(Live):
         if self.replaying or params.get("sessionId") != self.acp_session:
             # What ``session/load`` replays of the session so far is the past, not the turn.
             return
+        if self.written is not None:
+            self.written.update(params.get("update"))
         with self.lock:
             delivery = self._current() or self.first
             if delivery.active:
@@ -6739,11 +6817,17 @@ class AcpRun(Live):
         text = str(self.first.command["text"])
         self._arm()
         self.first.written_at = time.monotonic()
-        done = self._call(
-            "session/prompt",
-            {"sessionId": session, "prompt": [{"type": "text", "text": text}]},
-            None,
-        )
+        if self.written is not None:
+            self.written.prompt(text)
+        try:
+            done = self._call(
+                "session/prompt",
+                {"sessionId": session, "prompt": [{"type": "text", "text": text}]},
+                None,
+            )
+        finally:
+            if self.written is not None:
+                self.written.end()
         reason = done.get("stopReason")
         with self.lock:
             delivery = self.first
@@ -7150,22 +7234,49 @@ def install_codex_hook(files: Files, remove: bool = False, home: Path | None = N
     hooks = data.setdefault("hooks", {})
     if not isinstance(hooks, dict):
         return f"{path} has hooks of another shape: left as it is."
-    groups = [g for g in hooks.get("PermissionRequest") or [] if not _own_codex_group(g)]
+    there = hooks.get("PermissionRequest") or []
+    groups = [g for g in there if not _own_codex_group(g)]
+    if remove and len(groups) == len(there):
+        return f"Not in {path}."
     if not remove:
+        own = [g["hooks"][0].get("command") for g in there if _own_codex_group(g)]
+        if own == [codex_hook_command(files)]:
+            # Codex trusts a hook as it is written: left untouched, it stays trusted.
+            return f"Already in {path}. {CODEX_TRUST_AGAIN}"
         hook = {"type": "command", "command": codex_hook_command(files), "timeout": PROMPT_WAIT}
         groups.append({"matcher": "*", "hooks": [hook]})
     if groups:
         hooks["PermissionRequest"] = groups
     else:
         hooks.pop("PermissionRequest", None)
+    if remove and data == {"hooks": {}}:
+        path.unlink(missing_ok=True)
+        return f"Taken out of {path}, which held nothing else: removed."
     path.parent.mkdir(parents=True, exist_ok=True)
     su.write_json(path, data)
     if remove:
         return f"Taken out of {path}."
-    return (
-        f"Added to {path}. Now open codex, type /hooks and trust the Lineup hook: until then "
-        "Codex never runs it and rejects every request that needs your approval."
-    )
+    return f"Added to {path}. {CODEX_TRUST}"
+
+
+CODEX_TRUST = (
+    "One step is yours: the next time you open codex it says that hooks need review (or type "
+    "/hooks): trust the Lineup hook. Until then Codex never runs it, and rejects whatever needs "
+    "your approval in a session driven from Lineup."
+)
+CODEX_TRUST_AGAIN = "If you did not trust it yet: open codex, type /hooks, trust the Lineup hook."
+
+
+def setup_codex_hook(files: Files) -> list[str]:
+    """The hook as the installer adds it (``codex-hook install --if-present``): in every Codex
+    home of this computer, only when Codex is there and unless it was taken out by hand."""
+    config = load_config(files)
+    if config.get("codex_hook") == "off":
+        return ["Codex's Lineup hook was taken out here: left so (codex-hook install adds it)."]
+    if not installed(find_program(str(config.get("codex") or "codex"))):
+        return []
+    homes = [other_home(account) for account in files.paths.accounts("codex")] or [None]
+    return [install_codex_hook(files, home=home) for home in homes]
 
 
 # --- Shell commands from the app (API §8.4, "Shell commands") ----------------------------
@@ -10814,8 +10925,9 @@ TERMINAL_IDLE = 1800.0  # nothing typed
 TERMINAL_LOST = 150.0  # the hub not answering
 TERMINAL_INPUT_WAIT = 20
 TERMINAL_READ = 4096
-TERMINAL_HOLD = 12  # a word this long (or longer) waits for what may follow it to be redacted
-TERMINAL_HOLD_MAX = 256
+TERMINAL_HOLD_MAX = 4096
+TERMINAL_LINE_MAX = 8192  # of the last lines, to redact what comes next
+KEY_OTHER_LINES = 5  # after a private key's header, these many lines with no base64: no key
 TERMINAL_FLUSH = 0.25
 TERMINAL_SEND = 32_000
 TERMINAL_OFF = "Terminals are off on this computer: run session_remote.py terminal on there."
@@ -10827,32 +10939,285 @@ def terminal_on(config: dict[str, Any], windows: bool | None = None) -> bool:
     return not _windows(windows) and isinstance(terminal, dict) and terminal.get("enabled") is True
 
 
+# A known token's opening: a short one only where a word starts (after a colour too).
+_TERMINAL_TOKEN = (
+    "(?:"
+    + "|".join(re.escape(h) for h in su._TOKEN_HINTS if len(h) > 3 or not h[0].isalnum())
+    + r"|(?:^|(?<=[^A-Za-z0-9])|\x1b\[[0-9;?]*[A-Za-z])(?:"
+    + "|".join(re.escape(h) for h in su._TOKEN_HINTS if len(h) <= 3 and h[0].isalnum())
+    + r")|(?<![0-9])[0-9]{8,10}:)"
+)
+# What may be opening a secret at the end of the last word: such a token, a `NAME=`, a URL's
+# user part, an XML element, a `user:password` (no port, no time), a long run with a digit in
+# it. One with separators must also mix capitals and small letters and not start as a path or
+# a flag does, or every folder typed would wait.
+_TERMINAL_MIXED = (
+    r"(?<![A-Za-z0-9_+/=.~\-])(?=[^0-9]*[0-9])(?=(?:[^A-Z]*[A-Z]){3})(?=[^a-z]*[a-z])"
+    r"(?=[A-Za-z0-9])[A-Za-z0-9_+/=.\-]"
+)
+_TERMINAL_OPEN = re.compile(
+    _TERMINAL_TOKEN + r"|[A-Za-z_][A-Za-z0-9_.\-]*[\"']?=|://[^/\s@]*$|<[^<>\s]+>[^<\s]*$"
+    r"|(?:^|(?<=[\"']))[A-Za-z0-9_.+\-]+:(?=[^0-9/:\s]|[0-9]+[^0-9:\s])[^/:\s]*$"
+    r"|(?=[A-Za-z_]*[0-9])[A-Za-z0-9_+\-]{12,}$"
+    rf"|{_TERMINAL_MIXED}{{16,}}$"
+)
+# What is most likely an unfinished one: a token with some of its body, a URL's password (no
+# port), a long run that is no hexadecimal digest.
+_TERMINAL_UNFINISHED = re.compile(
+    rf"(?P<start>{_TERMINAL_TOKEN})[^\s\"'<>]{{8,}}$"
+    r"|(?P<url>://[^/\s@:]*:)(?![0-9]{1,5}$)[^/\s@]+$|(?P<user>://)(?=[A-Za-z]*[0-9])[A-Za-z0-9]{12,}$"
+    r"|(?P<run>(?<![A-Za-z0-9_+]))(?=[A-Za-z0-9_+]*[0-9])(?=[A-Za-z0-9_+]*[G-Zg-z])"
+    r"[A-Za-z0-9_+]{20,}$"
+    rf"|(?P<mixed>){_TERMINAL_MIXED}{{20,}}$"
+)
+_ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?")
+# A program that draws its screen: the alternate one, or the cursor sent to a place.
+_SCREEN = re.compile(r"\x1b\[(?:\?(?:1049|1047|47)[hl]|[0-9;]*[Hfd])")
+_DRAWN_BREAK = re.compile(rf"\n|{_SCREEN.pattern}")
+_STYLE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
+# A private key: the shared redaction's own header and END lines. The header opens one only at
+# the end of its line (colours aside): in the middle of one it is only named.
+_KEY_HEAD = re.compile(
+    rf"(?P<header>{su._PEM_BEGIN}|Private-Lines:[ \t]*[0-9]+)"
+    rf"(?:[ \t\r]|\x1b\[[0-9;]*[mK])*{su._KEY_BREAK}"
+)
+_KEY_DRAWN = re.compile(
+    rf"(?P<header>{su._PEM_BEGIN}(?:\x1b\[[0-9;]*[mK])*)(?P<move>{_SCREEN.pattern})"
+)
+_KEY_END = re.compile(rf"{su._PEM_END_LINE}|Private-MAC:[^\n]*\n")
+# What is no key's in a line: a digest, names and the paths they make, a sentence's words.
+_NAMES = re.compile(r"/?(?:(?:[A-Z]?[a-z]+)+[0-9]{0,4}/?)+")
+_DIGEST = re.compile(r"[0-9a-f]+")
+_WORDS = re.compile(r"(?<!\S)[A-Za-z]{2,}(?!\S)")
+
+
+def _holds_key(text: str, least: int = 16) -> bool:
+    """Whether a line of ``text`` holds a run of base64 that may be a key's. A long one is,
+    whatever is around it; a short one is not among the words of a sentence."""
+    for line in _ANSI.sub("", text).split("\n"):
+        found = re.findall(rf"[A-Za-z0-9+/=]{{{least},}}", line)
+        runs = [run for run in found if not (_NAMES.fullmatch(run) or _DIGEST.fullmatch(run))]
+        if any(len(run) >= 40 for run in runs) or (runs and len(_WORDS.findall(line)) < 3):
+            return True
+    return False
+
+
+def _open_key(text: str) -> re.Match[str] | None:
+    """The last private key header of ``text``, when no END follows it."""
+    found = list(_KEY_HEAD.finditer(text))
+    return None if not found or _KEY_END.search(text, found[-1].end()) else found[-1]
+
+
+_APART = "\x02:\x02"
+_WRAP_LIKE = re.compile(r"(?=.*[0-9])(?=.*[A-Za-z])[A-Za-z0-9_\-+/=]+")
+
+
+def _redact_lines(text: str) -> str:
+    """The shared redaction, which takes a word alone on the line after a token for the rest of
+    a wrapped token: here it is what the next command printed. A short one or a plain name is
+    kept apart from a line that is masked by itself."""
+    safe = su.redact(text)
+    if su.MASK not in safe or "\n" not in text:
+        return safe
+    lines = text.replace(_APART, "").split("\n")
+    for at in range(1, len(lines)):
+        word = lines[at].strip()
+        if not _WRAP_LIKE.fullmatch(word):
+            continue
+        # Not whole yet, it may be the start of a wrapped token.
+        short = len(word) < (12 if at < len(lines) - 1 else 8)
+        if (short or _NAMES.fullmatch(word)) and su.MASK in su.redact(lines[at - 1]):
+            lines[at] = _APART + lines[at]
+    return su.redact("\n".join(lines)).replace(_APART, "")
+
+
 class TerminalStream:
     """What a shell printed, as text that may leave the computer: decoded as it comes, and
-    redacted. The last word of a chunk, when it is long enough to be a secret, waits for the
-    next chunk (or a quarter of a second) so a secret cut in two by a read is still seen
-    whole."""
+    redacted with the lines it goes on, so a secret is masked wherever a read cut it. A last
+    word that may be opening a secret waits for the next chunk, a quarter of a second at most;
+    anything else goes at once. What still looks like an unfinished secret then goes masked,
+    and is written out if the end of the word shows it is none. Inside a private key nothing
+    goes until its end, or a line no key holds."""
 
     def __init__(self) -> None:
         self.decoder = codecs.getincrementaldecoder("utf-8")("replace")
         self.held = ""
         self.held_at = 0.0
+        self.line = ""  # what was released of the current line, as the shell printed it
+        self.shown = ""  # the same, redacted
+        self.hidden: set[str] = set()  # its words the shared rules masked
+        # Inside a private key: its header, the line being read (its end, when it is long),
+        # whether that one already showed a run of base64, and the lines that may be no key's.
+        self.header = self.key = self.aside = ""
+        self.key_seen = False
+        self.drawn = 0  # after a header drawn on a screen: how many lines may hold no key
 
     def feed(self, raw: bytes, now: float) -> str:
-        text = self.held + self.decoder.decode(raw)
-        self.held = ""
-        cut = max((text.rfind(c) for c in " \t\r\n"), default=-1) + 1
-        tail = text[cut:]
-        if TERMINAL_HOLD <= len(tail) <= TERMINAL_HOLD_MAX:
-            self.held, self.held_at = tail, now
-            text = text[:cut]
-        return su.redact(text) if text else ""
+        said, text = [], self.decoder.decode(raw)
+        while text:
+            if self.header:
+                shown, text = self._in_key(text, now)
+                said.append(shown)
+                continue
+            if self.drawn:
+                shown, text = self._in_drawn_key(text, now)
+                said.append(self._judge(self.line + self.held + shown, now))
+                continue
+            whole = self.line + self.held + text
+            named = _KEY_DRAWN.search(whole)
+            if named and named.end("move") > len(self.line):
+                # The shared rules would take the cursor's move for the key's first line.
+                cut = max(named.end("header"), len(self.line))
+                said += [self._release(whole[:cut]), whole[cut : named.end("move")]]
+                self.held = self.line = self.shown = self.key = ""
+                self.drawn, text = KEY_OTHER_LINES, whole[named.end("move") :]
+                continue
+            head = _open_key(whole)
+            # Its line's end may come in a later read: the header is masked meanwhile.
+            fresh = head is not None and head.end() > len(self.line)
+            if head is None or not (fresh or _holds_key(whole[head.end() :])):
+                said.append(self._judge(whole, now))
+                break
+            cut = max(head.end("header"), len(self.line))
+            said.append(self._release(whole[:cut]))
+            self.header, text = head.group("header"), whole[cut:]
+            self.key = self.aside = self.held = ""
+            self.key_seen = False
+        return "".join(said)
+
+    def _in_key(self, text: str, now: float) -> tuple[str, str]:
+        """``text`` after a private key's header: what is said of it, and what is left once the
+        key ended. A line of a key is dropped, whatever is around it. The others wait ``aside``,
+        dropped only with the END line; a few in a row mean that no key follows, and go through
+        the redaction with the header before them. So do they when a program draws its screen."""
+        text = self.key + text
+        drawn, end = _SCREEN.search(text), _KEY_END.search(text)
+        if drawn and end and end.start() < drawn.start():
+            drawn = None
+        if end and not drawn:
+            self.header = self.line = self.shown = ""
+            return "", text[end.end() :]
+        text, rest = (text[: drawn.start()], text[drawn.start() :]) if drawn else (text, "")
+        while True:
+            line, broken, after = text.partition("\n")
+            if not broken:
+                break
+            if self.key_seen or _holds_key(line):
+                self.aside, self.key_seen = "\r\n", False
+            else:
+                self.aside += f"{line}\n"
+            text = after
+            if self.aside.count("\n") > KEY_OTHER_LINES:
+                return self._leave_key(""), text + rest
+        if drawn:
+            said = self._leave_key("" if self.key_seen or _holds_key(line) else line)
+            self.line = self.shown = self.key = ""
+            self.drawn = KEY_OTHER_LINES
+            return said, rest
+        if len(line) > TERMINAL_HOLD_MAX:
+            self.key_seen = self.key_seen or _holds_key(line)
+        self.key, self.held_at = line[-TERMINAL_HOLD_MAX:], now
+        return "", ""
+
+    def _in_drawn_key(self, text: str, now: float) -> tuple[str, str]:
+        """``text`` after a header a program drew on its screen, where a move of the cursor ends
+        a line: the lines that hold a key masked, all else as it is, and what is left once the
+        END line came, or a few lines in a row that hold none."""
+        text, waiting, said = self.key + text, bool(self.key), ""
+        self.key = ""
+        while self.drawn and text:
+            ended = _DRAWN_BREAK.search(text)
+            if not ended and len(text) <= TERMINAL_HOLD_MAX:
+                self.key = text
+                self.held_at = self.held_at if waiting else now
+                return said, ""
+            line, ending = (text[: ended.start()], ended.group()) if ended else (text, "")
+            text = text[ended.end() :] if ended else ""
+            over = _KEY_END.search(line)
+            if over or _holds_key(line) or re.search(su._PEM_BEGIN, line):
+                # The END line too: the shared rules would take all before it for the key.
+                line = "".join(_STYLE.findall(line)) + su.MASK
+                self.drawn = 0 if over else KEY_OTHER_LINES
+            elif _ANSI.sub("", line).strip():
+                self.drawn -= 1
+            said += line + ending
+        return said, text
+
+    def _leave_key(self, tail: str) -> str:
+        whole = self.header + self.aside + tail
+        self.line, self.shown = self.header, self._safe(self.header)
+        self.header = ""
+        return self._release(whole)
+
+    def _judge(self, whole: str, now: float) -> str:
+        word = max(whole.rfind(blank) for blank in " \t\r\n") + 1
+        opening = _TERMINAL_OPEN.search(whole[word:])
+        if not opening and re.search(su._PEM_BEGIN, whole):
+            # A key's line may start with letters only.
+            opening = re.search(r"[A-Za-z0-9+/=]{8,}$", whole[word:])
+        cut = word + opening.start() if opening else len(whole)
+        # A control sequence, or a written-out line break, cut by the read waits for its end.
+        escape = re.search(r"(?:\x1b(?:\[[0-9;?]*)?|\\{1,3}(?:r\\{0,3})?)$", whole)
+        cut = max(min(cut, escape.start()) if escape else cut, len(self.line))
+        if len(whole) - cut > TERMINAL_HOLD_MAX:
+            cut = len(whole)
+        if not self.held:
+            self.held_at = now
+        self.held = whole[cut:]
+        return self._release(whole[:cut])
 
     def flush(self, now: float, force: bool = False) -> str:
+        if self.header:
+            # A line that stops on a space is a prompt (the key was cut before its end, or only
+            # named), but after a quote or in what may be the END line.
+            shown = _ANSI.sub("", self.key)
+            prompt = re.fullmatch(r"(?!.*---).*[^\s\"'] ", shown) and not self.key_seen
+            waited = force or now - self.held_at >= TERMINAL_FLUSH
+            if not prompt or not waited or _holds_key(self.key) or _holds_key(self.aside, 12):
+                return ""
+            return self._leave_key(self.key)
+        if self.drawn and (force or now - self.held_at >= TERMINAL_FLUSH):
+            # The start of a key's line, or of the END one, keeps waiting for the rest.
+            if not _holds_key(self.key, 4) and "---" not in self.key:
+                self.held, self.key = self.held + self.key, ""
         if not self.held or not (force or now - self.held_at >= TERMINAL_FLUSH):
             return ""
-        text, self.held = self.held, ""
-        return su.redact(text)
+        whole, self.held = self.line + self.held, ""
+        return self._release(whole)
+
+    def _release(self, whole: str) -> str:
+        """``whole`` starts with ``line``: what its redacted form adds to what was shown."""
+        if whole == self.line:
+            return ""
+        firm = _redact_lines(whole)
+        safe = self._unfinished(firm)
+        new = safe[len(os.path.commonprefix([self.shown, safe])) :]
+        # The shared rules may read a line otherwise once it goes on: what they masked stays so.
+        for word in sorted(self.hidden, key=len, reverse=True):
+            new = new.replace(word, su.MASK)
+        if su.MASK in firm:
+            words = re.split(r"[\s\"'<>,;]+", whole)
+            self.hidden |= {word for word in words if len(word) >= 8 and word not in firm}
+        self.hidden = {word for word in self.hidden if word in whole}
+        self.line, self.shown = whole, safe
+        # This line and the two before: a name there, its value here.
+        start = len(whole) - len("\n".join(whole.split("\n")[-3:]))
+        start = max(start, len(whole) - TERMINAL_LINE_MAX)
+        if start:
+            self.line = whole[start:]
+            self.shown = self._safe(self.line)
+        return new
+
+    def _safe(self, text: str) -> str:
+        return self._unfinished(_redact_lines(text))
+
+    @staticmethod
+    def _unfinished(safe: str) -> str:
+        """``safe`` with a last word that looks like an unfinished secret masked."""
+        found = _TERMINAL_UNFINISHED.search(safe, max(safe.rfind(b) for b in " \t\r\n") + 1)
+        if not found or su.MASK in found.group():
+            return safe
+        return safe[: found.end(found.lastgroup or 0)] + su.MASK
 
 
 def terminal_shell() -> str | None:
@@ -11005,10 +11370,12 @@ class TerminalRun:
                 break
             if not raw:
                 break
-            text = self.stream.feed(raw, time.monotonic())
-            if text:
-                with self.lock:
+            # Under the lock: the sender flushes the same stream.
+            with self.lock:
+                text = self.stream.feed(raw, time.monotonic())
+                if text:
                     self.pending.append(text)
+            if text:
                 self.wake.set()
         self.eof.set()
         self.wake.set()
@@ -11245,7 +11612,8 @@ report. The user sees every worker in the Lineup app, under this session.
 - `--worktree new` (the default) gives it a new branch from this session's last commit, so commit
   what it needs first: uncommitted changes are not in it. `--worktree current` works in this very
   folder: only for something that does not write where you or another worker write.
-- `--agent claude` or `--agent codex`, `--model NAME`, `--effort low|medium|high` are optional.
+- `--agent claude` or `--agent codex` (by default the one you are), `--model NAME` and
+  `--effort low|medium|high` are optional.
 
 It prints the worker's id and branch. Start only what is worth a session of its own: each one is
 a full run, there are limits (how many at once, how deep, how many in all), and past the
@@ -11667,10 +12035,13 @@ class LineupChannel:
         worktree = asked.get("worktree") or "new"
         if worktree not in ("new", "current"):
             raise LineupRefused("--worktree is new or current.")
-        agent = asked.get("agent") or "claude"
-        if agent not in LINEUP_AGENTS:
+        agent = asked.get("agent")
+        if agent not in (None, *LINEUP_AGENTS):
             raise LineupRefused(f"--agent is one of {', '.join(LINEUP_AGENTS)}.")
-        body: dict[str, Any] = {"spec": spec, "agent": agent, "worktree": worktree}
+        body: dict[str, Any] = {"spec": spec, "worktree": worktree}
+        if agent is not None:
+            # Left out, the hub picks this session's own agent.
+            body["agent"] = agent
         for name, pattern in (("model", MODEL), ("effort", re.compile(r"[a-z]{3,8}"))):
             value = asked.get(name)
             if value is not None:
@@ -11926,6 +12297,46 @@ def workers_command(files: Files, config: dict[str, Any], state: str | None) -> 
     return 0
 
 
+def run_uploader(budget: float) -> None:
+    """The uploader, in a process of its own: what it read of the transcripts goes with it."""
+    script = Path(su.__file__)
+    with contextlib.suppress(OSError, subprocess.SubprocessError):
+        subprocess.run(  # noqa: S603 (this Python, the uploader beside this script)
+            [sys.executable, "-I", str(script), "upload", "--budget", f"{budget:g}"],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=budget + 12,
+            check=False,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+
+
+WATCH_BUDGET = 30.0
+
+
+def watch_agents(files: Files, driver: Callable[[], Runner | None]) -> None:
+    """The terminal sessions of the agents without hooks, looked at for as long as this
+    program runs, in a thread of its own: never holding the poll, and going on while the
+    runner is off, not paired or cut from the hub."""
+
+    def driven(session_id: str, at: float) -> bool:
+        runner = driver()
+        return runner is not None and runner.drives(session_id, at)
+
+    watch = su.AgentWatch(files.paths, lambda: run_uploader(WATCH_BUDGET), driven)
+    said = None
+    while True:
+        try:
+            watch.look()
+            said = None
+        except Exception as error:  # noqa: BLE001 (a look that fails is tried again)
+            if str(error) != said:
+                said = str(error)
+                log(files, f"watch: {type(error).__name__}: {error}")
+        time.sleep(su.WATCH_EVERY)
+
+
 class Runner:
     def __init__(
         self,
@@ -11947,6 +12358,9 @@ class Runner:
         # When each Codex thread's last run here ended: its own writes are not another
         # process's (Codex.open_elsewhere).
         self.codex_ended: dict[str, float] = {}
+        # When each session's last run here was seen ended: what its transcript shows until
+        # then, the hub heard from the run itself (drives).
+        self.ended: dict[str, float] = {}
         self.max_runs = int(config.get("max_runs") or MAX_RUNS)
         self.max_minutes = int(config.get("max_minutes") or MAX_MINUTES)
         keep = config.get("keep_alive_seconds")
@@ -12010,16 +12424,11 @@ class Runner:
         if self._uploader is not None:
             self._uploader()
             return
-        script = Path(su.__file__)
-        with contextlib.suppress(OSError, subprocess.SubprocessError):
-            subprocess.run(  # noqa: S603 (this Python, the uploader beside this script)
-                [sys.executable, "-I", str(script), "upload", "--budget", "8"],
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                timeout=20,
-                check=False,
-            )
+        run_uploader(8)
+
+    def drives(self, session_id: str, at: float) -> bool:
+        """Whether a run of this runner wrote what the session's transcript held at ``at``."""
+        return session_id in self.lives or at <= self.ended.get(session_id, 0.0) + 2
 
     def report(self, wait: int, computer: str = "on") -> dict[str, Any]:
         report = {
@@ -12137,6 +12546,7 @@ class Runner:
         this computer can take it now: a message to a session whose process still runs
         goes into that process, any other starts one."""
         for session_id in [k for k, live in self.lives.items() if not live.thread.is_alive()]:
+            self.ended[session_id] = time.time()
             del self.lives[session_id]
         answer = self.hub.call(
             "POST", "/sessions/remote/runner/poll", self.report(wait), seconds=wait + 15
@@ -12748,6 +13158,8 @@ def run_loop(files: Files, once: bool = False) -> int:
     failures = 0
     runner: Runner | None = None
     next_tidy = 0.0
+    if not once:
+        threading.Thread(target=watch_agents, args=(files, lambda: runner), daemon=True).start()
     while True:
         config = load_config(files)
         try:
@@ -13476,6 +13888,33 @@ def _hook_says(decision: dict[str, Any]) -> dict[str, Any]:
     return {"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": decision}}
 
 
+def tell_terminal_waits(files: Files, thread: str, request: dict[str, Any]) -> None:
+    """The live state of a Codex session that asks in its terminal, sent by the uploader in a
+    process of its own so Codex never waits for it. What is written next in the session's
+    rollout says that it was answered (AgentWatch)."""
+    named = {native: known for known, native in su.codex_ids(files.paths).items()}
+    event = {
+        "hook_event_name": "PermissionRequest",
+        "session_id": named.get(thread, thread),
+        "tool_name": request.get("tool_name"),
+        "cwd": request.get("cwd"),
+    }
+    options = spawn_options()
+    if os.name == "nt":
+        options["creationflags"] = options.get("creationflags", 0) | 0x08000000  # NO_WINDOW
+    with contextlib.suppress(OSError, ValueError):
+        process = subprocess.Popen(  # noqa: S603 (this Python, the uploader beside this script)
+            [sys.executable, "-I", str(Path(su.__file__)), "live", "--hook"],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            **options,
+        )
+        assert process.stdin is not None
+        process.stdin.write(json.dumps(event).encode("utf-8"))
+        process.stdin.close()
+
+
 def codex_permission(files: Files, stdin: Any = None) -> dict[str, Any] | None:
     """Codex's PermissionRequest hook: for a thread a run of this runner holds, asks the app
     and answers allow only on the user's allow, a deny otherwise. Codex takes no
@@ -13490,6 +13929,10 @@ def codex_permission(files: Files, stdin: Any = None) -> dict[str, Any] | None:
     request = request if isinstance(request, dict) else {}
     thread = request.get("session_id")
     if not isinstance(thread, str) or not SESSION_ID.fullmatch(thread):
+        return None
+    if os.environ.get("LINEUP_RUNNER") != "1" and not codex_state_file(files, thread).exists():
+        # A session in a terminal: Codex asks there at once, and the app shows that it waits.
+        tell_terminal_waits(files, thread, request)
         return None
     # The run names its thread as soon as Codex announces it; wait a moment for it.
     deadline = time.monotonic() + CODEX_WAIT_STATE
@@ -13941,6 +14384,12 @@ def _parser() -> argparse.ArgumentParser:
         ),
     )
     ch.add_argument("action", nargs="?", choices=("install", "uninstall"))
+    ch.add_argument(
+        "--if-present",
+        action="store_true",
+        help="as the installer runs it: install only where Codex is and unless it was "
+        "uninstalled by hand; an uninstall is not remembered as one by hand",
+    )
     ac = commands.add_parser(
         "accounts",
         help="several accounts per agent, each its own config home (add, list, remove, use, auto)",
@@ -14020,6 +14469,12 @@ def main(argv: list[str] | None = None, files: Files | None = None) -> int:
             print(json.dumps(found))
         return 0
     if args.command == "codex-hook":
+        if args.if_present and args.action == "install":
+            for said in setup_codex_hook(files):
+                print(said)
+            return 0
+        if args.action is not None and not args.if_present:
+            change_config(files, "codex_hook", "off" if args.action == "uninstall" else "on")
         # Every Codex home of this computer (its own and each declared account's).
         homes = [other_home(a) for a in files.paths.accounts("codex")] or [None]
         for home in homes:
@@ -14659,7 +15114,7 @@ SERVICE_DIRS = (
     "/sbin",
 )
 STARTUP_FILE = "Lineup session runner.cmd"
-STARTUP_STOP_HINT = "A runner it already started keeps running until 'off' or the next logoff."
+STARTUP_STOP_HINT = "No running program was found: one started another way runs until you log off."
 SERVICE_TIMEOUT = 30
 LINGER_HINT = (
     "On a server nobody logs in to, run 'loginctl enable-linger' once so it starts at boot."
@@ -14746,6 +15201,23 @@ def service_startup_script(command: list[str]) -> str:
     )
 
 
+# Where an agent keeps its sessions when the user moved it: a service starts without the
+# shell's environment, so what was set at its install goes with it (not on Windows, where a
+# user's variables reach their tasks).
+SERVICE_ENV = (
+    "CLAUDE_CONFIG_DIR",
+    "SESSION_UPLOAD_HOME",
+    "CODEX_HOME",
+    "COPILOT_HOME",
+    "GEMINI_CLI_HOME",
+    "XDG_DATA_HOME",
+)
+
+
+def service_env() -> dict[str, str]:
+    return {name: os.environ[name] for name in SERVICE_ENV if os.environ.get(name)}
+
+
 def service_spawn(argv: list[str]) -> None:
     """Starts ``argv`` detached from this console, so it outlives the setup. The one place a
     test can answer in its stead."""
@@ -14760,8 +15232,26 @@ def service_spawn(argv: list[str]) -> None:
     )
 
 
+def stop_windows_runner() -> int:
+    """Ends the runners started from this very script (the Startup launcher's: no task to end),
+    told by their whole command line; how many there were."""
+    asked = (
+        "Get-CimInstance Win32_Process -Filter \"Name LIKE 'python%'\" | "
+        'ForEach-Object { "$($_.ProcessId)|$($_.CommandLine)" }'
+    )
+    _, out = service_exec(["powershell", "-NoProfile", "-NonInteractive", "-Command", asked])
+    ours = " " + " ".join(" ".join(service_command("windows")[1:]).split()).lower()
+    stopped = 0
+    for line in out.splitlines():
+        pid, _, command = line.partition("|")
+        if pid.isdigit() and " ".join(command.replace('"', "").split()).lower().endswith(ours):
+            stopped += service_exec(["taskkill", "/PID", pid, "/T", "/F"])[0] == 0
+    return stopped
+
+
 def _service_install_startup(command: list[str], refused: str) -> int:
     launcher = service_startup_file()
+    stop_windows_runner()
     try:
         launcher.parent.mkdir(parents=True, exist_ok=True)
         launcher.write_bytes(service_startup_script(command).encode("utf-8"))
@@ -14790,6 +15280,7 @@ def service_unit(command: list[str], path: str) -> str:
             "Restart=always",
             "RestartSec=30",
             "Environment=" + _unit_quote("PATH=" + path),
+            *("Environment=" + _unit_quote(f"{k}={v}") for k, v in service_env().items()),
             "",
             "[Install]",
             "WantedBy=default.target",
@@ -14806,7 +15297,7 @@ def service_plist(files: Files, command: list[str], path: str) -> bytes:
             "RunAtLoad": True,
             "KeepAlive": True,
             "ThrottleInterval": 30,
-            "EnvironmentVariables": {"PATH": path, "HOME": str(Path.home())},
+            "EnvironmentVariables": {"PATH": path, "HOME": str(Path.home()), **service_env()},
             "StandardErrorPath": str(files.home / "remote-service.log"),
         }
     )
@@ -14923,6 +15414,7 @@ def service_uninstall(platform: str) -> int:
         service_exec(["systemctl", "--user", "disable", "--now", SERVICE_UNIT])
     elif platform == "windows":
         service_exec(["schtasks", "/End", "/TN", SERVICE_TASK])
+        stopped = stop_windows_runner()
         launcher = service_startup_file()
         had_launcher = launcher.is_file()
         try:
@@ -14931,11 +15423,15 @@ def service_uninstall(platform: str) -> int:
             return _service_failed("Removing the Startup launcher", str(error))
         code, out = service_exec(["schtasks", "/Delete", "/TN", SERVICE_TASK, "/F"])
         if code != 0 and not _task_installed():
-            if not had_launcher:
-                print("No service installed.")
-                return 0
-            print("Service removed: the Startup launcher.")
-            print(STARTUP_STOP_HINT)
+            print(
+                "Service removed: the Startup launcher."
+                if had_launcher
+                else "No service installed."
+            )
+            if stopped:
+                print("The running program was stopped.")
+            elif had_launcher:
+                print(STARTUP_STOP_HINT)
             return 0
         if code != 0:
             return _service_failed("schtasks /Delete", out)

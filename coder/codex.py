@@ -30,15 +30,15 @@ from collections.abc import AsyncIterator, Callable
 from pathlib import Path
 from typing import Any
 
-from lineup_agent.engine_cli import CODEX, install
+from coder.hidden import CODEX_KEY, HIDDEN
+from lineup_agent.engine_cli import CODEX, codex_catalog, install
 
 WORK = Path(os.environ.get("CODER_WORK", "/work"))
 HOME = Path(os.environ.get("CODEX_HOME", str(WORK / ".codex")))
 ENGINES = Path(os.environ.get("CODER_ENGINES", str(WORK / ".engines")))
-API_KEY = "CODEX_API_KEY"
-# The coder's own secrets, kept out of the commands Codex runs. Codex's default excludes
-# (any name with KEY, SECRET or TOKEN) are off, or git and gh would lose GH_TOKEN.
-HIDDEN = ("CODER_TOKEN", API_KEY, "OPENAI_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN")
+API_KEY = CODEX_KEY
+# Codex's default excludes (any name with KEY, SECRET or TOKEN) are off, or git and gh would
+# lose GH_TOKEN: the coder's own secrets are named instead.
 CONFIG = (
     'shell_environment_policy.inherit="all"',
     "shell_environment_policy.ignore_default_excludes=true",
@@ -73,11 +73,11 @@ def signed_in() -> bool:
     return bool(os.environ.get(API_KEY)) or (HOME / "auth.json").is_file()
 
 
-def argv(codex: Path, *, model: str, resume: str, rules: str) -> list[str]:
+def argv(codex: Path, *, model: str, resume: str, rules: str, catalog: str = "") -> list[str]:
     """`codex exec` for a new session, `codex exec resume` for a follow-up; the prompt
     comes on stdin (a brief may be longer than one argument may be)."""
     flags = ["--json", "--dangerously-bypass-approvals-and-sandbox", "--skip-git-repo-check"]
-    for item in CONFIG:
+    for item in (*CONFIG, *([catalog] if catalog else [])):
         flags += ["-c", item]
     if rules:
         # A TOML basic string: JSON's escapes are TOML's, non-ASCII left as it is.
@@ -90,11 +90,10 @@ def argv(codex: Path, *, model: str, resume: str, rules: str) -> list[str]:
 
 
 def environment() -> dict[str, str]:
-    env = dict(os.environ)
+    env = {k: v for k, v in os.environ.items() if k not in HIDDEN}
     env["CODEX_HOME"] = str(HOME)
-    env.pop("OPENAI_API_KEY", None)
-    if not env.get(API_KEY):
-        env.pop(API_KEY, None)
+    if key := os.environ.get(API_KEY):
+        env[API_KEY] = key
     return env
 
 
@@ -170,10 +169,14 @@ async def run_turn(
     if not signed_in():
         yield {"kind": "result", "text": NOT_SIGNED_IN, "is_error": True}
         return
+    if model.startswith("claude-"):
+        model = ""
     codex = await asyncio.to_thread(program)
     await asyncio.to_thread(HOME.mkdir, parents=True, exist_ok=True)
+    # Without it, the model would have no tool to code with (engine_cli.DIRECT_TOOLS).
+    catalog = await asyncio.to_thread(codex_catalog, [str(codex)], environment(), HOME)
     process = await asyncio.create_subprocess_exec(
-        *argv(codex, model=model, resume=resume, rules=rules),
+        *argv(codex, model=model, resume=resume, rules=rules, catalog=catalog),
         cwd=cwd,
         env=environment(),
         stdin=asyncio.subprocess.PIPE,

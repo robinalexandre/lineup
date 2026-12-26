@@ -1283,25 +1283,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hand to Claude…"
+            "value" : "Hand to an agent…"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Encargar a Claude…"
+            "value" : "Encargar a un agente…"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Confier à Claude…"
+            "value" : "Confier à un agent…"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "交给 Claude…"
+            "value" : "交给智能体…"
           }
         }
       }
@@ -1312,25 +1312,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hand the review to Claude…"
+            "value" : "Hand the review to an agent…"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Encargar la revisión a Claude…"
+            "value" : "Encargar la revisión a un agente…"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Confier la revue à Claude…"
+            "value" : "Confier la revue à un agent…"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "把审查交给 Claude…"
+            "value" : "把审查交给智能体…"
           }
         }
       }
@@ -1341,25 +1341,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Diagnose with Claude…"
+            "value" : "Diagnose with an agent…"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Diagnosticar con Claude…"
+            "value" : "Diagnosticar con un agente…"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Diagnostiquer avec Claude…"
+            "value" : "Diagnostiquer avec un agent…"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "用 Claude 诊断…"
+            "value" : "用智能体诊断…"
           }
         }
       }
@@ -3919,25 +3919,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Claude looks for why the CI fails, then fixes and pushes to the PR’s branch, or only gives you a report: you choose."
+            "value" : "The agent looks for why the CI fails, then fixes and pushes to the PR’s branch, or only gives you a report: you choose."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Claude busca por qué falla la CI y luego corrige y hace push a la rama de la PR, o solo te da un informe: tú eliges."
+            "value" : "El agente busca por qué falla la CI y luego corrige y hace push a la rama de la PR, o solo te da un informe: tú eliges."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Claude cherche pourquoi la CI échoue, puis corrige et pousse sur la branche de la PR, ou te fait seulement un rapport : tu choisis."
+            "value" : "L’agent cherche pourquoi la CI échoue, puis corrige et pousse sur la branche de la PR, ou te fait seulement un rapport : tu choisis."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Claude 会查找 CI 失败的原因，然后修复并推送到 PR 的分支，或者只给你一份报告：由你选择。"
+            "value" : "智能体会查找 CI 失败的原因，然后修复并推送到 PR 的分支，或者只给你一份报告：由你选择。"
           }
         }
       }
@@ -5150,25 +5150,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "What Claude will do"
+            "value" : "What the agent will do"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lo que hará Claude"
+            "value" : "Lo que hará el agente"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ce que Claude fera"
+            "value" : "Ce que l’agent fera"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Claude 要做什么"
+            "value" : "智能体要做什么"
           }
         }
       }
@@ -5237,25 +5237,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Claude changes the code and commits on the chosen computer. Nothing goes to GitHub: you review before pushing."
+            "value" : "The agent changes the code and commits on the chosen computer. Nothing goes to GitHub: you review before pushing."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Claude modifica el código y hace commit en el ordenador elegido. Nada sale hacia GitHub: tú revisas antes de hacer push."
+            "value" : "El agente modifica el código y hace commit en el ordenador elegido. Nada sale hacia GitHub: tú revisas antes de hacer push."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Claude modifie le code et committe sur l’ordinateur choisi. Rien ne part sur GitHub : tu relis avant de pousser."
+            "value" : "L’agent modifie le code et committe sur l’ordinateur choisi. Rien ne part sur GitHub : tu relis avant de pousser."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Claude 在所选电脑上修改代码并提交。不会推送到 GitHub：你先审阅，再推送。"
+            "value" : "智能体在所选电脑上修改代码并提交。不会推送到 GitHub：你先审阅，再推送。"
           }
         }
       }
@@ -5295,25 +5295,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Claude posts only the blocking and major problems on the PR, each on its line, and approves it if there are none. It doesn’t touch the code."
+            "value" : "The agent posts only the blocking and major problems on the PR, each on its line, and approves it if there are none. It doesn’t touch the code."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Claude publica en la PR solo los problemas bloqueantes y graves, cada uno en su línea, y la aprueba si no hay ninguno. No toca el código."
+            "value" : "El agente publica en la PR solo los problemas bloqueantes y graves, cada uno en su línea, y la aprueba si no hay ninguno. No toca el código."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Claude poste sur la PR seulement les problèmes bloquants et majeurs, chacun à sa ligne, et l’approuve s’il n’y en a aucun. Il ne touche pas au code."
+            "value" : "L’agent poste sur la PR seulement les problèmes bloquants et majeurs, chacun à sa ligne, et l’approuve s’il n’y en a aucun. Il ne touche pas au code."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Claude 只在 PR 上发布阻塞性和重大问题，每个问题标在对应的行上；如果没有问题就批准它。它不会改动代码。"
+            "value" : "智能体只在 PR 上发布阻塞性和重大问题，每个问题标在对应的行上；如果没有问题就批准它。它不会改动代码。"
           }
         }
       }
@@ -5353,25 +5353,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "On top of the code, Claude can touch production: a secret, a deployment, a restart. Only on a computer that allows those commands, never through the assistant."
+            "value" : "On top of the code, the agent can touch production: a secret, a deployment, a restart. Only on a computer that allows those commands, never through the assistant."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Además del código, Claude puede tocar producción: un secreto, un despliegue, un reinicio. Solo en un ordenador que permita esos comandos, nunca a través del asistente."
+            "value" : "Además del código, el agente puede tocar producción: un secreto, un despliegue, un reinicio. Solo en un ordenador que permita esos comandos, nunca a través del asistente."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "En plus du code, Claude peut toucher à la production : un secret, un déploiement, un redémarrage. Seulement sur un ordinateur qui autorise ces commandes, jamais par l’assistant."
+            "value" : "En plus du code, l’agent peut toucher à la production : un secret, un déploiement, un redémarrage. Seulement sur un ordinateur qui autorise ces commandes, jamais par l’assistant."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "除了代码，Claude 还可以操作生产环境：密钥、部署、重启。仅限允许这些命令的电脑，绝不通过助手。"
+            "value" : "除了代码，智能体还可以操作生产环境：密钥、部署、重启。仅限允许这些命令的电脑，绝不通过助手。"
           }
         }
       }
@@ -5411,25 +5411,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Claude commits, pushes a branch and opens a pull request for you to review. It doesn’t merge it."
+            "value" : "The agent commits, pushes a branch and opens a pull request for you to review. It doesn’t merge it."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Claude hace commit, sube una rama y abre una pull request que revisas tú. No la fusiona."
+            "value" : "El agente hace commit, sube una rama y abre una pull request que revisas tú. No la fusiona."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Claude committe, pousse une branche et ouvre une pull request que tu relis. Il ne la fusionne pas."
+            "value" : "L’agent committe, pousse une branche et ouvre une pull request que tu relis. Il ne la fusionne pas."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Claude 会提交、推送一个分支并打开拉取请求供你审查。它不会合并。"
+            "value" : "智能体会提交、推送一个分支并打开拉取请求供你审查。它不会合并。"
           }
         }
       }
@@ -5498,25 +5498,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Claude fixes, runs the tests, commits and pushes to the PR’s branch, which updates. It doesn’t merge it."
+            "value" : "The agent fixes, runs the tests, commits and pushes to the PR’s branch, which updates. It doesn’t merge it."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Claude corrige, ejecuta los tests, hace commit y push a la rama de la PR, que se actualiza. No la fusiona."
+            "value" : "El agente corrige, ejecuta los tests, hace commit y push a la rama de la PR, que se actualiza. No la fusiona."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Claude corrige, lance les tests, committe et pousse sur la branche de la PR, qui se met à jour. Il ne la fusionne pas."
+            "value" : "L’agent corrige, lance les tests, committe et pousse sur la branche de la PR, qui se met à jour. Il ne la fusionne pas."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Claude 会修复、运行测试、提交并推送到 PR 的分支，PR 随之更新。它不会合并。"
+            "value" : "智能体会修复、运行测试、提交并推送到 PR 的分支，PR 随之更新。它不会合并。"
           }
         }
       }
@@ -5556,25 +5556,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Claude reads the code and the logs, runs what it needs to understand, changes nothing and gives you a report."
+            "value" : "The agent reads the code and the logs, runs what it needs to understand, changes nothing and gives you a report."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Claude lee el código y los registros, ejecuta lo necesario para entender, no modifica nada y te entrega un informe."
+            "value" : "El agente lee el código y los registros, ejecuta lo necesario para entender, no modifica nada y te entrega un informe."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Claude lit le code et les journaux, lance ce qu’il faut pour comprendre, ne modifie rien et te rend un compte rendu."
+            "value" : "L’agent lit le code et les journaux, lance ce qu’il faut pour comprendre, ne modifie rien et te rend un compte rendu."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Claude 阅读代码和日志，运行理解问题所需的内容，不做任何修改，然后给你一份报告。"
+            "value" : "智能体阅读代码和日志，运行理解问题所需的内容，不做任何修改，然后给你一份报告。"
           }
         }
       }
@@ -5585,25 +5585,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hand to Claude"
+            "value" : "Hand to an agent"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Encargar a Claude"
+            "value" : "Encargar a un agente"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Confier à Claude"
+            "value" : "Confier à un agent"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "交给 Claude"
+            "value" : "交给智能体"
           }
         }
       }
@@ -6020,25 +6020,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "PRs opened with Claude Code show up here."
+            "value" : "PRs opened with a coding agent show up here."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Las PR abiertas con Claude Code aparecen aquí."
+            "value" : "Las PR abiertas con un agente de código aparecen aquí."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Les PR ouvertes avec Claude Code apparaissent ici."
+            "value" : "Les PR ouvertes avec un agent de code apparaissent ici."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "用 Claude Code 打开的 PR 会显示在这里。"
+            "value" : "用编程智能体打开的 PR 会显示在这里。"
           }
         }
       }

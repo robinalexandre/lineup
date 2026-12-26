@@ -165,7 +165,7 @@ extension MockServer {
                     triggers: ["schedule": true, "check_failed": true, "issue_labeled": true, "webhook": true]
                         .merging(events) { first, _ in first },
                     timezone: book.timezone, limits: book.limits,
-                    capabilities: ["triggers", "precheck", "continue", "grace", "templates", "outcome"],
+                    capabilities: ["triggers", "precheck", "continue", "grace", "templates", "outcome", "agent"],
                     templates: MockAutomations.templates))
 
         case ("POST", "automations"):
@@ -182,7 +182,7 @@ extension MockServer {
                 id: id, name: try checkedName(name), prompt: try checkedPrompt(prompt), enabled: false,
                 target: try checked(target), trigger: try checked(trigger, id: id), createdAt: now, updatedAt: now,
                 precheck: input.precheck, precheckDigest: input.precheck == nil ? nil : "3f9a0c1e5b7d2a44",
-                graceMinutes: input.graceMinutes)
+                graceMinutes: input.graceMinutes, agent: input.agent)
             db.automations.automations.append(automation)
             var secret: String?
             if case .webhook = automation.trigger {
@@ -209,6 +209,7 @@ extension MockServer {
             if let target = input.target {
                 automation.target = try checked(target)
                 automation.precheck = input.precheck
+                automation.agent = input.agent
                 automation.precheckDigest = input.precheck == nil ? nil : "3f9a0c1e5b7d2a44"
             }
             if input.trigger != nil { automation.graceMinutes = input.graceMinutes }

@@ -3137,10 +3137,10 @@
     "settings.computer.add.connected.detail" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Its Claude Code sessions now show in Lineup." } },
-        "es" : { "stringUnit" : { "state" : "translated", "value" : "Sus sesiones de Claude Code ya aparecen en Lineup." } },
-        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ses sessions Claude Code s’affichent maintenant dans Lineup." } },
-        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "它的 Claude Code 会话现在会显示在 Lineup 中。" } }
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Its coding sessions now show in Lineup." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Sus sesiones de código ya aparecen en Lineup." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ses sessions de code s’affichent maintenant dans Lineup." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "它的编程会话现在会显示在 Lineup 中。" } }
       }
     },
     "settings.computer.add.connected.drive" : {
@@ -3335,10 +3335,10 @@
     "settings.computer.add.prerequisites" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Needs Python 3.9 or later and Claude Code on the computer. On Windows, paste it in Git Bash. Running it again later is safe: it updates Lineup’s scripts and keeps what is set up." } },
-        "es" : { "stringUnit" : { "state" : "translated", "value" : "Necesita Python 3.9 o posterior y Claude Code en el ordenador. En Windows, pégalo en Git Bash. Volver a ejecutarlo más tarde es seguro: actualiza los scripts de Lineup y mantiene lo configurado." } },
-        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Il faut Python 3.9 ou plus récent et Claude Code sur l’ordinateur. Sous Windows, colle-la dans Git Bash. La relancer plus tard est sans risque : elle met à jour les scripts de Lineup et garde ce qui est en place." } },
-        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "电脑上需要 Python 3.9 或更高版本以及 Claude Code。在 Windows 上，请粘贴到 Git Bash 中。之后再次运行是安全的：它会更新 Lineup 的脚本，并保留已设置的内容。" } }
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Needs Python 3.9 or later on the computer, and any coding agent. On Windows, paste it in Git Bash. Running it again later is safe: it updates Lineup’s scripts and keeps what is set up." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Necesita Python 3.9 o posterior en el ordenador, y cualquier agente de código. En Windows, pégalo en Git Bash. Volver a ejecutarlo más tarde es seguro: actualiza los scripts de Lineup y mantiene lo configurado." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Il faut Python 3.9 ou plus récent sur l’ordinateur, et n’importe quel agent de code. Sous Windows, colle-la dans Git Bash. La relancer plus tard est sans risque : elle met à jour les scripts de Lineup et garde ce qui est en place." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "电脑上需要 Python 3.9 或更高版本，以及任意一个编程智能体。在 Windows 上，请粘贴到 Git Bash 中。之后再次运行是安全的：它会更新 Lineup 的脚本，并保留已设置的内容。" } }
       }
     },
     "settings.computer.add.share" : {
@@ -20061,25 +20061,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "How to set up a computer: Add a computer gives one command to paste in a terminal on that computer (it needs Python 3.9 or later and Claude Code; on Windows, use Git Bash). In the Mac app, Set up this Mac does it for this Mac. Open a computer for its details, Wake and Sleep."
+            "value" : "How to set up a computer: Add a computer gives one command to paste in a terminal on that computer (it needs Python 3.9 or later and any coding agent: Claude Code, Codex, Gemini CLI, OpenCode, GitHub Copilot or Cursor; on Windows, use Git Bash). In the Mac app, Set up this Mac does it for this Mac. Open a computer for its details, Wake and Sleep."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cómo configurar un ordenador: Añadir un ordenador da un solo comando para pegar en un terminal de ese ordenador (necesita Python 3.9 o posterior y Claude Code; en Windows, usa Git Bash). En la app de Mac, Configurar este Mac lo hace para este Mac. Abre un ordenador para ver sus detalles, Despertar y Suspender."
+            "value" : "Cómo configurar un ordenador: Añadir un ordenador da un solo comando para pegar en un terminal de ese ordenador (necesita Python 3.9 o posterior y cualquier agente de código: Claude Code, Codex, Gemini CLI, OpenCode, GitHub Copilot o Cursor; en Windows, usa Git Bash). En la app de Mac, Configurar este Mac lo hace para este Mac. Abre un ordenador para ver sus detalles, Despertar y Suspender."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pour configurer un ordinateur : Ajouter un ordinateur donne une seule commande à coller dans un terminal de cet ordinateur (il faut Python 3.9 ou plus récent et Claude Code ; sous Windows, utilise Git Bash). Dans l’app Mac, Configurer ce Mac le fait pour ce Mac. Ouvre un ordinateur pour ses détails, Réveiller et Mettre en veille."
+            "value" : "Pour configurer un ordinateur : Ajouter un ordinateur donne une seule commande à coller dans un terminal de cet ordinateur (il faut Python 3.9 ou plus récent et n’importe quel agent de code : Claude Code, Codex, Gemini CLI, OpenCode, GitHub Copilot ou Cursor ; sous Windows, utilise Git Bash). Dans l’app Mac, Configurer ce Mac le fait pour ce Mac. Ouvre un ordinateur pour ses détails, Réveiller et Mettre en veille."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "如何设置电脑：“添加电脑”会给出一条命令，在那台电脑的终端中粘贴即可（需要 Python 3.9 或更高版本以及 Claude Code；在 Windows 上请使用 Git Bash）。在 Mac 应用中，“设置这台 Mac”会为这台 Mac 完成设置。打开一台电脑可查看详情、唤醒和休眠。"
+            "value" : "如何设置电脑：“添加电脑”会给出一条命令，在那台电脑的终端中粘贴即可（需要 Python 3.9 或更高版本，以及任意一个编程智能体：Claude Code、Codex、Gemini CLI、OpenCode、GitHub Copilot 或 Cursor；在 Windows 上请使用 Git Bash）。在 Mac 应用中，“设置这台 Mac”会为这台 Mac 完成设置。打开一台电脑可查看详情、唤醒和休眠。"
           }
         }
       }

@@ -55,6 +55,7 @@ import {
   type HandoffSection,
 } from './handoffsModel';
 import { NewHandoffDialog } from './NewHandoffDialog';
+import { StartHandoffDialog } from './StartHandoffDialog';
 import { useHandoffs } from './useHandoffs';
 import './handoffs.css';
 
@@ -77,6 +78,7 @@ export function HandoffsScreen() {
   const [editing, setEditing] = useState<string | null>(null);
   const [guard, setGuard] = useState<Guard | null>(null);
   const [assistantDraft, setAssistantDraft] = useState<AssistantDraft | null>(null);
+  const [starting, setStarting] = useState<Handoff | null>(null);
   const replyRef = useRef<HTMLTextAreaElement>(null);
   const [focusReply, setFocusReply] = useState(false);
 
@@ -312,6 +314,7 @@ export function HandoffsScreen() {
           sendToAssistant: () => actions.sendToAssistant(selected),
           messageAssistant: () => setAssistantDraft(handoffMessage(selected)),
           copyCommand: actions.copyCommand,
+          startSession: () => setStarting(selected),
         }}
       />
     )
@@ -338,6 +341,16 @@ export function HandoffsScreen() {
           onCreated={(handoff) => {
             setCreating(false);
             void navigate(paths.handoff(handoff.id));
+          }}
+        />
+      ) : null}
+      {starting ? (
+        <StartHandoffDialog
+          handoff={starting}
+          onClose={() => setStarting(null)}
+          onStarted={(sessionId) => {
+            setStarting(null);
+            void navigate(paths.session(sessionId));
           }}
         />
       ) : null}

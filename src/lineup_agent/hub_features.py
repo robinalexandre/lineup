@@ -43,8 +43,10 @@ from lineup_agent.hub import (
 )
 from lineup_agent.hub_messages import localize
 from lineup_agent.hub_store import iso
+from lineup_agent.llm import WEB_SEARCH_PROVIDERS
 from lineup_agent.picture_notes import pictures_repo
 from lineup_agent.service_switches import ServiceSwitches
+from lineup_agent.tools.documents import can_write_pdfs
 from lineup_agent.vaults import bitwarden_ready, onepassword_ready
 
 log = logging.getLogger(__name__)
@@ -183,6 +185,15 @@ def _memory_notes_ready(settings: Settings) -> bool:
     return where and settings.memory_store != "off"
 
 
+def _startup_reviews_ready(settings: Settings) -> bool:
+    """What main.build_startup_reviews needs besides its switch: PDFs for the memos, and the
+    web, which Claude brings and the other models read through the assistant's tools."""
+    web = settings.llm_provider in WEB_SEARCH_PROVIDERS or (
+        settings.web_search_enabled and settings.web_pages_enabled
+    )
+    return web and can_write_pdfs()
+
+
 def _kb_pictures_ready(settings: Settings) -> bool:
     """The knowledge base, and notes the assistant may write to."""
     if kb_store.in_folder(settings) and not settings.review_lessons_repo:
@@ -191,6 +202,11 @@ def _kb_pictures_ready(settings: Settings) -> bool:
         in_repo = bool(settings.github_token and pictures_repo(settings))
         where = kb_store.on_server(settings) or in_repo
     return bool(settings.kb_url) and where
+
+
+def session_notes_ready(settings: Settings) -> bool:
+    """The same notes, and the coding sessions the computers send."""
+    return _kb_pictures_ready(settings) and settings.hub_enabled and settings.hub_sessions
 
 
 FEATURES: tuple[Feature, ...] = (
@@ -248,6 +264,9 @@ FEATURES: tuple[Feature, ...] = (
             "用笔记在另一台电脑上接着做之前的工作。",
         ),
         paths=("/handoffs", "/repos"),
+        # An open handoff started as a coding session on a computer, with any agent it has
+        # (hub_handoff_sessions.py); there with the sessions too.
+        also=("handoff_sessions",),
     ),
     Feature(
         "tasks",
@@ -341,13 +360,16 @@ FEATURES: tuple[Feature, ...] = (
         ),
         paths=("/handoffs/*/assistant", "/handoffs/*/scope"),
         not_in_app=_about(
-            "Coding jobs run in a container of their own or at Anthropic, set up on the server "
-            "with scripts/jobs_setup.py.",
-            "Les tâches de code tournent dans leur propre conteneur ou chez Anthropic, "
-            "installés sur le serveur avec scripts/jobs_setup.py.",
-            "Los trabajos de código se ejecutan en su propio contenedor o en Anthropic, "
-            "instalados en el servidor con scripts/jobs_setup.py.",
-            "编程任务在独立容器或 Anthropic 上运行，需在服务器上用 scripts/jobs_setup.py 设置。",
+            "Coding jobs run in a container of their own on the server, with Claude Code, "
+            "Codex or OpenCode: run its setup wizard (python scripts/setup.py).",
+            "Les tâches de code tournent dans leur propre conteneur sur le serveur, avec "
+            "Claude Code, Codex ou OpenCode : lance son assistant de configuration "
+            "(python scripts/setup.py).",
+            "Los trabajos de código se ejecutan en su propio contenedor en el servidor, con "
+            "Claude Code, Codex u OpenCode: ejecuta su asistente de configuración "
+            "(python scripts/setup.py).",
+            "编程任务在服务器上的独立容器中运行，使用 Claude Code、Codex 或 OpenCode：请运行其"
+            "配置向导（python scripts/setup.py）。",
         ),
     ),
     Feature(
@@ -435,7 +457,7 @@ FEATURES: tuple[Feature, ...] = (
             "你的笔记，可搜索，并绘成一张地图。",
         ),
         paths=("/kb",),
-        also=("knowledge",),
+        also=("knowledge", "session_notes"),
         not_in_app=_about(
             "The knowledge base is a container next to the agent (compose/kb.yml), added on "
             "the server.",
@@ -1180,6 +1202,34 @@ FEATURES: tuple[Feature, ...] = (
         runs=lambda s: s.kb_pictures and _kb_pictures_ready(s),
     ),
     Feature(
+        "kb_session_notes",
+        "KB_SESSION_NOTES",
+        {
+            "en": "Notes from your coding sessions",
+            "fr": "Des notes tirées de tes sessions de code",
+            "es": "Notas de tus sesiones de código",
+            "zh": "从编程会话中整理笔记",
+        },
+        _wizard(
+            "Needs the knowledge base (compose/kb.yml), with notes the assistant can write to, "
+            "and your computers' coding sessions (HUB_SESSIONS)",
+            "Il faut la base de connaissances (compose/kb.yml), avec des notes que "
+            "l'assistant peut écrire, et les sessions de code de vos ordinateurs (HUB_SESSIONS)",
+            "Necesita la base de conocimiento (compose/kb.yml), con notas en las que el "
+            "asistente pueda escribir, y las sesiones de código de tus ordenadores "
+            "(HUB_SESSIONS)",
+            "需要知识库（compose/kb.yml，助手可以写入笔记）以及你电脑上的编程会话（HUB_SESSIONS）",
+        ),
+        _about(
+            "Each morning it keeps what your coding sessions taught, whatever the agent.",
+            "Chaque matin, il garde ce que tes sessions de code ont appris, quel que soit l'agent.",
+            "Cada mañana guarda lo aprendido en tus sesiones de código, sea cual sea el agente.",
+            "每天早上保留编程会话中值得记住的内容，不限编程助手。",
+        ),
+        requires=session_notes_ready,
+        runs=lambda s: s.kb_session_notes and session_notes_ready(s),
+    ),
+    Feature(
         "workouts",
         "WITHINGS_CLIENT_ID",
         {
@@ -1262,10 +1312,10 @@ FEATURES: tuple[Feature, ...] = (
             "zh": "初创公司分析",
         },
         _wizard(
-            "Needs STARTUP_REVIEWS_ENABLED and the documents extra",
-            "Il faut STARTUP_REVIEWS_ENABLED et l'extra documents",
-            "Necesita STARTUP_REVIEWS_ENABLED y el extra documents",
-            "需要 STARTUP_REVIEWS_ENABLED 和 documents 扩展",
+            "Needs the documents extra, and web search and web pages turned on",
+            "Il faut l'extra documents, ainsi que la recherche et les pages web activées",
+            "Necesita el extra documents, y la búsqueda y las páginas web activadas",
+            "需要 documents 扩展，并开启网页搜索和网页阅读",
         ),
         _about(
             "A deal's documents checked on the web: a verdict and a PDF memo.",
@@ -1273,7 +1323,8 @@ FEATURES: tuple[Feature, ...] = (
             "Los documentos de una operación verificados en la web: veredicto y memorando PDF.",
             "在网上核实项目文件：给出结论和 PDF 备忘录。",
         ),
-        runs=lambda s: s.startup_reviews_enabled,
+        requires=_startup_reviews_ready,
+        runs=lambda s: s.startup_reviews_enabled and _startup_reviews_ready(s),
     ),
     Feature(
         "car",

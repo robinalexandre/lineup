@@ -5,6 +5,15 @@ import { localized } from '../../../shared/i18n';
 const NNB = '\u202f';
 const ALLOW = 'session_remote.py clis allow';
 
+const names: Record<string, string> = {
+  claude: 'Claude Code',
+  codex: 'Codex',
+  gemini: 'Gemini CLI',
+  opencode: 'OpenCode',
+  copilot: 'GitHub Copilot CLI',
+  cursor: 'Cursor CLI',
+};
+
 const fr = {
   title: 'Agents sur cet ordinateur',
   footer: 'Le runner lit la version, l’état de connexion (oui ou non, jamais un jeton) et la dernière version publiée.',
@@ -17,7 +26,7 @@ const fr = {
   offline: 'L’ordinateur est hors ligne : rien ne peut être lu ni lancé.',
   updatesOff: `La mise à jour depuis l’app est éteinte sur cet ordinateur${NNB}: lance ${ALLOW} là-bas.`,
   auto: 'Mise à jour automatique chaque jour : activée.',
-  names: { claude: 'Claude Code', codex: 'Codex' } as Record<string, string>,
+  names,
   notInstalled: 'Pas installé',
   version: (v: string) => `Version ${v}`,
   versionUnknown: 'Version inconnue',
@@ -95,7 +104,7 @@ const en: typeof fr = {
   offline: 'The computer is offline: nothing can be read or started.',
   updatesOff: `Updating from the app is off on this computer: run ${ALLOW} there.`,
   auto: 'Automatic daily update: on.',
-  names: { claude: 'Claude Code', codex: 'Codex' },
+  names,
   notInstalled: 'Not installed',
   version: (v: string) => `Version ${v}`,
   versionUnknown: 'Version unknown',
@@ -173,7 +182,7 @@ const es: typeof fr = {
   offline: 'El ordenador está sin conexión: no se puede leer ni lanzar nada.',
   updatesOff: `La actualización desde la app está desactivada en este ordenador: ejecuta ${ALLOW} allí.`,
   auto: 'Actualización automática diaria: activada.',
-  names: { claude: 'Claude Code', codex: 'Codex' },
+  names,
   notInstalled: 'No instalado',
   version: (v: string) => `Versión ${v}`,
   versionUnknown: 'Versión desconocida',
@@ -251,7 +260,7 @@ const zh: typeof fr = {
   offline: '电脑已离线：无法读取或启动任何内容。',
   updatesOff: `此电脑已关闭从应用中更新：请在那台电脑上运行 ${ALLOW}。`,
   auto: '每日自动更新：已开启。',
-  names: { claude: 'Claude Code', codex: 'Codex' },
+  names,
   notInstalled: '未安装',
   version: (v: string) => `版本 ${v}`,
   versionUnknown: '版本未知',

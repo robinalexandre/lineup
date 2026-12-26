@@ -1,6 +1,6 @@
 [project]
 name = "lineup-agent"
-version = "1.27.1"
+version = "1.28.0"
 description = "Self-hosted voice and briefing agent: a language model with tools for Home Assistant, weather, outdoor activities, calendar, mail and more."
 readme = "README.md"
 license = "AGPL-3.0-only"
@@ -27,6 +27,9 @@ dependencies = [
     # the text of the PDFs in a drive (drive_content.py).
     "pillow>=10",
     "pypdf>=6.0",
+    # The PDFs sent to a model that takes none (pdf_reading.py): their text, their scanned
+    # pages as pictures. One wheel of some 4 MB, BSD-3-Clause and Apache-2.0, no system library.
+    "pypdfium2>=5",
     "dnspython>=2.6",
     # The WhatsApp chat (whatsapp.py): poll votes and reactions come over WAHA's socket.
     "websockets>=13",
@@ -122,7 +125,7 @@ voice = ["faster-whisper>=1.1", "av>=11,<19"]
 # claude-code-kit's kb tool, pinned to the commit compose/kb.yml builds. The Docker image
 # always has it; without it neither is curated.
 curation = [
-    "kb @ https://github.com/robinalexandre/claude-code-kit/archive/68e7e83258a64a104fef38d2ec9130a6b9f4a517.zip#subdirectory=skills/kb/package",
+    "kb @ https://github.com/robinalexandre/claude-code-kit/archive/b87ed234f9544410b7c9dffd4dc31dc5981e5d2d.zip#subdirectory=skills/kb/package",
 ]
 # Animations as MP4 videos (PyAV brings its own FFmpeg, some 40 MB); GIFs without it.
 video = ["av>=11"]
@@ -201,6 +204,7 @@ extend-immutable-calls = ["fastapi.Depends"]
 "tests/test_session_remote_effort.py" = ["S105", "S106", "F811"]
 "tests/test_hub_sessions_acp.py" = ["S105", "S106", "F811"]
 "tests/test_session_upload_acp_agents.py" = ["S105", "S106", "F811"]
+"tests/test_session_upload_other_agents.py" = ["S105", "S106", "F811"]
 # Runs the installed git-crypt, when there is one, to check the codec against it.
 "tests/test_config_crypt.py" = ["S105", "S106", "S603", "S607"]
 # Runs the installed ssh-keygen, when there is one, to check the hub's signatures against it.

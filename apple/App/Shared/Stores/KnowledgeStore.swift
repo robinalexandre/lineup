@@ -150,6 +150,23 @@ final class KnowledgeStore {
         await refresh()
     }
 
+    // MARK: Notes from the coding sessions (hub-api.md §14.8)
+
+    /// Where the server's own notes from the coding sessions stand; `nil` on a hub without them.
+    private(set) var sessionNotes: KBSessionNotes?
+
+    func loadSessionNotes() async {
+        guard let found = try? await repository.client.send(Routes.Knowledge.sessionNotes()) else { return }
+        sessionNotes = found
+    }
+
+    /// False when the hub did not take the choice: what is shown stays as it was.
+    func chooseSessionNotes(_ choice: KBSessionNotesChoice) async -> Bool {
+        guard let after = try? await repository.client.send(Routes.Knowledge.chooseSessionNotes(choice)) else { return false }
+        sessionNotes = after
+        return true
+    }
+
     /// Pull to refresh and ⌘R: ask the hub to read kb again, then reload.
     func requestRefresh() async {
         _ = try? await repository.client.send(Routes.refresh([.kb]))

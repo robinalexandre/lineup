@@ -29,6 +29,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, Request, Response
 from starlette.concurrency import run_in_threadpool
 
+from lineup_agent.coding_agents import AGENT_NAMES
 from lineup_agent.hub import (
     ROUTE,
     HubError,
@@ -261,16 +262,6 @@ def state_of(request: Request) -> RewindRequests:
         found = RewindRequests()
         request.app.state.hub_rewind_requests = found
     return found
-
-
-AGENT_NAMES = {
-    "claude": "Claude Code",
-    "codex": "Codex",
-    "gemini": "Gemini CLI",
-    "opencode": "OpenCode",
-    "copilot": "GitHub Copilot CLI",
-    "cursor": "Cursor CLI",
-}
 
 
 def _json_list(raw: Any) -> list[Any]:

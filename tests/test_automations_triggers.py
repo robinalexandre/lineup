@@ -15,6 +15,7 @@ from test_automations import (
     spec,
 )
 
+from lineup_agent import automations
 from lineup_agent.automations import (
     TEMPLATES,
     SpecError,
@@ -24,6 +25,7 @@ from lineup_agent.automations import (
     precheck_digest,
     request_text,
 )
+from lineup_agent.coding_agents import ACTS_UNASKED, agent_name
 
 NOW = datetime(2026, 12, 12, 10, 0, tzinfo=UTC)
 
@@ -437,6 +439,28 @@ async def test_an_old_runner_starts_the_run_without_the_precheck_and_says_so(tmp
     assert run["status"] == "started" and "too old" in run["note"]
 
 
+async def test_a_run_goes_to_the_agent_its_target_names_precheck_or_not(tmp_path):
+    for extra in ({}, {"precheck": "true"}):
+        sessions = FakeSessions()
+        runner, store, _ = runner_with(tmp_path / f"n{len(extra)}", sessions=sessions)
+        on(store, spec(target={**spec()["target"], "agent": "codex", **extra}))
+        await runner.tick(datetime(2026, 12, 12, 3, 0, tzinfo=UTC))
+        assert [s["agent"] for s in sessions.started] == ["codex"]
+    # No agent named: the computer's own is picked by the queue.
+    assert "agent" not in spec()["target"]
+
+
+def test_a_target_takes_a_known_agent_and_a_mode_it_has():
+    target = {**spec()["target"], "agent": "aider"}
+    with pytest.raises(automations.SpecError) as refused:
+        automations.checked_spec(spec(target=target))
+    assert refused.value.field == "agent"
+    target = {**target, "agent": "gemini", "mode": "plan"}
+    with pytest.raises(automations.SpecError) as refused:
+        automations.checked_spec(spec(target=target))
+    assert refused.value.field == "target.mode"
+
+
 async def test_a_continue_target_sends_into_its_session_and_a_taint_asks(tmp_path):
     sessions = FakeSessions()
     runner, store, _ = runner_with(tmp_path, sessions=sessions, followed=Followed())
@@ -447,6 +471,72 @@ async def test_a_continue_target_sends_into_its_session_and_a_taint_asks(tmp_pat
     for task in list(runner._tasks):
         await task
     assert [(s["send"], s["mode"]) for s in sessions.started] == [("abc-1", "default")]
+
+
+@pytest.mark.parametrize("agent", ACTS_UNASKED)
+@pytest.mark.parametrize("target", ["named", "the computer's own", "continue"])
+async def test_an_event_never_starts_an_agent_that_acts_unasked(tmp_path, agent, target):
+    sessions = FakeSessions()
+    sessions.agent = agent
+    runner, store, _ = runner_with(tmp_path, sessions=sessions, followed=Followed())
+    body = {
+        "named": {**spec()["target"], "agent": agent},
+        "the computer's own": spec()["target"],
+        "continue": {"kind": "continue", "session_id": "abc-1", "mode": "auto"},
+    }[target]
+    if target == "named":
+        sessions.agent = "claude"
+    automation = on(store, spec(target=body, trigger={"kind": "check_failed", "repo": "me/w"}))
+    await runner.observe(automations.Facts("check_failed", "c1", repo="me/w", check="test"))
+    (run,) = store.runs(automation["id"])
+    assert (run["status"], run["code"], run["tainted"]) == ("refused", "acts_unasked", True)
+    assert agent_name(agent) in run["detail"] and "event" in run["detail"]
+    assert sessions.started == []
+    # The user's own tap is not others' words.
+    assert (await runner.run_now(automation["id"]))["status"] == "started"
+
+
+async def test_a_tainted_run_goes_to_the_agent_that_was_checked(tmp_path):
+    sessions = FakeSessions()
+    sessions.agent = "gemini"
+    runner, store, _ = runner_with(tmp_path, sessions=sessions, followed=Followed())
+    on(store, spec(trigger={"kind": "check_failed", "repo": "me/w"}))
+    await runner.observe(automations.Facts("check_failed", "c1", repo="me/w", check="test"))
+    assert [(s["agent"], s["mode"]) for s in sessions.started] == [("gemini", "default")]
+
+
+async def test_plan_mode_without_an_agent_that_has_one_says_why(tmp_path):
+    sessions = FakeSessions()
+    sessions.agent = "gemini"
+    runner, store, _ = runner_with(tmp_path, sessions=sessions)
+    automation = on(store, spec(target={**spec()["target"], "mode": "plan"}))
+    await runner.tick(datetime(2026, 12, 12, 3, 0, tzinfo=UTC))
+    (run,) = store.runs(automation["id"])
+    assert (run["status"], run["code"]) == ("refused", "no_plan_mode")
+    assert run["detail"].startswith("mac runs Gemini CLI, which has no plan mode")
+    assert sessions.started == []
+    sessions.agent = "codex"
+    assert (await runner.run_now(automation["id"]))["status"] == "started"
+
+
+def test_an_app_that_does_not_know_the_agent_keeps_it():
+    current = checked_spec(spec(target={**spec()["target"], "agent": "gemini"}))
+    sent = {**spec()["target"], "mode": "default", "branch": "main"}
+    assert checked_spec({"target": sent}, current)["target"] == {**sent, "agent": "gemini"}
+    # Another computer or kind, or an app that says so: not the stored one.
+    for target in (
+        {**sent, "machine": "windows"},
+        {**sent, "agent": None},
+        {"kind": "job", "repo": "me/widgets"},
+        {"kind": "continue", "session_id": "abc-1"},
+    ):
+        assert "agent" not in checked_spec({"target": target}, current)["target"]
+    assert (
+        checked_spec({"target": {**sent, "agent": "codex"}}, current)["target"]["agent"] == "codex"
+    )
+    with pytest.raises(SpecError) as refused:
+        checked_spec({"target": {**sent, "mode": "plan"}}, current)
+    assert refused.value.field == "target.mode"
 
 
 async def test_a_run_that_ended_keeps_its_tokens_cost_and_last_reply(tmp_path):

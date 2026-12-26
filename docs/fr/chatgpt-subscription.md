@@ -1,6 +1,6 @@
 ---
 source: docs/chatgpt-subscription.md
-source-sha256: 87305581ebcfc78e3bbbda83d5f304c5b1a035b42e7836a208d01d012800c856
+source-sha256: 544db5c80d90a48498653e3e8f765b0055a29972909d0f830971eac5917d9206
 ---
 
 # ChatGPT avec votre abonnement ChatGPT
@@ -32,10 +32,11 @@ et une connexion à part.
 | Coût | à la requête | compris dans votre abonnement, dans ses limites d'utilisation |
 | Délai avant le début d'une réponse | une seconde ou deux | quelques secondes de plus : un processus Codex démarre à chaque échange |
 | Bon pour | tout, la voix comprise | une discussion, un point du matin ; lent pour un assistant vocal |
-| Un fichier que vous envoyez (PDF, photo) | lu | pas lu : l'API prend cet échange, s'il y a une clé |
-| Recherche sur le web | comme réglé | la recherche hébergée de Codex, dans un échange qui ne voit que la recherche ; les résultats de DuckDuckGo rédigés par l'API quand l'abonnement ne peut pas la prendre |
+| Un fichier que vous envoyez (PDF, photo) | lu | lu : une photo part avec le message de Codex, un PDF sous forme de texte, ses pages scannées en images |
+| Recherche sur le web | comme réglé | la recherche hébergée de Codex, dans un échange qui ne voit que la recherche ; les résultats de DuckDuckGo quand l'abonnement ne peut pas la prendre |
 | Une image que le serveur montre au modèle (une photo de caméra) | lue | jointe au message de Codex |
-| Scans lus par le modèle | comme réglé | ceux de l'API, ou aucun sans clé |
+| Scans lus par le modèle | comme réglé | par l'abonnement, leurs pages en images |
+| Bac à sable de code (`CODE_EXECUTION_ENABLED`) | non (API d'Anthropic seulement) | non |
 | Limites | votre crédit d'API | les limites de votre abonnement, partagées avec votre propre usage de Codex |
 
 **Conditions.** C'est votre propre abonnement, utilisé par votre propre agent, pour
@@ -91,9 +92,9 @@ Les modèles qu'un abonnement peut utiliser, c'est la liste d'OpenAI, et elle ch
 
 Comme pour [l'abonnement Claude](subscription.md#avec-ou-sans-clé-dapi) : avec
 `LLM_API_KEY`, l'abonnement répond là où le dit `SUBSCRIPTION_DISPLAYS` et l'API prend le
-relais pour un fichier à lire, une limite d'utilisation (l'abonnement est laissé de côté
-une demi-heure) ou une erreur (cinq minutes) ; un échange n'est jamais fait deux fois. Sans
-clé, l'abonnement répond pour tous les affichages et dit en une phrase ce qu'il ne peut pas
+relais pour une limite d'utilisation (l'abonnement est laissé de côté
+une demi-heure) ou une erreur (cinq minutes) ; un échange n'est jamais fait deux fois. Les
+photos et les PDF passent par l'abonnement dans tous les cas. Sans clé, l'abonnement répond pour tous les affichages et dit en une phrase ce qu'il ne peut pas
 faire.
 
 ## Codex, téléchargé au premier démarrage
@@ -131,8 +132,17 @@ abonnement Claude et rien de plus (toute la comparaison, le codeur compris :
   tenu : Codex signale une page au moment où il l'ouvre chez OpenAI, donc une autre adresse
   arrête l'échange là et la recherche passe au relais, et une action d'un autre genre coupe
   aussi l'abonnement. Sa recherche n'est jamais donnée à côté des outils de l'agent, et une
-  recherche web dans tout autre échange arrête toujours l'échange et coupe l'abonnement. Un
-  PDF scanné à lire va toujours à l'API.
+  recherche web dans tout autre échange arrête toujours l'échange et coupe l'abonnement.
+- Son mode code est coupé aussi. Dans la liste de modèles de Codex, tous passent désormais par
+  du code pour atteindre leurs outils, exécuté par un programme livré à côté de Codex et
+  qu'aucun de ses rapports ne montre : l'agent donne à Codex la même liste, renouvelée une
+  fois par jour (`DATA_DIR/codex/models-direct.json`), où chaque outil est proposé
+  directement, et seulement ceux de l'agent ; et il refuse de démarrer Codex là où ce
+  programme (`codex-code-mode-host`) se trouve.
+- Un PDF, envoyé dans la discussion, rendu par un outil ou trouvé sur un espace de stockage,
+  est lu par l'agent, pas par Codex : son texte va dans le message, ses pages sans texte en
+  images (`pdf_reading.py`, dans un processus à part, borné en taille, pages, mémoire et
+  temps).
 - Les outils de l'agent lui parviennent comme les outils côté client de son serveur
   d'application : chaque appel revient à l'agent et passe par son registre d'outils, donc
   chaque règle s'applique comme avec l'API.

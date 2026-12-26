@@ -15,6 +15,7 @@ struct AutomationFormView: View {
 
     @Environment(AppModel.self) private var model
     @Environment(SessionsRemoteStore.self) private var remote
+    @Environment(HubCapabilities.self) private var capabilities
     @Environment(\.dismiss) private var dismiss
 
     enum Preset: Hashable, CaseIterable {
@@ -27,6 +28,8 @@ struct AutomationFormView: View {
     @State private var machine = ""
     @State private var folder = ""
     @State private var branch = ""
+    /// The agent picked; empty until then, and for an automation that leaves it to the computer.
+    @State private var pickedAgent = ""
     @State private var mode = "default"
     @State private var jobRepo = ""
     @State private var complexity = "normal"
@@ -74,6 +77,7 @@ struct AutomationFormView: View {
         _prompt = State(initialValue: automation.prompt)
         _targetKind = State(initialValue: automation.target.kind)
         _precheck = State(initialValue: automation.precheck ?? "")
+        _pickedAgent = State(initialValue: automation.agent ?? "")
         if let minutes = automation.graceMinutes { _grace = State(initialValue: String(minutes)) }
         switch automation.target {
         case .session(let machine, let repo, let branch, let mode):
@@ -217,7 +221,11 @@ struct AutomationFormView: View {
             await remote.refreshOverview()
             pickDefaults()
         }
-        .onChange(of: machine) { _, _ in pickFolder() }
+        .onChange(of: machine) { _, _ in
+            pickFolder()
+            pickMode()
+        }
+        .onChange(of: targetKind) { _, _ in pickMode() }
     }
 
     // MARK: Target
@@ -283,8 +291,14 @@ struct AutomationFormView: View {
             if !branchIsValid {
                 fieldProblem(AutomationsCopy.string("automations.form.branch.invalid"))
             }
+            if agents.count > 1 || (agents.first.map { $0 != MachineAgent.claude } ?? false) {
+                Picker(SessionsRemoteCopy.string("sessions.remote.agent.label"), selection: agentBinding) {
+                    ForEach(agents, id: \.self) { Text(verbatim: MachineAgent.name(of: $0)).tag($0) }
+                }
+                .accessibilityIdentifier("AutomationAgent")
+            }
             Picker(AutomationsCopy.string("automations.form.mode"), selection: $mode) {
-                ForEach(modes, id: \.self) { Text(AutomationsCopy.mode($0)).tag($0) }
+                ForEach(sessionModes, id: \.self) { Text(AutomationsCopy.mode($0)).tag($0) }
             }
             if page.has("precheck") {
                 VStack(alignment: .leading, spacing: Spacing.xxs) {
@@ -523,6 +537,32 @@ struct AutomationFormView: View {
 
     private var modes: [String] { page.sessionModes.contains(mode) ? page.sessionModes : page.sessionModes + [mode] }
 
+    /// The agents the computer has, and the one this automation names while the computer is away;
+    /// none on a hub that takes no agent here.
+    private var agents: [String] {
+        guard page.has("agent"), capabilities.drivesOtherAgents else { return [] }
+        guard let ready = remote.overview?.ready.first(where: { $0.machine == machine }) else {
+            return pickedAgent.isEmpty ? [] : [pickedAgent]
+        }
+        return ready.startAgents(offered: true).map(\.id)
+    }
+
+    private var agent: String { agents.contains(pickedAgent) ? pickedAgent : (agents.first ?? "") }
+    private var agentBinding: Binding<String> { Binding(get: { agent }, set: { pickedAgent = $0; pickMode() }) }
+
+    /// The agent sent: none for an automation made before agents could be picked, until one is.
+    private var sentAgent: String? {
+        guard targetKind == .session, !agent.isEmpty, automation == nil || !pickedAgent.isEmpty else { return nil }
+        return agent
+    }
+
+    /// An agent driven over ACP has no "plan" mode from Lineup.
+    private var sessionModes: [String] { MachineAgent.isACP(agent) ? modes.filter { $0 != "plan" } : modes }
+
+    private func pickMode() {
+        if targetKind == .session, mode == "plan", MachineAgent.isACP(agent) { mode = "default" }
+    }
+
     private var complexities: [String] {
         page.complexities.contains(complexity) ? page.complexities : page.complexities + [complexity]
     }
@@ -632,13 +672,15 @@ struct AutomationFormView: View {
         guard let automation else {
             return AutomationInput(
                 name: trimmedName, prompt: trimmedPrompt, target: target, trigger: trigger,
-                precheck: sendsPrecheck ? trimmedPrecheck : nil, graceMinutes: graceValue)
+                precheck: sendsPrecheck ? trimmedPrecheck : nil, graceMinutes: graceValue, agent: sentAgent)
         }
         var input = AutomationInput()
         if trimmedName != automation.name { input.name = trimmedName }
         if trimmedPrompt != automation.prompt { input.prompt = trimmedPrompt }
-        if let target, target != automation.target || (sendsPrecheck && trimmedPrecheck != automation.precheck) {
+        let agentChanged = page.has("agent") && targetKind == .session && sentAgent != automation.agent
+        if let target, target != automation.target || agentChanged || (sendsPrecheck && trimmedPrecheck != automation.precheck) {
             input.target = target
+            input.agent = sentAgent
             input.precheck = sendsPrecheck ? trimmedPrecheck : nil
         }
         if let trigger, trigger != Self.asSent(automation.trigger) || (graceValue != nil && graceValue != automation.graceMinutes) {
@@ -681,6 +723,7 @@ struct AutomationFormView: View {
     private func pickDefaults() {
         if machine.isEmpty { machine = machines.first ?? "" }
         pickFolder()
+        pickMode()
     }
 
     private func pickFolder() {

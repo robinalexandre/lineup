@@ -687,25 +687,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hand to Claude"
+            "value" : "Hand to an agent"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Encargar a Claude"
+            "value" : "Encargar a un agente"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Confier à Claude"
+            "value" : "Confier à un agent"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "交给 Claude"
+            "value" : "交给智能体"
           }
         }
       }

@@ -45,7 +45,11 @@ def test_a_runner_that_knows_prechecks_gets_the_command_and_a_stop_drops_the_ses
 def test_an_older_runner_gets_the_start_without_the_precheck(client, app_token, runner):
     switch(client, app_token)
     poll(client, runner, version="1.9")
-    command = queue_of(client).start_with_precheck(*QUEUE_ARGS, "git diff --quiet")
+    command = queue_of(client).start_with_precheck(
+        *QUEUE_ARGS, "git diff --quiet", title="Nightly bump"
+    )
+    (listed,) = base.get(client, app_token, "/sessions")["sessions"]
+    assert listed["title"] == "Nightly bump"
     assert command["precheck"] == "unsupported"
     (polled,) = poll(client, runner, version="1.9")["commands"]
     assert "precheck" not in polled

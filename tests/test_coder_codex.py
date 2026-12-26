@@ -19,6 +19,9 @@ from lineup_agent.engine_cli import CODEX
 FAKE_EXEC = """#!{python}
 import json, os, sys
 from pathlib import Path
+if sys.argv[1:] == ["debug", "models"]:
+    print(json.dumps({{"models": [{{"slug": "m", "tool_mode": "code_mode_only"}}]}}))
+    sys.exit(0)
 log = Path(os.environ["FAKE_LOG"])
 prompt = sys.stdin.read()
 log.write_text(json.dumps({{"argv": sys.argv[1:], "prompt": prompt, "cwd": os.getcwd(),
@@ -137,6 +140,12 @@ async def test_a_turn_reads_its_prompt_from_stdin_in_the_job_s_folder(
     seen = fake_codex.seen()
     assert seen["prompt"] == "x" * 200_000 and Path(seen["cwd"]) == folder.resolve()
     assert seen["env"]["CODEX_HOME"] == str(codex.HOME)
+    # The shell and the edits offered directly: no program beside Codex runs them for it.
+    models = codex.HOME / "models-direct.json"
+    assert f"model_catalog_json={json.dumps(str(models))}" in seen["argv"]
+    assert json.loads(models.read_text())["models"] == [
+        {"slug": "m", "tool_mode": "direct", "use_responses_lite": False}
+    ]
     # The agent's key never reaches Codex; git and gh keep theirs.
     assert "OPENAI_API_KEY" not in seen["env"] and seen["env"]["GH_TOKEN"] == "gh-token"
     assert isinstance(kept[0], codex.Client)

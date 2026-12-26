@@ -40,6 +40,19 @@ async def test_start_posts_the_brief_with_the_rubric_and_the_token():
 
 
 @respx.mock
+async def test_the_model_shown_is_the_one_the_coder_says():
+    answer = {"session": "ab12", "status": "running", "engine": "codex", "model": ""}
+    route = respx.post(f"{CODER}/jobs").respond(json=answer)
+    async with httpx.AsyncClient() as http:
+        runner = backend(http)
+        ask = ("ab12", "Cache", "Brief.", "", "", "", "claude-opus-5-5")
+        assert runner.model_used(await runner.start(*ask), "claude-opus-5-5") == ""
+        # An older coder says nothing: what was asked.
+        route.respond(json={"session": "ab12", "status": "running"})
+        assert runner.model_used(await runner.start(*ask), "claude-opus-5-5") == "claude-opus-5-5"
+
+
+@respx.mock
 async def test_follow_polls_the_events_and_ends_with_the_job():
     pages = [
         {

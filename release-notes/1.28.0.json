@@ -1,0 +1,37 @@
+{
+  "version": "1.28.0",
+  "notes": {
+    "en": [
+      "Lineup works without Claude: add a computer that only has Codex, Gemini CLI, Copilot, Cursor or OpenCode, and its sessions arrive by themselves.",
+      "Photos, PDFs, startup reviews and coding jobs work with more models, and a ChatGPT plan alone is enough for photos and PDFs.",
+      "Pick the agent of an automation, and start a handoff as a session with it.",
+      "Notifications and replies name the agent that is really working, and Codex sessions show an estimated cost.",
+      "Each morning, your coding sessions become notes your assistant can search, whatever the agent. The Knowledge screen says what was written.",
+      "Update your computers from Lineup to get all of this."
+    ],
+    "fr": [
+      "Lineup marche sans Claude : ajoute un ordinateur qui n’a que Codex, Gemini CLI, Copilot, Cursor ou OpenCode, et ses sessions arrivent toutes seules.",
+      "Photos, PDF, analyses de startups et tâches de code marchent avec plus de modèles, et un abonnement ChatGPT suffit pour les photos et les PDF.",
+      "Choisis l’agent d’une automatisation, et démarre un handoff comme une session avec lui.",
+      "Les notifications et les réponses nomment l’agent qui travaille vraiment, et les sessions Codex affichent un coût estimé.",
+      "Chaque matin, tes sessions de code deviennent des fiches que ton assistant peut retrouver, quel que soit l’agent. L’écran Savoir dit ce qui a été écrit.",
+      "Mets à jour tes ordinateurs depuis Lineup pour en profiter."
+    ],
+    "es": [
+      "Lineup funciona sin Claude: añade un ordenador que solo tenga Codex, Gemini CLI, Copilot, Cursor u OpenCode, y sus sesiones llegan solas.",
+      "Las fotos, los PDF, los análisis de startups y las tareas de código funcionan con más modelos, y un plan de ChatGPT basta para las fotos y los PDF.",
+      "Elige el agente de una automatización e inicia un handoff como una sesión con él.",
+      "Las notificaciones y las respuestas nombran al agente que trabaja de verdad, y las sesiones de Codex muestran un coste estimado.",
+      "Cada mañana, tus sesiones de código se convierten en notas que tu asistente puede buscar, sea cual sea el agente. La pantalla Conocimiento dice qué se escribió.",
+      "Actualiza tus ordenadores desde Lineup para aprovecharlo."
+    ],
+    "zh-Hans": [
+      "Lineup 不再需要 Claude：只装有 Codex、Gemini CLI、Copilot、Cursor 或 OpenCode 的电脑也能添加，会话会自动出现。",
+      "照片、PDF、创业公司分析和编程任务支持更多模型；仅有 ChatGPT 套餐也能读取照片和 PDF。",
+      "可以为自动化选择智能体，并用它把交接作为会话启动。",
+      "通知和回复会显示真正在工作的智能体，Codex 会话会显示估算费用。",
+      "每天早上，无论使用哪个智能体，你的编程会话都会变成助手可以搜索的笔记。“知识”页面会显示写了什么。",
+      "请在 Lineup 中更新你的电脑，以使用全部功能。"
+    ]
+  }
+}

@@ -47,8 +47,9 @@ from defusedxml import DefusedXmlException
 from defusedxml.ElementTree import fromstring
 
 from lineup_agent.engine import NoApiKey, subscription_first
-from lineup_agent.llm import LLMClient
+from lineup_agent.llm import LLMClient, LLMError
 from lineup_agent.tools.base import ToolError
+from lineup_agent.tools.provider_search import ProviderSearch
 from lineup_agent.tools.web import SUBSCRIPTION_TURNS, SearchEngine, _final_text
 from lineup_agent.tools.web_pages import (
     MAX_BYTES,
@@ -891,14 +892,36 @@ class SearchUrls:
         llm: LLMClient | None = None,
         model: str = "",
         plan: PlanEngine | None = None,
+        provider: ProviderSearch | None = None,
+        fallback: SearchEngine | None = None,
         count: int = 8,
     ) -> None:
+        """provider, fallback: as in tools/web.py, for a provider whose chat has no search
+        tool: its search API, and the engine for what a plan or that API can't take."""
         self._engine, self._llm, self._model, self._plan = engine, llm, model, plan
+        self._provider, self._fallback = provider, fallback
         self._count = count
+
+    async def _found_by(self, engine: SearchEngine, query: str) -> list[str]:
+        return [r.url for r in await engine.search(query, self._count) if r.url]
+
+    def _addresses(self, answer: str) -> list[str]:
+        return [u for u in dict.fromkeys(urls_in(answer)) if u.startswith("http")][: self._count]
 
     async def __call__(self, query: str) -> list[str]:
         if self._engine is not None:
-            return [r.url for r in await self._engine.search(query, self._count) if r.url]
+            try:
+                found = await self._found_by(self._engine, query)
+            except ToolError:
+                if self._provider is None:
+                    raise
+                found = []
+            if found or self._provider is None:
+                return found
+            try:
+                return self._addresses(await self._provider.answer(_SEARCH_SYSTEM, query))
+            except LLMError as exc:
+                raise ToolError(str(exc)) from exc
         if self._llm is None:
             raise ToolError("No web search is configured.")
 
@@ -909,6 +932,14 @@ class SearchUrls:
 
         async def on_api() -> str:
             assert self._llm is not None
+            if self._provider is not None:
+                try:
+                    return await self._provider.answer(_SEARCH_SYSTEM, query)
+                except LLMError as exc:
+                    if self._fallback is None:
+                        raise ToolError(str(exc)) from exc
+            if self._fallback is not None:
+                return "\n".join(await self._found_by(self._fallback, query))
             response = await self._llm.create(
                 model=self._model,
                 max_tokens=SEARCH_TOKENS,
@@ -922,7 +953,7 @@ class SearchUrls:
             answer = await subscription_first(self._plan, on_subscription, on_api)
         except NoApiKey as exc:
             raise ToolError(str(exc)) from exc
-        return [u for u in dict.fromkeys(urls_in(answer)) if u.startswith("http")][: self._count]
+        return self._addresses(answer)
 
 
 Search = Callable[[str], Awaitable[list[str]]]

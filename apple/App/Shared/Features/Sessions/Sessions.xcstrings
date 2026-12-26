@@ -1467,25 +1467,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Claude’s plan"
+            "value" : "The agent’s plan"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Plan de Claude"
+            "value" : "Plan del agente"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Plan de Claude"
+            "value" : "Plan de l’agent"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Claude 的计划"
+            "value" : "智能体的计划"
           }
         }
       }
@@ -5469,25 +5469,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The folder applies its own Claude Code settings (rules and hooks), as in a terminal. The session’s “Rights granted” lists them."
+            "value" : "The folder applies its own agent settings (rules and hooks), as in a terminal. The session’s “Rights granted” lists them."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La carpeta aplica sus propios ajustes de Claude Code (reglas y hooks), como en un terminal. «Derechos concedidos» de la sesión los muestra."
+            "value" : "La carpeta aplica sus propios ajustes del agente (reglas y hooks), como en un terminal. «Derechos concedidos» de la sesión los muestra."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le dossier applique ses propres réglages Claude Code (règles et hooks), comme dans un terminal. Ils sont listés dans « Droits accordés » de la session."
+            "value" : "Le dossier applique ses propres réglages d’agent (règles et hooks), comme dans un terminal. Ils sont listés dans « Droits accordés » de la session."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "该文件夹会应用自己的 Claude Code 设置（规则和钩子），与在终端中一样。会话的“已授予的权限”会列出它们。"
+            "value" : "该文件夹会应用自己的智能体设置（规则和钩子），与在终端中一样。会话的“已授予的权限”会列出它们。"
           }
         }
       }
@@ -5875,25 +5875,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Why? (optional, told to Claude)"
+            "value" : "Why? (optional, told to the agent)"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "¿Por qué? (opcional, se le dice a Claude)"
+            "value" : "¿Por qué? (opcional, se le dice al agente)"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pourquoi ? (facultatif, dit à Claude)"
+            "value" : "Pourquoi ? (facultatif, dit à l’agent)"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "为什么？（可选，会告诉 Claude）"
+            "value" : "为什么？（可选，会告诉智能体）"
           }
         }
       }
@@ -6658,25 +6658,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A run from the app applies the folder’s settings as claude does in a terminal, with no trust prompt. Your own settings (~/.claude) aren’t listed."
+            "value" : "A run from the app applies the folder’s settings as the agent does in a terminal, with no trust prompt. Your own settings aren’t listed."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Una ejecución desde la app aplica los ajustes de la carpeta como claude en un terminal, sin pregunta de confianza. Tus propios ajustes (~/.claude) no aparecen."
+            "value" : "Una ejecución desde la app aplica los ajustes de la carpeta como el agente en un terminal, sin pregunta de confianza. Tus propios ajustes no aparecen."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Un lancement depuis l’app applique les réglages du dossier comme claude dans un terminal, sans question de confiance. Tes propres réglages (~/.claude) ne sont pas listés."
+            "value" : "Un lancement depuis l’app applique les réglages du dossier comme l’agent dans un terminal, sans question de confiance. Tes propres réglages ne sont pas listés."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "从应用启动的运行会像在终端中运行 claude 一样应用文件夹的设置，且不会询问信任。你自己的设置（~/.claude）不会列出。"
+            "value" : "从应用启动的运行会像在终端中运行智能体一样应用文件夹的设置，且不会询问信任。你自己的设置不会列出。"
           }
         }
       }
@@ -7849,25 +7849,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Answer to Claude"
+            "value" : "Answer to the agent"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Respuesta a Claude"
+            "value" : "Respuesta al agente"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Réponse à Claude"
+            "value" : "Réponse à l’agent"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "给 Claude 的回复"
+            "value" : "给智能体的回复"
           }
         }
       }
@@ -10611,35 +10611,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "指令"
-          }
-        }
-      }
-    },
-    "sessions.transcript.role.claude" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Claude"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Claude"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Claude"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Claude"
           }
         }
       }
@@ -15906,25 +15877,25 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ton titre gagne sur celui que l’agent génère et il est envoyé à Claude Code sur l’ordinateur."
+            "value" : "Ton titre gagne sur celui que l’agent génère."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your title wins over the one the agent generates, and it is sent to Claude Code on the computer."
+            "value" : "Your title wins over the one the agent generates."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tu título gana al que genera el agente y se envía a Claude Code en el ordenador."
+            "value" : "Tu título gana al que genera el agente."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你的标题优先于智能体生成的标题，并会发送给电脑上的 Claude Code。"
+            "value" : "你的标题优先于智能体生成的标题。"
           }
         }
       }
