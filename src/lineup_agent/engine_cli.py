@@ -24,6 +24,7 @@ import platform
 import shutil
 import subprocess
 import tarfile
+import threading
 import time
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
@@ -200,6 +201,7 @@ CODEX = _codex(
 DIRECT_TOOLS = {"tool_mode": "direct", "use_responses_lite": False}
 CATALOG_SECONDS = 24 * 3600
 CATALOG_TIMEOUT = 60
+CATALOG_RETRY = 3600
 
 
 def codex_catalog(
@@ -208,11 +210,25 @@ def codex_catalog(
     """The setting that gives Codex its own list of models with the tools offered directly
     (and ``change``), written in ``folder`` once a day. ``command``: Codex. Blocking."""
     path = folder / "models-direct.json"
-    program = Path(command[0])
+    with _catalog_lock:
+        _renew_catalog(path, command, env, change)
+    return f"model_catalog_json={json.dumps(str(path))}"
+
+
+_catalog_lock = threading.Lock()
+_catalog_failed: dict[Path, float] = {}
+
+
+def _renew_catalog(
+    path: Path, command: list[str], env: Mapping[str, str], change: Mapping[str, object]
+) -> None:
+    folder = path.parent
     with contextlib.suppress(OSError):
         written = path.stat().st_mtime
-        if time.time() - CATALOG_SECONDS < written > program.stat().st_mtime:
-            return f"model_catalog_json={json.dumps(str(path))}"
+        if time.time() - CATALOG_SECONDS < written > Path(command[0]).stat().st_mtime:
+            return
+        if time.monotonic() < _catalog_failed.get(path, 0):
+            return
     try:
         said = subprocess.run(  # noqa: S603 (the pinned program)
             [*command, "debug", "models"],
@@ -231,11 +247,13 @@ def codex_catalog(
         if not path.is_file():
             raise InstallError(f"Codex did not give its list of models: {exc!r}") from exc
         log.warning("Codex did not give its list of models, the last one is kept: %r", exc)
+        _catalog_failed[path] = time.monotonic() + CATALOG_RETRY
     else:
-        part = path.with_suffix(".part")
+        # Named after the process: the assistant and a job may share the folder.
+        part = path.with_suffix(f".{os.getpid()}.part")
         part.write_text(json.dumps({"models": models}))
         part.replace(path)
-    return f"model_catalog_json={json.dumps(str(path))}"
+        _catalog_failed.pop(path, None)
 
 
 def _opencode(version: str, pins: dict[str, tuple[str, int, str]]) -> Cli:

@@ -19,7 +19,7 @@ from lineup_agent.engine import (
     EngineNotReady,
     SubscriptionUnavailable,
 )
-from lineup_agent.engine_cli import CODEX, Program
+from lineup_agent.engine_cli import CODEX, Program, _catalog_failed
 from lineup_agent.engine_codex import CONFIG, CodexEngine
 from lineup_agent.tools import Tool, ToolRegistry
 
@@ -629,7 +629,14 @@ async def test_the_models_get_the_agents_tools_directly_and_none_of_codex_s(tmp_
     os.utime(path, (1, 1))
     assert await engine.complete("s", "Hello") == "Hi."
     assert path.read_text() == before
+    # A failure is not tried again at every message.
+    models.write_text(json.dumps({"models": [{"slug": "gpt-new"}]}))
+    assert await engine.complete("s", "Hello") == "Hi." and path.read_text() == before
+    _catalog_failed.clear()
+    assert await engine.complete("s", "Hello") == "Hi." and "gpt-new" in path.read_text()
+    assert not list(path.parent.glob("*.part"))
     # Never without one: the assistant would answer with no tool at all.
+    models.write_text("not a list")
     path.unlink()
     with pytest.raises(SubscriptionUnavailable, match="list of models"):
         await engine.complete("s", "Hello")
