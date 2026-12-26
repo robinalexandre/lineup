@@ -10966,23 +10966,61 @@ _TERMINAL_UNFINISHED = re.compile(
     r"[A-Za-z0-9_+]{20,}$"
     rf"|(?P<mixed>){_TERMINAL_MIXED}{{20,}}$"
 )
-# A private key: the shared redaction's own header and END lines, and what one of its lines
-# holds. Broad on purpose: a long path after a header counts too, and is not shown.
-_KEY_HEAD = re.compile(rf"{su._PEM_BEGIN}|Private-Lines:[ \t]*[0-9]+")
-_KEY_END = re.compile(rf"{su._PEM_END_LINE}|Private-MAC:[^\n]*\n")
-_KEY_RUN = re.compile(r"[A-Za-z0-9+/=]{16,}")
-_KEY_SHORT = re.compile(r"[A-Za-z0-9+/=]{12,}")
 _ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?")
+# A program that draws its screen: the alternate one, or the cursor sent to a place.
+_SCREEN = re.compile(r"\x1b\[(?:\?(?:1049|1047|47)[hl]|[0-9;]*[Hfd])")
+# A private key: the shared redaction's own header and END lines. The header opens one only at
+# the end of its line (colours aside): in the middle of one it is only named.
+_KEY_HEAD = re.compile(
+    rf"(?P<header>{su._PEM_BEGIN}|Private-Lines:[ \t]*[0-9]+)"
+    rf"(?:[ \t\r]|\x1b\[[0-9;]*[mK])*{su._KEY_BREAK}"
+)
+_KEY_DRAWN = re.compile(rf"{su._PEM_BEGIN}(?:\x1b\[[0-9;]*[mK])*(?={_SCREEN.pattern})")
+_KEY_END = re.compile(rf"{su._PEM_END_LINE}|Private-MAC:[^\n]*\n")
+# What is no key's in a line: a digest, names and the paths they make, a sentence's words.
+_NAMES = re.compile(r"/?(?:(?:[A-Z]?[a-z]+)+[0-9]{0,4}/?)+")
+_DIGEST = re.compile(r"[0-9a-f]+")
+_WORDS = re.compile(r"(?<!\S)[A-Za-z]{2,}(?!\S)")
 
 
-def _holds_key(text: str) -> bool:
-    return _KEY_RUN.search(_ANSI.sub("", text)) is not None
+def _holds_key(text: str, least: int = 16) -> bool:
+    """Whether a line of ``text`` holds a run of base64 that may be a key's. A long one is,
+    whatever is around it; a short one is not among the words of a sentence."""
+    for line in _ANSI.sub("", text).split("\n"):
+        found = re.findall(rf"[A-Za-z0-9+/=]{{{least},}}", line)
+        runs = [run for run in found if not (_NAMES.fullmatch(run) or _DIGEST.fullmatch(run))]
+        if any(len(run) >= 40 for run in runs) or (runs and len(_WORDS.findall(line)) < 3):
+            return True
+    return False
 
 
 def _open_key(text: str) -> re.Match[str] | None:
     """The last private key header of ``text``, when no END follows it."""
     found = list(_KEY_HEAD.finditer(text))
     return None if not found or _KEY_END.search(text, found[-1].end()) else found[-1]
+
+
+_APART = "\x02:\x02"
+_WRAP_LIKE = re.compile(r"(?=.*[0-9])(?=.*[A-Za-z])[A-Za-z0-9_\-+/=]+")
+
+
+def _redact_lines(text: str) -> str:
+    """The shared redaction, which takes a word alone on the line after a token for the rest of
+    a wrapped token: here it is what the next command printed. A short one or a plain name is
+    kept apart from a line that is masked by itself."""
+    safe = su.redact(text)
+    if su.MASK not in safe or "\n" not in text:
+        return safe
+    lines = text.replace(_APART, "").split("\n")
+    for at in range(1, len(lines)):
+        word = lines[at].strip()
+        if not _WRAP_LIKE.fullmatch(word):
+            continue
+        # Not whole yet, it may be the start of a wrapped token.
+        short = len(word) < (12 if at < len(lines) - 1 else 8)
+        if (short or _NAMES.fullmatch(word)) and su.MASK in su.redact(lines[at - 1]):
+            lines[at] = _APART + lines[at]
+    return su.redact("\n".join(lines)).replace(_APART, "")
 
 
 class TerminalStream:
@@ -10999,6 +11037,7 @@ class TerminalStream:
         self.held_at = 0.0
         self.line = ""  # what was released of the current line, as the shell printed it
         self.shown = ""  # the same, redacted
+        self.hidden: set[str] = set()  # its words the shared rules masked
         # Inside a private key: its header, the line being read (its end, when it is long),
         # whether that one already showed a run of base64, and the lines that may be no key's.
         self.header = self.key = self.aside = ""
@@ -11012,41 +11051,58 @@ class TerminalStream:
                 said.append(shown)
                 continue
             whole = self.line + self.held + text
+            named = _KEY_DRAWN.search(whole)
+            if named and named.end() >= len(self.line):
+                # The shared rules would take the cursor's move for the key's first line.
+                said.append(self._release(whole[: named.end()]))
+                self.held = self.line = self.shown = ""
+                text = whole[named.end() :]
+                continue
             head = _open_key(whole)
+            # Its line's end may come in a later read: the header is masked meanwhile.
             fresh = head is not None and head.end() > len(self.line)
             if head is None or not (fresh or _holds_key(whole[head.end() :])):
                 said.append(self._judge(whole, now))
                 break
-            cut = max(head.end(), len(self.line))
+            cut = max(head.end("header"), len(self.line))
             said.append(self._release(whole[:cut]))
-            self.header, text = head.group(), whole[cut:]
+            self.header, text = head.group("header"), whole[cut:]
             self.key = self.aside = self.held = ""
             self.key_seen = False
         return "".join(said)
 
     def _in_key(self, text: str, now: float) -> tuple[str, str]:
         """``text`` after a private key's header: what is said of it, and what is left once the
-        key ended. A line with a run of base64 is dropped, whatever its shape. The others wait
-        ``aside``, dropped with the next such line or the END one; a few in a row mean that no
-        key follows, and go through the redaction with the header before them."""
+        key ended. A line of a key is dropped, whatever is around it. The others wait ``aside``,
+        dropped only with the END line; a few in a row mean that no key follows, and go through
+        the redaction with the header before them. So do they when a program draws its screen."""
         text = self.key + text
+        drawn, end = _SCREEN.search(text), _KEY_END.search(text)
+        if drawn and end and end.start() < drawn.start():
+            drawn = None
+        if end and not drawn:
+            self.header = self.line = self.shown = ""
+            return "", text[end.end() :]
+        text, rest = (text[: drawn.start()], text[drawn.start() :]) if drawn else (text, "")
         while True:
-            end = _KEY_END.search(text)
-            if end:
-                self.header = self.line = self.shown = ""
-                return "", text[end.end() :]
             line, broken, after = text.partition("\n")
             if not broken:
-                self.key_seen = self.key_seen or _holds_key(line)
-                self.key, self.held_at = line[-TERMINAL_HOLD_MAX:], now
-                return "", ""
+                break
             if self.key_seen or _holds_key(line):
                 self.aside, self.key_seen = "\r\n", False
             else:
                 self.aside += f"{line}\n"
             text = after
             if self.aside.count("\n") > KEY_OTHER_LINES:
-                return self._leave_key(""), text
+                return self._leave_key(""), text + rest
+        if drawn:
+            said = self._leave_key("" if self.key_seen or _holds_key(line) else line)
+            self.line = self.shown = ""
+            return said, rest
+        if len(line) > TERMINAL_HOLD_MAX:
+            self.key_seen = self.key_seen or _holds_key(line)
+        self.key, self.held_at = line[-TERMINAL_HOLD_MAX:], now
+        return "", ""
 
     def _leave_key(self, tail: str) -> str:
         whole = self.header + self.aside + tail
@@ -11057,7 +11113,10 @@ class TerminalStream:
     def _judge(self, whole: str, now: float) -> str:
         word = max(whole.rfind(blank) for blank in " \t\r\n") + 1
         opening = _TERMINAL_OPEN.search(whole[word:])
-        cut = max(word + opening.start(), len(self.line)) if opening else len(whole)
+        cut = word + opening.start() if opening else len(whole)
+        # A control sequence, or a written-out line break, cut by the read waits for its end.
+        escape = re.search(r"(?:\x1b(?:\[[0-9;?]*)?|\\{1,3}(?:r\\{0,3})?)$", whole)
+        cut = max(min(cut, escape.start()) if escape else cut, len(self.line))
         if len(whole) - cut > TERMINAL_HOLD_MAX:
             cut = len(whole)
         if not self.held:
@@ -11072,7 +11131,7 @@ class TerminalStream:
             shown = _ANSI.sub("", self.key)
             prompt = re.fullmatch(r"(?!.*---).*[^\s\"'] ", shown) and not self.key_seen
             waited = force or now - self.held_at >= TERMINAL_FLUSH
-            if not prompt or not waited or _KEY_SHORT.search(_ANSI.sub("", self.aside)):
+            if not prompt or not waited or _holds_key(self.key) or _holds_key(self.aside, 12):
                 return ""
             return self._leave_key(self.key)
         if not self.held or not (force or now - self.held_at >= TERMINAL_FLUSH):
@@ -11084,8 +11143,16 @@ class TerminalStream:
         """``whole`` starts with ``line``: what its redacted form adds to what was shown."""
         if whole == self.line:
             return ""
-        safe = self._safe(whole)
+        firm = _redact_lines(whole)
+        safe = self._unfinished(firm)
         new = safe[len(os.path.commonprefix([self.shown, safe])) :]
+        # The shared rules may read a line otherwise once it goes on: what they masked stays so.
+        for word in sorted(self.hidden, key=len, reverse=True):
+            new = new.replace(word, su.MASK)
+        if su.MASK in firm:
+            words = re.split(r"[\s\"'<>,;]+", whole)
+            self.hidden |= {word for word in words if len(word) >= 8 and word not in firm}
+        self.hidden = {word for word in self.hidden if word in whole}
         self.line, self.shown = whole, safe
         # This line and the two before: a name there, its value here.
         start = len(whole) - len("\n".join(whole.split("\n")[-3:]))
@@ -11095,9 +11162,12 @@ class TerminalStream:
             self.shown = self._safe(self.line)
         return new
 
+    def _safe(self, text: str) -> str:
+        return self._unfinished(_redact_lines(text))
+
     @staticmethod
-    def _safe(text: str) -> str:
-        safe = su.redact(text)
+    def _unfinished(safe: str) -> str:
+        """``safe`` with a last word that looks like an unfinished secret masked."""
         found = _TERMINAL_UNFINISHED.search(safe, max(safe.rfind(b) for b in " \t\r\n") + 1)
         if not found or su.MASK in found.group():
             return safe

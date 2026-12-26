@@ -300,6 +300,79 @@ def test_a_key_written_on_one_line_is_masked_to_its_end():
         assert "aB3dE7gH9k" not in said and said.endswith('"x": 1}\r\n')
 
 
+PROMPT = "sam@mac project % "
+HEADER = "-----BEGIN RSA PRIVATE KEY-----"
+LOG = "".join(
+    f"commit {n:040x}\r\nAuthor: Sam <sam@example.com>\r\nDate:   Sat Dec 26 2026\r\n\r\n"
+    f"    fix number {n}\r\n\r\n"
+    for n in range(1, 31)
+)
+BUILD = "".join(
+    f"[{n}/40] Compiling /Users/sam/dev/project/src/module{n}.c\r\n  warning: unused variable\r\n"
+    for n in range(1, 41)
+)
+CUT_KEY = [f"Zx{n}" + "aB3dE7gH9k" * 6 for n in range(2)]
+NAMED = {
+    "in code": [
+        f'grep -rn BEGIN src\r\nsrc/keys.py:12:    if text.startswith("{HEADER}"):\r\n',
+        *(PROMPT, "git log\r\n", LOG, PROMPT, "echo still here\r\nstill here\r\n", PROMPT),
+    ],
+    "in a sentence": [
+        f"cat notes.md\r\nA key file starts with {HEADER} and ends with the END line.\r\n",
+        *(PROMPT, "make\r\n", BUILD, PROMPT),
+    ],
+    "on its own line, then a build": [f"grep BEGIN x\r\n{HEADER}\r\n", BUILD, PROMPT, LOG, PROMPT],
+    "a cut key": [
+        "head -3 id_rsa\r\n" + "".join(f"{line}\r\n" for line in [HEADER, *CUT_KEY]),
+        *(PROMPT, "ls -l /Users/sam/dev/project/src\r\n"),
+        *(f"-rw-r--r--  1 sam  staff  120 Dec 26 03:1{n} file{n}.txt\r\n" for n in range(4)),
+        *(PROMPT, "make\r\n", BUILD, PROMPT),
+    ],
+    "in an editor": [
+        f"\x1b[?1049h\x1b[H\x1b[1;1H{HEADER}\x1b[2;1H~\x1b[3;1H~",
+        "".join(f"\x1b[{n};1H\x1b[K{n} someLongIdentifierName = value{n}" for n in range(2, 30)),
+        *("\x1b[?1049l", PROMPT, "ls\r\nREADME.md  src  tests\r\n", PROMPT),
+    ],
+    "in an editor, on its own line": [
+        f"\x1b[?1049h\x1b[H{HEADER}\r\nsome notes\r\n~\r\n\x1b[24;1Hfile\x1b[1;1H",
+        *("\x1b[?1049l", PROMPT, "ls\r\n", PROMPT),
+    ],
+}
+
+
+@pytest.mark.parametrize("name", NAMED)
+@pytest.mark.parametrize("size", [1024, 4096, 7])
+def test_a_header_that_is_only_named_hides_nothing_else(name, size):
+    pieces = [p[at : at + size] for p in NAMED[name] for at in range(0, len(p), size)]
+    expected = "".join(NAMED[name]).replace(HEADER, su.MASK)
+    for line in CUT_KEY:
+        expected = expected.replace(f"{line}\r\n", "")
+    # Read by small pieces, the header's own first words show before it is one.
+    said = re.sub(r"-----BEGIN[A-Z -]*(?=\[secret\])", "", said_of(pieces, size != 7))
+    assert said == expected
+
+
+def test_a_key_line_behind_a_log_s_words_stays_hidden():
+    lines = [HEADER, *CUT_KEY, "Qw==", "-----END RSA PRIVATE KEY-----"]
+    printed = "".join(f"Dec 26 03:20 host the app wrote: {line}\r\n" for line in lines)
+    said = said_of([printed[at : at + 50] for at in range(0, len(printed), 50)], True)
+    assert "aB3dE7gH9k" not in said and "Qw==" not in said
+
+
+@pytest.mark.parametrize("stalled", [False, True])
+def test_a_word_printed_after_a_masked_line_is_never_lost(stalled):
+    # A shell with no prompt: the shared rules take such a word for the end of a wrapped token.
+    for word in ("sum-3", "ok", "documentation", "hello"):
+        printed = f"echo key={SECRET}\r\necho sum-$((1+2))\r\nkey={SECRET}\r\n{word}\r\n"
+        for cut in range(1, len(printed)):
+            said = said_of([printed[:cut], printed[cut:]], stalled)
+            assert said.endswith(f"{word}\r\n") and SECRET[12:] not in said, (cut, said)
+        assert said_of(list(printed), stalled).endswith(f"{word}\r\n")
+    # A token a program really wrapped stays masked.
+    said = said_of([f"{SECRET[:30]}\r\n", f"{BODY}\r\n"], stalled)
+    assert BODY not in said
+
+
 def test_a_key_s_first_line_alone_hides_little_of_what_follows():
     for after in ("sam@mac ~ % ", "$ ", "total 12\r\nnotes.txt\r\n$ "):
         stream, said = sr.TerminalStream(), ""
@@ -404,6 +477,21 @@ def test_what_it_prints_is_redacted_before_it_leaves_and_what_is_typed_is_not_lo
     assert SECRET[4:12] not in fake.said() and SECRET[12:] not in fake.said()
     log = found.files.log
     assert SECRET[:20] not in (log.read_text(encoding="utf-8") if log.exists() else "")
+
+
+@posix_only
+@pytest.mark.parametrize("read", [3, 4096])
+@pytest.mark.parametrize("shell_path", ["/bin/sh", "/bin/dash", "/bin/bash"])
+def test_the_line_after_a_masked_one_comes_from_any_shell(started, monkeypatch, shell_path, read):
+    if not os.access(shell_path, os.X_OK):
+        pytest.skip(f"no {shell_path} here")
+    monkeypatch.setenv("SHELL", shell_path)
+    monkeypatch.setattr(sr, "TERMINAL_READ", read)
+    found, fake = started
+    open_one(found)
+    fake.type(f"echo key={SECRET}\necho sum-$((1+2))\n")
+    assert fake.wait_for("sum-3"), fake.said()
+    assert SECRET[12:] not in fake.said()
 
 
 @posix_only
