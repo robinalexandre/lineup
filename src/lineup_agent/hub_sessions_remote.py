@@ -1695,6 +1695,7 @@ class RemoteQueue:
         runners: set[str],
         precheck: str,
         agent: str | None = None,
+        title: str | None = None,
     ) -> dict[str, Any]:
         """A start whose computer runs ``precheck`` in the folder first (automations.py):
         a runner older than ``PRECHECK_RUNNER`` cannot, and its start goes without, which
@@ -1708,7 +1709,7 @@ class RemoteQueue:
             _plan_ready(agent, mode, machine)
             self._offered(row, machine, repo)
             command = self._start_one(
-                machine, repo, branch, text, mode, hours, by, None, agent, None
+                machine, repo, branch, text, mode, hours, by, None, agent, None, title=title
             )
             if is_older(row["runner_version"], PRECHECK_RUNNER):
                 return {**command, "precheck": "unsupported"}
@@ -4741,10 +4742,11 @@ class AutomationSessions:
         try:
             if precheck:
                 return await run_in_threadpool(
-                    queue.start_with_precheck, *arguments, precheck, agent
+                    queue.start_with_precheck, *arguments, precheck, agent, title
                 )
-            # The model, effort, starting commit and id of a coordinator's worker; the title
-            # and the agent's own read-only mode of a handoff (hub_handoff_sessions.py).
+            # The model, effort, starting commit and id of a coordinator's worker; the title of
+            # an automation or a handoff, and the handoff's agent's own read-only mode
+            # (hub_handoff_sessions.py).
             return await run_in_threadpool(
                 lambda: queue.start(
                     *arguments,

@@ -833,6 +833,8 @@ class SessionTarget(Protocol):
         by: str,
         precheck: str | None = None,
         agent: str | None = None,
+        *,
+        title: str | None = None,
     ) -> dict[str, Any]: ...
 
     async def send(self, session_id: str, text: str, mode: str, by: str) -> dict[str, Any]: ...
@@ -1648,7 +1650,9 @@ class AutomationRunner:
                 if target["kind"] == "continue":
                     command = await self.sessions.send(target["session_id"], text, mode, by)
                 else:
-                    command = await self._start_session(target, text, mode, by, cause, run, agent)
+                    command = await self._start_session(
+                        target, text, mode, by, cause, run, agent, automation["name"]
+                    )
                 run["command"], run["session"] = command.get("id"), command.get("session_id")
             else:
                 if self.jobs is None:
@@ -1697,15 +1701,23 @@ class AutomationRunner:
         cause: str,
         run: dict[str, Any],
         agent: str | None,
+        title: str,
     ) -> dict[str, Any]:
-        """A new session; its precheck rides along for the computer to run before the
-        session (never for a run the user started by hand). A runner too old to know it
-        starts the run without, and the run says so."""
+        """A new session, titled with the automation's name; its precheck rides along for
+        the computer to run before the session (never for a run the user started by hand). A
+        runner too old to know it starts the run without, and the run says so."""
         assert self.sessions is not None
         precheck = target.get("precheck") if cause != "manual" else None
         if not precheck:
             return await self.sessions.start(
-                target["machine"], target["repo"], target.get("branch"), text, mode, by, agent=agent
+                target["machine"],
+                target["repo"],
+                target.get("branch"),
+                text,
+                mode,
+                by,
+                agent=agent,
+                title=title,
             )
         run["precheck"] = precheck_digest(precheck)
         command = await self.sessions.start(
@@ -1717,6 +1729,7 @@ class AutomationRunner:
             by,
             precheck=precheck,
             agent=agent,
+            title=title,
         )
         if command.get("precheck") == "unsupported":
             run["note"] = (
