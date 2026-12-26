@@ -1,6 +1,6 @@
 ---
 source: docs/hub.md
-source-sha256: 8b1f33dac4566047903e466f0a375ba76a9226637e87b60ffa3343f9e266c960
+source-sha256: f0a012dfafced1d2ada0ed37adef372b403a2dd2aa05ae1ef36f6c572fc6dc0c
 ---
 
 # Le hub : l'API de l'app Lineup
@@ -240,7 +240,9 @@ Sur un ordinateur qui n'a que Codex, Gemini CLI, OpenCode, GitHub Copilot CLI ou
 Cursor, « Démarrer une session » sur une passation ouverte donne la note à l'agent que vous
 choisissez, comme une session pilotée depuis l'app
 ([sessions.md](../sessions.md#from-the-app)) : les mêmes interrupteurs sur cet ordinateur, les
-mêmes accords, et en lecture seule sauf si vous choisissez plus. Elle démarre tout de suite,
+mêmes accords, et en lecture seule sauf si vous choisissez plus. OpenCode et la CLI de Cursor
+peuvent agir sans demander : ils ne démarrent jamais en lecture seule, et ne modifient des
+fichiers qu'une fois que vous l'avez accepté. Elle démarre tout de suite,
 jamais à une heure choisie. « Copier la note en prompt » donne le même texte à coller dans un
 terminal.
 

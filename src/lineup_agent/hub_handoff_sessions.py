@@ -9,10 +9,12 @@ the app. It never does more than the runner would with the same scope:
 - the scope is the one the user picks here, ``read`` when they pick none, never the one
   written in the note; ``ops`` is refused, since only the runner holds the list of commands a
   computer allows for it;
-- ``read`` and ``review`` run read only: the plan mode, or the agent's own read-only mode when
-  it has one, else a mode that asks before each action;
-- ``edit`` and ``push`` ask in the app for what the agent does not already allow, and work on
-  a branch, in a worktree of its own: the note's, else ``handoff/<id>``;
+- ``read`` and ``review`` run read only: the plan mode, or the agent's own read-only mode; an
+  agent with neither is refused;
+- ``edit`` and ``push`` ask in the app for what the agent does not already allow (Codex writes
+  in its folder and asks for the rest, a push included), and work on a branch, in a worktree of
+  its own: the note's, else ``handoff/<id>``. An agent that acts without asking
+  (coding_agents.ACTS_UNASKED) needs the user's explicit yes, ``confirm_unasked``;
 - one session per note: sent again, the note answers the session it has.
 """
 
@@ -25,7 +27,13 @@ from typing import Any, Protocol
 from fastapi import APIRouter, FastAPI, Request, Response
 
 from lineup_agent.automations import TargetRefused
-from lineup_agent.coding_agents import CODING_AGENTS, NO_PLAN_MODE, agent_name, preferred
+from lineup_agent.coding_agents import (
+    ACTS_UNASKED,
+    CODING_AGENTS,
+    NO_PLAN_MODE,
+    agent_name,
+    preferred,
+)
 from lineup_agent.hub import (
     ROUTE,
     AppDevice,
@@ -135,14 +143,36 @@ def pick_folder(computer: dict[str, Any], repo: str | None, asked: str | None) -
     return found
 
 
-def pick_modes(agent: dict[str, Any], scope: str) -> tuple[str, str | None]:
-    """The permission mode and, for an agent with modes of its own, the one that reads only."""
+def pick_modes(
+    agent: dict[str, Any], scope: str, confirmed: bool = False
+) -> tuple[str, str | None]:
+    """The permission mode and, for an agent with modes of its own, the one that reads only.
+    ``confirmed``: the user accepted that this agent acts without asking."""
+    name = agent_name(agent["id"])
     if scope not in READ_ONLY:
-        return "default", None
+        if agent["id"] in ACTS_UNASKED and not confirmed:
+            raise HubError(
+                422,
+                "confirmation_needed",
+                f"{name} may edit files and run commands without asking: confirm it for this "
+                "handoff (confirm_unasked).",
+                field="confirm_unasked",
+            )
+        # Codex's default mode is a read-only sandbox; in this one it writes in its folder and
+        # still asks for what leaves it (the network, so a push).
+        return ("acceptEdits" if agent["id"] == "codex" else "default"), None
     if agent["id"] not in NO_PLAN_MODE:
         return "plan", None
     modes = [m for m in agent.get("modes") or [] if m.get("kind") == "plan"]
-    return "default", modes[0]["id"] if modes else None
+    if not modes:
+        raise HubError(
+            422,
+            "agent_unsupported",
+            f"{name} has no read-only mode Lineup can hold it to: pick another agent, or let it "
+            "edit.",
+            field="agent",
+        )
+    return "default", modes[0]["id"]
 
 
 def pick_branch(note_branch: str | None, note_id: str, scope: str) -> str | None:
@@ -185,7 +215,16 @@ async def _start(
             raise HubError(409, "no_runner", f"{machine} has no session runner paired.")
         agents = {a["id"]: a for a in computer.get("agents") or []}
         agent = wanted or preferred(agents)
-        mode, agent_mode = pick_modes(agents.get(agent, {"id": agent}), scope)
+        if agent in NO_PLAN_MODE and agent not in agents:
+            raise HubError(
+                409,
+                "agent_unavailable",
+                f"{agent_name(agent)} is not installed on {machine}.",
+                field="agent",
+            )
+        mode, agent_mode = pick_modes(
+            agents.get(agent, {"id": agent}), scope, body.get("confirm_unasked") is True
+        )
         title = " ".join((meta.get("title") or note_id).split())[:JOB_TITLE_LIMIT]
         asked = job_request(path, title, text, scope, pr, sentences=SENTENCES)
         if holds_secret(asked):

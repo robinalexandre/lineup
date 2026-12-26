@@ -212,7 +212,8 @@ scheduled task ([tasks.md](tasks.md#the-notes-repository)).
 that has only Codex, Gemini CLI, OpenCode, GitHub Copilot CLI or Cursor's, "Start a session" on
 an open handoff gives the note to the agent you pick, as a session driven from the app
 ([sessions.md](sessions.md#from-the-app)): the same switches on that computer, the same
-approvals, and read only unless you pick more. It starts now, never at a set time. "Copy the
+approvals, and read only unless you pick more. OpenCode and Cursor's CLI may act without asking:
+they are never started read only, and only edit once you accept it. It starts now, never at a set time. "Copy the
 note as a prompt" gives the same text to paste in a terminal.
 
 ## The knowledge base
