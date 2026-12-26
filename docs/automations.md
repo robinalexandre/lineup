@@ -83,8 +83,10 @@ The same guardrails as driving a session from the app:
   a webhook's body are never read, but for the `@logins` a text names, to know whether it
   names you.
 - **Event runs are tainted**, as a request that read others' content is: a session runs in
-  "ask before acting" even when the automation says "accept edits", so whatever Claude Code
-  does not already allow on that computer asks you in the app. A job's request is written by
+  "ask before acting" even when the automation says "accept edits", so whatever its agent
+  does not already allow on that computer asks you in the app. OpenCode and Cursor CLI may act
+  without asking, so an event never starts them: the run is refused and says so (a schedule and
+  "Run now" still do). A job's request is written by
   the code from your prompt and those facts, as the security watch's upgrades are
   ([jobs.md](jobs.md#tasks-allowed-to-start-jobs)); the coder works in its container,
   bounded by its GitHub token, as for every job.

@@ -25,7 +25,7 @@ from test_hub_sessions_remote import (  # noqa: F401 (the fixtures)
     uploader,
 )
 
-from lineup_agent.hub_sessions_remote import prompt_event, run_end_event
+from lineup_agent.hub_sessions_remote import AutomationSessions, prompt_event, run_end_event
 
 THREAD = "0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b"
 EVERYTHING = dict.fromkeys(
@@ -134,6 +134,20 @@ def test_a_start_without_an_agent_takes_one_the_computer_has(client, app_token, 
     arguments = ("mac", "widgets", None, "Bump it", "default", 48, "automation:au_1", {"mac"})
     assert queue.start_with_precheck(*arguments, "true")["agent"] == "codex"
     assert queue.start_with_precheck(*arguments, "true", "codex")["agent"] == "codex"
+
+
+async def test_an_automation_learns_the_agent_before_it_queues(client, app_token, uploader, runner):
+    switch(client, app_token)
+    opencode = {"id": "opencode", "installed": True, "supports": {"prompts": True}}
+    poll(client, runner, agents=[opencode])
+    a_session(client, uploader)
+    codex_session(client, uploader)
+    sessions = AutomationSessions(client.app)
+    assert await sessions.default_agent("mac") == "opencode"
+    assert await sessions.default_agent("windows") == "claude"
+    assert await sessions.session_agent(THREAD) == "codex"
+    assert await sessions.session_agent(SID) == "claude"
+    assert await sessions.session_agent("0199a1b2-0000-0000-0000-000000000000") is None
 
 
 def test_a_push_names_the_session_s_agent():

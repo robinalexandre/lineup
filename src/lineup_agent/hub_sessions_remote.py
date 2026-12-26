@@ -1249,6 +1249,18 @@ class RemoteQueue:
 
         return self._locked(work)
 
+    def default_agent(self, machine: str) -> str:
+        return self._locked(lambda: _default_agent(self._machine_row(machine)))
+
+    def session_agent(self, session_id: str) -> str | None:
+        def work() -> str | None:
+            row = self.store.db.execute(
+                "SELECT agent FROM sessions WHERE id = ?", (session_id,)
+            ).fetchone()
+            return (row["agent"] or CODING_AGENTS[0]) if row is not None else None
+
+        return self._locked(work)
+
     def set_enabled(
         self, machine: str, enabled: bool, by: str, runners: set[str]
     ) -> dict[str, Any]:
@@ -4722,6 +4734,14 @@ class AutomationSessions:
     async def computers(self) -> list[dict[str, Any]]:
         """Every computer as GET /sessions/remote lists it."""
         return await run_in_threadpool(self._queue().machines, self._runners(), set())
+
+    async def default_agent(self, machine: str) -> str:
+        """The agent a start on ``machine`` that names none would run."""
+        return await run_in_threadpool(self._queue().default_agent, machine)
+
+    async def session_agent(self, session_id: str) -> str | None:
+        """The agent of a session, None when it is not known here."""
+        return await run_in_threadpool(self._queue().session_agent, session_id)
 
     async def cancel(self, command_id: str) -> None:
         """A message or a start still waiting is canceled, one running is asked to stop."""
