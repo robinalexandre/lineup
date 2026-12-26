@@ -151,7 +151,7 @@ enum AutomationsCopy {
 
     static let knownCodes: Set<String> = [
         "remote_off", "no_runner", "computer_off", "no_repo", "invalid", "job_refused", "job_failed", "rate_limited",
-        "still_running",
+        "still_running", "acts_unasked", "no_plan_mode",
     ]
 
     /// Why a run was refused or skipped, in words; a code a later hub adds, with the hub's detail.

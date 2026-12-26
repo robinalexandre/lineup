@@ -112,6 +112,8 @@ export interface HandoffSessionStart {
   agent: string;
   folder: string;
   scope: HandoffScope;
+  /** The user accepted that this agent may act without asking (OpenCode, Cursor CLI). */
+  confirm_unasked?: true;
 }
 
 /** Starts a coding session on the note, against the version shown (feature `handoff_sessions`). */

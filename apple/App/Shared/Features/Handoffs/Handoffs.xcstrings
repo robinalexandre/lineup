@@ -269,6 +269,33 @@
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "启动这个交接" } }
       }
     },
+    "handoffs.session.accept_unasked" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "I accept that it acts without asking me" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Acepto que actúe sin preguntarme" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "J’accepte qu’il agisse sans me demander" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "我同意它不经询问就行动" } }
+      }
+    },
+    "handoffs.session.acts_unasked %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "%@ may edit files and run commands without asking you, unless its own settings say otherwise." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "%@ puede modificar archivos y ejecutar comandos sin preguntarte, salvo que sus propios ajustes digan lo contrario." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "%@ peut modifier des fichiers et lancer des commandes sans te demander, sauf si ses propres réglages disent le contraire." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "%@ 可能会不经询问就修改文件和运行命令，除非它自己的设置另有规定。" } }
+      }
+    },
+    "handoffs.session.not_read_only" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Lineup cannot hold this agent to reading only. Pick another agent, or let it edit." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Lineup no puede limitar este agente a la lectura. Elige otro agente o deja que modifique." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Lineup ne peut pas limiter cet agent à la lecture. Choisis un autre agent, ou laisse-le modifier." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "Lineup 无法将这个智能体限制为只读。请选择其他智能体，或允许它修改。" } }
+      }
+    },
     "handoffs.session.agent" : {
       "extractionState" : "manual",
       "localizations" : {

@@ -20,6 +20,11 @@ AGENT_NAMES = {
 # theirs from Lineup; a read-only one, when they have it, is among their own modes.
 NO_PLAN_MODE = ("gemini", "opencode", "copilot", "cursor")
 
+# Their normal mode edits files and runs commands without asking: OpenCode's default agent does
+# unless its own settings say otherwise, and Cursor's could not be confirmed to ask
+# (session_remote.py, ACP_QUIRKS). "Ask before acting" is no limit for them.
+ACTS_UNASKED = ("opencode", "cursor")
+
 
 def agent_name(agent: str | None) -> str:
     return AGENT_NAMES.get(agent or CODING_AGENTS[0], agent or "")

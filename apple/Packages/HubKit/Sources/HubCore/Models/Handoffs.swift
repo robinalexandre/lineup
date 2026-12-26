@@ -154,11 +154,13 @@ public struct Handoff: Codable, Hashable, Sendable, Identifiable, SpaceScoped {
         guard seen.isEmpty || seen.contains(where: { $0.agents.contains { $0.id == MachineAgent.claude } }) else { return nil }
         return "claude \"pick up the handoff \(id)\""
     }
-    /// An open note with a repo that no computer runs by itself, not sent yet: the assistant can start
-    /// a coding job on it (the server says `needs_repo` or `runs_by_itself` otherwise). Never an
-    /// `ops` note: production work runs on a computer, not in a coding job (`ops_scope`).
+    /// An open note with a repo that no computer runs by itself, that no job or coding session has:
+    /// the assistant can start a coding job on it (the server says `needs_repo` or `runs_by_itself`
+    /// otherwise). Never an `ops` note: production work runs on a computer, not in a coding job
+    /// (`ops_scope`).
     public var canSendToAssistant: Bool {
-        state == .open && !runsByItself && assistantJob == nil && repo?.contains("/") == true && scope != .ops
+        state == .open && !runsByItself && assistantJob == nil && codingSession == nil && repo?.contains("/") == true
+            && scope != .ops
     }
     public var dateMoment: LocalMoment? { date.flatMap { LocalMoment($0) } }
     /// The last part of `repo` (`acme/widgets` → `widgets`), the list's group.
@@ -223,12 +225,22 @@ public struct HandoffSessionStart: Codable, Hashable, Sendable {
     public var agent: String
     public var folder: String
     public var scope: HandoffScope
+    /// The user accepted that this agent may act without asking (`MachineAgent.actsUnasked`).
+    public var confirmUnasked: Bool?
 
-    public init(for computer: String, agent: String, folder: String, scope: HandoffScope = .read) {
+    public init(
+        for computer: String, agent: String, folder: String, scope: HandoffScope = .read, confirmUnasked: Bool? = nil
+    ) {
         self.for = computer
         self.agent = agent
         self.folder = folder
         self.scope = scope
+        self.confirmUnasked = confirmUnasked
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case `for`, agent, folder, scope
+        case confirmUnasked = "confirm_unasked"
     }
 }
 

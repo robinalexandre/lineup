@@ -5,6 +5,7 @@ import pytest
 
 from lineup_agent import hub_handoff_sessions
 from lineup_agent.automations import TargetRefused
+from lineup_agent.coding_agents import ACTS_UNASKED
 from lineup_agent.hub import HubError
 from lineup_agent.hub_handoff_sessions import SENTENCES, pick_branch, router, serve
 from lineup_agent.tools.assistant_reminders import parse
@@ -79,11 +80,14 @@ async def test_a_note_starts_a_session_with_the_agent_the_computer_has(hub, sess
     ("agent", "scope", "mode", "agent_mode"),
     [
         ("claude", "read", "plan", None),
-        ("codex", "edit", "default", None),
-        ("codex", "push", "default", None),
+        ("claude", "edit", "default", None),
+        ("claude", "push", "default", None),
+        ("codex", "read", "plan", None),
+        # Its default is a read-only sandbox: this one writes in the folder, and asks to push.
+        ("codex", "edit", "acceptEdits", None),
+        ("codex", "push", "acceptEdits", None),
         ("gemini", "read", "default", "plan"),
         ("gemini", "edit", "default", None),
-        ("cursor", "read", "default", None),
     ],
 )
 async def test_the_scope_never_gives_a_mode_that_acts_unasked(
@@ -103,13 +107,40 @@ async def test_the_scope_never_gives_a_mode_that_acts_unasked(
         {"id": "claude", "modes": []},
         {"id": "codex", "modes": []},
         {"id": "gemini", "modes": modes},
-        {"id": "cursor", "modes": []},
     ]
     answer = await begin(hub, {"agent": agent, "scope": scope})
     assert answer.status_code == 201, answer.text
     (started,) = sessions.started
     assert (started["agent"], started["mode"], started["agent_mode"]) == (agent, mode, agent_mode)
     assert started["text"].startswith(SENTENCES[scope])
+
+
+@pytest.mark.parametrize("agent", ACTS_UNASKED)
+async def test_an_agent_that_acts_unasked_never_reads_only_and_edits_once_accepted(
+    hub,  # noqa: F811
+    sessions,
+    agent,
+):
+    sessions.agents = [{"id": agent, "modes": []}]
+    # Whatever is accepted, nothing holds it to reading.
+    for body in ({}, {"scope": "read", "confirm_unasked": True}):
+        assert_error(await begin(hub, body), 422, "agent_unsupported", "agent")
+    for scope in ("edit", "push"):
+        for more in ({}, {"confirm_unasked": False}, {"confirm_unasked": "yes"}):
+            refused = await begin(hub, {"scope": scope, **more})
+            assert_error(refused, 422, "confirmation_needed", "confirm_unasked")
+    assert sessions.started == []
+    accepted = await begin(hub, {"scope": "edit", "confirm_unasked": True})
+    assert accepted.status_code == 201, accepted.text
+    (started,) = sessions.started
+    assert (started["agent"], started["mode"], started["agent_mode"]) == (agent, "default", None)
+
+
+async def test_an_agent_without_a_reported_read_only_mode_is_refused(hub, sessions):  # noqa: F811
+    sessions.agents = [{"id": "copilot", "modes": [{"id": "agent", "kind": "ask"}]}]
+    assert_error(await begin(hub), 422, "agent_unsupported", "agent")
+    assert_error(await begin(hub, {"agent": "gemini"}), 409, "agent_unavailable", "agent")
+    assert sessions.started == []
 
 
 def test_work_that_writes_gets_a_branch_of_its_own():

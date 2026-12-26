@@ -150,9 +150,15 @@ export function takesReply(handoff: Handoff): boolean {
   return handoff.state === 'open' && runsByItself(handoff) && (handoff.status === 'needs-you' || handoff.status === 'failed');
 }
 
-/** An open plain note with an `owner/name` repo, not sent yet (the server checks again). */
+/** An open plain note with an `owner/name` repo, that no job or coding session has (the server checks again). */
 export function canSendToAssistant(handoff: Handoff): boolean {
-  return handoff.state === 'open' && !runsByItself(handoff) && handoff.assistant_job === null && (handoff.repo ?? '').includes('/');
+  return (
+    handoff.state === 'open' &&
+    !runsByItself(handoff) &&
+    handoff.assistant_job === null &&
+    !handoff.coding_session &&
+    (handoff.repo ?? '').includes('/')
+  );
 }
 
 /** An open plain note with no `owner/name` repo: no job, but a request in the assistant's chat. */

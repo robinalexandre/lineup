@@ -275,6 +275,15 @@ class FakeSessions:
         self.states[command["id"]] = {"state": "queued", "session_id": session_id}
         return command
 
+    # The computer's agent when a target names none, and every existing session's.
+    agent = "claude"
+
+    async def default_agent(self, machine):
+        return self.agent
+
+    async def session_agent(self, session_id):
+        return self.agent
+
     async def outcome(self, command_id):
         return self.outcomes.get(command_id)
 

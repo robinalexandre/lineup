@@ -227,6 +227,13 @@ public struct MachineAgent: Codable, Hashable, Sendable, Identifiable {
         return acp.contains(agent)
     }
 
+    /// Whether `agent` may edit and run commands without asking, whatever the mode (the hub's
+    /// `ACTS_UNASKED`): OpenCode by default, Cursor CLI as unconfirmed.
+    public static func actsUnasked(_ agent: String) -> Bool { ["opencode", "cursor"].contains(agent) }
+
+    /// Whether Lineup can hold it to reading: plan mode, or a read-only mode of its own.
+    public var canReadOnly: Bool { !Self.isACP(id) || modes.contains { $0.kind == .plan } }
+
     /// Who speaks in a session: "Claude" for Claude Code, the agent's own name otherwise.
     public static func speaker(_ agent: String?) -> String {
         agent == nil || agent == claude ? "Claude" : name(of: agent)

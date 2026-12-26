@@ -47,6 +47,7 @@ from lineup_agent.hub import (
 from lineup_agent.hub_cache import HubCache, cache_of
 from lineup_agent.hub_notes import (
     ASSISTANT_JOB,
+    CODING_SESSION,
     JOB_WAITS,
     REPLY_LIMIT,
     REPO,
@@ -379,6 +380,12 @@ async def send_handoff_to_assistant(note_id: str, request: Request, me: AppDevic
                 )
             if known := _field(meta, ASSISTANT_JOB):
                 return 200, {"handoff": shape(as_cached(current)), "job": known, "started": False}
+            if _field(meta, CODING_SESSION):
+                raise HubError(
+                    409,
+                    "runs_by_itself",
+                    "A coding session already works on this handoff: it is not sent to a job.",
+                )
             if jobs is None:
                 raise HubError(503, "jobs_off", "Coding jobs are off on this server.")
             editable(current.text, "handoff")

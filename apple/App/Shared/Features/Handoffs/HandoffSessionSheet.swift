@@ -18,6 +18,8 @@ struct HandoffSessionSheet: View {
     @State private var pickedAgent = ""
     @State private var pickedFolder = ""
     @State private var scope = HandoffScope.read
+    /// The agent the user accepted to let act without asking: picking another asks again.
+    @State private var acceptedAgent = ""
     @State private var problem: String?
     @State private var isStarting = false
     /// One key per sheet, kept across a retry, so the hub starts one session.
@@ -39,8 +41,15 @@ struct HandoffSessionSheet: View {
         return folders.first { $0.lowercased() == name } ?? machine?.defaultRepo?.id ?? folders.first ?? ""
     }
 
+    private var actsUnasked: Bool { MachineAgent.actsUnasked(agent) }
+    private var lacksReadOnly: Bool {
+        scope == .read && machine?.startAgents(offered: true).first { $0.id == agent }?.canReadOnly == false
+    }
+    private var needsYes: Bool { scope != .read && actsUnasked }
+
     private var canStart: Bool {
         !isStarting && !store.isReadOnly && machine != nil && !agent.isEmpty && !folder.isEmpty && handoff?.canStartSession == true
+            && !lacksReadOnly && (!needsYes || acceptedAgent == agent)
     }
 
     var body: some View {
@@ -67,8 +76,19 @@ struct HandoffSessionSheet: View {
                     Picker(HandoffsCopy.string("handoffs.launch.scope"), selection: $scope) {
                         ForEach(Self.scopes, id: \.self) { Text(HandoffLaunchFields.title(of: $0)).tag($0) }
                     }
+                    if needsYes {
+                        Toggle(
+                            HandoffsCopy.string("handoffs.session.accept_unasked"),
+                            isOn: Binding(get: { acceptedAgent == agent }, set: { acceptedAgent = $0 ? agent : "" }))
+                    }
                 } footer: {
-                    Text(HandoffsCopy.string("handoffs.session.footnote"))
+                    VStack(alignment: .leading, spacing: Spacing.xs) {
+                        if actsUnasked {
+                            Text(HandoffsCopy.string("handoffs.session.acts_unasked \(MachineAgent.name(of: agent))"))
+                        }
+                        if lacksReadOnly { Text(HandoffsCopy.string("handoffs.session.not_read_only")) }
+                        Text(HandoffsCopy.string("handoffs.session.footnote"))
+                    }
                 }
             } else if remote.overview == nil, remote.overviewError == nil {
                 Section { ProgressView().frame(maxWidth: .infinity) }
@@ -112,7 +132,7 @@ struct HandoffSessionSheet: View {
         guard canStart, let machine else { return }
         isStarting = true
         problem = nil
-        let choice = HandoffSessionStart(for: machine.machine, agent: agent, folder: folder, scope: scope)
+        let choice = HandoffSessionStart(for: machine.machine, agent: agent, folder: folder, scope: scope, confirmUnasked: needsYes ? true : nil)
         Task {
             defer { isStarting = false }
             do throws(APIError) {
