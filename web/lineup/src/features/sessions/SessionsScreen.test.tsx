@@ -432,8 +432,8 @@ describe('Transcript', () => {
       'POST /hub/v1/handoffs/draft': { body: sessionFixtures.draft },
       'POST /hub/v1/handoffs': { status: 201, body: { handoff: { id: 'h1', title: 'x', space: 'pro' } } },
     });
-    await userEvent.click(await screen.findByRole('button', { name: 'Confier à Claude' }));
-    const dialog = screen.getByRole('dialog', { name: 'Confier à Claude' });
+    await userEvent.click(await screen.findByRole('button', { name: 'Confier à un agent' }));
+    const dialog = screen.getByRole('dialog', { name: 'Confier à un agent' });
     expect(await within(dialog).findByDisplayValue('Corriger shop-api #77')).toBeInTheDocument();
     const draft = calls.find((call) => call.path === '/hub/v1/handoffs/draft')!;
     expect(draft.body).toMatchObject({ about: { kind: 'session', id: SESSION_ID }, mode: 'continue', scope: 'read' });

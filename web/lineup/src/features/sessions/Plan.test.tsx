@@ -75,7 +75,7 @@ function open(detail: unknown) {
 describe('Claude’s plan on a session', () => {
   it('shows the progress, then the steps with their state', async () => {
     open({ ...sessionFixtures.session, plan: PLAN });
-    const strip = await screen.findByRole('region', { name: 'Plan de Claude' });
+    const strip = await screen.findByRole('region', { name: 'Plan de l’agent' });
     const head = within(strip).getByRole('button', { name: /Plan/ });
     expect(head).toHaveTextContent('1 sur 3 terminées · Running the tests');
     expect(head).toHaveAttribute('aria-expanded', 'false');
@@ -93,6 +93,6 @@ describe('Claude’s plan on a session', () => {
   it('shows nothing for a session without a plan or from an older hub', async () => {
     open(sessionFixtures.session);
     await screen.findByText('Ouverte sur mac');
-    expect(screen.queryByRole('region', { name: 'Plan de Claude' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Plan de l’agent' })).toBeNull();
   });
 });

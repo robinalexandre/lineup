@@ -111,6 +111,10 @@ describe('Connected tools', () => {
     await user.click(within(form).getByRole('button', { name: 'Create the token' }));
     const shown = await screen.findByTestId('tool-secret');
     expect(shown).toHaveTextContent(`claude mcp add --transport http lineup ${ENDPOINT} --header "Authorization: Bearer ${SECRET}"`);
+    await user.selectOptions(within(shown).getByRole('combobox', { name: /Your coding agent/ }), 'codex');
+    expect(shown).toHaveTextContent(`codex mcp add lineup --url ${ENDPOINT} --bearer-token-env-var LINEUP_TOKEN`);
+    expect(shown).toHaveTextContent(`LINEUP_TOKEN=${SECRET}`);
+    expect(shown).not.toHaveTextContent('claude mcp add');
     const made = calls.find((call) => call.method === 'POST' && call.path.endsWith('/mcp/tokens'));
     expect(made?.body).toEqual({ name: 'CLI', scopes: ['reminders'], expires_in_days: 30 });
     await user.click(within(shown).getByRole('button', { name: 'I copied the token' }));

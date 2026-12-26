@@ -117,7 +117,7 @@ describe('Pull requests', () => {
   it('says when no PR is followed', async () => {
     open('/pr', { [`GET ${API}/dev`]: { body: devFixtures.devEmpty } });
     expect(await screen.findByText('Aucune PR suivie.')).toBeInTheDocument();
-    expect(screen.getByText('Les PR ouvertes avec Claude Code apparaissent ici.')).toBeInTheDocument();
+    expect(screen.getByText('Les PR ouvertes avec un agent de code apparaissent ici.')).toBeInTheDocument();
   });
 
   it('shows the failure with Réessayer, then the list once it answers', async () => {
@@ -259,7 +259,7 @@ describe('PR detail', () => {
 
   it('offers to diagnose a failed CI from the state card', async () => {
     const { user } = open(`/pr/${PR}`);
-    const next = await within(detail()).findByRole('button', { name: 'Diagnostiquer avec Claude…' });
+    const next = await within(detail()).findByRole('button', { name: 'Diagnostiquer avec un agent…' });
     expect(next.closest('.dev-state')).not.toBeNull();
     await user.click(next);
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
@@ -489,7 +489,7 @@ describe('Keyboard', () => {
   });
 });
 
-describe('Confier à Claude', () => {
+describe('Confier à un agent', () => {
   it('drafts the note, then creates it and sends it to Sam', async () => {
     const draft = { ...devFixtures.handoffDraft, repo: 'acme/widgets', branch: 'fix/importer/paris-dates' };
     const { calls, user } = open(`/pr/${PR}`, {
@@ -499,8 +499,8 @@ describe('Confier à Claude', () => {
     });
     const bar = await within(detail()).findByRole('toolbar');
     await user.click(within(bar).getByRole('button', { name: 'Plus' }));
-    await user.click(screen.getByRole('menuitem', { name: 'Confier à Claude…' }));
-    const sheet = screen.getByRole('dialog', { name: 'Confier à Claude' });
+    await user.click(screen.getByRole('menuitem', { name: 'Confier à un agent…' }));
+    const sheet = screen.getByRole('dialog', { name: 'Confier à un agent' });
     expect(await within(sheet).findByDisplayValue('Corriger shop-api #77')).toBeInTheDocument();
     expect(calls.find((c) => c.path === `${API}/handoffs/draft`)!.body).toEqual({
       about: { kind: 'pr', id: PR },
@@ -527,8 +527,8 @@ describe('Confier à Claude', () => {
     });
     const bar = await within(detail()).findByRole('toolbar');
     await user.click(within(bar).getByRole('button', { name: 'Plus' }));
-    await user.click(screen.getByRole('menuitem', { name: 'Confier à Claude…' }));
-    const sheet = screen.getByRole('dialog', { name: 'Confier à Claude' });
+    await user.click(screen.getByRole('menuitem', { name: 'Confier à un agent…' }));
+    const sheet = screen.getByRole('dialog', { name: 'Confier à un agent' });
     await within(sheet).findByDisplayValue('Corriger shop-api #77');
     expect(within(sheet).queryByRole('radio', { name: 'Revue' })).toBeNull();
     await user.click(within(sheet).getByRole('radio', { name: 'Relire' }));
@@ -547,8 +547,8 @@ describe('Confier à Claude', () => {
     });
     const bar = await within(detail()).findByRole('toolbar');
     await user.click(within(bar).getByRole('button', { name: 'Plus' }));
-    await user.click(screen.getByRole('menuitem', { name: 'Confier à Claude…' }));
-    const sheet = screen.getByRole('dialog', { name: 'Confier à Claude' });
+    await user.click(screen.getByRole('menuitem', { name: 'Confier à un agent…' }));
+    const sheet = screen.getByRole('dialog', { name: 'Confier à un agent' });
     await within(sheet).findByDisplayValue('Corriger shop-api #77');
     expect(within(sheet).queryByRole('button', { name: 'Créer et envoyer à Sam' })).toBeNull();
     await user.click(within(sheet).getByRole('button', { name: 'Créer le handoff' }));
@@ -567,8 +567,8 @@ describe('Confier à Claude', () => {
     });
     const bar = await within(detail()).findByRole('toolbar');
     await user.click(within(bar).getByRole('button', { name: 'Plus' }));
-    await user.click(screen.getByRole('menuitem', { name: 'Confier à Claude…' }));
-    const sheet = screen.getByRole('dialog', { name: 'Confier à Claude' });
+    await user.click(screen.getByRole('menuitem', { name: 'Confier à un agent…' }));
+    const sheet = screen.getByRole('dialog', { name: 'Confier à un agent' });
     await within(sheet).findByDisplayValue('Corriger shop-api #77');
     await user.click(within(sheet).getByRole('button', { name: 'Créer et envoyer à Sam' }));
     await screen.findByText('Sam lance le job 3f2a');
@@ -584,8 +584,8 @@ describe('Confier à Claude', () => {
     });
     const bar = await within(detail()).findByRole('toolbar');
     await user.click(within(bar).getByRole('button', { name: 'Plus' }));
-    await user.click(screen.getByRole('menuitem', { name: 'Confier à Claude…' }));
-    const sheet = screen.getByRole('dialog', { name: 'Confier à Claude' });
+    await user.click(screen.getByRole('menuitem', { name: 'Confier à un agent…' }));
+    const sheet = screen.getByRole('dialog', { name: 'Confier à un agent' });
     await within(sheet).findByDisplayValue('Corriger shop-api #77');
     await user.click(within(sheet).getByRole('checkbox', { name: 'Lancer tout seul' }));
     await user.click(within(sheet).getByRole('button', { name: 'Créer le handoff' }));

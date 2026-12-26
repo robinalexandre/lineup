@@ -109,7 +109,7 @@ const fr = {
     copyResume: 'Copier la commande de reprise',
     copyResumeTitle: (command: string) => `Copier la commande de reprise${NNB}: ${command}`,
     resumeCopied: 'Commande de reprise copiée',
-    delegate: 'Confier à Claude',
+    delegate: 'Confier à un agent',
     handoff: 'Créer un handoff depuis cette session',
     openPr: (label: string) => `Ouvrir la PR ${label}`,
     copyMessage: 'Copier le message',
@@ -124,7 +124,6 @@ const fr = {
     loading: 'Chargement de la session',
     messages: 'Messages de la session',
     you: 'Toi',
-    claude: 'Claude',
     system: 'Système',
     brief: 'Consigne',
     originSdk: 'Script',
@@ -199,7 +198,7 @@ const fr = {
 
   plan: {
     title: 'Plan',
-    label: 'Plan de Claude',
+    label: 'Plan de l’agent',
     progress: (done: number, total: number) => `${done} sur ${total} ${pluralFr(total, 'terminée', 'terminées')}`,
     show: 'Voir les étapes',
     hide: 'Masquer les étapes',
@@ -232,7 +231,7 @@ const fr = {
   },
 
   delegate: {
-    title: 'Confier à Claude',
+    title: 'Confier à un agent',
     mode: 'Mode',
     modeContinue: 'Continuer',
     computer: 'Ordinateur',
@@ -373,7 +372,7 @@ const en: typeof fr = {
     copyResume: 'Copy the resume command',
     copyResumeTitle: (command: string) => `Copy the resume command: ${command}`,
     resumeCopied: 'Resume command copied',
-    delegate: 'Hand off to Claude',
+    delegate: 'Hand off to an agent',
     handoff: 'Create a handoff from this session',
     openPr: (label: string) => `Open PR ${label}`,
     copyMessage: 'Copy the message',
@@ -388,7 +387,6 @@ const en: typeof fr = {
     loading: 'Loading the session',
     messages: 'Session messages',
     you: 'You',
-    claude: 'Claude',
     system: 'System',
     brief: 'Brief',
     originSdk: 'Script',
@@ -463,7 +461,7 @@ const en: typeof fr = {
 
   plan: {
     title: 'Plan',
-    label: 'Claude’s plan',
+    label: 'The agent’s plan',
     progress: (done: number, total: number) => `${done} of ${total} done`,
     show: 'Show the steps',
     hide: 'Hide the steps',
@@ -496,7 +494,7 @@ const en: typeof fr = {
   },
 
   delegate: {
-    title: 'Hand off to Claude',
+    title: 'Hand off to an agent',
     mode: 'Mode',
     modeContinue: 'Continue',
     computer: 'Computer',
@@ -637,7 +635,7 @@ const es: typeof fr = {
     copyResume: 'Copiar el comando para reanudar',
     copyResumeTitle: (command: string) => `Copiar el comando para reanudar: ${command}`,
     resumeCopied: 'Comando para reanudar copiado',
-    delegate: 'Encargar a Claude',
+    delegate: 'Encargar a un agente',
     handoff: 'Crear un handoff desde esta sesión',
     openPr: (label: string) => `Abrir la PR ${label}`,
     copyMessage: 'Copiar el mensaje',
@@ -652,7 +650,6 @@ const es: typeof fr = {
     loading: 'Cargando la sesión',
     messages: 'Mensajes de la sesión',
     you: 'Tú',
-    claude: 'Claude',
     system: 'Sistema',
     brief: 'Consigna',
     originSdk: 'Script',
@@ -727,7 +724,7 @@ const es: typeof fr = {
 
   plan: {
     title: 'Plan',
-    label: 'Plan de Claude',
+    label: 'Plan del agente',
     progress: (done: number, total: number) => `${done} de ${total} ${total === 1 ? 'hecho' : 'hechos'}`,
     show: 'Ver los pasos',
     hide: 'Ocultar los pasos',
@@ -760,7 +757,7 @@ const es: typeof fr = {
   },
 
   delegate: {
-    title: 'Encargar a Claude',
+    title: 'Encargar a un agente',
     mode: 'Modo',
     modeContinue: 'Continuar',
     computer: 'Ordenador',
@@ -901,7 +898,7 @@ const zh: typeof fr = {
     copyResume: '复制恢复命令',
     copyResumeTitle: (command: string) => `复制恢复命令：${command}`,
     resumeCopied: '已复制恢复命令',
-    delegate: '交给 Claude',
+    delegate: '交给智能体',
     handoff: '从此会话创建交接',
     openPr: (label: string) => `打开 PR ${label}`,
     copyMessage: '复制消息',
@@ -916,7 +913,6 @@ const zh: typeof fr = {
     loading: '正在加载会话',
     messages: '会话消息',
     you: '你',
-    claude: 'Claude',
     system: '系统',
     brief: '指令',
     originSdk: '脚本',
@@ -991,7 +987,7 @@ const zh: typeof fr = {
 
   plan: {
     title: '计划',
-    label: 'Claude 的计划',
+    label: '智能体的计划',
     progress: (done: number, total: number) => `已完成 ${done}/${total}`,
     show: '查看步骤',
     hide: '隐藏步骤',
@@ -1024,7 +1020,7 @@ const zh: typeof fr = {
   },
 
   delegate: {
-    title: '交给 Claude',
+    title: '交给智能体',
     mode: '模式',
     modeContinue: '继续',
     computer: '电脑',

@@ -7,19 +7,22 @@
 
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useNavigate } from 'react-router';
 import { createHandoff, draftHandoff, type HandoffScope } from '../../api/handoffDraft';
 import { newIdempotencyKey } from '../../api/client';
 import { isHubError } from '../../api/errors';
 import { hub } from '../../api/hub';
 import type { SessionSummary } from '../../api/overview';
+import { paths } from '../../app/links';
 import { SkeletonRow } from '../../design/components';
+import { lists } from '../../shared/assistant';
 import { commonCopy, errorMessage } from '../../shared/copy';
 import { useToast } from '../../shared/toast';
+import { startCopy } from '../handoffs/startCopy';
+import { computerName, useHandoffComputers } from '../handoffs/useHandoffComputers';
 import { sessionsCopy } from './copy';
 import { Glyph } from './Glyph';
 import { copyText } from './queries';
-
-type Computer = 'mac' | 'windows';
 
 interface Form {
   title: string;
@@ -39,7 +42,10 @@ export function DelegateDialog({
 }) {
   const copy = sessionsCopy.delegate;
   const toast = useToast();
-  const [computer, setComputer] = useState<Computer>(session?.machine === 'mac' ? 'mac' : 'windows');
+  const navigate = useNavigate();
+  const { computers } = useHandoffComputers();
+  const [picked, setComputer] = useState('');
+  const computer = [picked, session?.machine].find((machine) => machine && computers.includes(machine)) ?? computers[computers.length - 1]!;
   const [scope, setScope] = useState<HandoffScope>('read');
   const [form, setForm] = useState<Form | null>(null);
   /** Text the person changed stays when the computer or the scope changes. */
@@ -89,8 +95,11 @@ export function DelegateDialog({
         },
         key,
       ),
-    onSuccess: () => {
-      toast.show({ text: copy.created });
+    onSuccess: ({ handoff }) => {
+      toast.show({
+        text: copy.created,
+        ...(lists('handoff_sessions') ? { action: { label: startCopy.action, onClick: () => void navigate(paths.handoff(handoff.id)) } } : {}),
+      });
       onClose();
     },
   });
@@ -186,10 +195,7 @@ export function DelegateDialog({
               <span className="field__label">{copy.mode}</span>
               <span className="t-body">{copy.modeContinue}</span>
             </div>
-            {choice(copy.computer, computer, [
-              ['mac', copy.mac],
-              ['windows', copy.pc],
-            ], (value) => {
+            {choice(copy.computer, computer, computers.map((machine) => [machine, computerName(machine)]), (value) => {
               setComputer(value);
               rechoose();
             })}

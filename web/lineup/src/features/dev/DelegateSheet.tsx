@@ -8,6 +8,7 @@
 
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState } from 'react';
+import { useNavigate } from 'react-router';
 import { newIdempotencyKey } from '../../api/client';
 import {
   createHandoff,
@@ -22,19 +23,21 @@ import {
 import { isHubError } from '../../api/errors';
 import { hub } from '../../api/hub';
 import type { Space } from '../../api/types';
+import { paths } from '../../app/links';
 import { EmptyState, SkeletonRow } from '../../design/components';
 import { PendingButton } from '../../design/PendingButton';
+import { lists } from '../../shared/assistant';
 import { commonCopy, errorMessage } from '../../shared/copy';
 import { useToast } from '../../shared/toast';
+import { startCopy } from '../handoffs/startCopy';
+import { computerName, useHandoffComputers } from '../handoffs/useHandoffComputers';
 import { ConfirmDialog, Modal } from './components';
 import { devCopy } from './copy';
 import { copyText, failureMessage } from './useDev';
 
-type Computer = 'mac' | 'windows';
-
 interface Choices {
   mode: DraftMode;
-  computer: Computer;
+  computer: string;
   scope: HandoffScope;
 }
 
@@ -122,13 +125,18 @@ export function DelegateSheet({
 }) {
   const toast = useToast();
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const offered = useHandoffComputers();
   const modes = MODES[about.kind];
   const [choices, setChoices] = useState<Choices>({
     mode: modes.includes(initialMode) ? initialMode : modes[0]!,
     computer: 'mac',
     scope: 'read',
   });
-  const [runsByItself, setRunsByItself] = useState(true);
+  const computer = offered.computers.includes(choices.computer) ? choices.computer : offered.computers[0]!;
+  const [wantsRun, setWantsRun] = useState(true);
+  const canRun = offered.runsByItself(computer);
+  const runsByItself = wantsRun && canRun;
   const [phase, setPhase] = useState<Phase>({ kind: 'loading' });
   const [form, setForm] = useState<Form>({ title: '', goal: '', where: '', next: '' });
   const [edited, setEdited] = useState(false);
@@ -147,7 +155,7 @@ export function DelegateSheet({
     const request: DraftRequest = {
       about: { kind: about.kind, id: about.id },
       mode: choices.mode,
-      for: choices.computer,
+      for: computer,
       scope: choices.scope,
     };
     draftHandoff(hub, request).then(
@@ -166,7 +174,7 @@ export function DelegateSheet({
     return () => {
       live = false;
     };
-  }, [about.kind, about.id, choices, attempt]);
+  }, [about.kind, about.id, choices.mode, choices.scope, computer, attempt]);
 
   const choose = (next: Partial<Choices>) => {
     const merged = { ...choices, ...next };
@@ -205,7 +213,7 @@ export function DelegateSheet({
           goal: form.goal,
           ...(form.where.trim() ? { where_it_stands: form.where } : {}),
           next_steps: form.next,
-          for: choices.computer,
+          for: computer,
           ...(space ? { space } : {}),
           scope: choices.scope,
           ...(draft.pr ? { pr: draft.pr } : {}),
@@ -218,7 +226,11 @@ export function DelegateSheet({
       void queryClient.invalidateQueries({ queryKey: ['overview'] });
       onClose();
       if (!sendingToAssistant) {
-        toast.show({ text: devCopy.toast.handoffCreated });
+        const startable = !runsByItself && lists('handoff_sessions');
+        toast.show({
+          text: devCopy.toast.handoffCreated,
+          ...(startable ? { action: { label: startCopy.action, onClick: () => void navigate(paths.handoff(handoff.id)) } } : {}),
+        });
         return;
       }
       try {
@@ -276,9 +288,9 @@ export function DelegateSheet({
           ) : null}
           <Segmented
             label={devCopy.delegate.computer}
-            value={choices.computer}
-            options={(['mac', 'windows'] as Computer[]).map((c) => ({ value: c, label: devCopy.delegate.computers[c] }))}
-            onChange={(computer) => choose({ computer })}
+            value={computer}
+            options={offered.computers.map((c) => ({ value: c, label: computerName(c) }))}
+            onChange={(picked) => choose({ computer: picked })}
           />
           <Segmented
             label={devCopy.delegate.scope}
@@ -286,10 +298,12 @@ export function DelegateSheet({
             options={scopesFor(choices.mode).map((s) => ({ value: s, label: devCopy.delegate.scopes[s] }))}
             onChange={(scope) => choose({ scope })}
           />
-          <label className="dev-choice">
-            <span className="dev-choice__label">{devCopy.delegate.run}</span>
-            <input type="checkbox" checked={runsByItself} onChange={(event) => setRunsByItself(event.target.checked)} />
-          </label>
+          {canRun ? (
+            <label className="dev-choice">
+              <span className="dev-choice__label">{devCopy.delegate.run}</span>
+              <input type="checkbox" checked={runsByItself} onChange={(event) => setWantsRun(event.target.checked)} />
+            </label>
+          ) : null}
           {choices.scope === 'review' ? <p className="field__help">{devCopy.delegate.reviewFootnote}</p> : null}
           {runsByItself ? <p className="field__help">{devCopy.delegate.runFootnote}</p> : null}
           <p className="field__help">{devCopy.delegate.sanitised}</p>

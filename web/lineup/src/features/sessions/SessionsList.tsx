@@ -596,9 +596,9 @@ export function ScopePickerRow({ scope, onChange }: { scope: SearchScope; onChan
 }
 
 /** One snippet under its session: "Toi · 14:02", then the text with the hit highlighted. */
-function HitRow({ hit, to }: { hit: SearchHit; to: string }) {
+function HitRow({ hit, to, agent }: { hit: SearchHit; to: string; agent?: string | null }) {
   const at = parseInstant(hit.ts);
-  const label = `${roleLabel(hit.role, hit.stream !== 'main')}${at ? ` · ${clock(at)}` : ''}`;
+  const label = `${roleLabel(hit.role, hit.stream !== 'main', agent)}${at ? ` · ${clock(at)}` : ''}`;
   return (
     <li className="hit-row">
       <Link to={to} className="hit-row__link" data-list-row title={sessionsCopy.search.hitHint}>
@@ -777,6 +777,7 @@ function SearchResult({
           <ul className="hit-rows">
             {result.hits.map((hit) => (
               <HitRow
+                agent={result.session.agent}
                 key={`${hit.stream}:${hit.index}`}
                 hit={hit}
                 to={transcriptPath(result.session.id, { message: hit.index, agent: hit.stream }, keep)}
