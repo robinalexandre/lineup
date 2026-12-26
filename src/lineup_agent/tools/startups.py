@@ -550,7 +550,13 @@ class WebRun:
         found = await self._web.search({"query": query}, _alone())
         self.checks += 1
         if isinstance(found, dict):
-            self._sure.update(_spelled(u) for u in found.get("sources") or [])
+            # One the query itself carried is the model's own.
+            asked = _letters(query)
+            self._sure.update(
+                _spelled(u)
+                for u in found.get("sources") or []
+                if _letters(_spelled(u).partition("://")[2]) not in asked
+            )
             self._learn_from(str(found.get("answer") or ""), query)
         return _as_text(found)
 
@@ -565,7 +571,10 @@ class WebRun:
         self.checks += 1
         self._hostile = self._hostile or ctx.hostile_read
         if isinstance(page, Attachment):
-            return await without_pdfs(await asyncio.to_thread(file_blocks, [page]))
+            blocks = await without_pdfs(await asyncio.to_thread(file_blocks, [page]))
+            if speaks_to_assistant([b["text"] for b in blocks if b["type"] == "text"]):
+                self._hostile = True
+            return blocks
         # What the page puts forward, by the reader's own rules: nothing when hostile.
         self._read.update(_spelled(u) for u in ctx.offered_urls)
         return _as_text(page)
@@ -575,7 +584,7 @@ class WebRun:
             return
         asked = [w for w in _words(query) if w not in self._name]
         for url in urls_in(answer):
-            letters = "".join(c for c in _plain(url) if c.isalnum())
+            letters = _letters(url)
             if not suspicious(url) and not any(w in letters for w in asked):
                 self._read.add(_spelled(url))
 
@@ -588,6 +597,10 @@ def _plain(text: str) -> str:
     """With neither accents, case nor percent-encoding."""
     plain = unicodedata.normalize("NFKD", unquote(text)).casefold()
     return "".join(c for c in plain if not unicodedata.combining(c))
+
+
+def _letters(text: str) -> str:
+    return "".join(c for c in _plain(text) if c.isalnum())
 
 
 def _words(text: str) -> list[str]:

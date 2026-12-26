@@ -46,7 +46,7 @@ _KEPT = 4
 # A failure is kept too: a file that takes a minute to fail would take it at every round.
 _read: OrderedDict[tuple[str, int], Pages | Unreadable] = OrderedDict()
 # The start of a ``file`` tag, whatever is slipped before its name.
-_FENCE = re.compile(r"<(?=[^\w<>]{0,16}file\b)", re.IGNORECASE)
+_FENCE = re.compile(r"<(?=[^\w<>]*file\b)", re.IGNORECASE)
 
 
 class Unreadable(Exception):
