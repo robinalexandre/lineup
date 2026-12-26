@@ -67,11 +67,12 @@ SEARCH_APIS = frozenset({"openai", "openrouter", "gemini", "mistral"})
 # Providers whose client sends a PDF to the model as a document; the OpenAI-compatible
 # client sends its text, and its scanned pages as pictures (pdf_reading.py).
 DOCUMENT_PROVIDERS = {ANTHROPIC}
-# On a block of an answer: what its provider wants back as it gave it, and which one it was
-# ({"at": its address, "call": {...}, "message": {...}}). Gemini 3 signs its tool calls
+# On a block of an answer: what its provider wants back as it gave it, and who it was
+# ({"at": its address, "model", "call": {...}, "message": {...}}). Gemini 3 signs its tool calls
 # (extra_content.google.thought_signature) and refuses the next request of the turn without
 # the signature; OpenRouter gives a message's reasoning_details for the same reason. Sent back
-# to that provider only: another one, picked in the middle of a conversation, never sees it.
+# to that provider's same model only: another one, picked in the middle of a conversation,
+# never sees it.
 VENDOR = "vendor"
 CALL_EXTRAS = ("extra_content",)
 MESSAGE_EXTRAS = ("extra_content", "reasoning_details")
@@ -163,7 +164,9 @@ class OpenAICompatibleClient:
         body: dict[str, Any] = {
             "model": kwargs["model"],
             self._limit_key: kwargs["max_tokens"],
-            "messages": to_chat_messages(kwargs.get("system"), messages, self._url),
+            "messages": to_chat_messages(
+                kwargs.get("system"), messages, self._url, kwargs["model"]
+            ),
         }
         if tools := kwargs.get("tools"):
             body["tools"] = [to_chat_tool(tool) for tool in tools]
@@ -190,7 +193,7 @@ class OpenAICompatibleClient:
             )
         try:
             choice = response.json()["choices"][0]
-            return from_chat_choice(choice, self._url)
+            return from_chat_choice(choice, self._url, kwargs["model"])
         except (ValueError, LookupError, TypeError, AttributeError) as exc:
             raise LLMError("The model server's answer isn't a chat completion.") from exc
 
@@ -261,7 +264,10 @@ def to_chat_tool(tool: dict[str, Any]) -> dict[str, Any]:
 
 
 def to_chat_messages(
-    system: str | list[dict[str, Any]] | None, messages: list[dict[str, Any]], at: str = ""
+    system: str | list[dict[str, Any]] | None,
+    messages: list[dict[str, Any]],
+    at: str = "",
+    model: str = "",
 ) -> list[dict[str, Any]]:
     """Messages format to Chat Completions: tool calls and results become their own shape.
 
@@ -269,8 +275,8 @@ def to_chat_messages(
     markers are dropped, an image becomes an ``image_url`` data URL (for models that see),
     and an image inside a tool result follows it in a user message, as a tool message only
     holds text. A PDF is text and pictures by now (pdf_reading.py); a document of another
-    kind becomes a note saying it can't be read. ``at``: the address the request goes to,
-    which gets back what it asked to (VENDOR).
+    kind becomes a note saying it can't be read. ``at`` and ``model``: where the request
+    goes, which gets back what it asked to (VENDOR).
     """
     out: list[dict[str, Any]] = []
     if system:
@@ -292,14 +298,14 @@ def to_chat_messages(
                         "name": block["name"],
                         "arguments": json.dumps(block.get("input") or {}, ensure_ascii=False),
                     },
-                    **_vendor(block, at, "call"),
+                    **_vendor(block, at, model, "call"),
                 }
                 for block in content
                 if block.get("type") == "tool_use"
             ]
             entry: dict[str, Any] = {"role": "assistant", "content": "\n".join(texts) or None}
             for block in content:
-                entry |= _vendor(block, at, "message")
+                entry |= _vendor(block, at, model, "message")
             if calls:
                 entry["tool_calls"] = calls
             out.append(entry)
@@ -330,9 +336,11 @@ def to_chat_messages(
     return out
 
 
-def _vendor(block: dict[str, Any], at: str, what: str) -> dict[str, Any]:
+def _vendor(block: dict[str, Any], at: str, model: str, what: str) -> dict[str, Any]:
     kept = block.get(VENDOR)
-    if not at or not isinstance(kept, dict) or kept.get("at") != at:
+    if not at or not isinstance(kept, dict):
+        return {}
+    if (kept.get("at"), kept.get("model", "")) != (at, model):
         return {}
     given = kept.get(what)
     return dict(given) if isinstance(given, dict) else {}
@@ -382,8 +390,8 @@ def _result_text(block: dict[str, Any]) -> str:
     return f"Error: {content}" if block.get("is_error") else content
 
 
-def from_chat_choice(choice: dict[str, Any], at: str = "") -> LLMResponse:
-    """``at``: the address that answered, noted with what it wants back (VENDOR)."""
+def from_chat_choice(choice: dict[str, Any], at: str = "", model: str = "") -> LLMResponse:
+    """``at`` and ``model``: who answered, noted with what it wants back (VENDOR)."""
     message = choice["message"]
     content: list[dict[str, Any]] = []
     if text := (message.get("content") or "").strip():
@@ -402,10 +410,11 @@ def from_chat_choice(choice: dict[str, Any], at: str = "") -> LLMResponse:
             "input": args if isinstance(args, dict) else {},
         }
         if extras := _given(call, CALL_EXTRAS):
-            block[VENDOR] = {"at": at, "call": extras}
+            block[VENDOR] = {"at": at, "model": model, "call": extras}
         content.append(block)
     if content and (extras := _given(message, MESSAGE_EXTRAS)):
-        content[0][VENDOR] = {"at": at, **content[0].get(VENDOR, {}), "message": extras}
+        kept = content[0].get(VENDOR, {})
+        content[0][VENDOR] = {"at": at, "model": model, **kept, "message": extras}
     if any(block["type"] == "tool_use" for block in content):
         # Some servers say "stop" even when the answer holds tool calls.
         return LLMResponse("tool_use", content)
