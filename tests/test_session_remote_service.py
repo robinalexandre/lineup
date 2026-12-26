@@ -228,10 +228,35 @@ def test_windows_prefers_pythonw_when_it_sits_beside_python(shell, files, monkey
 def test_windows_uninstall_ends_and_deletes_the_task(shell, files, monkeypatch):
     on(monkeypatch, "windows")
     assert sr.main(["service", "uninstall"], files) == 0
-    assert shell.lines() == [
+    assert [line for line in shell.lines() if not line.startswith("powershell")] == [
         "schtasks /End /TN Lineup session runner",
         "schtasks /Delete /TN Lineup session runner /F",
     ]
+
+
+def test_windows_uninstall_stops_only_the_runner_of_this_script(shell, files, monkeypatch, capsys):
+    on(monkeypatch, "windows")
+    startup_launcher().parent.mkdir(parents=True)
+    startup_launcher().write_text("old")
+    shell.answers["/Delete"] = shell.answers["/Query"] = (1, "ERROR")
+    script = Path(sr.__file__).resolve()
+    processes = [
+        f'11|"C:\\Py\\pythonw.exe" "-I" "{script}" "run"',
+        f"12|C:\\Py\\python.exe -I {script} service uninstall",
+        f"13|C:\\Py\\python.exe -I C:\\other{script} run",
+        "14|python manage.py run",
+        "15|",
+    ]
+    shell.answers["Get-CimInstance"] = (0, "\r\n".join(processes))
+    assert sr.main(["service", "uninstall"], files) == 0
+    assert [c for c in shell.calls if c[0] == "taskkill"] == [
+        ["taskkill", "/PID", "11", "/T", "/F"]
+    ]
+    assert "The running program was stopped." in capsys.readouterr().out
+    shell.answers["Get-CimInstance"] = (0, "")
+    startup_launcher().write_text("old")
+    assert sr.main(["service", "uninstall"], files) == 0
+    assert "No running program was found" in capsys.readouterr().out
 
 
 def test_windows_uninstall_of_nothing_says_so(shell, files, monkeypatch, capsys):

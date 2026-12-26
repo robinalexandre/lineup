@@ -234,6 +234,11 @@ def uninstall() -> int:
     the pairing left (tokens, settings, logs) stays in its folder, named at the end."""
     hooks = claude_dir() / "hooks"
     uploader, runner, statusline = (hooks / name for name in SCRIPTS)
+    if not any(script.is_file() for script in (uploader, runner, statusline)):
+        say(f"Nothing to take out: none of Lineup's scripts is in {hooks}.")
+        if upload_home().is_dir():
+            say(f"Its tokens, settings and logs are in {upload_home()}: delete it if you want.")
+        return 0
     asked = (
         (runner, ("service", "uninstall")),
         (runner, ("codex-hook", "uninstall", "--if-present")),

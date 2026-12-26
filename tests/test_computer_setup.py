@@ -410,6 +410,12 @@ def test_uninstall_takes_out_what_was_added_and_keeps_the_pairing(installer, cap
     assert str(installer.home) in capsys.readouterr().out
 
 
+def test_uninstall_of_nothing_says_so(installer, capsys):
+    assert installer.main(["--uninstall", "--url", URL]) == 0
+    out = capsys.readouterr().out
+    assert installer.calls == [] and "Nothing to take out" in out and "Done" not in out
+
+
 def test_run_again_it_pairs_nothing_twice_and_updates(installer):
     paired(installer, "token", "runner-token")
     installer.hub.claims["CODE"] = {"machine": "mac", "uploader_code": "UP", "runner_code": "RN"}

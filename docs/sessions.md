@@ -1038,7 +1038,10 @@ program kept running at login (the runner's, [Adding a computer](#adding-a-compu
 transcript's last lines say (a turn begun, an answer finished, an error, a stop) goes to the
 hub as the session's live state; what it gained is sent when a turn ends, and at most every 45
 seconds in between, with Codex's plan gauges. Nothing changed: nothing is read or sent. A script's
-run (`codex exec`) and sub-agents are no news. It does this on a computer that only sends its
+run (`codex exec`, `opencode run`) and sub-agents are no news, and the runs of the knowledge base
+curator (folders named `kb-curation-…`) are not sent at all; Gemini CLI and Copilot CLI do not
+write that a run was a script's (`-p`), so those count as yours. Only the transcripts of the last
+day are looked at each time, all of them every ten minutes. It does this on a computer that only sends its
 sessions too, and while the runner is `off`; `service uninstall` stops both.
 
 #### Driving them from the app

@@ -10922,7 +10922,8 @@ TERMINAL_LOST = 150.0  # the hub not answering
 TERMINAL_INPUT_WAIT = 20
 TERMINAL_READ = 4096
 TERMINAL_HOLD_MAX = 4096
-TERMINAL_LINE_MAX = 8192  # of the current line (or key block), to redact what comes next
+TERMINAL_LINE_MAX = 8192  # of the last lines, to redact what comes next
+KEY_OTHER_LINES = 5  # after a private key's header, these many lines with no base64: no key
 TERMINAL_FLUSH = 0.25
 TERMINAL_SEND = 32_000
 TERMINAL_OFF = "Terminals are off on this computer: run session_remote.py terminal on there."
@@ -10943,10 +10944,18 @@ _TERMINAL_TOKEN = (
     + r")|(?<![0-9])[0-9]{8,10}:)"
 )
 # What may be opening a secret at the end of the last word: such a token, a `NAME=`, a URL's
-# user part, an XML element, a long run with a digit in it.
+# user part, an XML element, a `user:password` (no port, no time), a long run with a digit in
+# it. One with separators must also mix capitals and small letters and not start as a path or
+# a flag does, or every folder typed would wait.
+_TERMINAL_MIXED = (
+    r"(?<![A-Za-z0-9_+/=.~\-])(?=[^0-9]*[0-9])(?=(?:[^A-Z]*[A-Z]){3})(?=[^a-z]*[a-z])"
+    r"(?=[A-Za-z0-9])[A-Za-z0-9_+/=.\-]"
+)
 _TERMINAL_OPEN = re.compile(
     _TERMINAL_TOKEN + r"|[A-Za-z_][A-Za-z0-9_.\-]*[\"']?=|://[^/\s@]*$|<[^<>\s]+>[^<\s]*$"
+    r"|(?:^|(?<=[\"']))[A-Za-z0-9_.+\-]+:(?=[^0-9/:\s]|[0-9]+[^0-9:\s])[^/:\s]*$"
     r"|(?=[A-Za-z_]*[0-9])[A-Za-z0-9_+\-]{12,}$"
+    rf"|{_TERMINAL_MIXED}{{16,}}$"
 )
 # What is most likely an unfinished one: a token with some of its body, a URL's password (no
 # port), a long run that is no hexadecimal digest.
@@ -10955,15 +10964,25 @@ _TERMINAL_UNFINISHED = re.compile(
     r"|(?P<url>://[^/\s@:]*:)(?![0-9]{1,5}$)[^/\s@]+$|(?P<user>://)(?=[A-Za-z]*[0-9])[A-Za-z0-9]{12,}$"
     r"|(?P<run>(?<![A-Za-z0-9_+]))(?=[A-Za-z0-9_+]*[0-9])(?=[A-Za-z0-9_+]*[G-Zg-z])"
     r"[A-Za-z0-9_+]{20,}$"
+    rf"|(?P<mixed>){_TERMINAL_MIXED}{{20,}}$"
 )
-_TERMINAL_BLOCK = re.compile(r"-----BEGIN|Private-Lines:")
-_TERMINAL_BLOCK_END = re.compile(r"-----END|Private-MAC")
+# A private key: the shared redaction's own header and END lines, and what one of its lines
+# holds. Broad on purpose: a long path after a header counts too, and is not shown.
+_KEY_HEAD = re.compile(rf"{su._PEM_BEGIN}|Private-Lines:[ \t]*[0-9]+")
+_KEY_END = re.compile(rf"{su._PEM_END_LINE}|Private-MAC:[^\n]*\n")
+_KEY_RUN = re.compile(r"[A-Za-z0-9+/=]{16,}")
+_KEY_SHORT = re.compile(r"[A-Za-z0-9+/=]{12,}")
+_ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?")
 
 
-def _terminal_block(text: str) -> int:
-    """Where a private key still being printed starts in ``text``, else -1."""
-    opened = [found.start() for found in _TERMINAL_BLOCK.finditer(text)]
-    return -1 if not opened or _TERMINAL_BLOCK_END.search(text, opened[-1]) else opened[-1]
+def _holds_key(text: str) -> bool:
+    return _KEY_RUN.search(_ANSI.sub("", text)) is not None
+
+
+def _open_key(text: str) -> re.Match[str] | None:
+    """The last private key header of ``text``, when no END follows it."""
+    found = list(_KEY_HEAD.finditer(text))
+    return None if not found or _KEY_END.search(text, found[-1].end()) else found[-1]
 
 
 class TerminalStream:
@@ -10971,7 +10990,8 @@ class TerminalStream:
     redacted with the lines it goes on, so a secret is masked wherever a read cut it. A last
     word that may be opening a secret waits for the next chunk, a quarter of a second at most;
     anything else goes at once. What still looks like an unfinished secret then goes masked,
-    and is written out if the end of the word shows it is none."""
+    and is written out if the end of the word shows it is none. Inside a private key nothing
+    goes until its end, or a line no key holds."""
 
     def __init__(self) -> None:
         self.decoder = codecs.getincrementaldecoder("utf-8")("replace")
@@ -10979,15 +10999,65 @@ class TerminalStream:
         self.held_at = 0.0
         self.line = ""  # what was released of the current line, as the shell printed it
         self.shown = ""  # the same, redacted
+        # Inside a private key: its header, the line being read (its end, when it is long),
+        # whether that one already showed a run of base64, and the lines that may be no key's.
+        self.header = self.key = self.aside = ""
+        self.key_seen = False
 
     def feed(self, raw: bytes, now: float) -> str:
-        whole = self.line + self.held + self.decoder.decode(raw)
+        said, text = [], self.decoder.decode(raw)
+        while text:
+            if self.header:
+                shown, text = self._in_key(text, now)
+                said.append(shown)
+                continue
+            whole = self.line + self.held + text
+            head = _open_key(whole)
+            fresh = head is not None and head.end() > len(self.line)
+            if head is None or not (fresh or _holds_key(whole[head.end() :])):
+                said.append(self._judge(whole, now))
+                break
+            cut = max(head.end(), len(self.line))
+            said.append(self._release(whole[:cut]))
+            self.header, text = head.group(), whole[cut:]
+            self.key = self.aside = self.held = ""
+            self.key_seen = False
+        return "".join(said)
+
+    def _in_key(self, text: str, now: float) -> tuple[str, str]:
+        """``text`` after a private key's header: what is said of it, and what is left once the
+        key ended. A line with a run of base64 is dropped, whatever its shape. The others wait
+        ``aside``, dropped with the next such line or the END one; a few in a row mean that no
+        key follows, and go through the redaction with the header before them."""
+        text = self.key + text
+        while True:
+            end = _KEY_END.search(text)
+            if end:
+                self.header = self.line = self.shown = ""
+                return "", text[end.end() :]
+            line, broken, after = text.partition("\n")
+            if not broken:
+                self.key_seen = self.key_seen or _holds_key(line)
+                self.key, self.held_at = line[-TERMINAL_HOLD_MAX:], now
+                return "", ""
+            if self.key_seen or _holds_key(line):
+                self.aside, self.key_seen = "\r\n", False
+            else:
+                self.aside += f"{line}\n"
+            text = after
+            if self.aside.count("\n") > KEY_OTHER_LINES:
+                return self._leave_key(""), text
+
+    def _leave_key(self, tail: str) -> str:
+        whole = self.header + self.aside + tail
+        self.line, self.shown = self.header, self._safe(self.header)
+        self.header = ""
+        return self._release(whole)
+
+    def _judge(self, whole: str, now: float) -> str:
         word = max(whole.rfind(blank) for blank in " \t\r\n") + 1
         opening = _TERMINAL_OPEN.search(whole[word:])
-        cut = word + opening.start() if opening else len(whole)
-        if _terminal_block(whole) >= 0:
-            cut = min(cut, whole.rfind("\n") + 1)
-        cut = max(cut, len(self.line))
+        cut = max(word + opening.start(), len(self.line)) if opening else len(whole)
         if len(whole) - cut > TERMINAL_HOLD_MAX:
             cut = len(whole)
         if not self.held:
@@ -10996,6 +11066,15 @@ class TerminalStream:
         return self._release(whole[:cut])
 
     def flush(self, now: float, force: bool = False) -> str:
+        if self.header:
+            # A line that stops on a space is a prompt (the key was cut before its end, or only
+            # named), but after a quote or in what may be the END line.
+            shown = _ANSI.sub("", self.key)
+            prompt = re.fullmatch(r"(?!.*---).*[^\s\"'] ", shown) and not self.key_seen
+            waited = force or now - self.held_at >= TERMINAL_FLUSH
+            if not prompt or not waited or _KEY_SHORT.search(_ANSI.sub("", self.aside)):
+                return ""
+            return self._leave_key(self.key)
         if not self.held or not (force or now - self.held_at >= TERMINAL_FLUSH):
             return ""
         whole, self.held = self.line + self.held, ""
@@ -11008,11 +11087,8 @@ class TerminalStream:
         safe = self._safe(whole)
         new = safe[len(os.path.commonprefix([self.shown, safe])) :]
         self.line, self.shown = whole, safe
-        # This line and the two before (a name there, its value here), or the open key block.
+        # This line and the two before: a name there, its value here.
         start = len(whole) - len("\n".join(whole.split("\n")[-3:]))
-        block = _terminal_block(whole)
-        if block >= 0:
-            start = min(start, block)
         start = max(start, len(whole) - TERMINAL_LINE_MAX)
         if start:
             self.line = whole[start:]
@@ -11022,9 +11098,6 @@ class TerminalStream:
     @staticmethod
     def _safe(text: str) -> str:
         safe = su.redact(text)
-        last = safe.rfind("\n") + 1
-        if _terminal_block(text) >= 0 and last and last < len(safe):
-            return safe if safe.endswith(su.MASK) else safe[:last] + su.MASK
         found = _TERMINAL_UNFINISHED.search(safe, max(safe.rfind(b) for b in " \t\r\n") + 1)
         if not found or su.MASK in found.group():
             return safe
@@ -14925,7 +14998,7 @@ SERVICE_DIRS = (
     "/sbin",
 )
 STARTUP_FILE = "Lineup session runner.cmd"
-STARTUP_STOP_HINT = "A runner it already started keeps running until 'off' or the next logoff."
+STARTUP_STOP_HINT = "No running program was found: one started another way runs until you log off."
 SERVICE_TIMEOUT = 30
 LINGER_HINT = (
     "On a server nobody logs in to, run 'loginctl enable-linger' once so it starts at boot."
@@ -15043,8 +15116,26 @@ def service_spawn(argv: list[str]) -> None:
     )
 
 
+def stop_windows_runner() -> int:
+    """Ends the runners started from this very script (the Startup launcher's: no task to end),
+    told by their whole command line; how many there were."""
+    asked = (
+        "Get-CimInstance Win32_Process -Filter \"Name LIKE 'python%'\" | "
+        'ForEach-Object { "$($_.ProcessId)|$($_.CommandLine)" }'
+    )
+    _, out = service_exec(["powershell", "-NoProfile", "-NonInteractive", "-Command", asked])
+    ours = " " + " ".join(" ".join(service_command("windows")[1:]).split()).lower()
+    stopped = 0
+    for line in out.splitlines():
+        pid, _, command = line.partition("|")
+        if pid.isdigit() and " ".join(command.replace('"', "").split()).lower().endswith(ours):
+            stopped += service_exec(["taskkill", "/PID", pid, "/T", "/F"])[0] == 0
+    return stopped
+
+
 def _service_install_startup(command: list[str], refused: str) -> int:
     launcher = service_startup_file()
+    stop_windows_runner()
     try:
         launcher.parent.mkdir(parents=True, exist_ok=True)
         launcher.write_bytes(service_startup_script(command).encode("utf-8"))
@@ -15207,6 +15298,7 @@ def service_uninstall(platform: str) -> int:
         service_exec(["systemctl", "--user", "disable", "--now", SERVICE_UNIT])
     elif platform == "windows":
         service_exec(["schtasks", "/End", "/TN", SERVICE_TASK])
+        stopped = stop_windows_runner()
         launcher = service_startup_file()
         had_launcher = launcher.is_file()
         try:
@@ -15215,11 +15307,15 @@ def service_uninstall(platform: str) -> int:
             return _service_failed("Removing the Startup launcher", str(error))
         code, out = service_exec(["schtasks", "/Delete", "/TN", SERVICE_TASK, "/F"])
         if code != 0 and not _task_installed():
-            if not had_launcher:
-                print("No service installed.")
-                return 0
-            print("Service removed: the Startup launcher.")
-            print(STARTUP_STOP_HINT)
+            print(
+                "Service removed: the Startup launcher."
+                if had_launcher
+                else "No service installed."
+            )
+            if stopped:
+                print("The running program was stopped.")
+            elif had_launcher:
+                print(STARTUP_STOP_HINT)
             return 0
         if code != 0:
             return _service_failed("schtasks /Delete", out)

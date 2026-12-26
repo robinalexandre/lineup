@@ -600,6 +600,174 @@ def test_a_thread_just_started_waits_for_the_id_the_hub_gave_it(homes):
     assert [s.session_id for s in su.discover_codex(homes)] == [HUB_ID]
 
 
+def test_between_two_full_looks_only_what_is_recent_is_listed(homes, hub, monkeypatch):
+    now = time.time()
+    old = homes.codex / "sessions/2025/01/02" / f"rollout-2025-01-02T00-18-00-{HUB_ID}.jsonl"
+    rollout(homes, "task_started")
+    write_lines(old, [{"type": "session_meta", "payload": {"id": HUB_ID, "cwd": "/w/x"}}])
+    os.utime(old, (now - 9e6, now - 9e6))
+    opencode_db(homes)
+    cursor_session(homes)
+    asked: list[Any] = []
+    codex, others = su.discover_codex, su.discover_acp_agents
+    monkeypatch.setattr(su, "discover_codex", lambda p, d=None: asked.append(d) or codex(p, d))
+    monkeypatch.setattr(su, "discover_acp_agents", lambda *a: asked.append("others") or others(*a))
+    # The folders just made count as changing for a minute.
+    now += 90
+    watch, _ = watcher(homes)
+    watch.send = lambda: None
+    watch.look(now)
+    assert asked == [None, "others"] and f"codex/{old.parts[-4]}" not in asked
+    asked.clear()
+    stats = []
+    signature = su.Source.signature
+    monkeypatch.setattr(
+        su.Source, "signature", lambda self: stats.append(self.key) or signature(self)
+    )
+    watch.look(now + 15)
+    assert [d for d in asked if d != "others"] == [asked[0]] and len(asked[0]) == 3
+    assert "others" not in asked and not any("2025/01/02" in key for key in stats)
+    # A session added to the database is seen by its time, a transcript by its own.
+    opencode_db(homes, native="ses_another")
+    cursor_session(homes, lines=[CURSOR[1]], mode="a")
+    watch.look(now + 30)
+    assert "others" in asked and "opencode/ses_another" in watch.sources
+    # Nothing is lost: the old thread taken up again is seen by the next full look.
+    os.utime(old, (now, now))
+    watch.look(now + 45)
+    assert not any("2025/01/02" in key for key in stats)
+    watch.look(now + su.WATCH_FULL + 1)
+    assert any("2025/01/02" in key for key in stats)
+
+
+def test_a_cursor_transcript_that_goes_on_is_seen_without_listing_it_again(homes, hub):
+    path = cursor_session(homes)
+    now = time.time() + 90
+    watch, _ = watcher(homes)
+    watch.look(now)
+    before = watch.sources["cursor/" + path.relative_to(homes.cursor / "projects").as_posix()]
+    write_lines(path, [CURSOR[1]], mode="a")
+    os.utime(path, (now + 10, now + 10))
+    watch.look(now + 15)
+    assert before.stamp == path.stat().st_mtime and states(hub)[-1] == (CURSOR_ID, "working")
+
+
+def test_the_end_of_a_turn_the_hub_did_not_hear_is_said_again(homes, hub):
+    rollout(homes, "task_started")
+    watch, _ = watcher(homes)
+    now = time.time()
+    watch.look(now)
+    rollout(homes, "task_complete", mode="a")
+    hub.failures = [(503, {"code": "down"})] * 20
+    watch.look(now + 15)
+    assert states(hub) == [(THREAD, "working")]
+    hub.failures = []
+    state = su.load_state(homes)
+    state.pop("retry_at", None)
+    su.write_json(homes.state, state)
+    # Long after: it still counts, and once.
+    watch.look(now + 900)
+    assert states(hub)[-1] == (THREAD, "done")
+    watch.look(now + 915)
+    assert len(states(hub)) == 2
+
+
+def test_a_database_not_read_for_a_while_keeps_what_was_sent(homes, hub):
+    path = opencode_db(homes)
+    su.upload(homes, budget=10)
+    record = su.load_state(homes)["streams"][f"opencode/{NATIVE}"]
+    good = path.read_bytes()
+    path.write_bytes(b"not a database, made up" * 40)
+    for _ in range(3):
+        su.upload(homes, budget=10)
+    assert su.load_state(homes)["streams"][f"opencode/{NATIVE}"] == record
+    assert homes.log.read_text().count("opencode: its sessions were not read") == 1
+    path.write_bytes(good)
+    su.upload(homes, budget=10)
+    assert len(hub.ingests()) == 1 and su.load_state(homes)["unread"] == {}
+
+
+def test_a_driven_session_is_not_sent_again_while_the_database_does_not_read(homes, hub):
+    opencode_db(homes)
+    drove(homes, "opencode", NATIVE)
+    own_transcript(homes)
+    su.upload(homes, budget=10)
+    (homes.opencode / "opencode.db").write_bytes(b"not a database, made up" * 40)
+    su.upload(homes, budget=10)
+    assert len(hub.ingests()) == 1
+
+
+def test_only_what_is_used_of_a_part_is_kept(homes, monkeypatch):
+    output = {"type": "tool", "tool": "bash", "callID": "c", "state": {"output": "x" * 10**6}}
+    assert len(json.dumps(su._opencode_part(output))) < 200
+    assert su._opencode_part({"type": "reasoning", "text": "PRIVATE"}) is None
+    attached = {"type": "text", "synthetic": True, "text": "x" * 10**6}
+    assert su._opencode_part(attached) == {"type": "text", "synthetic": True, "text": ""}
+    assert su._opencode_message({"role": "user", "summary": {"diffs": "x"}}) == {"role": "user"}
+    opencode_db(homes)
+    monkeypatch.setattr(su, "MAX_TRANSCRIPT_BYTES", 300)
+    with pytest.raises(ValueError, match="too large"):
+        su.discover_opencode(homes)[0].content()
+
+
+# --- Runs nobody started by hand ----------------------------------------------------------------
+
+
+def test_the_curator_s_runs_are_left_out_of_every_agent(homes, hub, tmp_path):
+    folder = tmp_path / "kb-curation-x1"
+    path = rollout(homes)
+    meta = {"id": THREAD, "cwd": str(folder), "source": "cli"}
+    typed = {"type": "user_message", "message": "Curate"}
+    write_lines(
+        path,
+        [{"type": "session_meta", "payload": meta}, {"type": "event_msg", "payload": typed}],
+    )
+    chats = homes.gemini / "tmp" / "x1" / "chats"
+    lines = [
+        {"sessionId": HUB_ID, "projectHash": "h", "kind": "main"},
+        {"id": "u", "type": "user", "content": "Curate"},
+    ]
+    write_lines(chats / "session-1.jsonl", lines)
+    (chats.parent / ".project_root").write_text(str(folder))
+    lines = [copilot("session.start", context={"cwd": str(folder)})]
+    lines.append(copilot("user.message", content="Curate"))
+    write_lines(homes.copilot / "session-state" / CURSOR_ID / "events.jsonl", lines)
+    cursor_session(homes, "private-tmp-kb-curation-x1", native=THREAD[:-1] + "c")
+    projects = homes.claude / "projects"
+    prompt = {"type": "user", "message": {"role": "user", "content": "Curate"}}
+    for name, cwd in (("-t-kb-curation-x1", folder), ("-w-my-kb-curation-app", "/w/my-kb")):
+        session = f"0199a1b2-c3d4-4e5f-8a9b-{len(name):012x}"
+        entry = {**prompt, "uuid": session, "cwd": str(cwd), "sessionId": session}
+        entry["timestamp"] = "2026-12-26T00:18:45.285Z"
+        write_lines(projects / name / f"{session}.jsonl", [entry])
+    watch, sends = watcher(homes)
+    watch.look()
+    assert states(hub) == []
+    sent = [r["body"]["session"].get("cwd") for r in hub.ingests()]
+    assert sent == ["/w/my-kb"], "a project of the user's own with those words stays"
+    assert not watch.waiting and len(su.load_state(homes)["left_out"]) == 5
+    assert su.status(homes)["waiting"] == 0
+
+
+def test_a_scripted_opencode_run_is_a_script_s_unless_the_app_started_it(homes, hub):
+    path = opencode_db(homes)
+    rules = [
+        {"permission": name, "pattern": "*", "action": "deny"}
+        for name in ("question", "plan_enter", "plan_exit")
+    ]
+    db = sqlite3.connect(path)
+    db.execute("ALTER TABLE session ADD COLUMN permission text")
+    db.execute("UPDATE session SET permission = ?", (json.dumps(rules),))
+    db.commit()
+    db.close()
+    (source,) = su.discover_opencode(homes)
+    assert source.facts["entrypoint"] == "opencode-run" and su._scripted(source)
+    drove(homes, "opencode", NATIVE)
+    (source,) = su.discover_opencode(homes)
+    assert source.facts["entrypoint"] == "cli" and not su._scripted(source)
+    assert not su._headless(rules[:1]) and not su._headless(None)
+
+
 def test_not_paired_the_look_reads_nothing(paths, monkeypatch):
     monkeypatch.setattr(su, "discover_codex", lambda paths: pytest.fail("read"))
     su.AgentWatch(paths, lambda: pytest.fail("sent")).look()
