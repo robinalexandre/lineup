@@ -124,11 +124,22 @@ struct KnowledgeScreen: View {
 
     // MARK: States
 
+    /// No fiche yet, and where the coding sessions' notes stand: how the first ones come.
+    private var empty: some View {
+        VStack(spacing: 0) {
+            EmptyState(KnowledgeCopy.key("knowledge.state.empty"), symbol: KnowledgeSymbols.section, placement: .center)
+            if store.sessionNotes != nil {
+                Form { KnowledgeSessionNotes() }
+                    .formStyle(.grouped)
+            }
+        }
+    }
+
     @ViewBuilder
     private var content: some View {
         if let graph = store.graph {
             if graph.isEmpty {
-                chrome(EmptyState(KnowledgeCopy.key("knowledge.state.empty"), symbol: KnowledgeSymbols.section, placement: .center))
+                chrome(empty)
             } else {
                 layout(graph)
             }
@@ -605,6 +616,7 @@ struct KnowledgeScreen: View {
         let launch = KnowledgeLaunch.current
         if let view = launch.view { store.viewMode = view }
         await store.refresh()
+        if app.capabilities.offers(HubFeature.sessionNotes) { Task { await store.loadSessionNotes() } }
         if let id = launch.select {
             store.select(id)
             if let value = launch.detent { detent = value }
@@ -658,6 +670,7 @@ struct KnowledgeTrailing: View {
         } else {
             List {
                 KnowledgeGroupsPanel(graph: graph, showsSummary: true)
+                KnowledgeSessionNotes()
             }
             #if os(iOS)
             .listStyle(.insetGrouped)

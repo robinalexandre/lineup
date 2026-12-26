@@ -136,7 +136,7 @@ GROUPS: tuple[Group, ...] = (
                     "Tus notas (base de conocimiento)",
                     "你的笔记（知识库）",
                 ),
-                hub=("kb", "kb_pictures"),
+                hub=("kb", "kb_pictures", "kb_session_notes"),
                 compose="kb",
                 default=True,
                 wizard="knowledge",

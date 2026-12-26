@@ -32,6 +32,7 @@ import { NoteCard, type Trail } from './NoteCard';
 import { NoteList } from './NoteList';
 import { Segmented } from './parts';
 import { SearchResults } from './SearchResults';
+import { SessionNotesPanel } from './SessionNotes';
 import './knowledge.css';
 
 const SEARCH_DELAY_MS = 250;
@@ -85,6 +86,7 @@ export function KnowledgeScreen() {
       <div className="knowledge knowledge--state">
         <h1 className="visually-hidden">{knowledgeCopy.title}</h1>
         <EmptyState>{knowledgeCopy.state.empty}</EmptyState>
+        <SessionNotesPanel />
       </div>
     );
   }
@@ -377,6 +379,7 @@ function KnowledgeView({ graph, response, refetch }: { graph: KnowledgeGraph; re
               <>
                 <FiltersPanel />
                 <GroupsPanel />
+                <SessionNotesPanel />
               </>
             )}
           </div>

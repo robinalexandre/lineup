@@ -171,6 +171,44 @@ export interface SearchParams {
   limit?: number;
 }
 
+export type NotesChoice = 'auto' | 'server' | 'computer';
+
+/** A computer that sends its coding sessions, and who writes the notes they teach (§14.8). */
+export interface NotesComputer {
+  machine: string;
+  writer: 'server' | 'computer';
+  choice: NotesChoice;
+}
+
+/** The server's own notes from the coding sessions, and where they stand. */
+export interface SessionNotes {
+  state: 'on' | 'off' | 'no_sessions' | 'not_ready' | string;
+  at: string;
+  last_day: LocalDay | null;
+  error: string | null;
+  days: { day: LocalDay; sessions: number; created: number; completed: number }[];
+  professional: { include: boolean; left_out: number };
+  computers: NotesComputer[];
+}
+
+export const sessionNotesKey = ['kb', 'session-notes'] as const;
+
+export function sessionNotesQuery(client: HubClient) {
+  return queryOptions({
+    queryKey: sessionNotesKey,
+    queryFn: () => client.request<SessionNotes>('/kb/session-notes'),
+    staleTime: 60_000,
+    retry: false,
+  });
+}
+
+export function chooseSessionNotes(
+  client: HubClient,
+  body: { computers?: Record<string, NotesChoice>; professional?: boolean },
+): Promise<SessionNotes> {
+  return client.request<SessionNotes>('/kb/session-notes', { method: 'PUT', body });
+}
+
 /** Never cached by the app (§14.5). */
 export function searchKnowledge(client: HubClient, params: SearchParams, signal?: AbortSignal): Promise<KBSearchResults> {
   return client.request<KBSearchResults>('/kb/search', {

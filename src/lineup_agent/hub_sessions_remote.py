@@ -95,6 +95,7 @@ from lineup_agent.hub_sessions import (
     SessionStore,
     clean_line,
     clean_text,
+    prompt_digest,
     session_store,
     shown_plan,
     source_title,
@@ -205,6 +206,7 @@ MAX_OPTIONS = 10
 
 _SESSION = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 _COMMAND_ID = re.compile(r"rc_[0-9a-f]{16}")
+QUOTES = re.compile(r"^\s*(?:>|```|~~~)", re.M)
 _PROMPT_ID = re.compile(r"rp_[0-9a-f]{16}")
 _RUN_ID = re.compile(r"[A-Za-z0-9-]{8,64}")
 REPO_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}")
@@ -2132,6 +2134,21 @@ class RemoteQueue:
             )
         return self._command_json(self._command(command_id))
 
+    def reads_as_typed(self, text: str) -> bool:
+        """A message that quotes something (a drafted one with a log, a comment, a transcript)
+        is not the user's word alone."""
+        return not QUOTES.search(text) and self.offered_title(text) is None
+
+    def note_typed(self, command_id: str, text: str) -> None:
+        """Only the app's own routes say it: a message is the user's word when they typed it."""
+        if not self.reads_as_typed(text):
+            return
+        self._locked(
+            lambda: self.store.db.execute(
+                "UPDATE remote_commands SET typed = 1 WHERE id = ?", (command_id,)
+            )
+        )
+
     def _command(self, command_id: str) -> Any:
         return self.store.db.execute(
             "SELECT * FROM remote_commands WHERE id = ?", (command_id,)
@@ -2634,8 +2651,16 @@ class RemoteQueue:
             self.store.db.execute(
                 "UPDATE remote_commands SET state = 'running', run_id = ?, started_at = ?, "
                 "seen_at = ?, held = NULL, attempts = attempts + 1, "
-                "message_uuid = COALESCE(message_uuid, ?) WHERE id = ? AND state = 'queued'",
-                (run_id, stamp, stamp, _session_uuid(), command_id),
+                "message_uuid = COALESCE(message_uuid, ?), text_digest = ? "
+                "WHERE id = ? AND state = 'queued'",
+                (
+                    run_id,
+                    stamp,
+                    stamp,
+                    _session_uuid(),
+                    prompt_digest(row["text"] or ""),
+                    command_id,
+                ),
             )
             return _runner_command(self._command(command_id), self._images(command_id), race)
 
@@ -3473,6 +3498,7 @@ async def send_message(request: Request, device: AppDevice) -> Response:
             pausable,
             take_over,
         )
+        await _call(queue.note_typed, command["id"], text)
         return 201, {"command": command}
 
     return await idempotent(request, "sessions.remote", create, body)
@@ -3532,6 +3558,9 @@ async def start_session(request: Request, device: AppDevice) -> Response:
             None,
             title,
         )
+        if source is None:
+            # With one, the message opens on the issue's or the pull request's own words.
+            await _call(queue.note_typed, command["id"], text)
         return 201, {"command": command}
 
     return await idempotent(request, "sessions.remote", create, body)

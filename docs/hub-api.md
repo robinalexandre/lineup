@@ -367,6 +367,7 @@ FeatureState = {
   (`DREAMS_ENABLED`, `FORESIGHT_ENABLED`), `mail_realtime` (`MAIL_REALTIME`, new mail
   told as it arrives), `memory_notes` (`MEMORY_NOTES`, the memory on the knowledge map),
   `kb_pictures` (`KB_PICTURES`, the useful pictures of the chat kept in the notes),
+  `kb_session_notes` (`KB_SESSION_NOTES`, notes from the coding sessions, §14.8),
   `workouts`
   (Withings), `investments` (Trade Republic), `car`, `cameras`, `router`, `leaving_home`
   and `leaving_home_wifi` (the departure check started by the home zone or the Wi-Fi,
@@ -3615,8 +3616,16 @@ without failing the poll:
  "disk": {"total": 494384795648, "free": 210000000000} | null,
  "uptime_seconds": 86400 | null,
  "uploader_version"?: "1.6",    // the uploader's own version (uploader 1.6 and later)
+ "notes"?: {"until": "2026-12-09" | null, "agents"?: ["claude"] | null} | null,   // its own notes (§14.8)
  "presence"?: {"idle_seconds"?: 12, "locked"?: false}}  // whether the user is at it (§11.3)
 ```
+
+`notes` says whether the computer writes notes from its own sessions (claude-code-kit's `kb
+curate`), the case as soon as the kit is installed and not off: the last day it did (`until`
+`null`: none yet), and the agents it reads when not all. `notes: null` when it does not. The
+hub leaves such a computer to its kit whatever the day, since the kit goes a week back itself.
+Left out by an older uploader, which changes nothing of what the hub knows. Only the uploader
+sends it, never a runner.
 
 `presence` (feature `sessions_alerts`, from an uploader that sends it) is read by the push center only,
 for the rules of §11.3: seconds since the last key or mouse event (macOS `HIDIdleTime`, Linux
@@ -5760,6 +5769,37 @@ a changed file then has another address.
 - `ETag` is the entry's `rev` (`304` on `If-None-Match`), `Cache-Control: private, no-cache`.
   The file is sent whole: `Range` is not supported, so an app fetches a video, then plays it.
 - The hub streams the file and keeps no copy. kb unreachable: `502 upstream`.
+
+### 14.8 `GET /kb/session-notes`, `PUT /kb/session-notes`
+
+The notes the server writes each morning from the coding sessions (`session_notes.py`,
+[knowledge.md](knowledge.md#notes-from-your-coding-sessions)), and where they stand. Listed in
+`GET /about` as `session_notes`, with the knowledge base; absent from an older hub, where an
+app shows nothing of it. The switch itself is the feature `kb_session_notes` (§2.5).
+
+```json
+{"state": "on" | "off" | "no_sessions" | "not_ready",
+ "at": "05:00",                          // KB_SESSION_NOTES_AT, the server's time zone
+ "last_day": "2026-12-09" | null,        // every day of the week up to it was read whole
+ "last_run_at": "2026-12-10T04:00:00Z" | null,
+ "error": "…" | null,                    // why the last run did not finish, or the day left behind, one line
+ "days": [{"day": "2026-12-09", "sessions": 6, "created": 2, "completed": 1}],   // newest first, 14 at most
+ "professional": {"include": false, "left_out": 2},   // sessions of the last week left out
+ "computers": [{"machine": "mac", "writer": "server" | "computer",
+                "why": "choice" | "reported" | "notes" | "default",
+                "choice": "auto" | "server" | "computer",
+                "local_until": "2026-12-09" | null,   // the last day its own kit wrote, null too when it has just started
+                "last_upload_at": instant}]}
+```
+
+- `state`: `no_sessions` when no computer ever sent one (or `HUB_SESSIONS` is off), and
+  `not_ready` when the assistant cannot write to the notes: the app then recommends writing
+  them on the computer. An app reads an unknown value as `off`.
+- `why`: the user chose it here; the computer's uploader reported it (`notes`, §8.9); notes the
+  server did not write already name its sessions; nothing says otherwise.
+- `PUT` takes `{"computers"?: {"mac": "auto" | "server" | "computer"}, "professional"?: bool}`,
+  a computer left out keeping its choice, and answers the same body. It counts from the next
+  morning. `422 invalid` names the bad field.
 
 ## 15. Where the user is
 
