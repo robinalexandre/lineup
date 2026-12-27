@@ -463,6 +463,15 @@ def login_prints(page: Any) -> list[dict[str, Any]]:
     return list((_TABS.get(page) or {}).get("prints") or ())
 
 
+def carry_login(page: Any, window: Any) -> None:
+    """A window opened from a tab the filler typed into may show the same login: its reads
+    are swept too, with the same fingerprints."""
+    state = _TABS.get(page)
+    if state is not None and window not in _TABS:
+        prints = {name: list(state[name]) for name in ("prints", "release")}
+        _TABS[window] = {"held": False, "moved": False, "stuck": False, **prints}
+
+
 def _variant(form: str, salt: str) -> dict[str, Any]:
     units = form.encode("utf-16-le")
     base = secrets.randbelow(1 << 20) + 256
