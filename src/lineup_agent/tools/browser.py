@@ -82,6 +82,7 @@ from lineup_agent.i18n import strings
 from lineup_agent.office import EXCEL, POWERPOINT, WORD
 from lineup_agent.password_fill import (
     FINGERPRINT_JS,
+    carry_login,
     login_held,
     login_prints,
     login_stuck,
@@ -202,6 +203,10 @@ ROBOT_CHECKS = (
 DEVICE_CHECK = re.compile(r"captcha-delivery\.com/interstitial", re.IGNORECASE)
 DEVICE_CHECK_SECONDS = 30.0
 DEVICE_CHECK_POLL_SECONDS = 1.0
+# A window a click opens often starts blank, its address set a moment later: how long it is
+# waited for.
+WINDOW_SECONDS = 6.0
+WINDOW_POLL_SECONDS = 0.25
 # What the page says once DataDome decided against the browser: no check to pass, the
 # block lifts by itself after a while.
 BLOCKED = re.compile(
@@ -816,6 +821,7 @@ _FETCH_JS = """async ({url, max}) => {
   }
   return {status: response.status, url: response.url, type, data: btoa(binary)};
 }"""
+NOTHING_OPEN = "No other page of this request is open: open one with browser_open."
 TEXT_TYPES = ("application/json", "text/", "application/xml", "application/javascript")
 
 
@@ -953,6 +959,25 @@ class Page(Protocol):
     async def evaluate_handle(self, script: str, arg: Any = None) -> Any: ...
     async def screenshot(self, **kwargs: Any) -> bytes: ...
     def locator(self, selector: str) -> Any: ...
+    def is_closed(self) -> bool: ...
+    def on(self, event: str, handler: Any) -> None: ...
+
+
+class TabClosed(ToolError):
+    """The tab this request worked in closed since its last action. It now works in the tab
+    given, whose elements have other numbers: nothing is acted on before a new snapshot."""
+
+    def __init__(self, back: Page | None) -> None:
+        super().__init__(
+            "The page this request was on closed by itself. "
+            + (
+                "You are back on a page still open: take a new snapshot with browser_open "
+                "before acting on it."
+                if back is not None
+                else NOTHING_OPEN
+            )
+        )
+        self.back = back
 
 
 @dataclass
@@ -1046,6 +1071,12 @@ class RemoteBrowser:
         # The tabs browser runs work in (tools/browser_runs.py): never taken over, never
         # counted among the user's own tabs.
         self._run_pages: list[Any] = []
+        # Each window a page opened -> that page, where the agent goes back when it closes.
+        self._openers: weakref.WeakKeyDictionary[Any, Any] = weakref.WeakKeyDictionary()
+        self._watched: weakref.WeakSet[Any] = weakref.WeakSet()
+        # The same as Chrome itself tells it, by its own ids (find_windows), and each page's.
+        self._target_openers: dict[str, str] = {}
+        self._targets: weakref.WeakKeyDictionary[Any, str] = weakref.WeakKeyDictionary()
         # The request that last opened a page: at a request's first browser_open, a tab of
         # the site left open (by the user, or an earlier request) is taken as it is.
         self._driver: weakref.ReferenceType[ToolContext] | None = None
@@ -1101,14 +1132,18 @@ class RemoteBrowser:
         return {"login_link": self.public_url}
 
     async def page(self) -> Page:
-        """The shared window's tab the agent works in: the one it took over (tab_of), as
-        long as it is still open, else the first."""
+        """The shared window's tab the agent works in: the one it took over (tab_of) or that
+        a click opened, as long as it is still open, else the one it was opened from, else
+        the first that no browser run works in."""
         context = await self._context()
         current = self._current
         if current is not None and current in context.pages and not current.is_closed():
             return current
-        self._current = None
-        return context.pages[0] if context.pages else await context.new_page()
+        self._current = self.opener_of(current) if current is not None else None
+        if self._current is not None:
+            return self._current
+        pages = [p for p in context.pages if p not in self._run_pages]
+        return pages[0] if pages else await context.new_page()
 
     async def open_pages(self) -> list[Any]:
         """The shared window's tabs, the browser runs' own left out."""
@@ -1122,6 +1157,8 @@ class RemoteBrowser:
         return page
 
     async def close_tab(self, page: Any) -> None:
+        for window in self.windows_of(page):
+            await self.close_tab(window)
         if page in self._run_pages:
             self._run_pages.remove(page)
         try:
@@ -1135,6 +1172,8 @@ class RemoteBrowser:
         found = None
         for page in await self.open_pages():
             url = str(getattr(page, "url", "") or "")
+            if page.is_closed():
+                continue
             if url.startswith("http") and _same_site(_host_of(url), host):
                 found = page
         return found
@@ -1142,6 +1181,87 @@ class RemoteBrowser:
     def use(self, page: Page) -> None:
         """Work in that tab from now on (page() returns it while it stays open)."""
         self._current = page
+
+    async def watch(self, page: Page) -> None:
+        """Note the windows that page opened, and those it opens from now on."""
+        self._listen(page)
+        await self._target_of(page)
+        await self.find_windows(page)
+
+    def _listen(self, page: Page) -> None:
+        if page not in self._watched:
+            self._watched.add(page)
+            page.on("popup", lambda window: self._note_window(page, window))
+
+    async def _target_of(self, page: Any) -> str:
+        """Chrome's own id of that page, or empty."""
+        if page not in self._targets:
+            try:
+                session = await page.context.new_cdp_session(page)
+                try:
+                    answer = await session.send("Target.getTargetInfo")
+                finally:
+                    await session.detach()
+            except Exception as exc:  # noqa: BLE001 - it closed meanwhile
+                log.debug("No id for a page: %s", exc)
+                return ""
+            self._targets[page] = answer.get("targetInfo", {}).get("targetId", "")
+        return self._targets[page]
+
+    async def find_windows(self, page: Any) -> bool:
+        """Note the windows that page opened that no popup event told: Patchright drops it
+        when the page closes right after opening one. Whether Chrome has one more that
+        Patchright hasn't shown yet."""
+        target = self._targets.get(page)
+        if not target or target not in self._target_openers.values():
+            return False
+        for window in page.context.pages:
+            if window in self._openers:
+                continue
+            if self._target_openers.get(await self._target_of(window)) == target:
+                self._note_window(page, window)
+        shown = [w for w in self.windows_of(page) if not w.is_closed()]
+        return list(self._target_openers.values()).count(target) > len(shown)
+
+    def _note_window(self, page: Page, window: Page) -> None:
+        self._openers[window] = page
+        carry_login(page, window)
+        if page in self._run_pages:
+            self._run_pages.append(window)
+        self._listen(window)
+
+    def windows_of(self, page: Page) -> list[Any]:
+        """The windows that page opened, still open or not, the last one at the end."""
+        return [window for window, opener in list(self._openers.items()) if opener is page]
+
+    def opener_of(self, page: Page) -> Page | None:
+        """The nearest page still open that led to this one, or None."""
+        opener = self._openers.get(page)
+        while opener is not None and opener.is_closed():
+            opener = self._openers.get(opener)
+        return opener
+
+    def work_in(self, ctx: ToolContext, page: Page) -> None:
+        """This request's next actions act in that page, in the same window as before."""
+        if ctx.own_tab is not None:
+            ctx.own_tab = page
+        elif ctx.abroad and self._abroad is not None:
+            self._abroad.page = page
+        else:
+            self.use(page)
+
+    async def go_back(self, ctx: ToolContext, closed: Page) -> Page | None:
+        """The tab this request works in closed: the page that opened it, else, in the shared
+        window, another tab of its site; None when neither is open. A tab of another site is
+        the user's own business, never shown for want of a better one."""
+        back = self.opener_of(closed)
+        if back is None and ctx.own_tab is None and not ctx.abroad:
+            back = await self.tab_of(_host_of(closed.url))
+        if back is not None:
+            self.work_in(ctx, back)
+        elif ctx.own_tab is None and not ctx.abroad:
+            self._current = None
+        return back
 
     async def note_open_tabs(self, ctx: ToolContext) -> None:
         """Once per request, before it drives the browser: the hosts of the tabs already
@@ -1184,19 +1304,33 @@ class RemoteBrowser:
             )
             self._cdp_session.on("Browser.downloadWillBegin", self._on_download_begin)
             self._cdp_session.on("Browser.downloadProgress", self._on_download)
+            self._target_openers.clear()
+            self._cdp_session.on("Target.targetCreated", self._on_target)
+            self._cdp_session.on("Target.targetDestroyed", self._on_target_gone)
+            await self._cdp_session.send("Target.setDiscoverTargets", {"discover": True})
             # Redirects and a page's own requests are checked too, not just the first URL.
             await self._browser.contexts[0].route("**/*", self._guard)
         return self._browser.contexts[0]
 
-    async def tab(self, ctx: ToolContext) -> Page:
+    async def tab(self, ctx: ToolContext, *, to_open: bool = False) -> Page:
         """The page this request works in: its own tab (a browser run's), its window
-        abroad while it browses there, else the shared tab."""
+        abroad while it browses there, else the shared tab. Raises TabClosed when it closed
+        since the last action, unless an address is about to be loaded (to_open)."""
         if ctx.own_tab is not None:
             if ctx.own_tab.is_closed():
-                raise ToolError("This run's tab was closed: nothing more can be done in it.")
+                back = await self.go_back(ctx, ctx.own_tab)
+                if back is None:
+                    raise ToolError("This run's tab was closed: nothing more can be done in it.")
+                if not to_open:
+                    raise TabClosed(back)
             return ctx.own_tab
         if not ctx.abroad:
-            return await self.page()
+            current = self._current
+            if current is not None and current.is_closed() and self.drives(ctx) and not to_open:
+                raise TabClosed(await self.go_back(ctx, current))
+            page = await self.page()
+            self.use(page)
+            return page
         abroad = self._abroad
         if abroad is None or abroad.owner is not ctx:
             raise ToolError(
@@ -1204,6 +1338,12 @@ class RemoteBrowser:
                 "again with its country."
             )
         abroad.used = time.monotonic()
+        if abroad.page.is_closed():
+            back = await self.go_back(ctx, abroad.page)
+            if back is None:
+                abroad.page = await abroad.context.new_page()
+            if not to_open:
+                raise TabClosed(back)
         return abroad.page
 
     async def go_abroad(self, ctx: ToolContext, country: str) -> Abroad:
@@ -1369,6 +1509,14 @@ class RemoteBrowser:
     def _on_download(self, event: dict[str, Any]) -> None:
         if event.get("state") == "completed":
             self._finished[event["guid"]] = self._started.pop(event["guid"], "")
+
+    def _on_target(self, event: dict[str, Any]) -> None:
+        info = event["targetInfo"]
+        if info.get("type") == "page" and info.get("openerId"):
+            self._target_openers[info["targetId"]] = info["openerId"]
+
+    def _on_target_gone(self, event: dict[str, Any]) -> None:
+        self._target_openers.pop(event["targetId"], None)
 
     def bind(self, ctx: ToolContext, url: str = "") -> None:
         """Take the request's taint for this call (under the lock). The pages it read
@@ -2511,7 +2659,7 @@ def build_browser_tools(browser: RemoteBrowser | None, language: str = "en") -> 
                 browser.drive(ctx)
             abroad = await browser.go_abroad(ctx, country) if country else None
             ctx.abroad = country
-            page = abroad.page if abroad else await browser.tab(ctx)
+            page = await browser.tab(ctx, to_open=True)
             if abroad is None:
                 await through_vpn(host, VPN_HOLD_SECONDS, seen_from)
             session = (
@@ -2730,11 +2878,82 @@ def build_browser_tools(browser: RemoteBrowser | None, language: str = "en") -> 
             await _pause(0.3, 0.7)
             await field.press("Enter")
 
+    async def opened_windows(page: Page, before: list[Any]) -> tuple[list[Any], Any]:
+        """The windows a click on that page opened, and the last one that shows a page, given
+        a moment to get its address and load; None when they closed or stayed blank."""
+        deadline = time.monotonic() + WINDOW_SECONDS
+        while True:
+            due = await browser.find_windows(page)
+            opened = [w for w in browser.windows_of(page) if w not in before]
+            live = [w for w in opened if not w.is_closed()]
+            found = next((w for w in reversed(live) if w.url.startswith("http")), None)
+            if found is not None or not (live or due) or time.monotonic() >= deadline:
+                break
+            await asyncio.sleep(WINDOW_POLL_SECONDS)
+        if found is not None:
+            try:
+                await found.wait_for_load_state("domcontentloaded", timeout=30_000)
+            except Exception as exc:  # noqa: BLE001 - shown as far as it got, or closed
+                log.info("The window a click opened didn't load: %s", type(exc).__name__)
+            await asyncio.sleep(SETTLE_SECONDS)
+        return opened, found
+
+    async def follow(ctx: ToolContext, page: Page) -> Any:
+        """The page an action ended on, with its capture, under the rules of any page it
+        lands on; the request works in it from then on."""
+        read(ctx, page.url)
+        await browser.check_landing(page)
+        browser.work_in(ctx, page)
+        snap = await shown(ctx, page)
+        if not ctx.abroad:
+            browser.learn(_host_of(page.url), False, _login_form(snap))
+        return await seen(page, snap)
+
+    async def back_on(ctx: ToolContext, back: Page | None, note: str) -> Any:
+        """The page the request is back on (RemoteBrowser.go_back), shown as it is now under
+        the same rules as a tab taken over (take_over), else not read."""
+        while back is not None:
+            try:
+                browser.bind(ctx, back.url)
+                browser.allowed(back.url, ctx.tainted)
+            except ToolError as exc:
+                log.info("The page still open isn't read: %s", exc)
+                return {"window": f"{note} The page still open can't be read in this request."}
+            try:
+                return noted(
+                    await follow(ctx, back),
+                    f"{note} You are back on a page still open, shown here as it is now.",
+                )
+            except Exception as exc:
+                if not await has_closed(back, exc):
+                    raise
+                back = await browser.go_back(ctx, back)
+        return {"window": f"{note} {NOTHING_OPEN}"}
+
+    def noted(result: Any, note: str) -> Any:
+        """What happened to the window, told with the page shown after an action."""
+        (result.data if isinstance(result, WithImage) else result)["window"] = note
+        return result
+
+    async def has_closed(page: Page, exc: Exception) -> bool:
+        """Whether that failure is the page closing: its error may come a moment before the
+        page is marked closed."""
+        if type(exc).__name__ == "TargetClosedError" and not page.is_closed():
+            await asyncio.sleep(WINDOW_POLL_SECONDS)
+        return page.is_closed()
+
     async def browser_click(args: dict[str, Any], ctx: ToolContext) -> Any:
         if args.get("download") and ctx.abroad:
             raise ToolError("Files download only in the shared window: open it without a country.")
         async with browser.lock, AsyncExitStack() as paces:
-            page = await browser.tab(ctx)
+            try:
+                page = await browser.tab(ctx)
+            except TabClosed as exc:
+                if exc.back is None:
+                    raise
+                # The numbers the model holds are the closed page's: nothing is clicked.
+                note = "The page closed by itself before this click: nothing was clicked."
+                return await back_on(ctx, exc.back, note)
             _check_loaded(page)
             # The pause comes first: what the checks below read is the page as it is when
             # the click happens, and the site paced is the one that page is on.
@@ -2747,6 +2966,8 @@ def build_browser_tools(browser: RemoteBrowser | None, language: str = "en") -> 
             if not ctx.abroad:
                 await through_vpn(_host_of(page.url), VPN_HOLD_SECONDS)
             before = browser.finished_downloads()
+            await browser.watch(page)
+            windows_before = browser.windows_of(page)
             held = await login_refusal(page)
             if held and (
                 not args.get("element")
@@ -2776,19 +2997,23 @@ def build_browser_tools(browser: RemoteBrowser | None, language: str = "en") -> 
                 else:
                     await plain_click(page, locator)
             except Exception as exc:
-                raise ToolError(f"Couldn't click {what}: {exc}") from exc
+                # A page that closes as it is clicked got the click.
+                if not await has_closed(page, exc):
+                    raise ToolError(f"Couldn't click {what}: {exc}") from exc
             await asyncio.sleep(SETTLE_SECONDS)
-            still = await login_refusal(page)
-            if still:
-                return {"clicked": what, "status": "login_in_progress", "note": still}
-            read(ctx, page.url)
-            await browser.check_landing(page)
+            if not page.is_closed():
+                still = await login_refusal(page)
+                if still:
+                    return {"clicked": what, "status": "login_in_progress", "note": still}
+                read(ctx, page.url)
+                await browser.check_landing(page)
             found = None
             if args.get("download"):
                 site = urlsplit(page.url).hostname or ""
                 found = await browser.wait_for_download(before, site)
-            read(ctx, page.url)
-            await browser.check_landing(page)
+                if not page.is_closed():
+                    read(ctx, page.url)
+                    await browser.check_landing(page)
             if found is not None:
                 file, source = found
                 # Where the file really came from, the page's own site or not, read as
@@ -2798,10 +3023,37 @@ def build_browser_tools(browser: RemoteBrowser | None, language: str = "en") -> 
                 name = _file_name(str(args.get("file_name") or "document"), file.mimetype)
                 file = Attachment(name, file.mimetype, file.data, "web")
                 return _handed(ctx, file, args, urlsplit(source).hostname or "")
-            snap = await shown(ctx, page)
-            if not ctx.abroad:
-                browser.learn(_host_of(page.url), False, _login_form(snap))
-            return await seen(page, snap)
+            # What a login just filled opens is left to the user.
+            opened, window = ([], None) if held else await opened_windows(page, windows_before)
+            if window is not None:
+                try:
+                    return noted(
+                        await follow(ctx, window),
+                        "The click opened this page in a new window: your next actions act on it, "
+                        "its element numbers replace the previous page's.",
+                    )
+                except Exception as exc:
+                    if not await has_closed(window, exc):
+                        raise
+            result = None
+            if not page.is_closed():
+                try:
+                    result = await follow(ctx, page)
+                except Exception as exc:
+                    if not await has_closed(page, exc):
+                        raise
+            if result is None:
+                back = await browser.go_back(ctx, page)
+                return await back_on(ctx, back, "The page closed by itself after the click.")
+            if not opened:
+                return result
+            return noted(
+                result,
+                "The click opened a new window that closed by itself: this is the page you were on."
+                if all(w.is_closed() for w in opened)
+                else "The click opened a new window that shows no page: this is the page you were "
+                "on.",
+            )
 
     async def browser_type(args: dict[str, Any], ctx: ToolContext) -> Any:
         element = str(args.get("element") or "")
@@ -3186,8 +3438,10 @@ def build_browser_tools(browser: RemoteBrowser | None, language: str = "en") -> 
                 "open or select on a double-click; set right for a right-click, which opens "
                 "the element's own menu (download, rename...), whose entries the next "
                 "snapshot shows. Set download when the click should download a file (it "
-                "can then be attached to a draft). Acts inside the user's accounts: only on "
-                "their request."
+                "can then be attached to a draft). When the click opens a new window, the "
+                "page in it is returned and your next actions act there; when the page closes, "
+                "you are back on one still open (window says so). Acts inside the user's "
+                "accounts: only on their request."
             ),
             input_schema={
                 "type": "object",

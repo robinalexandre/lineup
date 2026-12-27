@@ -39,6 +39,8 @@ class Field:
 
     async def click(self, button="left", **kwargs):
         self.page.clicked.append(self.element if button == "left" else f"{self.element} {button}")
+        if self.page.clicking:
+            self.page.clicking()
         self.page.click_kwargs.append(kwargs)
 
     async def dblclick(self, **_):
@@ -163,6 +165,8 @@ class FakePage:
         self.closed_shadow = False  # a closed shadow root, as Chrome's DOM domain shows it
         self.context = SimpleNamespace(new_cdp_session=self._cdp)
         self.listeners = {}
+        self.closed = False
+        self.clicking = None  # what the page's own script does on a click
         self.file_inputs = {}  # element -> the upload field it is, holds or sits beside
         self.shown = {}  # "text=..." -> how many elements show it, one by default
         self.page_inputs = ["upload"]  # every <input type=file> of the page
@@ -178,6 +182,9 @@ class FakePage:
             pass
 
         return SimpleNamespace(send=send, detach=detach)
+
+    def is_closed(self):
+        return self.closed
 
     def on(self, event, handler):
         self.listeners.setdefault(event, []).append(handler)
