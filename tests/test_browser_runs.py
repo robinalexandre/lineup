@@ -99,6 +99,65 @@ async def test_without_an_api_key_the_plan_runs_it(logged_in, ctx):
     assert "no API key is set" in reports.runs[0].error
 
 
+@pytest.mark.parametrize("out_of_rounds", [True, False])
+async def test_on_the_plan_a_run_cut_at_a_tool_call_still_writes_its_report(
+    logged_in, ctx, out_of_rounds
+):
+    from lineup_agent.engine import EngineTurn, NoApi, SubscriptionUnavailable
+
+    page = "The March invoice is 12.30. " + "x" * 5000
+
+    class Plan:
+        available = True
+        asked = []
+        answers = True
+
+        async def run_turn(self, system, messages, offered, call, *, max_turns):
+            await call("browser_open", {"url": SITE})
+            use = {"type": "tool_use", "id": "1", "name": "browser_open", "input": {"url": SITE}}
+            seen = {"type": "tool_result", "tool_use_id": "1", "content": page}
+            said = "Let me open the next page." if out_of_rounds else ""
+            return EngineTurn(
+                said,
+                [{"role": "assistant", "content": [use]}, {"role": "user", "content": [seen]}],
+                out_of_rounds=out_of_rounds,
+            )
+
+        async def complete(self, system, text):
+            self.asked.append((system, text))
+            if not self.answers:
+                raise SubscriptionUnavailable("a limit")
+            return "March read, the rest is missing."
+
+    plan = Plan()
+    reports = Reports()
+    runs = BrowserRuns(logged_in, NoApi(), "", max_steps=5, report=reports, engine=plan)
+    read_site(ctx, logged_in)
+    runs.start(runs.site_of(SITE), "List my invoices", ctx)
+    await settled(runs)
+
+    (run,) = reports.runs
+    assert run.report == "March read, the rest is missing."
+    assert run.status == ("stopped" if out_of_rounds else "done")
+    ((system, asked),) = plan.asked
+    # What it read is told whole, not only that it read something.
+    assert "espace-client.telecom.example" in system and page in asked
+    assert "List my invoices" in asked and runs_module.OUT_OF_STEPS in asked
+
+    # The plan can't write it: what the model last said is all there is.
+    plan.answers = False
+    runs.start(runs.site_of(SITE), "List my invoices", ctx)
+    await settled(runs)
+    assert reports.runs[1].report == ("Let me open the next page." if out_of_rounds else "")
+
+
+def test_a_long_run_is_told_in_even_shares(monkeypatch):
+    monkeypatch.setattr(runs_module, "MAX_TRANSCRIPT_CHARS", 100)
+    results = [{"type": "tool_result", "tool_use_id": "1", "content": c * 200} for c in "ab"]
+    told = runs_module._transcript([{"role": "user", "content": results}])
+    assert told == f"[result: {'a' * 50}]\n[result: {'b' * 50}]"
+
+
 async def test_a_run_works_in_its_own_tab_keeps_the_files_and_reports(logged_in, ctx, tmp_path):
     invoice = base64.b64encode(b"%PDF-1.7 march").decode()
     runs, reports = runs_of(

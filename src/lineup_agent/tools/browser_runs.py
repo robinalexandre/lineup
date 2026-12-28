@@ -73,6 +73,9 @@ OUT_OF_STEPS = (
     "No steps are left for this run: write your report now with what you did, the files "
     "kept by their names, and plainly what is still missing."
 )
+# What a report written after the plan's last step is told of the run, shared between its
+# results: the engine that made the steps is gone with what it read.
+MAX_TRANSCRIPT_CHARS = 200_000
 CUT_OFF = "Your last reply was cut off before it ended: do it again, shorter."
 SYSTEM = (
     "You are a browsing sub-agent of a personal assistant, working in a tab of its remote "
@@ -353,7 +356,15 @@ class BrowserRuns:
             raise ToolError(f"The plan could not take this run: {exc}") from exc
         if turn.out_of_rounds:
             run.status, run.error = "stopped", "steps"
-        return turn.text
+        elif turn.text:
+            return turn.text
+        # The turn ended on a tool call: its text, if any, is what the model said before it.
+        asked = f"{messages[0]['content']}\n\n{_transcript(turn.messages)}\n\n{OUT_OF_STEPS}"
+        try:
+            return await self.engine.complete(system, asked)
+        except SubscriptionUnavailable as exc:
+            log.warning("Browser run %s ends without its report: %s", run.id, exc)
+            return turn.text
 
     async def _call(
         self, registry: ToolRegistry, block: dict[str, Any], ctx: ToolContext
@@ -464,6 +475,31 @@ def build_browser_run_tools(runs: BrowserRuns | None) -> list[Tool]:
             keeps=True,
         )
     ]
+
+
+def _transcript(messages: list[dict[str, Any]]) -> str:
+    """The run's own words, calls and results, each result cut to an even share."""
+    blocks = [
+        block
+        for message in messages
+        for block in (
+            [_text(message["content"])]
+            if isinstance(message["content"], str)
+            else message["content"]
+        )
+    ]
+    share = MAX_TRANSCRIPT_CHARS // max(1, sum(b["type"] == "tool_result" for b in blocks))
+    lines = []
+    for block in blocks:
+        if block["type"] == "text":
+            lines.append(block["text"])
+        elif block["type"] == "tool_use":
+            lines.append(f"[called {block['name']} with {_json(block.get('input') or {})}]")
+        elif block["type"] == "tool_result":
+            content = block.get("content") or ""
+            text = content if isinstance(content, str) else _text_of(content)
+            lines.append(f"[result: {text[:share]}]")
+    return "\n".join(lines)
 
 
 def _add_note(message: dict[str, Any], note: str) -> None:

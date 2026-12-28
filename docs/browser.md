@@ -114,7 +114,8 @@ opened for it alone in the same Chrome, with your session on that site, and an e
 instruction (what to get, how to name each file: `Orange Internet <Month>.pdf`).
 
 - It has a budget of steps of its own (`BROWSER_RUN_MAX_STEPS`, 60 rounds of tools by
-  default, and an hour at most), apart from the request's.
+  default, and an hour at most), apart from the request's. Out of steps, it still writes its
+  report: what it found, and what is missing.
 - Its tab is its own: neither the conversation nor another run takes it over, and it never
   touches the shared tab. Up to three runs at once, one per site. Meanwhile the
   conversation goes on in the shared tab: you can log into another site, or ask something
