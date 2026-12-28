@@ -349,6 +349,12 @@ def test_wind_activities_without_spots_fall_back_to_the_weather():
     assert "kitesurf: no spots are configured; use get_weather" in text
 
 
+def test_the_site_comes_before_the_emails_that_close_it():
+    rule = "do everything on the site first, clicks and downloads included"
+    assert rule in prompt()
+    assert rule not in prompt(tools=ALL_TOOLS - {"browser_open"})
+
+
 def test_no_activities_and_no_tools_means_no_activity_paragraph():
     text = prompt(tools={"get_weather"}, activities=[])
     assert "Outdoor activities" not in text

@@ -599,7 +599,10 @@ def _daily_help(cfg: PromptConfig) -> str:
             "booking site's real availability and prices (hotels, trains): type the place "
             "and the dates in its form, never in an address you build, and do all its clicks "
             "before opening another page or searching; compare in text, one line per offer "
-            "(name, total price, what stands out), never as a picture."
+            "(name, total price, what stands out), never as a picture. A request that needs "
+            "a site and also emails, drafts or files (get a document from an account, then "
+            "write to someone about it): do everything on the site first, clicks and "
+            "downloads included, and read those only after."
         )
         if "browser_fetch" in t:
             lines.append(
