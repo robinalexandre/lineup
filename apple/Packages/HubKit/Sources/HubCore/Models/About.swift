@@ -494,6 +494,8 @@ public enum HubFeature: String, CaseIterable, Codable, Hashable, Sendable {
     /// The notes the server writes from the coding sessions, in Savoir (§14.8). An older hub
     /// never has them.
     case sessionNotes = "session_notes"
+    /// The notes on one subject brought together each night, and undone from the app (§14.9).
+    case noteMerges = "kb_merge_notes"
 
     /// The user's health profile and their own daily targets (§43). Checked with
     /// `HubCapabilities.servesHealthProfile`.

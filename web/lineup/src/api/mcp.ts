@@ -8,7 +8,7 @@ import { queryOptions } from '@tanstack/react-query';
 import type { HubClient } from './client';
 import type { Instant } from './types';
 
-export type ToolScope = 'agenda' | 'reminders' | 'sessions' | 'pull_requests' | 'sessions_send' | 'notes_save' | (string & {});
+export type ToolScope = 'agenda' | 'reminders' | 'sessions' | 'pull_requests' | 'notes_read' | 'sessions_send' | 'notes_save' | (string & {});
 
 export interface ConnectedTool {
   id: string;

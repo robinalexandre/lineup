@@ -1,6 +1,6 @@
 ---
 source: README.md
-source-sha256: c738572b6d97a895c1069525af2fd0c6f777474200cb917670c7d69f970c1ce0
+source-sha256: 601aa53377ef8cc6a4d0e9a54d7f65e94cd521178150f46e280c5546db2ce570
 ---
 
 # Lineup
@@ -149,10 +149,10 @@ Tout est éteint tant que vous ne l'avez pas configuré, et l'assistant ne conna
 qui est allumé.
 
 <!-- features:start -->
-326 fonctions en 18 catégories, chacune en une ligne ici :
+329 fonctions en 18 catégories, chacune en une ligne ici :
 
 - **Il apprend à vous connaître** (13) : Avec le temps, il apprend comment vous vivez et travaillez, en fait plus avant que vous demandiez et vous demande moins : une pensée chaque matin, des habitudes qu'il vérifie face à ce que vous avez vraiment fait, des idées, de petites tâches qu'il propose de faire seul quand vous dites toujours oui, un portrait de vous que vous lisez puis adoptez ou écartez. Tout reste sur votre ordinateur.<br><img src="../images/features/learns.webp" width="420" alt="Il apprend à vous connaître">
-- **Il se souvient, et vous voyez tout** (16) : Il retient ce que vous lui dites, garde la trace de vos conversations passées et cherche dans vos propres notes avant de dire qu'il ne sait pas. Tout ce qu'il sait tient dans des fichiers que vous pouvez lire et ranger, et dans l'app sous forme de carte.<br><img src="../images/features/memory.webp" width="420" alt="Il se souvient, et vous voyez tout">
+- **Il se souvient, et vous voyez tout** (19) : Il retient ce que vous lui dites, garde la trace de vos conversations passées et cherche dans vos propres notes avant de dire qu'il ne sait pas. Tout ce qu'il sait tient dans des fichiers que vous pouvez lire et ranger, et dans l'app sous forme de carte.<br><img src="../images/features/memory.webp" width="420" alt="Il se souvient, et vous voyez tout">
 - **Lui parler** (23) : Une discussion dans l'app, Siri, WhatsApp, Telegram, Home Assistant Assist, Google Home et Alexa, des messages vocaux compris et répondus à voix haute, des notifications push, un point du matin, votre propre client.<br><img src="../images/features/talk.webp" width="420" alt="Lui parler">
 - **L'app Lineup** (31) : Sur l'App Store pour iPhone, iPad et Mac, et sur le web : Aujourd'hui et sa boîte unique « À toi », rappels, passations, tâches de l'assistant, espaces Pro et Perso, widgets, activités en direct, Raccourcis, recherche, notifications, une démo sans serveur, en anglais, français, espagnol et chinois simplifié.<br><img src="../images/features/app.webp" width="420" alt="L&#x27;app Lineup">
 - **Mails et agenda** (14) : Toute boîte IMAP lue, fouillée, en brouillons et rangée, un brouillon envoyé seulement sur votre geste, agendas CalDAV, anniversaires, relances, colis, l'heure de partir.<br><img src="../images/features/mail.webp" width="420" alt="Mails et agenda">
@@ -170,7 +170,7 @@ qui est allumé.
 - **Sécurité** (13) : Tenu par le code, quoi qu'on dise au modèle : ce qu'il lit ne peut pas le faire agir, chaque écriture est montrée d'abord, mot pour mot, et serrures, suppressions et monde extérieur attendent votre oui.<br><img src="../images/features/security.webp" width="420" alt="Sécurité">
 - **Auto-hébergement** (22) : Un assistant d'installation, le modèle d'IA de votre choix, Docker partout, Tailscale ou votre propre domaine, les secrets dans Doppler, mises à jour et sauvegardes en une commande.
 
-**[Les 326 fonctions, une ligne chacune](../features.fr.md)**, aussi sur [lineup-agent.tech](https://lineup-agent.tech/fr/features/).
+**[Les 329 fonctions, une ligne chacune](../features.fr.md)**, aussi sur [lineup-agent.tech](https://lineup-agent.tech/fr/features/).
 <!-- features:end -->
 
 L'app native pour iPhone, iPad et Mac est
@@ -301,7 +301,7 @@ Chaque fonction ajoute ses propres règles par-dessus, décrites sur sa page :
 | [Abonnement Claude](subscription.md#ce-que-claude-code-a-le-droit-de-faire-ici) | Claude Code ne sert que de modèle : ses propres outils sont coupés, les outils et les règles de l'agent s'appliquent. |
 | [Abonnement ChatGPT](chatgpt-subscription.md#ce-que-codex-a-le-droit-de-faire-ici) | Codex ne sert que de modèle : chacun de ses propres outils est coupé, une demande de lancer une commande le coupe, les outils et les règles de l'agent s'appliquent ; la connexion reste sur le serveur. |
 | [Plusieurs modèles](../models.md#keys-and-addresses) | Seule une app appairée ajoute, retire ou choisit un modèle, qui reçoit alors vos conversations et votre mémoire comme le modèle de `.env`. Une clé ou le jeton d'un abonnement est envoyé une fois et gardé sur le serveur (mode 600), jamais renvoyé ni écrit au journal. L'adresse d'un serveur local n'est appelée qu'en http(s) sur une adresse publique ou du réseau de la maison, jamais celle du serveur lui-même, une adresse link-local ou les métadonnées du cloud, vérifiée à chaque connexion, ses pages d'erreur jamais répétées. Les outils et toutes les règles ci-dessus restent les mêmes quel que soit le modèle qui répond. |
-| [Outils connectés](../mcp.md) | Le jeton d'un outil n'ouvre que l'adresse MCP, avec les droits que vous avez cochés, jusqu'à son expiration ou sa déconnexion ; il est gardé haché. claude.ai se connecte plutôt par OAuth : seulement quand vous l'avez ouvert, avec un code que vous tapez dans l'app. L'outil ne lit rien de Pro, de confidentiel ni de ce que vous laissez de côté. Ce qu'il envoie n'arrive jamais à l'assistant, sauf une note qu'il enregistre avec un droit à part, gardée comme la parole de cet outil : un message à une session attend votre accord sur son texte exact, depuis un appareil de confiance, ne part qu'une fois, et aucun accord permanent ne le couvre. |
+| [Outils connectés](../mcp.md) | Le jeton d'un outil n'ouvre que l'adresse MCP, avec les droits que vous avez cochés, jusqu'à son expiration ou sa déconnexion ; il est gardé haché. claude.ai se connecte plutôt par OAuth : seulement quand vous l'avez ouvert, avec un code que vous tapez dans l'app. L'outil ne lit rien de Pro, de confidentiel ni de ce que vous laissez de côté ; vos notes personnelles seulement avec un droit à part, et ce qu'il ouvre part vers le service où il tourne. Ce qu'il envoie n'arrive jamais à l'assistant, sauf une note qu'il enregistre avec un droit à part, gardée comme la parole de cet outil : un message à une session attend votre accord sur son texte exact, depuis un appareil de confiance, ne part qu'une fois, et aucun accord permanent ne le couvre. |
 
 Ce qui sort de votre serveur, et vers qui : [docs/deployment.md](../deployment.md#data-that-leaves-the-server).
 
@@ -515,8 +515,12 @@ encore été essayé avec le vrai service**, repris des pages des fonctions :
   depuis l'app n'a jamais été connecté pour de vrai ([models.md](../models.md)).
 - **Outils connectés (MCP)** : essayés face à un serveur lancé en local avec des données
   inventées, depuis le client MCP officiel et du simple HTTP, connexion par code comprise ;
-  jamais depuis un vrai Claude Code, claude.ai, un autre client ou un serveur public
-  ([mcp.md](../mcp.md)).
+  claude.ai s'est connecté pour de vrai à un serveur public et y a enregistré des notes. La lecture
+  des notes, un vrai Claude Code ou un autre client n'ont jamais été essayés ([mcp.md](../mcp.md)).
+- **Les notes que l'assistant écrit lui-même** (à votre demande, d'après vos conversations,
+  regroupées chaque nuit) : une fois avec un vrai modèle, sur des notes inventées ; jamais sur un
+  vrai serveur
+  ([knowledge.md](knowledge.md#les-notes-que-vous-demandez-à-lassistant)).
 - **Apple Santé** : le côté serveur (les routes d'envoi, la fusion avec Withings) a tourné
   face à une app simulée seulement ; les lectures HealthKit de l'app et la livraison en
   arrière-plan n'ont jamais tourné sur un appareil depuis ce dépôt

@@ -4626,6 +4626,78 @@
         }
       }
     },
+    "knowledge.merges.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Notes brought together" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Notas reunidas" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Fiches regroupées" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "已合并的笔记" } }
+      }
+    },
+    "knowledge.merges.help" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "At night, your assistants’ notes on one subject become a single one. Yours never change." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Por la noche, las notas de tus asistentes sobre un mismo tema pasan a ser una sola. Las tuyas nunca cambian." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "La nuit, les fiches de tes assistants sur un même sujet n’en font plus qu’une. Les tiennes ne changent jamais." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "夜间，助手们就同一主题写的笔记会合并成一条。你自己的笔记绝不会改动。" } }
+      }
+    },
+    "knowledge.merges.from %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Made from: %@" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "A partir de: %@" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "À partir de : %@" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "来自：%@" } }
+      }
+    },
+    "knowledge.merges.undo" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Put apart" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Separar" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Séparer" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "拆开" } }
+      }
+    },
+    "knowledge.merges.undo.named %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Put apart: %@" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Separar: %@" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Séparer : %@" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "拆开：%@" } }
+      }
+    },
+    "knowledge.merges.undone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "The notes are apart again. They come back within a few minutes." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Las notas están separadas. Vuelven en unos minutos." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Les fiches sont séparées. Elles reviennent sous quelques minutes." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "笔记已拆开，几分钟内会重新出现。" } }
+      }
+    },
+    "knowledge.merges.changed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "This note was changed since: it can’t be put apart any more." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Esta nota ha cambiado desde entonces: ya no se puede separar." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Cette fiche a changé depuis : elle ne peut plus être séparée." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "这条笔记后来有改动，无法再拆开。" } }
+      }
+    },
+    "knowledge.merges.failed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "The notes were not put apart. Try again." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Las notas no se han separado. Inténtalo de nuevo." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Les fiches n’ont pas été séparées. Réessaie." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "笔记未能拆开，请重试。" } }
+      }
+    },
     "knowledge.session_notes.title" : {
       "extractionState" : "manual",
       "localizations" : {

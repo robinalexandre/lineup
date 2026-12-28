@@ -64,6 +64,7 @@ Two kinds of settings share `.env`:
 | `SUBSCRIPTION_DISPLAYS` | `chat` | Where the subscription answers, among `voice`, `notification`, `chat`; the API answers the rest. Without an API key it answers everywhere. |
 | `MODELS_IN_APP` | `true` | With the hub: more models are added, tested and removed from the Lineup app, and the one that answers is picked there, kept in `DATA_DIR/models.json`; the model above stays listed as the server's own, turned off and on there but never removed ([models.md](models.md)). `false` (or Models turned off in the app's Features list): the model above answers, at once, whatever was picked; the Features list names it. |
 | `CONNECTED_TOOLS` | `true` | With the hub: other tools may be connected to Lineup over MCP, each with a token made in the app, read-only unless you say otherwise ([mcp.md](mcp.md)). Nothing answers until the first token exists. `false` (or Connected tools turned off in the app's Features list): never. Not `MCP_SERVERS`, which lists the services the assistant uses. |
+| `CONNECTED_TOOLS_READ_NOTES`, `CONNECTED_TOOLS_SAVE_NOTES` | `true`, `true` | What a tool you gave the right to may do with the knowledge base: read the personal notes, save one. `false` (or its switch in the Features list): no tool can, whatever its rights ([mcp.md](mcp.md#go-on-elsewhere-with-what-you-started)). |
 
 ### The assistant
 
@@ -294,6 +295,9 @@ All *(Compose)*; [setup.md, step 4](setup.md#4-reaching-the-agent).
 | `KB_NOTES` *(Compose)* | `knowledge` and `assistant/facts` of the store; kb's defaults with `KB_REPO` | The folders of the clone kb indexes, separated by `:`; add the memory's notes there with a repository ([memory-notes.md](memory-notes.md)). |
 | `KB_PICTURES`, `KB_PICTURES_AT` | `true`, `04:15` | The useful pictures you send in a chat, described and kept in the notes each night, and the local time after which it is done ([knowledge.md](knowledge.md#pictures-you-send-the-assistant)). |
 | `KB_SESSION_NOTES`, `KB_SESSION_NOTES_AT` | `true`, `05:00` | Notes from the coding sessions your computers send (`HUB_SESSIONS`), written by the background model each morning, and the local time after which it is done, unless another is set in Lineup's Knowledge screen, beside the days back and the model calls ([knowledge.md](knowledge.md#notes-from-your-coding-sessions)). |
+| `KB_SAVE_NOTES` | `true` | The assistant saves a note there when you ask ([knowledge.md](knowledge.md#notes-you-ask-the-assistant-to-save)). |
+| `KB_CHAT_NOTES`, `KB_CHAT_NOTES_AT` | `true`, `05:20` | Notes from your conversations with the assistant, read in its journal (`JOURNAL_KEEP_DAYS`) by the background model each morning, and the local time after which it is done ([knowledge.md](knowledge.md#notes-from-your-conversations-with-the-assistant)). |
+| `KB_MERGE_NOTES`, `KB_MERGE_NOTES_AT` | `true`, `05:40` | The notes the assistant and the connected tools saved, brought together with others on the same subject each night, and the local time after which it is done; never yours, and each merge can be undone ([knowledge.md](knowledge.md#notes-on-the-same-subject-brought-together)). |
 | `MEMORY_NOTES` | `false`; `true` from the setup | The memory and the procedures as notes of the knowledge base, one per fact or how-to: in the notes on the server, else in an encrypted folder of `NOTES_REPO` ([memory-notes.md](memory-notes.md)). |
 | `MEMORY_NOTES_PATH` | `assistant/facts` on the server, `<assistant>/facts` in a repository | Their folder; keep its last folder `facts`. |
 | `MEMORY_NOTES_TOPICS_MODEL` | the agent's model | The small model that gives each note its subject topics, once per fact. |
@@ -321,6 +325,8 @@ Everything is under `DATA_DIR`, readable by the agent's user only:
 | `sentinel.json` | The sentinel's rules, what it saw last and its latest alerts. |
 | `journal/` | One line per request, one file per day. |
 | `kb-session-notes.json` | Which coding sessions were read into notes, who writes each computer's, the limits set in the app, and how the last mornings went. |
+| `kb-chat-notes.json` | Which days of conversations with the assistant were read into notes. |
+| `kb-merges.json` | The notes brought together these last 30 days, as they were before, to undo it. |
 | `dreams.json` | The night dreams, the facts they would keep, and when each was told. |
 | `foresight.json`, `profile.json` | The guesses of your days and their score, the ideas, the portrait adopted and the one that waits. |
 | `conversations/`, `files/` | Chats in progress and their files. |

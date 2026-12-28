@@ -93,7 +93,10 @@ struct KnowledgeFilters: View {
             }
             #if os(iOS)
             // The Mac and the two panes show it under "Groupes", beside the map.
-            if showsGroups { KnowledgeSessionNotes() }
+            if showsGroups {
+                KnowledgeNoteMerges()
+                KnowledgeSessionNotes()
+            }
             #endif
             Section {
                 Button(KnowledgeCopy.key("knowledge.filter.reset"), systemImage: "arrow.counterclockwise") {

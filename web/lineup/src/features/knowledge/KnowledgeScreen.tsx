@@ -32,6 +32,7 @@ import { NoteCard, type Trail } from './NoteCard';
 import { NoteList } from './NoteList';
 import { Segmented } from './parts';
 import { SearchResults } from './SearchResults';
+import { NoteMergesPanel } from './NoteMerges';
 import { SessionNotesPanel } from './SessionNotes';
 import './knowledge.css';
 
@@ -379,6 +380,7 @@ function KnowledgeView({ graph, response, refetch }: { graph: KnowledgeGraph; re
               <>
                 <FiltersPanel />
                 <GroupsPanel />
+                <NoteMergesPanel />
                 <SessionNotesPanel />
               </>
             )}

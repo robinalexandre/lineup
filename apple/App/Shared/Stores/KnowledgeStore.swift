@@ -152,6 +152,18 @@ final class KnowledgeStore {
 
     // MARK: Notes from the coding sessions (hub-api.md §14.8)
 
+    /// The notes on one subject the night brought together, the latest first.
+    private(set) var merges: [KBNoteMerge] = []
+
+    func loadMerges() async {
+        guard let found = try? await repository.client.send(Routes.Knowledge.merges()) else { return }
+        merges = found.merges
+    }
+
+    func undo(_ merge: KBNoteMerge) async throws(APIError) {
+        merges = try await repository.client.send(Routes.Knowledge.undoMerge(merge.id)).merges
+    }
+
     /// Where the server's own notes from the coding sessions stand; `nil` on a hub without them.
     private(set) var sessionNotes: KBSessionNotes?
 

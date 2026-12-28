@@ -108,6 +108,9 @@ src/lineup_agent/
   session_notes.py  the coding sessions the computers sent, of any agent, turned into notes
                     each morning, or when the app asks, with kb's curator, a computer that
                     writes its own left to it; its limits and its routes for the app (docs/hub-api.md §14.8)
+  chat_notes.py     the days of the journal turned into notes the same way
+  note_merges.py    the notes on one subject brought together each night, and undone from the
+                    app (docs/hub-api.md §14.9)
   dreams.py         the night's dream over the last weeks of the journal and the memory
                     (its two calls: reflection.py), told by the morning briefing
                     (docs/dreams.md); foresight.py what the
@@ -495,7 +498,8 @@ Everything kept is under `Path(settings.data_dir)`: `journal/`, `conversations/`
 `task-outbox.json` (which tasks ran, their last reports, what was sent).
 `jobs.json`, `progress-durations.json` and `review-done.json` (coding jobs, how long
 they took, the last night reviewed), `kb-session-notes.json` (the coding sessions read into
-notes, who writes each computer's, the limits set in the app, the last mornings), `dreams.json` (the night dreams), `foresight.json`
+notes, who writes each computer's, the limits set in the app, the last mornings), `kb-chat-notes.json` (the days of conversations
+read into notes), `kb-merges.json` (the notes brought together, to undo it), `dreams.json` (the night dreams), `foresight.json`
 and `profile.json` (the guesses, ideas and the portrait).
 `coder-sessions.json` (what was already told of the coder's sessions).
 `startup-memos.json` (the latest memo of each startup reviewed, for compare_startups).

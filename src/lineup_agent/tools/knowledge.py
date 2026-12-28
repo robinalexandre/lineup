@@ -23,6 +23,8 @@ NOTE_CHARS = 6000
 OWN_TRUSTS = ("user", "agent")
 # The ``source`` of a note a connected tool saved: this, then the name the user gave the tool.
 TOOL_SOURCE = "connected tool: "
+# The one of a note the assistant saved itself, for the user.
+ASSISTANT_SOURCE = "saved by the assistant"
 
 
 class KnowledgeBase:

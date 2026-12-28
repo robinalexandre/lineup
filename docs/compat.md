@@ -445,6 +445,10 @@ and the notes tools save (`mcp_notes`, §39.4) are new routes, a scope (`notes_s
 outcome (`saved`). An older app shows those two by their own name, and can tick the scope; it has no
 button to open the sign-in, so no tool can ask. On an older hub the routes answer `404` and the
 apps show neither.
+A tool that reads the notes (`mcp_notes_read`, §39.5) is a scope (`notes_read`), shown by its own
+name in an older app, which can tick it. Notes brought together (`kb_merge_notes`,
+[hub-api.md §14.9](hub-api.md#149-get-kbmerges-post-kbmergesidundo)) are new routes: an older app
+shows no list of them, and an older hub lists no such feature, so the apps show nothing.
 A session's files (`sessions_files`, [hub-api.md §8.21](hub-api.md#821-a-sessions-files)) adds
 three app routes, one runner route, two optional fields on the runner's poll (`files` and
 `files_upload`, its own switches) and one on the poll answer (`file_requests`). An app shows a

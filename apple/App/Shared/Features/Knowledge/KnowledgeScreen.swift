@@ -617,6 +617,7 @@ struct KnowledgeScreen: View {
         if let view = launch.view { store.viewMode = view }
         await store.refresh()
         if app.capabilities.offers(HubFeature.sessionNotes) { Task { await store.loadSessionNotes() } }
+        if app.capabilities.offers(HubFeature.noteMerges) { Task { await store.loadMerges() } }
         if let id = launch.select {
             store.select(id)
             if let value = launch.detent { detent = value }
@@ -670,6 +671,7 @@ struct KnowledgeTrailing: View {
         } else {
             List {
                 KnowledgeGroupsPanel(graph: graph, showsSummary: true)
+                KnowledgeNoteMerges()
                 KnowledgeSessionNotes()
             }
             #if os(iOS)

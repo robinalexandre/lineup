@@ -27,11 +27,12 @@ from test_hub_sessions_remote import BASE, bearer, code_of, get, pair, web_and_u
 
 from lineup_agent import mcp_server
 from lineup_agent.conversations import Conversation
-from lineup_agent.mcp_notes import ToolNotes, note_text
+from lineup_agent.mcp_notes import ToolNotes
 from lineup_agent.mcp_sign_in import redirect_allowed, same_resource, with_params
 from lineup_agent.redaction import redact
 from lineup_agent.tools.base import ToolContext, ToolError
-from lineup_agent.tools.knowledge import build_knowledge_tools
+from lineup_agent.tools.knowledge import TOOL_SOURCE, build_knowledge_tools
+from lineup_agent.tools.save_note import note_text
 
 BACK = "https://claude.example/api/mcp/auth_callback"
 VERIFIER = "v" * 50
@@ -510,6 +511,8 @@ def kept(client) -> Notes:  # noqa: F811
     found.private = private
     store = client.app.state.mcp_server.store
     client.app.state.mcp_notes = ToolNotes(store, found, "knowledge", allowed, "Europe/Paris")
+    client.app.state.hub_features.add("mcp_notes")
+    client.app.state.hub_switches.env.__dict__["kb_url"] = "http://kb"
     return found
 
 
@@ -633,7 +636,7 @@ def test_the_assistant_reads_such_a_note_as_the_curators_with_its_writer_named()
 
 def test_the_notes_front_matter_reads_as_yaml():
     yaml = pytest.importorskip("yaml")
-    text = note_text("n", 'a "b": #c', "body", "fact", ["x"], 'T" \\ y', "2026-12-28")
+    text = note_text("n", 'a "b": #c', "body", "fact", ["x"], TOOL_SOURCE + 'T" \\ y', "2026-12-28")
     front = yaml.safe_load(text.split("---\n")[1])
     assert front["title"] == 'a "b": #c' and front["source"] == 'connected tool: T" \\ y'
     assert front["trust"] == "agent"

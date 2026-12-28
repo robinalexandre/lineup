@@ -230,6 +230,31 @@ export function runSessionNotes(client: HubClient): Promise<SessionNotes> {
   return client.request<SessionNotes>('/kb/session-notes/run', { method: 'POST' });
 }
 
+/** Notes on one subject brought together (§14.9): the note that stayed, and the titles of all it was made of. */
+export interface NoteMerge {
+  id: string;
+  at: string;
+  name: string;
+  title: string;
+  notes: string[];
+}
+
+export const noteMergesKey = ['kb', 'merges'] as const;
+
+export function noteMergesQuery(client: HubClient) {
+  return queryOptions({
+    queryKey: noteMergesKey,
+    queryFn: () => client.request<{ merges: NoteMerge[] }>('/kb/merges'),
+    staleTime: 60_000,
+    retry: false,
+  });
+}
+
+/** Puts the notes back as they were. `409 changed` when the merged note was changed since. */
+export function undoNoteMerge(client: HubClient, id: string): Promise<{ merges: NoteMerge[] }> {
+  return client.request<{ merges: NoteMerge[] }>(`/kb/merges/${encodeURIComponent(id)}/undo`, { method: 'POST' });
+}
+
 /** Never cached by the app (§14.5). */
 export function searchKnowledge(client: HubClient, params: SearchParams, signal?: AbortSignal): Promise<KBSearchResults> {
   return client.request<KBSearchResults>('/kb/search', {
