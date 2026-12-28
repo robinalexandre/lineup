@@ -130,13 +130,17 @@ def build_proposal_tools(
         # Listed again by the code under the reply; their text never comes back to the
         # model, as it was built from what others wrote.
         waiting = [p for p in ctx.conversation.open_proposals() if p.shown]
-        for proposal in waiting:
-            # A tick in the choice it was shown in before still counts.
-            proposal.relist()
-            ctx.actions.append(
-                {"type": "proposal", "number": proposal.number, "summary": proposal.summary}
+        ctx.actions += [
+            {"type": "proposal", "number": p.number, "summary": p.summary, "again": True}
+            for p in waiting
+        ]
+        result: dict[str, Any] = {"waiting": len(waiting)}
+        if waiting and ctx.scheduled:
+            result["note"] = (
+                "Listed under your reply only if it says something: with nothing else to "
+                "say, the user gets no message, and these still wait where they were shown."
             )
-        return {"waiting": len(waiting)}
+        return result
 
     async def propose_action(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
         arguments = args.get("arguments")

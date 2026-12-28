@@ -35,7 +35,7 @@ from lineup_agent.conversations import (
 from lineup_agent.deliver import DeliveryError
 from lineup_agent.i18n import strings
 from lineup_agent.progress import Tracker
-from lineup_agent.tasks import SILENT_REPLY, says_nothing
+from lineup_agent.tasks import SILENT_REPLY, says_nothing, stays_silent
 from lineup_agent.tools.base import (
     ToolContext,
     ToolError,
@@ -485,7 +485,7 @@ class ChatSession:
             finally:
                 if heartbeat is not None:
                     heartbeat.cancel()
-            if may_be_silent and says_nothing(reply.text) and not reply.actions:
+            if may_be_silent and stays_silent(reply.text, reply.actions):
                 conv.messages = before
                 return None
             # With nothing to say it still lists what it did or asks: never the marker.

@@ -100,6 +100,8 @@ What happens when it runs:
 - A task that runs **once** moves to `past/` with a `closed:` line.
 - A **repeating** task stays, and may stay silent: it sends nothing when there is nothing
   new. It gets its previous reports back so it only says what changed.
+  Actions that already waited for your go are nothing new: they are listed again only
+  under a message that says something else.
 - A task that fails is logged and you are told it failed; it is never run twice.
 - A time missed while the agent was off: a one-off task runs at the next start (until
   `until`); a repeating one runs once if it is still the same day.
