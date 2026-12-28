@@ -126,7 +126,8 @@ def test_cursor_s_sub_agents_and_links_are_left_out(homes, tmp_path):
 # --- OpenCode -----------------------------------------------------------------------------------
 
 TOKENS = {"input": 200, "output": 40, "reasoning": 8, "cache": {"read": 1000, "write": 0}}
-T0 = 1_798_244_286_000
+# An hour ago: the background look leaves out what is over a day old.
+T0 = int(time.time() * 1000) - 3_600_000
 
 
 def answer(at: int, finish: str | None = "stop", **extra: Any) -> dict[str, Any]:
@@ -224,7 +225,7 @@ def test_an_opencode_session_reads_from_its_database_or_its_older_files(homes, s
     assert [m["kind"] for m in messages] == ["prompt", "tool", "result", "text"]
     assert messages[0]["text"] == "Fix the login. Key [secret]"
     assert messages[1]["tool"]["label"] == "pytest -q" and messages[2]["ok"] is True
-    assert messages[0]["ts"].startswith("2026-12-26T")
+    assert messages[0]["ts"] == su._iso_ms(T0 / 1000)
     for never in ("PRIVATE THOUGHT", "SECRET OUTPUT", "FILE CONTENT"):
         assert never not in json.dumps(messages)
     assert [(u["input"], u["output"], u["cache_read"], u["model"]) for u in usage] == [
@@ -483,7 +484,9 @@ def test_cursor_and_opencode_say_it_too(homes):
 
 
 def rollout(homes, *events: str, source: str = "cli", mode: str = "w", thread=THREAD) -> Path:
-    path = homes.codex / "sessions/2026/12/26" / f"rollout-2026-12-26T00-18-00-{thread}.jsonl"
+    day = time.strftime("%Y-%m-%d")
+    folder = homes.codex / "sessions" / day.replace("-", "/")
+    path = folder / f"rollout-{day}T00-18-00-{thread}.jsonl"
     stamp = su._iso_ms(time.time())
     lines = [
         {
@@ -757,7 +760,7 @@ def test_the_curator_s_runs_are_left_out_of_every_agent(homes, hub, tmp_path):
     for name, cwd in (("-t-kb-curation-x1", folder), ("-w-my-kb-curation-app", "/w/my-kb")):
         session = f"0199a1b2-c3d4-4e5f-8a9b-{len(name):012x}"
         entry = {**prompt, "uuid": session, "cwd": str(cwd), "sessionId": session}
-        entry["timestamp"] = "2026-12-26T00:18:45.285Z"
+        entry["timestamp"] = su._iso_ms(time.time())
         write_lines(projects / name / f"{session}.jsonl", [entry])
     watch, sends = watcher(homes)
     watch.look()
