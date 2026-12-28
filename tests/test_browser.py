@@ -347,6 +347,9 @@ async def test_in_the_app_s_chat_the_login_is_filled_from_a_link_under_the_reply
         def ask(self, page):
             self.asked = page
 
+        async def fillable(self, page):
+            return True
+
     browser.filler = Filler()
     conv = Conversation(id=TAPS_ONLY_CONVERSATION, turn=1)
     app = ToolContext(conversation=conv)
@@ -368,6 +371,35 @@ async def test_in_the_app_s_chat_the_login_is_filled_from_a_link_under_the_reply
         {"url": "https://my.taxoffice.example/home"}, other
     )
     assert "login_link" in result["next"] and other.actions == []
+
+
+async def test_a_page_without_a_login_gets_no_fill_button_and_says_so(browser):
+    from lineup_agent.conversations import TAPS_ONLY_CONVERSATION, Conversation
+    from lineup_agent.tools.base import ToolContext
+
+    class Filler:
+        phone, vaults, asked = True, [], None
+
+        def ask(self, page):
+            self.asked = page
+
+        async def fillable(self, page):
+            return page.url.endswith("/login")
+
+    browser.filler = Filler()
+    app = ToolContext(conversation=Conversation(id=TAPS_ONLY_CONVERSATION, turn=1))
+    login = tools(browser)["request_login"].handler
+
+    home = await login({"url": "https://www.manager.example/"}, app)
+
+    assert "find the site's real login page" in home["no_login_here"]
+    assert "fill_from_chat" not in home and "login_link" in home["next"]
+    assert app.actions == [] and browser.filler.asked is None
+
+    # The right page, in the same request: the button is for that one.
+    found = await login({"url": "https://www.manager.example/login"}, app)
+    assert found["fill_from_chat"] is True and "no_login_here" not in found
+    assert app.actions == [{"type": "browser_login", "site": "www.manager.example"}]
 
 
 async def test_a_known_site_gets_its_login_link_in_any_request_a_new_one_does_not(browser, ctx):

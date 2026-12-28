@@ -61,6 +61,8 @@ MAX_BOXES = 8
 # A page opened from the chat with no login form: how long the filler waits for a login
 # field once it clicked the page's way in, inside the app's wait for its answer (10 s).
 REACH_SECONDS = 6.0
+# How long a page the assistant asked a login on gets to show a field or a way in.
+SHOW_SECONDS = 4.0
 # How long the agent's login tab stays the one a fill from the chat goes to.
 ASKED_SECONDS = 30 * 60
 
@@ -730,6 +732,28 @@ class Filler:
             return await page.evaluate(_FOCUS_JS) or {}
         except Exception:  # noqa: BLE001 - a page loading: nothing focused yet
             return {}
+
+    async def fillable(self, page: Any) -> bool:
+        """Whether a fill from the chat can find a login on this page: a login or code
+        field, or the page's own way in, once its scripts had time to show one. A page that
+        can't be read counts as one. Nothing is clicked here; the caller holds the lock."""
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + SHOW_SECONDS
+        while True:
+            state = await self._state(page)
+            if state.get("field") or state.get("code"):
+                return True
+            try:
+                handle = await page.evaluate_handle(_LOGIN_ENTRY_JS)
+                found = handle.as_element() is not None
+                await handle.dispose()
+            except Exception:  # noqa: BLE001 - the page is loading or moved on
+                state, found = {}, False
+            if found:
+                return True
+            if loop.time() >= deadline:
+                return not state
+            await asyncio.sleep(STEP_POLL_SECONDS)
 
     async def _reach_login(self, page: Any) -> bool:
         """Clicks the page's login link or button and waits for a login field (on the same

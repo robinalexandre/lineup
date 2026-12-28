@@ -171,7 +171,8 @@ on a site, it opens the site's login page itself and its reply in Lineup's chat 
 Tap it: the sheet below opens over the chat, for the tab the assistant opened. If that
 page has no login form (a ticket page, a home page), the server first clicks the page's own
 **Log in** / **Se connecter** / **My account** link or button for you (never a log out or a
-sign up) and waits a few seconds for the form. Your phone's AutoFill gives the email and password; the server fills the email, and on a login
+sign up) and waits a few seconds for the form. A page with neither gets no such line: the
+assistant is told so and looks for the site's real login page. Your phone's AutoFill gives the email and password; the server fills the email, and on a login
 in two steps (the email first, the password on the next screen) sends that step and fills
 the password once its field shows, on the same origin or on another `https` host of the
 same site (a login subdomain); then it sends the form. The chat

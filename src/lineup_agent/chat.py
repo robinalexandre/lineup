@@ -55,6 +55,8 @@ SPOKEN_NOTE = (
     "no formatting, emoji, link or list, times and figures as they are said. Anything that "
     "reads better than it sounds (a list, a link, a poll's options, figures or a code to "
     "copy, a command) goes after </voice>, in writing, and the voice only points to it. "
+    "That written part is optional and as short as any chat message, five lines at most: "
+    "never what the voice said again, nor details they didn't ask for. "
     "Nothing to say aloud: no voice tags.]"
 )
 # The file name a voice note is sent under.
@@ -62,6 +64,10 @@ VOICE_FILENAME = "reply.ogg"
 VOICE_MIMETYPE = "audio/ogg; codecs=opus"
 _VOICE = re.compile(r"<voice>(.*?)</voice>", re.DOTALL | re.IGNORECASE)
 _VOICE_TAG = re.compile(r"</?voice>", re.IGNORECASE)
+_BEFORE_MAX, _AFTER_MAX = SPOKEN_NOTE.split("{max_chars}")
+_VOICE_HEAD = re.compile(
+    rf"{re.escape(VOICE_NOTE)}\n(?:{re.escape(_BEFORE_MAX)}\d+{re.escape(_AFTER_MAX)}\n)?"
+)
 _PAIRING_LINK = re.compile(r"hub://pair\?\S+")
 # A thanks or a feeling put on a message that asked nothing: there is nothing to answer.
 THANKS_EMOJIS = frozenset(
@@ -209,6 +215,13 @@ def voice_note(said: str, speaker: Speaker | None, forwarded: bool) -> tuple[str
     if aloud:
         note += "\n" + SPOKEN_NOTE.format(max_chars=speaker.max_chars)
     return f"{note}\n{said}", aloud
+
+
+def without_voice_note(text: str) -> str:
+    """A voice message's transcription without what ``voice_note`` wrote before it; any
+    other text as it is."""
+    head = _VOICE_HEAD.match(text)
+    return text[head.end() :] if head else text
 
 
 def split_spoken(answer: str) -> tuple[str, str]:

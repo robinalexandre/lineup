@@ -185,6 +185,36 @@ class FakeVault:
 # --- The filler ---------------------------------------------------------------------------------
 
 
+async def test_a_page_is_fillable_with_a_login_field_a_code_or_when_it_cannot_be_read(monkeypatch):
+    monkeypatch.setattr(password_fill, "SHOW_SECONDS", 0.05)
+    monkeypatch.setattr(password_fill, "STEP_POLL_SECONDS", 0.01)
+
+    async def fillable(page) -> bool:
+        return await Filler(FakeBrowser(page)).fillable(page)
+
+    assert await fillable(FakePage(focus="username"))
+    code = FakePage(focus=None)
+    code.code_boxes = 1
+    assert await fillable(code)
+    assert not await fillable(FakePage(focus=None))
+
+    class Loading(FakePage):
+        async def evaluate_handle(self, script, arg=None):
+            raise RuntimeError("Execution context was destroyed")
+
+    assert await fillable(Loading(focus=None))
+
+    class Late(FakePage):
+        looks = 0
+
+        async def evaluate(self, script, arg=None):
+            self.looks += 1
+            self.focus = "username" if self.looks > 2 else None
+            return await super().evaluate(script, arg)
+
+    assert await fillable(Late(focus=None))
+
+
 def test_the_site_is_the_registrable_domain_from_the_public_suffix_list():
     assert registrable("www.leclerc.fr") == "leclerc.fr"
     assert registrable("a.b.bank.co.uk") == "bank.co.uk"
@@ -845,6 +875,18 @@ async def test_real_chat_fill_clicks_the_page_s_own_login_link_first(real, monke
     assert found["field"] == "username" and found["origin"] == SHOP
     assert real.url == f"{SHOP}/login"
     assert await filler.fill(SHOP, Secret(USER), Secret(PASSWORD)) == ["username", "password"]
+
+
+async def test_real_page_is_fillable_with_a_login_field_or_a_way_in_and_not_otherwise(
+    real, monkeypatch
+):
+    monkeypatch.setattr(password_fill, "SHOW_SECONDS", 0.1)
+    monkeypatch.setattr(password_fill, "STEP_POLL_SECONDS", 0.05)
+    filler = Filler(FakeBrowser(real))
+    for path, expected in (("/login", True), ("/event", True), ("/leaving", False)):
+        await real.goto(SHOP + path)
+        assert await filler.fillable(real) is expected
+        assert real.url == SHOP + path  # nothing clicked
 
 
 async def test_real_chat_fill_never_clicks_a_way_out(real, monkeypatch):
