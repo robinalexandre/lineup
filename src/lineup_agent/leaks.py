@@ -11,6 +11,7 @@ messages are theirs to reuse, even what an email or a reply repeats of them, and
 pages offered were not written by the model.
 An address's site name is not checked either: a domain registered before the request
 can't spell out what it holds, while the labels before it, the path and the parameters can.
+A host already reached is spared whole (without_host): only the rest of the address counts.
 """
 
 from __future__ import annotations
@@ -150,6 +151,14 @@ class Leaks:
     def found_in_address(self, address: str) -> str:
         """Like found, for an address to open, its site's own name left out."""
         return self.found(_without_site(address))
+
+
+def without_host(address: str) -> str:
+    """The address without its host, all the rest kept (login, port, path, parameters)."""
+    parts = urlsplit(address)
+    userinfo, at, host = parts.netloc.rpartition("@")
+    port = "" if host.endswith("]") or ":" not in host else host.rpartition(":")[2]
+    return urlunsplit(parts._replace(netloc=f"{userinfo}{at}{':' if port else ''}{port}"))
 
 
 def _without_site(address: str) -> str:

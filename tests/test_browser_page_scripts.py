@@ -253,3 +253,18 @@ async def test_the_signals_probe_reads_the_browser_from_the_pages_own_world(page
     assert isinstance(signals["webgl"], dict) and "available" in signals["webgl"]
     assert isinstance(signals["console_leak"], bool)
     assert "webdriver:" in browser_signals.report(signals)
+
+
+async def test_a_text_is_clicked_where_it_shows_not_in_a_folded_menu(page):
+    await page.set_content(
+        '<nav style="display:none"><b>Annual files</b><b>Settings</b></nav>'
+        "<ul><li><b id='row'>Annual files</b></li><li><b>Annual files</b></li></ul>"
+    )
+
+    shown = await browser_module.shown_first(page.locator("text=Annual files"))
+    assert await shown.get_attribute("id") == "row"
+    # Hidden everywhere, or not there yet: the first one, as the click itself decides.
+    hidden = await browser_module.shown_first(page.locator("text=Settings"))
+    assert await hidden.text_content() == "Settings"
+    missing = await browser_module.shown_first(page.locator("text=Nowhere"))
+    assert await missing.count() == 0

@@ -349,6 +349,12 @@ def test_wind_activities_without_spots_fall_back_to_the_weather():
     assert "kitesurf: no spots are configured; use get_weather" in text
 
 
+def test_the_site_comes_before_the_emails_that_close_it():
+    rule = "do everything on the site first, clicks and downloads included"
+    assert rule in prompt()
+    assert rule not in prompt(tools=ALL_TOOLS - {"browser_open"})
+
+
 def test_no_activities_and_no_tools_means_no_activity_paragraph():
     text = prompt(tools={"get_weather"}, activities=[])
     assert "Outdoor activities" not in text
@@ -397,6 +403,16 @@ def test_the_app_chat_speaks_of_its_card_and_whatsapp_of_its_poll():
     assert "👍" not in app and "yes except 2" not in app
     # Both still have what every chat shares.
     assert all("ask_in_poll so the user taps" in text for text in (messaging, app))
+
+
+def test_an_email_asked_for_is_written_whole_where_its_card_folds_it():
+    rule = "write its whole text in your reply"
+    cfg = PromptConfig("Nova", "en", "UTC", tools={"run_proposals", "send_email_draft"})
+    assert rule in build_system_prompt(cfg, display="chat", cards=True)
+    # A messaging chat's line already holds the whole text.
+    assert rule not in build_system_prompt(cfg, display="chat")
+    cfg.tools = {"run_proposals"}
+    assert rule not in build_system_prompt(cfg, display="chat", cards=True)
 
 
 def test_travel_time_needs_the_calendar():

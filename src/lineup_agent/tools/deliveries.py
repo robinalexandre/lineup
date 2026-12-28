@@ -116,7 +116,12 @@ def build_delivery_tools(deliveries: Deliveries) -> list[Tool]:
         ),
         Tool(
             name="list_deliveries",
-            description="The parcels the user waits for, from your notes (delivered ones a week).",
+            description=(
+                "The parcels the user waits for, from your notes (delivered ones a week). A "
+                "parcel's news comes from the emails: a carrier's page never opens with a "
+                "tracking number read here or in an email, so don't try. When the news is "
+                "missing or old, say so and give the user the carrier and the number."
+            ),
             input_schema={"type": "object", "properties": {}},
             handler=list_deliveries,
             taints=True,

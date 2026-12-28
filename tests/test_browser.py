@@ -24,9 +24,16 @@ class Field:
     def __init__(self, page, element):
         self.page, self.element = page, element
         self.first = self
+        self.none = False
 
     async def count(self):
-        return self.page.shown.get(self.element, 1)
+        return 0 if self.none else self.page.shown.get(self.element, 1)
+
+    def filter(self, *, visible):
+        assert visible
+        found = Field(self.page, self.page.on_screen.get(self.element, self.element))
+        found.none = self.element in self.page.off_screen
+        return found
 
     async def get_attribute(self, name):
         return self.page.types.get(self.element) if name == "type" else None
@@ -141,6 +148,8 @@ class FakePage:
         self.types = {"2": "password", "3": "search"}
         self.typed, self.clicked = [], []
         self.tags = {}  # element -> (tag, value), an <a> by default
+        self.on_screen = {}  # a text -> its match on screen, when the first one is hidden
+        self.off_screen = set()  # texts no match of which is on screen
         self.response = FakeResponse()
         self.text = "Hello   Sam  "
         self.download = None  # called instead of loading the page, as Chrome saves a file
@@ -923,6 +932,20 @@ async def test_a_file_in_a_list_is_clicked_by_its_text_or_double_clicked(browser
         "text=certificate (3).pdf x2",
         "4 right",
     ]
+
+
+async def test_a_text_is_clicked_where_it_is_on_screen(browser, ctx):
+    click = tools(browser)["browser_click"]
+    browser.fake.url = "https://client.payroll.example/documents"
+    ctx.read_page("client.payroll.example")
+    # Its first match sits in a folded menu; another text shows nowhere (a hidden entry).
+    browser.fake.on_screen = {"text=Annual files": "row"}
+    browser.fake.off_screen = {"text=Log out"}
+
+    await click.handler({"text": "Annual files", "double": True}, ctx)
+    await click.handler({"text": "Log out"}, ctx)
+
+    assert browser.fake.clicked == ["row x2", "text=Log out"]
 
 
 async def test_a_tab_holding_a_filled_login_gives_the_assistant_nothing_of_it(browser, ctx):
@@ -2068,6 +2091,63 @@ async def test_an_address_a_page_was_already_shown_at_is_spared_by_the_leak_chec
     # Nothing carries over to another request.
     assert ToolContext(conversation=ctx.conversation).landed_urls == set()
     assert not browser._seen_file.exists() or "landed" not in browser._seen_file.read_text()
+
+
+PORTAL = "https://customerportal.shop.example"
+
+
+async def test_a_pages_own_address_read_back_does_not_close_its_site(browser, ctx):
+    t = tools(browser)
+    await t["browser_open"].handler({"url": f"{PORTAL}/orders"}, ctx)
+    ctx.leaks.add(f'{{"url": "{PORTAL}/orders"}}')  # the page, as the agent keeps it
+
+    # The login page of the very site just opened, then another page of it.
+    await t["request_login"].handler({"url": f"{PORTAL}/login"}, ctx)
+    await t["browser_open"].handler({"url": f"{PORTAL}/help", "reload": True}, ctx)
+    assert browser.fake.loaded[-2:] == [f"{PORTAL}/login", f"{PORTAL}/help"]
+
+    # What the address adds to the host is still checked, and so is any other host.
+    ctx.leaks.add("Parcel 12345678")
+    for url, what in (
+        (f"{PORTAL}/12345678", "the number 12345678"),
+        (f"{PORTAL}/customerportal", "«customerportal»"),
+        ("https://customerportal@customerportal.shop.example/", "«customerportal»"),
+        ("https://customerportal.other.example/", "«customerportal»"),
+        ("https://customerportal.www.shop.example/", "«customerportal»"),
+    ):
+        for name in ("browser_open", "request_login"):
+            with pytest.raises(ToolError, match=f"repeats {what}"):
+                await t[name].handler({"url": url, "reload": True}, ctx)
+
+
+@pytest.mark.parametrize("known", ["sites", "pending"])
+async def test_a_login_site_opens_again_though_an_earlier_reply_named_it(browser, ctx, known):
+    t = tools(browser)
+    earlier = f"Log in on {PORTAL}/login, then tell me. Your order is 12345678."
+    ctx.leaks.add(earlier)
+    ctx.held_before = ctx.leaks.copy()
+    for name in ("browser_open", "request_login"):
+        with pytest.raises(ToolError, match="repeats «customerportal»"):
+            await t[name].handler({"url": f"{PORTAL}/login"}, ctx)
+
+    if known == "sites":
+        browser.add_site(PORTAL)
+    else:
+        browser.pending.add("customerportal.shop.example")
+    await t["browser_open"].handler({"url": f"{PORTAL}/login"}, ctx)
+    await t["request_login"].handler({"url": f"{PORTAL}/help"}, ctx)
+    assert browser.fake.loaded == [f"{PORTAL}/login", f"{PORTAL}/help"]
+    # Only its name is spared, never what an earlier turn held.
+    with pytest.raises(ToolError, match="repeats the number 12345678"):
+        await t["browser_open"].handler({"url": f"{PORTAL}/orders/12345678"}, ctx)
+
+
+async def test_a_known_host_changes_nothing_to_where_a_request_may_go(browser, ctx):
+    await tools(browser)["browser_open"].handler({"url": f"{PORTAL}/orders"}, ctx)
+    ctx.private_read = True  # an email was read since: the shop is no login site
+
+    with pytest.raises(ToolError, match="only trusted sites"):
+        await tools(browser)["browser_open"].handler({"url": f"{PORTAL}/help"}, ctx)
 
 
 async def test_an_address_a_page_script_moved_to_is_not_spared(browser, ctx, monkeypatch):

@@ -1,5 +1,7 @@
 import time
 
+import pytest
+
 from lineup_agent.conversations import (
     Attachment,
     Conversation,
@@ -213,3 +215,19 @@ def test_trim_never_starts_with_tool_result():
     ]
     conv.trim(4)
     assert conv.messages[0] == {"role": "user", "content": "two"}
+
+
+@pytest.mark.parametrize(
+    ("told", "data", "kept"),
+    [
+        ("application/octet-stream", b"%PDF-1.4", "application/pdf"),
+        ("application/Force-Download; name=a.pdf", b"%PDF-1.4", "application/pdf"),
+        ("application/octet-stream", b"\xff\xd8\xff\xe0", "image/jpeg"),
+        ("application/octet-stream", b"\x89PNG\r\n", "image/png"),
+        ("application/octet-stream", b"PK\x03\x04", "application/octet-stream"),
+        # A type that says something is kept, whatever the first bytes are.
+        ("text/plain", b"%PDF is how a PDF starts", "text/plain"),
+    ],
+)
+def test_a_file_sent_without_its_type_gets_the_one_its_bytes_show(told, data, kept):
+    assert Attachment("notice", told, data).mimetype == kept

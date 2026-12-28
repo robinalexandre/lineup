@@ -2199,6 +2199,14 @@ def _host_of(url: str) -> str:
     return (urlsplit(url).hostname or "").lower().rstrip(".")
 
 
+async def shown_first(found: Any) -> Any:
+    """The first match on screen: a text is often in a folded menu or a hidden title too,
+    before the one the user sees. The very first when none shows (a menu's hidden entry)
+    or none is there yet, which the click waits for."""
+    shown = found.filter(visible=True)
+    return shown.first if await shown.count() else found.first
+
+
 def _same_address(a: str, b: str) -> bool:
     """The same page, whatever its fragment or a trailing slash."""
 
@@ -2298,13 +2306,15 @@ def keep_address_in(browser: RemoteBrowser, ctx: ToolContext, url: str) -> None:
     pages said (a contract number read on the account's page names that contract's
     invoices), since the site learns nothing it didn't say itself. The memory and the
     earlier turns stay out of it (keep_earlier_out), and nothing is spared once anything
-    else was read."""
+    else was read. The hosts of the login sites are the user's choice, made before this
+    request: their names are not checked, only what the address adds."""
     if already_landed(ctx, url):
         return
+    known = {*browser.sites, *browser.pending}
     if reads_one_account(browser, ctx, _host_of(url)):
-        ctx.keep_earlier_out(url, "address")
+        ctx.keep_earlier_out(url, "address", known)
     else:
-        ctx.keep_in(url, "address")
+        ctx.keep_in(url, "address", known)
 
 
 def _load(path: Path, default: Any) -> Any:
@@ -2530,7 +2540,7 @@ def build_browser_tools(browser: RemoteBrowser | None, language: str = "en") -> 
         await browser.note_open_tabs(ctx)
         url = str(args.get("url") or "").strip()
         if not already_landed(ctx, url):
-            ctx.keep_in(url, "address")
+            ctx.keep_in(url, "address", {*browser.sites, *browser.pending})
         await check_public(url)
         host = (urlsplit(url).hostname or "").lower().rstrip(".")
         if is_trusted(host, browser.site_domains()):
@@ -2820,13 +2830,14 @@ def build_browser_tools(browser: RemoteBrowser | None, language: str = "en") -> 
                     async with asyncio.timeout(FRAME_SECONDS if part.where else TEXT_SECONDS):
                         if not await shows.count():
                             continue
-                        seen_there = len(parts.found) == 1 or await shows.first.is_visible()
+                        first = await shown_first(shows)
+                        seen_there = len(parts.found) == 1 or await first.is_visible()
                 except Exception as exc:  # noqa: BLE001 - it is loading: looked at again
                     log.info("No text looked for yet: %s", type(exc).__name__)
                     continue
                 if seen_there:
-                    return await resolved(part, shows.first)
-                hidden = hidden or (part, shows.first)
+                    return await resolved(part, first)
+                hidden = hidden or (part, first)
             if hidden is not None:
                 return await resolved(*hidden)
             if time.monotonic() >= deadline:
