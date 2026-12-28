@@ -90,33 +90,33 @@ def _claude_code(version: str, pins: dict[str, tuple[str, int]]) -> Cli:
 # The SDK the "subscription" extra pins (pyproject.toml), and the Claude Code it was
 # released with (its _cli_version.py): the two are bumped together. The checksums are the
 # release's own manifest: https://downloads.claude.ai/claude-code-releases/<version>/manifest.json
-CLAUDE_AGENT_SDK = "0.2.202"
+CLAUDE_AGENT_SDK = "0.2.205"
 CLAUDE_CODE = _claude_code(
-    "2.1.355",
+    "2.1.358",
     {
         "linux-x64": (
-            "74c5538dddbdbacc701f55ada9b49f5b28790929678fcefe7e2e0c0331e48eb2",
-            326361776,
+            "b4867406bbf4053e627d466a46dde08b509962e4f0cd240deefc08ed440617d5",
+            326460080,
         ),
         "linux-arm64": (
-            "9122e782be1afe2477fc686d38ef821670a92d5a9ae1b7a24835bf924b4d9947",
-            350545480,
+            "8e28298e689f84b8fbe66f09ecf9acade601a50383a2bf4631bb33dd1c21c401",
+            350676552,
         ),
         "linux-x64-musl": (
-            "9379e8d2af9f9c0f5ee053d18facf0b6eac6b230fbf2333a519a030e4aff2b18",
-            317002960,
+            "ef4c574a90b1cfe128cd39f4a607567fad10312e130db64057e9a60ed3c4c3ac",
+            317101264,
         ),
         "linux-arm64-musl": (
-            "5e2998af7aca24fd14b62700389a056dcced847ebafc610a09e73c5002436b1c",
-            341865496,
+            "a2230d0f55f27861ab333ed08f6ca78b995e67e7834e4de0f19c07c3f909ae96",
+            341996568,
         ),
         "darwin-arm64": (
-            "6242fc4c883d615fa49ad051efe64b5879bc8d580252cf5e85ebb6860ee64853",
-            339611984,
+            "82c0947e258f28cc8531d6d37fb367f06f2731c9bc06368a54038250c34b8d89",
+            339743312,
         ),
         "darwin-x64": (
-            "fe99e8b15d56c7411accf28e98ad0d72975520690b4f609ff44e0438d7347ec9",
-            318132368,
+            "eecc86ad5372e942031159798bd6a37d2652a57fc750fabde95469ee72310870",
+            318247952,
         ),
     },
 )
