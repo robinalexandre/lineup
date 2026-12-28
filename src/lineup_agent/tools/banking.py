@@ -17,7 +17,7 @@ from datetime import date, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from lineup_agent.banking import ALERT_KINDS, Banking, Transaction
+from lineup_agent.banking import ALERT_KINDS, Banking, Transaction, amount_problem
 from lineup_agent.i18n import strings
 from lineup_agent.tools.base import Tool, ToolContext, ToolError, describe_whole
 
@@ -161,8 +161,8 @@ def build_banking_tools(banking: Banking | None, timezone: str, language: str = 
         if kind not in ALERT_KINDS:
             raise ToolError(f"kind is one of {', '.join(ALERT_KINDS)}.")
         amount = _number(args, "amount")
-        if kind != "incoming_transfer" and (amount is None or amount <= 0):
-            raise ToolError("amount is required for this kind of alert, and above 0.")
+        if problem := amount_problem(kind, amount):
+            raise ToolError(problem)
         account = str(args.get("account_id") or "").strip()
         if account and not banking.account_known(account):
             raise ToolError("No such account: account_id comes from list_bank_accounts.")
@@ -229,10 +229,13 @@ def build_banking_tools(banking: Banking | None, timezone: str, language: str = 
             description=(
                 "A standing bank alert the code checks at each sync and tells the user of in "
                 "the chat, once per event. kind: balance_below or balance_above (amount: the "
-                "threshold; told once per crossing), incoming_transfer (amount: an optional "
+                "threshold as the user gave it, itself included: 50 tells at 50 or less; 0 "
+                "or a negative one for an overdraft; told once per crossing), "
+                "incoming_transfer (amount: an optional "
                 "minimum; match: optional words of the sender or label), expense_above "
                 "(amount: the threshold; match: optional words). account_id narrows it to "
-                "one account, else every account. Never acts on the bank."
+                "one account; without it, one alert watches every account, each on its own: "
+                "never one per account when the user means them all. Never acts on the bank."
             ),
             input_schema={
                 "type": "object",

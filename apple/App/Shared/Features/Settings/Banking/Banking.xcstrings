@@ -94,25 +94,25 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Balance above %1$@ · %2$@"
+            "value": "Balance at or above %1$@ · %2$@"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Saldo por encima de %1$@ · %2$@"
+            "value": "Saldo de %1$@ o más · %2$@"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Solde au-dessus de %1$@ · %2$@"
+            "value": "Solde à %1$@ ou plus · %2$@"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "余额高于 %1$@ · %2$@"
+            "value": "余额不低于 %1$@ · %2$@"
           }
         }
       }
@@ -123,25 +123,25 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Balance below %1$@ · %2$@"
+            "value": "Balance at or below %1$@ · %2$@"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Saldo por debajo de %1$@ · %2$@"
+            "value": "Saldo de %1$@ o menos · %2$@"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Solde sous %1$@ · %2$@"
+            "value": "Solde à %1$@ ou moins · %2$@"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "余额低于 %1$@ · %2$@"
+            "value": "余额不高于 %1$@ · %2$@"
           }
         }
       }

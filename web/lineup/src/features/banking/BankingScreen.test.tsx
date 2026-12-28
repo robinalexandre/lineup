@@ -63,7 +63,7 @@ describe('Bank accounts', () => {
     expect(gone).toHaveTextContent('Consentement expiré');
     expect(gone).toHaveTextContent('Aucun compte lu pour l’instant.');
 
-    expect(screen.getByTestId('bank-alert-al_0a1b2c3d')).toHaveTextContent(/Solde sous 500.€ sur Compte courant/);
+    expect(screen.getByTestId('bank-alert-al_0a1b2c3d')).toHaveTextContent(/Solde à 500.€ ou moins sur Compte courant/);
     expect(screen.getByTestId('bank-alert-al_4e5f6a7b')).toHaveTextContent(/Virement entrant de ACME d’au moins 1.000.€ sur tous les comptes/);
     expect(screen.getByTestId('bank-alert-al_8c9d0e1f')).toHaveTextContent(/Dépense de plus de 300.€ sur tous les comptes/);
     expect(screen.getByTestId('bank-alert-al_8c9d0e1f')).toHaveTextContent('En sourdine');

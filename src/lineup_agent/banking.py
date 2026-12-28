@@ -65,6 +65,16 @@ MAX_ALERTS = 50
 MAX_LABEL_CHARS = 80
 
 
+def amount_problem(kind: str, amount: float | None) -> str | None:
+    """Why an alert of this kind can't take this amount; None when it can. A balance may be
+    watched at 0 or in the red, a movement only above 0."""
+    if amount is None:
+        return None if kind == "incoming_transfer" else "amount is required for this kind of alert."
+    if amount <= 0 and not kind.startswith("balance"):
+        return "amount must be above 0 for this kind of alert."
+    return None
+
+
 class ProviderError(Exception):
     """What the aggregator refused or couldn't do, in words safe to show: never a token."""
 
@@ -1083,10 +1093,8 @@ class Banking:
         """A rule as the agent sets it for the user; what could never run is refused here."""
         if kind not in ALERT_KINDS:
             raise ValueError(f"kind is one of {', '.join(ALERT_KINDS)}.")
-        if kind != "incoming_transfer" and (amount is None or amount <= 0):
-            raise ValueError("amount is required for this kind of alert, and above 0.")
-        if amount is not None and amount <= 0:
-            raise ValueError("amount must be above 0.")
+        if problem := amount_problem(kind, amount):
+            raise ValueError(problem)
         if account_id and not self.account_known(account_id):
             raise ValueError("No such account: account_id comes from list_bank_accounts.")
         if kind.startswith("balance") and match:
@@ -1191,7 +1199,9 @@ class Banking:
         uid = where["account_id"]
         below = alert.kind == "balance_below"
         crossed = (
-            balance.amount < (alert.amount or 0) if below else balance.amount > (alert.amount or 0)
+            balance.amount <= (alert.amount or 0)
+            if below
+            else balance.amount >= (alert.amount or 0)
         )
         armed = alert.armed.get(uid, True)
         rule.setdefault("armed", {})[uid] = not crossed

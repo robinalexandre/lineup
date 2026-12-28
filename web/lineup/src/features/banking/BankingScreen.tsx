@@ -325,7 +325,7 @@ function AccountRow({ account, now }: { account: BankAccount; now: Date }) {
   );
 }
 
-/** "Solde sous 500 € sur Compte courant", "Virement entrant de ACME d’au moins 1 000 €". */
+/** "Solde à 500 € ou moins sur Compte courant", "Virement entrant de ACME d’au moins 1 000 €". */
 export function alertSentence(alert: BankAlert, connections: Connection[]): string {
   const account = connections.flatMap((c) => c.accounts).find((a) => a.id === alert.account_id);
   const currency = alert.currency ?? account?.currency ?? null;
