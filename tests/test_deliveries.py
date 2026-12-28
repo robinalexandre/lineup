@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 from lineup_agent.tools import ToolError
@@ -61,3 +63,13 @@ async def test_a_parcel_already_noted_is_updated_not_added_twice(tmp_path, ctx):
     parcels = (await listing.handler({}, ctx))["deliveries"]
     assert len(parcels) == 2
     assert parcels[0]["status"] == "shipped" and parcels[0]["pickup"] == "Corner shop"
+
+
+async def test_a_tracking_number_read_opens_no_page_and_the_tool_says_so(tmp_path, ctx):
+    note, listing = build_delivery_tools(Deliveries(tmp_path / "d.json"))
+    await note.handler({"item": "Lamp", "carrier": "FastPost", "tracking": "40302010"}, ctx)
+    ctx.leaks.add(json.dumps(await listing.handler({}, ctx)))  # as the agent keeps results
+
+    with pytest.raises(ToolError, match="repeats the number 40302010"):
+        ctx.keep_in("https://fastpost.example/track/40302010", "address")
+    assert "never opens with a tracking number" in listing.description
