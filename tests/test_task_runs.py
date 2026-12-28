@@ -182,6 +182,37 @@ async def test_what_a_task_parks_is_listed_under_its_report_where_the_user_can_a
     assert chat.sent[1] == ("Mail", "Written: Flagged one email")
 
 
+async def test_a_silent_run_that_only_lists_again_what_waits_sends_nothing(make_app):
+    parked = {"type": "proposal", "number": 1, "summary": "File it"}
+    again = {**parked, "again": True}
+    agent = ScriptedAgent(
+        AgentReply("I can file it.", [parked]),
+        AgentReply("NOTHING_NEW", [again]),
+        AgentReply("A bill came. Filing still waits.", [again]),
+        AgentReply("NOTHING_NEW", [again, {"type": "written", "summary": "Flagged it"}]),
+    )
+    chat = Channel()
+    app = make_app(agent, chat)
+    await main.run_task(app, "Mail", "Sort my mail.", True)
+    conv = app.state.store.peek("chat")
+    (waiting,) = conv.proposals
+    waiting.poll_id, waiting.option = "P1", "File it"
+
+    await main.run_task(app, "Mail", "Sort my mail.", True)
+
+    # No message with a bare list, and the choice shown before stays the one to answer.
+    assert len(chat.sent) == 1 and waiting.poll_id == "P1"
+    reports = tasks.TaskReports(main.task_reports_file(app.state.settings))
+    assert reports.get("Mail")["text"].startswith("I can file it.")
+
+    # With something to say, or something done, what waits is listed again below it.
+    await main.run_task(app, "Mail", "Sort my mail.", True)
+    assert chat.sent[1][1].endswith("1. File it")
+    assert waiting.poll_id == "" and waiting.earlier_polls == {"P1": "File it"}
+    await main.run_task(app, "Mail", "Sort my mail.", True)
+    assert chat.sent[2][1].startswith("Written: Flagged it") and "File it" in chat.sent[2][1]
+
+
 async def test_a_task_that_fails_says_so_and_a_channel_that_fails_leaves_the_outbox(make_app):
     agent = ScriptedAgent(RuntimeError("boom"), "Done.")
     down, push = Channel(fails=True), OneWay()

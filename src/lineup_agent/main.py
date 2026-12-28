@@ -370,6 +370,7 @@ from lineup_agent.tasks import (
     TaskRunner,
     built_in_tasks,
     says_nothing,
+    stays_silent,
 )
 from lineup_agent.telegram import TelegramApi, TelegramBot
 from lineup_agent.tools import (
@@ -3542,12 +3543,7 @@ async def answer_task(
         if wants_clean is not None and reply.wants_clean_runs:
             wants_clean.append(True)
         started = job_grant.summary() if job_grant else ""
-        if (
-            (quiet or may_be_silent)
-            and says_nothing(reply.text)
-            and not reply.actions
-            and not started
-        ):
+        if (quiet or may_be_silent) and stays_silent(reply.text, reply.actions) and not started:
             conv.messages = before
             return None
         # A quiet run with nothing to say still lists what it did or asks: never the
@@ -4986,6 +4982,11 @@ def with_waiting(
             for p in proposals
             if option_chars is None or too_long_for_option(p["number"], p["summary"], option_chars)
         ]
+        again = {p["number"] for p in proposals if p.get("again")}
+        for proposal in conv.proposals:
+            if proposal.number in again:
+                # A tick in the choice it was shown in before still counts.
+                proposal.relist()
         conv.mark_shown([p["number"] for p in proposals])
     for transfer in (a for a in actions if a.get("type") == TRANSFER_ACTION):
         lines += ["", transfer["summary"]] if lines else [transfer["summary"]]

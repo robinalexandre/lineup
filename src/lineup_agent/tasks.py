@@ -134,6 +134,12 @@ def says_nothing(text: str) -> bool:
     return any(line.strip() == SILENT_REPLY for line in text.splitlines())
 
 
+def stays_silent(text: str, actions: list[dict[str, Any]]) -> bool:
+    """Whether a run that may be silent sends nothing: it says so, and did or asked nothing
+    new. Listing again what already waits (show_waiting_proposals) is nothing new."""
+    return says_nothing(text) and all(action.get("again") for action in actions)
+
+
 def occurrence(meta: dict[str, str], now: datetime) -> str | None:
     """The run of a repeating task due now, as "YYYY-MM-DD HH:MM", if it is time.
 

@@ -112,6 +112,48 @@ async def test_a_rows_icon_is_found_by_the_rows_text_never_its_check_box(page):
     assert several["error"].startswith("Several match in «2026»")
 
 
+CLICKABLE = """
+<table>
+  <tr class="opens" style="cursor: pointer">
+    <td><label><input type="checkbox"></label></td><td><span>Call no. 3/4</span></td><td>01/10</td>
+  </tr>
+  <tr><td>Call no. 2/4</td><td>01/07</td></tr>
+</table>
+"""
+
+
+async def test_a_row_that_opens_on_a_click_is_the_target_when_it_has_no_button(page):
+    clicked = []
+    await page.expose_function("clicked", lambda tag: clicked.append(tag))
+    await page.set_content(CLICKABLE)
+    await page.evaluate(
+        "() => document.querySelector('.opens').addEventListener("
+        "'click', (e) => window.clicked(e.target.tagName))",
+        isolated_context=False,
+    )
+
+    found = await find(page, "call no. 3/4", "")
+    await page.click(f"[{MARK}='{found['id']}']")
+
+    # On its text, never on the check box beside it.
+    assert found["name"] == "Call no. 3/4" and clicked == ["SPAN"]
+    assert not await page.is_checked("input")
+    named = await find(page, "Call no. 3/4", "pdf")
+    assert "id" not in named and "give row without text" in named["error"]
+    # Nothing says this one opens on a click: the model is told what else to try.
+    plain = await find(page, "Call no. 2/4", "")
+    assert "id" not in plain and "Click the text it shows instead" in plain["error"]
+
+
+async def test_a_name_no_control_of_the_row_has_gets_the_ones_it_has(page):
+    missing = await find(page, "July 2026", "pdf")
+
+    icon = "download icon in row «July 2026 6,00 €»"
+    ids = {e["text"]: e["id"] for e in (await snapshot(page))["elements"]}
+    assert "no button or link named like «pdf»" in missing["error"]
+    assert f"It has: {ids[icon]} «{icon}»" in missing["error"]
+
+
 async def test_numbers_from_the_row_search_agree_with_the_snapshot(page):
     found = await find(page, "June 2026", "download")
     ids = {e["text"]: e["id"] for e in (await snapshot(page))["elements"]}

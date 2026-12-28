@@ -71,6 +71,11 @@ RENEW = renew(chat=False)
 FIND_MY_RENEW = find_my_renew(chat=False)
 
 
+# What Apple answers when it no longer takes the session. 500 is left out: pyicloud counts it
+# too, but an outage of Apple's answers it as well.
+SESSION_REFUSED = (401, 403, 409, 421)
+
+
 class LoginNeeded(Exception):
     pass
 
@@ -198,7 +203,26 @@ class ICloudWeb:
                 raise
             except PyiCloudException as exc:
                 log.warning("iCloud call failed: %s", exc)
-                raise ToolError(f"iCloud unavailable: {type(exc).__name__}") from exc
+                code = getattr(exc, "code", None)
+                refused = code in SESSION_REFUSED or type(exc).__name__.endswith("AuthError")
+                again = ""
+                if refused and not find_my:
+                    # The session kept in memory may have ended since it was opened, and every
+                    # call would fail the same way: opened again, it works or says so.
+                    self._api = None
+                    try:
+                        self._service()
+                    except expired as ended:
+                        log.warning("iCloud login refused: %s", type(ended).__name__)
+                        raise LoginExpired(renew(self.chat_login)) from ended
+                    except PyiCloudException as down:
+                        log.warning("iCloud session not opened again: %s", type(down).__name__)
+                    else:
+                        again = " The session was opened again: call the tool once more."
+                status = f" ({code})" if isinstance(code, int) else ""
+                raise ToolError(
+                    f"iCloud unavailable: {type(exc).__name__}{status}.{again}"
+                ) from exc
 
     async def run(self, fn: Callable[[Any], T], find_my: bool = False) -> T:
         """Run fn(pyicloud service) in a worker thread, one call at a time. A Find My call

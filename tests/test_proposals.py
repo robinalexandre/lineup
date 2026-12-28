@@ -290,7 +290,14 @@ async def test_waiting_actions_are_listed_again_without_their_text_coming_back(c
     result = await registry.run("show_waiting_proposals", {}, later)
 
     assert result == {"waiting": 1}
-    assert later.actions == [{"type": "proposal", "number": 1, "summary": "Save — to folder: A"}]
+    assert later.actions == [
+        {"type": "proposal", "number": 1, "summary": "Save — to folder: A", "again": True}
+    ]
+
+    # A task is told that they are listed only under a reply that says something.
+    task = ToolContext(conversation=ctx.conversation, scheduled=True)
+    result = await registry.run("show_waiting_proposals", {}, task)
+    assert result["waiting"] == 1 and "gets no message" in result["note"]
 
 
 async def test_a_poll_question_only_exists_where_a_chat_can_show_one(ctx):
