@@ -803,6 +803,8 @@ class ToolRegistry:
         # The dependency checks, when set up: security upgrades start jobs from them
         # (tools/vulnerabilities.py).
         self.vulnerabilities: Any = None
+        # The user's GitHub repositories (tools/repos.py), when set up.
+        self.repositories: Any = None
         # The pull requests tool's GitHub client (tools/github.py), when set up.
         self.github: Any = None
         for tool in tools or []:
