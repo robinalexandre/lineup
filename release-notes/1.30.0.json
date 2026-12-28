@@ -1,0 +1,37 @@
+{
+  "version": "1.30.0",
+  "notes": {
+    "en": [
+      "In France, ask about any company: who runs it, its address, its size and its published figures, straight from the State's own search.",
+      "Google Calendar connects with no warning page: Google has verified Lineup.",
+      "Changed your mind about a long web task? Ask your assistant to stop it or correct it, and it starts again with what you still want.",
+      "Send several photos one after the other: your assistant keeps each one and can compare them, big ones included.",
+      "Ask for a bank alert at “50 or less”, at zero or for an overdraft: it counts the exact amount you give.",
+      "Shorter messages about new emails: what it is, what to do and by when."
+    ],
+    "fr": [
+      "En France, demande des infos sur une entreprise : qui la dirige, son adresse, sa taille et ses chiffres publiés, tirés de la recherche officielle de l’État.",
+      "Google Agenda se connecte sans page d’avertissement : Google a validé Lineup.",
+      "Tu changes d’avis pendant une longue tâche sur le web ? Demande à ton assistant de l’arrêter ou de la corriger, il repart avec ce que tu veux encore.",
+      "Envoie plusieurs photos l’une après l’autre : ton assistant garde chacune et peut les comparer, même les plus lourdes.",
+      "Demande une alerte bancaire à « 50 ou moins », à zéro ou pour un découvert : le montant exact que tu donnes compte.",
+      "Des messages plus courts sur tes nouveaux mails : de quoi il s’agit, quoi faire et pour quand."
+    ],
+    "es": [
+      "En Francia, pregunta por cualquier empresa: quién la dirige, su dirección, su tamaño y sus cifras publicadas, desde el buscador oficial del Estado.",
+      "Google Calendar se conecta sin página de advertencia: Google ha verificado Lineup.",
+      "¿Cambias de idea durante una tarea larga en la web? Pide a tu asistente que la pare o la corrija y empezará de nuevo con lo que aún quieres.",
+      "Envía varias fotos seguidas: tu asistente guarda cada una y puede compararlas, también las grandes.",
+      "Pide una alerta bancaria a «50 o menos», a cero o por un descubierto: cuenta el importe exacto que indiques.",
+      "Mensajes más cortos sobre tus correos nuevos: de qué se trata, qué hacer y para cuándo."
+    ],
+    "zh-Hans": [
+      "在法国，可以询问任何公司：负责人、地址、规模和公布的财务数据，直接来自国家官方查询服务。",
+      "连接 Google 日历时不再出现警告页面：Google 已验证 Lineup。",
+      "网页上的长任务进行到一半改了主意？让助手停止或更正，它会按你仍需要的内容重新开始。",
+      "连续发送多张照片：助手会保留每一张并可以进行比较，大图也没问题。",
+      "可以设置“50 或以下”、零或透支的银行提醒：你给出的准确金额也计算在内。",
+      "关于新邮件的消息更简短：是什么事、要做什么、截止到什么时候。"
+    ]
+  }
+}
