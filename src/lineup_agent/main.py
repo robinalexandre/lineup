@@ -2936,7 +2936,7 @@ def job_report_writer(app: FastAPI) -> ReportWriter:
     )
 
 
-DREAM_TOKENS = 4000
+DREAM_TOKENS = 8000  # room for six leads with their facts
 
 
 def night_completer(settings: Settings, llm: LLMClient, max_tokens: int) -> Complete:
@@ -2996,21 +2996,6 @@ def start_dreams(app: FastAPI, http: httpx.AsyncClient, background: list) -> Dre
         log.warning("night dreams: off, nothing carries them to you (a chat or NTFY_URL)")
         return None
     s = strings(settings.language)
-    notes: Notes | kb_store.NotesStore | None = None
-    synced = not settings.dreams_notes_repo and kb_store.in_folder(settings)
-    if synced or in_notes_dir(settings, settings.dreams_notes_repo):
-        notes = notes_repo(settings, http)
-    elif settings.dreams_notes_repo and settings.github_token:
-        notes = NotesRepo(
-            http,
-            settings.github_token.get_secret_value(),
-            settings.dreams_notes_repo,
-            crypt=build_crypt(settings, settings.dreams_notes_repo),
-            author=folder_name(settings.assistant_name),
-        )
-    elif not settings.dreams_notes_repo:
-        # The notes kept on this server, when there are (kb_store.py).
-        notes = kb_store.server_store(settings)
     kept: Kept | None = getattr(registry, "kept", None)
     dreamer = Dreamer(
         journal,
@@ -3020,8 +3005,6 @@ def start_dreams(app: FastAPI, http: httpx.AsyncClient, background: list) -> Dre
         settings.dreams_tell_by,
         settings.timezone,
         memory=kept.memory if kept is not None else None,
-        notes=notes,
-        recall=getattr(registry, "knowledge", None),
         calendar=getattr(registry, "calendar", None),
         reminders=getattr(registry, "reminders", None),
         foresight=getattr(registry, "foresight", None),
@@ -3030,8 +3013,6 @@ def start_dreams(app: FastAPI, http: httpx.AsyncClient, background: list) -> Dre
         user_name=settings.user_name or "the user",
         language=settings.language,
         leave_out=tuple(settings.dreams_leave_out),
-        notes_folder=settings.dreams_notes_path.strip("/") or "knowledge",
-        far_every=settings.dreams_far_every,
     )
     background.append(dreamer.run)
     log.info(

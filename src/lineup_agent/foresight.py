@@ -589,9 +589,7 @@ class Foresight:
                 blocks.append(f"### {day.isoformat()}\n{asked}")
         return "\n\n".join(blocks) or "(nothing)"
 
-    async def _foresee(
-        self, today: date, facts: list[str], gist: str, ahead: str, with_idea: bool
-    ) -> None:
+    async def _foresee(self, today: date, facts: list[str], gist: str, ahead: str) -> None:
         night = today - timedelta(days=1)
         material = FORESEE_MATERIAL.format(
             today=today.isoformat(),
@@ -617,7 +615,7 @@ class Foresight:
             for name, old in self._book.ideas(night)
             if old.get("told") and name > (today - timedelta(days=IDEA_EVERY_DAYS)).isoformat()
         ]
-        if idea and with_idea and not lately and plain(idea) not in known:
+        if idea and not lately and plain(idea) not in known:
             fields["idea"] = {"text": idea, "told": None, "taken": None}
         self._book.update(today, **fields)
         log.info("Foresight of %s: %d guesses, idea: %s", today, len(expected), "idea" in fields)
@@ -659,8 +657,6 @@ class Foresight:
         facts: list[str],
         gist: str,
         ahead: str,
-        *,
-        with_idea: bool = True,
     ) -> None:
         """The night's work after the dream, on the day ``night``: its guesses are checked,
         the next day's are made, and the portrait is rewritten when it is due. A step
@@ -670,7 +666,7 @@ class Foresight:
         today = night + timedelta(days=1)
         steps = (
             ("score", self._score(night, entries)),
-            ("guesses", self._foresee(today, facts, gist, ahead, with_idea)),
+            ("guesses", self._foresee(today, facts, gist, ahead)),
             ("portrait", self._portrait(night, facts)),
         )
         for name, step in steps:

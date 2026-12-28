@@ -1564,9 +1564,10 @@ class Settings(BaseSettings):
     review_lessons_path: str = "knowledge"
 
     # --- Night dreams (docs/dreams.md) --------------------------------------------------
-    # Off by default. Each night after DREAMS_AT (local time), two model calls without
-    # tools: a deep sleep that keeps the day before's gist and facts worth remembering,
-    # then a dream on it. The morning briefing tells it; one no briefing took by
+    # Off by default. Each night after DREAMS_AT (local time), up to three model calls
+    # without tools: a deep sleep that keeps the day before's gist and facts worth
+    # remembering, then a dream on the last weeks (leads, and a severe judge that keeps one
+    # or none; no dream the night after one). The morning briefing tells it; one no briefing took by
     # DREAMS_TELL_BY goes as a short message of its own. Needs the journal and a chat or
     # NTFY_URL.
     dreams_enabled: bool = False
@@ -1574,14 +1575,8 @@ class Settings(BaseSettings):
     dreams_tell_by: time = time(10, 0)
     # Empty: the agent's own model (SUBSCRIPTION_MODEL on the subscription, else LLM_MODEL).
     dreams_model: str = ""
-    # One night in this many also reads two older days of the journal (1: every night). 0: never.
-    dreams_far_every: int = Field(1, ge=0)
     # Topics the night never brings up, beside health and body measurements.
     dreams_leave_out: CsvList = []
-    # Optional: the notes repository ("owner/repo", read with GITHUB_TOKEN) and its folder,
-    # whose notes of the last days the dream reads. Empty: none.
-    dreams_notes_repo: str | None = None
-    dreams_notes_path: str = "knowledge"
 
     # --- Foresight (docs/foresight.md) ---------------------------------------------------
     # Off by default; needs the night dreams. After the dream, by the same model: the
@@ -1863,9 +1858,7 @@ class Settings(BaseSettings):
             )
         return False
 
-    @field_validator(
-        "review_repo", "review_upstream_repo", "review_lessons_repo", "dreams_notes_repo"
-    )
+    @field_validator("review_repo", "review_upstream_repo", "review_lessons_repo")
     @classmethod
     def _owner_and_name(cls, value: str | None) -> str | None:
         value = (value or "").strip() or None

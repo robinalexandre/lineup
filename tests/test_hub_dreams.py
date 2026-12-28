@@ -9,7 +9,7 @@ import pytest
 from test_hub_autonomy import _pair, assert_error
 from test_hub_portrait import ZONE, Client, night_app, today
 
-from lineup_agent.dreams import DayTrace, DreamBook, Dreamer
+from lineup_agent.dreams import DreamBook, Dreamer
 from lineup_agent.foresight import ForesightBook
 from lineup_agent.hub_dreams import instant, split_dream
 
@@ -96,7 +96,7 @@ async def test_the_user_keeps_or_drops_a_dream(hub):
     assert answer.status_code == 200, answer.text
     assert answer.json()["night"]["answer"] == "dropped"
     assert book(hub).night(night(1))["answer"] == "dropped"
-    material = await hub.app.state.dreamer.material(today(), [], [], DayTrace(), "")
+    material = hub.app.state.dreamer.told_before()
     assert "A dream. (dropped by the user)" in material
     assert_error(
         await hub.call("POST", f"/dreams/{night(1)}/answer", {"answer": "maybe"}),

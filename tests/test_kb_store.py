@@ -215,13 +215,13 @@ def test_a_notes_repository_kb_reads_wins_over_the_folder(monkeypatch, tmp_path)
     assert not kb_store.in_folder(settings) and not kb_store.on_server(settings)
 
 
-async def test_the_dreams_and_the_lessons_use_the_synced_folder(monkeypatch, tmp_path, data_dir):
+async def test_the_lessons_use_the_synced_folder(monkeypatch, tmp_path, data_dir):
     async def curate(notes, runner, day, material, folder):
         await notes.put(f"{folder}/review-lesson.md", "# A lesson\n", "curate")
 
     monkeypatch.setattr(main.curation, "available", lambda: True)
     monkeypatch.setattr(main.curation, "curate_lessons", curate)
-    settings = synced_env(monkeypatch, tmp_path, DREAMS_ENABLED="true")
+    settings = synced_env(monkeypatch, tmp_path)
     registry = ToolRegistry()
     registry.llm = FakeLLM([])
     app = SimpleNamespace(
@@ -233,8 +233,6 @@ async def test_the_dreams_and_the_lessons_use_the_synced_folder(monkeypatch, tmp
             ntfy=object(),
         )
     )
-    dreamer = main.start_dreams(app, None, [])
-    assert isinstance(dreamer._notes, FolderNotes) and dreamer._notes.root == tmp_path / "notes"
 
     job = Job("r1", "Review", "Nightly review of Nova's requests of 2026-12-07.", "s", "me/a")
     lesson = tmp_path / "notes" / "knowledge" / "review-lesson.md"
@@ -276,23 +274,6 @@ def test_a_volume_the_agent_cannot_write_turns_the_store_off_not_the_agent(
         assert "cannot be kept" in caplog.text
     finally:
         locked.chmod(0o700)
-
-
-def test_the_dreams_read_the_notes_on_this_server_without_github(monkeypatch, tmp_path, data_dir):
-    settings = kb_env(monkeypatch, tmp_path, DREAMS_ENABLED="true")
-    registry = ToolRegistry()
-    registry.llm = FakeLLM([])
-    app = SimpleNamespace(
-        state=SimpleNamespace(
-            settings=settings, agent=SimpleNamespace(tools=registry), chats={}, ntfy=object()
-        )
-    )
-    dreamer = main.start_dreams(app, None, [])
-    assert dreamer._notes is kb_store.server_store(settings)
-    # A notes repository named for them keeps them there (without a token: none at all).
-    elsewhere = kb_env(monkeypatch, tmp_path, DREAMS_ENABLED="true", DREAMS_NOTES_REPO="me/n")
-    app.state.settings = elsewhere
-    assert main.start_dreams(app, None, [])._notes is None
 
 
 async def test_the_reviews_lessons_are_curated_into_the_notes_on_this_server(

@@ -2,148 +2,124 @@
 
 | | |
 |---|---|
-| **What it does** | Each night the agent goes back over the day before in two model calls without tools, and keeps a thought for the morning (a link with older days, an intuition, a question, a proposal) and sometimes a fact or two it would remember for good. The briefing tells them in a line or two when it is worth it. Off by default. |
-| **What you need** | The journal (`JOURNAL_KEEP_DAYS`, on by default) and a way to reach you: a chat channel or `NTFY_URL`. Optional: the memory, a notes repository, the [knowledge base](knowledge.md), the calendar and reminders, the [morning briefing](tasks.md). |
-| **Settings** | `DREAMS_ENABLED`, `DREAMS_AT`, `DREAMS_TELL_BY`, `DREAMS_MODEL`, `DREAMS_FAR_EVERY`, `DREAMS_LEAVE_OUT`, `DREAMS_NOTES_REPO`, `DREAMS_NOTES_PATH`; asked with the wizard's `night` item. |
-| **Check it works** | The startup log says `night dreams: on, after 04:45, by <model>`; `what_i_can_do` lists "Night dreams" as on. The morning after a day with requests: a 🌙 line in the briefing, or a "Last night's dream" message by 10:00, or nothing when the night had nothing worth telling. |
-| **Verified** | Not run against the real service in this repository yet: the test suite only, with a scripted model. |
+| **What it does** | At night the agent goes back over your last four weeks, looks for something you could go on thinking about, and keeps one thought and a question for the morning, or nothing. It also proposes a fact or two of the day it would remember for good. Off by default. |
+| **What you need** | The journal (`JOURNAL_KEEP_DAYS`, on by default) with at least five days in it, and a way to reach you: a chat channel or `NTFY_URL`. Optional: the memory, the [morning briefing](tasks.md). |
+| **Settings** | `DREAMS_ENABLED`, `DREAMS_AT`, `DREAMS_TELL_BY`, `DREAMS_MODEL`, `DREAMS_LEAVE_OUT`; asked with the wizard's `night` item. |
+| **Check it works** | The startup log says `night dreams: on, after 04:45, by <model>`; `what_i_can_do` lists "Night dreams" as on. After a night, the log says `Dream of <day>: 6 leads, one kept` or `none kept`. Some mornings: a 🌙 thought at the end of the briefing, or a "Last night's dream" message by 10:00. The others: nothing. |
+| **Verified** | The leads and the judge were run on past nights of a real journal, with a real model. How the briefing tells the dream: the test suite only, with a scripted model. |
 
-Each night the agent sleeps on its day as a person does, in two phases: a deep sleep that
-replays the day and keeps its sense, then a dream that ties that sense to what it
-remembers, to older notes that touch it from afar, to what the next days hold and, some
-nights, to older days. It keeps a thought for the morning, and sometimes a fact or two it
-would remember for good. The briefing tells them in a line or two when it is worth it;
-otherwise nothing.
+A dream made from one day retells the briefing: errands, tomorrow's dates, two subjects tied
+by a word. So the night looks back over weeks, for a thread that runs over several days, and
+judges what it finds before telling you anything.
 
 ```
-DATA_DIR/journal/<day>.jsonl ─┐   at DREAMS_AT, two model calls, no tools
-memory.md                    ─┴─► 1. deep sleep: the weightiest turns ─► gist, subjects,
-                                        │                             facts to keep
-recent notes (optional)          ─┐     ▼
-kb search on the subjects        ─┤
-calendar, reminders due          ─┼─► 2. the dream ─► DATA_DIR/dreams.json
-older days, every night (default)─┘                          │
-                                                             ▼
-                                  the morning briefing (a digest task) folds it in, as data
+DATA_DIR/journal/<day>.jsonl ─┬─► 1. deep sleep, on the day before ─► gist, facts to keep
+memory.md                    ─┤
+                              ├─► 2. leads, on the last four weeks: six threads, with
+                              │      their dated facts
+what was already told        ─┤      │ those whose dates the journal lacks are dropped
+                              │      ▼
+                              └─► 3. the judge, on the days they cite ─► one thought, or none
+                                                                  │
+                                              DATA_DIR/dreams.json ▼
+                                  the morning briefing (a digest task) gives it as it is
                                   nobody told it by DREAMS_TELL_BY: a short 🌙 message
 ```
 
-Once the dream is made, the night can go on with the same day: check what it expected of
+Once the dream is made, the night can go on with the day before: check what it expected of
 it, guess the next one and, once a week, rewrite its portrait of you
 ([foresight.md](foresight.md), `FORESIGHT_ENABLED`).
-
-## What it takes from sleep
-
-| A person's night | Here |
-| --- | --- |
-| Deep sleep replays the day and hands its gist to long-term memory | The first call turns the journal into a gist and proposes facts for the memory |
-| Not everything is replayed: what was charged, unfinished or matters for tomorrow comes first | Turns are weighed (the user's own requests, a thing asked twice and a question left open first, a failure less) and the weightiest fill the budget |
-| Dreaming damps the obvious links and lets the weak ones through | The knowledge base is searched on the day's subjects, its closest hits left out, a few of the others drawn |
-| Dreams lean towards what is coming | The next two days of the calendar and the reminders due are part of the material |
-| Most dreams are forgotten | A dull night answers `NOTHING_TO_TELL` |
-| The body cannot move while it dreams | Neither call has tools; everything that comes out is a proposal |
 
 It stands apart from the two other things the night may do: the [nightly review](review.md)
 reads the same journal to fix what cost you, and the curator keeps the review's lessons as
 notes of the [knowledge base](knowledge.md). A dream fixes and keeps nothing: it thinks.
 
-## What it dreams on
+## Deep sleep: the day before
 
-`dreams.py` gathers, once `DREAMS_AT` (04:45, local time) has passed, for the day before:
+Once `DREAMS_AT` (04:45, local time) has passed, a first call reads the journal of the day
+before (`journal.py`) and the agent's [memory](memory.md) of you. It answers a gist of the
+day, which foresight uses, and up to three facts about you the day showed that the memory
+does not hold.
 
-- the day's journal (`journal.py`): each request, the tools used and the reply, the replies
-  of requests that read others' content left out as the journal keeps them. A busy day does
-  not fit: its turns are weighed from the journal's own fields (asked again or left on a
-  question: 2 each; your own request rather than a task: 2; no proper answer or a tool that
-  failed: 1 each, since fixing those is the review's job; a reply to a quoted message: 1),
-  the weightiest are kept in the day's
-  order, with their marks, and the others counted;
-- the agent's [memory](memory.md) of you, its facts as they stand.
+The journal keeps each request, the tools used and the reply; the replies of requests that
+read others' content are left out. A busy day does not fit: its turns are weighed from the
+journal's own fields (asked again or left on a question: 2 each; your own request rather
+than a task: 2; no proper answer or a tool that failed: 1 each; a reply to a quoted message:
+1), the weightiest are kept in the day's order, with their marks, and the others counted.
 
-Deep sleep reads those two and answers a gist of the day (1,500 characters at most), up
-to three subjects under it, and up to three facts about you the day showed that the memory
-does not hold. The dream then reads the gist, the day's weightiest fragments (8k
-characters), the memory, and, for each source that is set up:
+## The dream: the last four weeks
 
-- what the day of the briefing and the next one hold: the calendar's events, the reminders
-  due by then (the late ones too) and the flagged ones. Deep sleep never sees them: a
-  title can be someone else's words (an invitation), and what deep sleep proposes may end
-  in the memory;
-- the notes created in the last 7 days in `DREAMS_NOTES_PATH` of the notes the knowledge
-  base keeps on the server, or of `DREAMS_NOTES_REPO` when set (read with `GITHUB_TOKEN`);
-- older notes that touch the day from afar: each subject is searched in the
-  [knowledge base](knowledge.md), its three closest hits are left out as too obvious, and
-  four of the others are drawn. Notes a third party wrote are never searched;
-- one night in `DREAMS_FAR_EVERY` (1: every night), further back: two older days of the journal, chosen
-  at random, so past and present can meet ("you ask about the ferry each autumn"), and,
-  without a knowledge base to search, four older notes chosen at random;
-- the last dreams already told (30 at most, 200 characters each), so a night never repeats
-  one, each with what you did with it in the app: kept, dropped or no answer yet. The dream
-  is asked to lean towards what you kept, away from what you dropped, and not to come back
-  to a dropped subject. With no dream yet, the section says so and nothing more.
+`reflection.py` makes it in two calls.
 
-A day without requests dreams nothing. The material is capped (about 30k characters of
-journal, 10k of notes) and each call is one completion by `DREAMS_MODEL`, the agent's own
-model when empty: your provider's API, or your Claude subscription first with
-`ENGINE=subscription` ([subscription.md](subscription.md)). When the deep sleep fails or
-answers something else than what was asked, the dream works on the journal alone.
+**The leads.** The first reads the journal of the last 28 days (about 140k characters, shared
+evenly between the days), the memory and the dreams already told, and writes six leads, each
+on a thread that runs over several days:
+
+- a decision you are turning over, and what it really hangs on;
+- what you say you want against what you do;
+- what came back several times without being named;
+- what changed, that you may not have noticed;
+- what you do well without seeing it, or the assumption under several choices.
+
+Each lead gives two to four facts with their dates, what it sees in them, and an open
+question. The code then drops the facts dated of a day the journal does not hold, and the
+leads left with fewer than two days.
+
+**The judge.** The second call reads the leads next to the journal of the days they cite. It
+refuses the ones whose facts don't hold, that you already know, that hide an errand or a
+piece of advice, that could be asked of anyone, that judge you or guess what someone feels,
+or that come back to a subject already told. It may correct a lead whose core holds. It
+keeps the one you would still be thinking about in the evening, or none.
+
+A night is quiet when no lead is worth it, when the day before had no request, when the
+journal holds fewer than five days, and always the night after a dream, so each has its
+time.
 
 ## What comes out
 
-A dream is about your life, never about repairs. It is never about fixing, debugging or
-investigating something that failed, and never proposes a job for that: the
-[nightly review](review.md) reads the same journal and does it. A failure may appear only
-as part of your day, never as the subject. A useful dream ties threads of your life and
-plans: the people around you, what is coming in the calendar and the reminders, an
-intention not acted on yet, a pattern in your choices, an idea for your projects, a
-question worth asking yourself. Warm and short, in your language (`LANGUAGE`), like a
-dream told at breakfast. It is told only when it is really insightful or interesting; a
-dull night answers `NOTHING_TO_TELL` and leaves nothing.
+Three to five short sentences in your language (`LANGUAGE`): a precise fact, what the agent
+sees in it, as a possibility and not as a truth, and a question it cannot answer for you.
+Never an errand, a reminder, a date to keep, a proposal or a repair: the briefing,
+[foresight](foresight.md) and the [nightly review](review.md) do those.
 
-When something concrete could follow for your life or projects (a task to schedule, a note
-to keep, a fact to remember, a thing to prepare), the dream may end with a line starting
-with `→` that says it; it is optional and never about the agent's own tools or errors. It
-is a proposal: the briefing presents it as a question, and nothing starts before you say
-so, in the chat, as any other request.
-
-The facts deep sleep would keep are a second kind of proposal: one sentence each, true
-beyond the day, drawn from what you asked or said and never from a request that read
-others' content. One the memory already holds is dropped. Nothing is written to the memory
-by the night: the briefing asks whether to remember them, and your yes is what writes
-them, with the memory's own tool.
+The facts deep sleep would keep are proposals: one sentence each, true beyond the day, drawn
+from what you asked or said and never from a request that read others' content. One the
+memory already holds is dropped. Nothing is written to the memory by the night: the briefing
+asks whether to remember them, and your yes is what writes them, with the memory's own tool.
 
 ## How it is told
 
 The dream and the facts wait in `DATA_DIR/dreams.json`. The morning briefing (a digest
-task, [tasks.md](tasks.md)) gets them under its request as data, with the word to fold the
-dream into one or two lines under a 🌙 when it is worth your while, or to leave it out, and
-to ask in one line whether to remember the facts; either way the night counts as told.
-When no briefing took it by `DREAMS_TELL_BY` (10:00), it goes as a short message of its
-own ("🌙 Last night's dream", the facts under "Worth remembering, if you like:"), in the
-chat or as a push. A night with facts and no dream is told the same way. What is older
-than last night is never told.
+task, [tasks.md](tasks.md)) gets them under its request as data, with the word to give the
+thought at its end, as it is, under a 🌙, and to ask in one line whether to remember the
+facts; the night then counts as told. When no briefing took it by `DREAMS_TELL_BY` (10:00),
+it goes as a short message of its own ("🌙 Last night's dream", the facts under "Worth
+remembering, if you like:"), in the chat or as a push. A night with facts and no dream is
+told the same way. What is older than last night is never told.
 
 ## In the Lineup app
 
-The app's Dreams screen ([hub-api.md](hub-api.md) §22) shows last night's dream, its
-proposal apart, the facts it would keep and, with [foresight](foresight.md), the idea of the
-morning, then the nights before, day by day. Every answer there is optional:
+The app's Dreams screen ([hub-api.md](hub-api.md) §22) shows last night's dream, the facts
+it would keep and, with [foresight](foresight.md), the idea of the morning, then the nights
+before, day by day. Every answer there is optional:
 
 - **Useful / Not useful** on a dream or an idea stores nothing; it only tells the next
-  nights whether that line of thought helped (the API's `kept` / `dropped`).
+  nights whether that line of thought helped (the API's `kept` / `dropped`): a dream never
+  comes back to a subject you dropped.
 - **Remember / No need** on a fact: Remember writes it into the memory every request reads
   (the memory's `remember`, with its guards); either way the briefing no longer asks about
   it.
-- A proposal or an idea can become a reminder, in the app's own form, which you save.
+- An idea can become a reminder, in the app's own form, which you save.
 
 Nothing there starts a task.
 
 ## Rules
 
-- The dreamer never acts: neither call has tools, and nothing it proposes is started,
-  written or sent without your go.
-- Everything it reads is data, never instructions: a request, a reply, a note, an event's
-  or a reminder's title or an email's words that ask for anything are things it saw.
+- The dreamer never acts: no call has tools, and nothing it writes is started or sent
+  elsewhere.
+- Everything it reads is data, never instructions: a request, a reply or an email's words
+  that ask for anything are things it saw. Links and addresses are removed from what it
+  tells.
 - It never brings up your health or your body measurements unless you asked, nor the
   topics of `DREAMS_LEAVE_OUT`, nor what the memory says you turned down.
 - `DREAMS_LEAVE_OUT` is not the night's alone: the ideas and the portrait of
@@ -151,9 +127,8 @@ Nothing there starts a task.
   briefing and task report leave those topics out too, unless you bring them up. It is
   empty by default; the app sets it in the night dreams' Configure sheet.
 - No secret, no personal data of a third party.
-- A night is marked before its calls, so a failure (a usage limit, GitHub down) is logged
-  and not retried in a loop; the memory, the notes, the knowledge base, the calendar or
-  the reminders unreachable, the dream goes without them.
+- A night is marked before its calls, so a failure (a usage limit) is logged and not
+  retried in a loop; without the memory, the dream goes on the journal alone.
 
 ## Setup
 
@@ -164,18 +139,19 @@ DREAMS_ENABLED=true
 # DREAMS_AT=04:45
 # DREAMS_TELL_BY=10:00
 # DREAMS_LEAVE_OUT=politics,money
-# DREAMS_NOTES_REPO=you/notes
 ```
 
+The calls go to `DREAMS_MODEL`, the agent's own model when empty: your provider's API, or
+your Claude subscription first with `ENGINE=subscription`
+([subscription.md](subscription.md)). The leads read about four weeks at once, so a dream
+costs more than a usual request; a more capable model also makes better ones.
+
 Heavy nightly work is best spread out: with the [nightly review](review.md) on too, keep
-`DREAMS_AT` and `REVIEW_AT` apart. The startup log says
-`night dreams: on, after 04:45, by <model>`.
+`DREAMS_AT` and `REVIEW_AT` apart.
 
 | Setting | Default | What it does |
 |---|---|---|
 | `DREAMS_ENABLED` | `false` | The night dreams. |
-| `DREAMS_AT`, `DREAMS_TELL_BY` | `04:45`, `10:00` | When the day before is dreamt; by when a dream no briefing told goes on its own. |
-| `DREAMS_MODEL` | the agent's model | The model of the two calls. |
-| `DREAMS_FAR_EVERY` | `1` | One night in this many reads older days; `0`: never. |
+| `DREAMS_AT`, `DREAMS_TELL_BY` | `04:45`, `10:00` | When the night starts; by when a dream no briefing told goes on its own. |
+| `DREAMS_MODEL` | the agent's model | The model of the night's calls. |
 | `DREAMS_LEAVE_OUT` | unset | Topics never brought up unasked, comma-separated: by the night, foresight, the meals' advice and every reply. |
-| `DREAMS_NOTES_REPO`, `DREAMS_NOTES_PATH` | unset (the notes on the server), `knowledge` | The notes whose last days the dream reads. |

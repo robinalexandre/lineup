@@ -6585,7 +6585,7 @@ nothing is not listed: nothing here is made up.
 Night = {
   "night": "2026-12-07",                // the day the assistant slept on
   "text": "Tu reviens souvent au jardin le dimanche…" | null,  // the dream, its proposal apart
-  "proposal": "Un rappel pour semer les tomates ?" | null,     // what could follow, as a question
+  "proposal": "Un rappel pour semer les tomates ?" | null,     // older dreams only: none proposes any more
   "told_at": instant | null,            // when the briefing or a message told it
   "answer": "kept" | "dropped" | null,  // the user's, on the dream
   "facts": [{"id": "k_7d0a3c9b1e2f", "text": "Cooks with friends on Sundays",
@@ -6605,8 +6605,8 @@ Night = {
   helped); a fact "Retenir" / "Pas besoin" (`kept` writes it into the memory); a proposal
   or an idea turned into a reminder with the app's own reminder form, prefilled with the
   words, which the user saves (§6.1, when `reminders` is served). Nothing here starts a
-  task: a dream reads titles others wrote (an invitation), so its words never run by
-  themselves.
+  task: an idea is made from titles others may have written (an invitation), so its words
+  never run by themselves.
 - **Kept** in `DATA_DIR/dreams.json` (90 nights) and `DATA_DIR/foresight.json` (120 days).
 - **Limits**: 30 writes a minute per device (`429` with `Retry-After`). Each write sends
   the other devices a silent refresh naming `dreams` and `portrait`.

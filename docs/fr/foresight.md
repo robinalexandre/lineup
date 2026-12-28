@@ -1,6 +1,6 @@
 ---
 source: docs/foresight.md
-source-sha256: 6140112163bf761e7b6fdaf622a8ee67cbc5445a7a243f5663f8b368ba525e12
+source-sha256: 29d86af1272b57084c0766711dbb3c6304c88dd676caa0ee449bbaecd3e4b293
 ---
 
 # Ce que l'assistant apprend de vous
@@ -78,7 +78,7 @@ répondre une idée que vous n'avez pas demandée : une tâche que l'assistant p
 une habitude qu'il pourrait prendre en charge, un lien entre deux de vos projets. La
 plupart des nuits, il n'y en a pas. Une idée est dite par le point du matin sous un 💡,
 comme une question ; rien ne démarre avant que vous le disiez. Au plus une tous les trois
-jours, jamais une déjà proposée, et aucune le matin où le rêve propose déjà quelque chose.
+jours, jamais une déjà proposée.
 La nuit suivante, la vérification dit aussi si vous l'avez reprise, et les idées suivantes
 voient celles que vous n'avez pas reprises.
 

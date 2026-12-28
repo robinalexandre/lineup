@@ -297,12 +297,10 @@ All *(Compose)*; [setup.md, step 4](setup.md#4-reaching-the-agent).
 | `MEMORY_NOTES` | `false`; `true` from the setup | The memory and the procedures as notes of the knowledge base, one per fact or how-to: in the notes on the server, else in an encrypted folder of `NOTES_REPO` ([memory-notes.md](memory-notes.md)). |
 | `MEMORY_NOTES_PATH` | `assistant/facts` on the server, `<assistant>/facts` in a repository | Their folder; keep its last folder `facts`. |
 | `MEMORY_NOTES_TOPICS_MODEL` | the agent's model | The small model that gives each note its subject topics, once per fact. |
-| `DREAMS_ENABLED` | `false` | The night dreams ([dreams.md](dreams.md)): two model calls a night on the day before. |
+| `DREAMS_ENABLED` | `false` | The night dreams ([dreams.md](dreams.md)): up to three model calls a night, on the day before and the last four weeks. |
 | `DREAMS_AT`, `DREAMS_TELL_BY` | `04:45`, `10:00` | Local time after which the day before is dreamt; by when a dream no briefing told goes as a message of its own. |
 | `DREAMS_MODEL` | the agent's model | The model of the night's calls. |
-| `DREAMS_FAR_EVERY` | `1` | One night in this many also reads older days of the journal; `0`: never. |
 | `DREAMS_LEAVE_OUT` | unset | Topics never brought up unasked, beside health and body measurements: by the night, foresight, the meals' estimates and advice, and every reply. |
-| `DREAMS_NOTES_REPO`, `DREAMS_NOTES_PATH` | unset (the notes on the server), `knowledge` | A notes repository and its folder, whose notes of the last 7 days the dream reads. |
 | `FORESIGHT_ENABLED` | `false` | After the dream: guesses of your next day checked the night after, ideas, a weekly portrait you adopt ([foresight.md](foresight.md)). |
 
 #### What the agent keeps on disk
