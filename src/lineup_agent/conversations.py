@@ -289,6 +289,12 @@ class Conversation:
     # The transfer drafts listed in a reply that went out (tools/qonto_transfers.py): only
     # those can be requested. Memory only, as the drafts are.
     shown_transfers: set[str] = field(default_factory=set, repr=False)
+    # The addresses the user wrote in this conversation, newest last (ToolContext.typed).
+    # Memory only.
+    typed_urls: list[str] = field(default_factory=list, repr=False)
+    # The addresses of the plans proposed here that a page had put forward, newest last
+    # (tools/proposals.py). Memory only.
+    plan_urls: list[str] = field(default_factory=list, repr=False)
 
     def __post_init__(self) -> None:
         if self.id == TAPS_ONLY_CONVERSATION:

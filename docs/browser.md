@@ -389,7 +389,9 @@ still blocks the browser after you passed its check, it is judging the address: 
   This applies to every top-level navigation Chrome makes, redirects included.
 - **An address carries nothing out.** An address the agent writes may not repeat a number,
   an email address or a long token the request holds (the memory, an earlier reply, what
-  its tools read), so a page can't make it send them out (`leaks.py`). One exception: the
+  its tools read), so a page can't make it send them out (`leaks.py`). An address a page
+  offered, or that you wrote in the conversation, is not the agent's and passes, also in a
+  plan you approved when a page had offered it by then. One exception: the
   exact address an earlier navigation of the same request ended at (where a site
   redirected the tab, a shop's page with your store's number in it) opens again, since it
   tells that site nothing it doesn't have. Only that very text is spared (a fragment or a

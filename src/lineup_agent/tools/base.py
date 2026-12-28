@@ -28,6 +28,8 @@ from lineup_agent.when import say_when
 log = logging.getLogger(__name__)
 
 MAX_FREE_SITES = 25
+# The addresses a conversation remembers across its requests, the oldest left out first.
+MAX_KEPT_URLS = 200
 # How an engine that reaches the tools through an MCP bridge names them; a model on it may
 # pass that name where a tool's own name is expected.
 MCP_PREFIX = re.compile(r"^mcp__[^_]+__")
@@ -264,8 +266,9 @@ class ToolContext:
 
     def keep_in(self, text: str, kind: str) -> None:
         """Refuse text the model wrote for the outside when it repeats what the request
-        holds; an address a page offered is the page's own words and is not checked."""
-        if kind == "address" and self.offered(text):
+        holds; an address a page offered is the page's own words and is not checked, nor
+        is one the user wrote."""
+        if kind == "address" and (self.offered(text) or self.typed(text)):
             return
         found = self.leaks.found_in_address if kind == "address" else self.leaks.found
         if what := found(text):
@@ -283,7 +286,7 @@ class ToolContext:
         """Like keep_in, against what the request held before its tools ran: the text may
         repeat what this request read, never the memory nor what earlier turns held."""
         held = self.held_before or self.leaks
-        if kind == "address" and self.offered(text):
+        if kind == "address" and (self.offered(text) or self.typed(text)):
             return
         found = held.found_in_address if kind == "address" else held.found
         if what := found(text):
@@ -404,6 +407,25 @@ class ToolContext:
 
     def offered(self, url: str) -> bool:
         return canonical_url(url) in self.offered_urls
+
+    def note_typed(self, urls: Iterable[str]) -> None:
+        """The addresses the user's own words of this request hold, for its later ones too."""
+        keep_urls(self.conversation.typed_urls, urls)
+
+    def typed(self, url: str) -> bool:
+        """Whether url is exactly one the user wrote in this conversation, nothing added:
+        all of it is theirs, even once a reply or a result repeated it. It spares the leak
+        check only; where the request may go is decided as before."""
+        return canonical_url(url) in self.conversation.typed_urls
+
+
+def keep_urls(kept: list[str], urls: Iterable[str]) -> None:
+    """Add these to the addresses a conversation remembers, each once, newest last."""
+    for url in (canonical_url(u) for u in urls):
+        if url in kept:
+            kept.remove(url)
+        kept.append(url)
+    del kept[:-MAX_KEPT_URLS]
 
 
 def bare_name(name: str) -> str:

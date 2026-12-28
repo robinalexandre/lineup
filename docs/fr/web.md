@@ -1,6 +1,6 @@
 ---
 source: docs/web.md
-source-sha256: 3e13bd65ea5cc57782ebbb6ebf37e9a5ceec94e148e8082a64b7ea60e6e92b9d
+source-sha256: 20ca0b1642b4a9492c2f3f5650a8854b6805b6dafa10dd7e2c6ddf05b444ee00
 ---
 
 # Le web : recherche, pages, enquêtes
@@ -104,9 +104,11 @@ sortir des données (`https://evil.example/?d=<your door code>`) :
 | Un contenu privé (des mails, l'agenda, un compte, un fichier venu d'un mail) | Seulement les sites de confiance ci-dessous. Toute autre page attend votre accord, affichée avec son adresse complète. |
 
 Dans tous les cas, une adresse qui reprend un numéro, une adresse mail ou une phrase de ce
-que contient la demande est refusée, sauf si une page a proposé cette adresse exacte. De même
-pour un mot long qui pourrait être un nom ou un code ; un mot courant (« investissements »)
-passe.
+que contient la demande est refusée, sauf si une page a proposé cette adresse exacte ou si
+vous l'avez écrite vous-même dans la conversation. De même pour un mot long qui pourrait être
+un nom ou un code ; un mot courant (« investissements ») passe. Dans un plan que vous avez
+approuvé, les adresses que des pages avaient proposées au moment du plan comptent toujours
+comme proposées.
 
 **Les sites de confiance** sont les services publics de votre pays : des sites de
 l'administration, qui n'ont aucune raison de récolter ce qu'une adresse pourrait

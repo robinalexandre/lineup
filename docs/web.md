@@ -93,8 +93,10 @@ carry data out (`https://evil.example/?d=<your door code>`):
 | Private content (emails, the calendar, an account, a file from a mail) | Only the trusted sites below. Any other page waits for your go, shown with its full address. |
 
 In every case an address that repeats a number, an email address or a sentence from what
-the request holds is refused, unless a page offered that exact address. So is one that repeats
-a long word that could be a name or a code; an everyday one ("vulnerability") passes.
+the request holds is refused, unless a page offered that exact address or you wrote it
+yourself in the conversation. So is one that repeats a long word that could be a name or a
+code; an everyday one ("vulnerability") passes. In a plan you approved, the addresses that
+pages had offered when it was proposed still count as offered.
 
 **Trusted sites** are the public services of your country: sites of the administration,
 which have no reason to collect what an address could carry. The list comes from
