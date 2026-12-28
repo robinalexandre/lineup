@@ -1,6 +1,6 @@
 ---
 source: README.md
-source-sha256: 7e71bd364bdc4b194024a95e4063cd0aadf056e0ebfe00d3a9aa9da6a70de299
+source-sha256: 9cdd72ce053c4125b5979901ce1961ae3c0f2f8492be19e1004e2bd57eafcd12
 ---
 
 # Lineup
@@ -698,7 +698,8 @@ encore été essayé avec le vrai service**, repris des pages des fonctions :
   chaque jour ; depuis ce dépôt, la fusion des séances et le retour du lien ont tourné
   seulement face à des réponses Withings simulées, et une seconde URL de retour à côté de
   celle du script n'a pas été enregistrée chez Withings depuis ici.
-- **data.gouv.fr** : pas essayé depuis ce dépôt avec son serveur MCP.
+- **data.gouv.fr** : seules des recherches ont été essayées depuis ce dépôt avec son serveur
+  MCP.
 - **Le hub de l'app Lineup** : repris d'un déploiement privé où il tourne chaque jour ;
   depuis ce dépôt, il a tourné seulement face à un GitHub, un service de push d'Apple et un
   relais simulés, et le client du relais n'a jamais rencontré de vrai relais. Ses passations

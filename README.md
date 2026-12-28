@@ -638,7 +638,7 @@ was **not run against the real service** yet, collected from the feature pages:
   run daily; from this repository the workouts' merge and the link's callback ran against
   simulated Withings answers only, and a second callback URL next to the script's one was
   not registered at Withings from here.
-- **data.gouv.fr**: not run from this repository against its MCP server.
+- **data.gouv.fr**: only searches were run against its MCP server from this repository.
 - **The hub for the Lineup app**: ported from a private deployment where it runs daily;
   from this repository it ran against a simulated GitHub, Apple push service and relay
   only, and the relay client never met a real relay. Its signed handoffs were checked by

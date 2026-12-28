@@ -166,13 +166,21 @@ carries the server's ten read tools (search datasets, list a dataset's files, re
 filter a CSV's rows...). Before the first call the agent checks that the server itself
 flags the tool read-only.
 
+For a French company or association, the agent starts here by itself, before any web search
+or site: the same tool asks the State's
+[company search](https://recherche-entreprises.api.gouv.fr) (no key), by name, by who runs it
+or by a SIREN it gave. In one call it gets whether the company is active, its head office,
+who runs it, its size and its published turnover and net result. Full accounts, or why none
+are published, are not in it.
+
 It follows web search's rules: its answers are public data written by others (no writes
 after it in the request); an argument that repeats something the request holds is refused,
 except ids and names data.gouv.fr itself gave (its ids, for the whole conversation); after
 private content the call waits for your go. When the server doesn't answer, the agent says so
 in one sentence. Set `DATA_GOUV_ENABLED=false` to leave it out; it is never offered for
 another country.
-Not run from this repository against the real server.
+The company search was run against the real service; the MCP server's tools, for searches
+only.
 
 ## Investigations
 
