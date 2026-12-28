@@ -208,6 +208,9 @@ class EngineTurn:
     messages: list[dict[str, Any]] = field(default_factory=list)
     # The turn used up its rounds: what ran stays done, the reply says it stopped.
     out_of_rounds: bool = False
+    # Said since the last tool call: a progress update once another call follows, the
+    # answer otherwise. Claude Code sends each block of a message as a message of its own.
+    unsent: list[str] = field(default_factory=list)
 
 
 class ToolSource(Protocol):
@@ -544,9 +547,12 @@ class ClaudeCodeEngine(PlanEngineBase):
                 return
             if text := _text_of(content):
                 turn.text = text
-                if progress and any(b["type"] == "tool_use" for b in content):
+                turn.unsent.append(text)
+            if turn.unsent and any(b["type"] == "tool_use" for b in content):
+                update, turn.unsent = " ".join(turn.unsent), []
+                if progress:
                     try:
-                        await progress(text)
+                        await progress(update)
                     except Exception:
                         log.warning("Could not send a progress update", exc_info=True)
             turn.messages.append({"role": "assistant", "content": content})

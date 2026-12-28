@@ -207,7 +207,8 @@ async def test_a_turn_runs_the_tools_through_the_bridge_and_comes_back_as_api_me
         },
         {"role": "assistant", "content": [{"type": "text", "text": "The living room is on."}]},
     ]
-    assert updates == []  # the text before the call was in a message of its own
+    # The text before the call is an update, though in a message of its own; the answer isn't.
+    assert updates == ["Let me look."]
     options = sdk.options
     assert options.model == "claude-test-opus"
     # The prompt names the tools bare; Claude Code only knows them with the server's prefix.
@@ -281,6 +282,40 @@ async def test_text_with_a_tool_call_is_a_progress_update_and_errors_pass_throug
         "content": [{"type": "text", "text": "Checking."}],
     }
     assert turn.text == "Checking."
+
+
+async def test_each_line_said_before_a_call_is_one_update_whatever_the_calls_that_follow():
+    sdk = FakeSdk(
+        [
+            init(),
+            AssistantMessage([TextBlock("Going through both rooms.")]),
+            Call("t1", "lights", {"room": "kitchen"}),
+            Call("t2", "lights", {"room": "bedroom"}),
+            AssistantMessage([TextBlock("The kitchen was left on.")]),
+            Call("t3", "lights", {"room": "hall"}),
+            AssistantMessage([TextBlock("All checked.")]),
+            ResultMessage(result="All checked."),
+        ]
+    )
+    updates: list[str] = []
+
+    async def progress(text: str) -> None:
+        updates.append(text)
+
+    async def call(name, args):
+        return "{}", False
+
+    turn = await engine(sdk).run_turn(
+        "sys",
+        [{"role": "user", "content": "Check every room"}],
+        registry(),
+        call,
+        max_turns=6,
+        progress=progress,
+    )
+
+    assert updates == ["Going through both rooms.", "The kitchen was left on."]
+    assert turn.text == "All checked."
 
 
 async def test_a_tool_result_with_a_file_becomes_a_note_and_errors_are_flagged():
