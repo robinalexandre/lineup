@@ -430,7 +430,10 @@ def build_browser_run_tools(runs: BrowserRuns | None) -> list[Tool]:
         if not where or not instruction:
             raise ToolError("Give the site and the instruction.")
         if len(instruction) > MAX_INSTRUCTION_CHARS:
-            raise ToolError(f"Keep the instruction under {MAX_INSTRUCTION_CHARS} characters.")
+            raise ToolError(
+                f"Keep the instruction under {MAX_INSTRUCTION_CHARS} characters: this one has "
+                f"{len(instruction)}."
+            )
         site = runs.site_of(where)
         if not site:
             raise ToolError(
@@ -523,7 +526,15 @@ def build_browser_run_tools(runs: BrowserRuns | None) -> list[Tool]:
                         "type": "string",
                         "description": "The site's host or an address of it.",
                     },
-                    "instruction": {"type": "string"},
+                    "instruction": {
+                        "type": "string",
+                        "maxLength": MAX_INSTRUCTION_CHARS,
+                        "description": (
+                            f"{MAX_INSTRUCTION_CHARS} characters at most, or it is refused: "
+                            "what to get and the file names. The run already knows how to "
+                            "browse, to stay on the site, to change nothing and to report."
+                        ),
+                    },
                 },
                 "required": ["site", "instruction"],
             },

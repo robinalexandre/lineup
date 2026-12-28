@@ -347,6 +347,17 @@ async def test_a_run_starts_only_on_a_logged_in_site_in_a_clean_request(logged_i
     assert not runs.running and logged_in.tabs == []
 
 
+async def test_the_instructions_limit_is_said_before_it_is_met(logged_in, ctx):
+    runs, _ = runs_of(logged_in, [])
+    start = start_tool(runs)
+    limit = runs_module.MAX_INSTRUCTION_CHARS
+    told = start.input_schema["properties"]["instruction"]
+    assert told["maxLength"] == limit and str(limit) in told["description"]
+    with pytest.raises(ToolError, match=f"under {limit} characters: this one has {limit + 1}"):
+        await start.handler({"site": SITE, "instruction": "x" * (limit + 1)}, ctx)
+    assert not runs.running
+
+
 async def test_one_run_per_site_and_a_few_at_once(logged_in, ctx):
     class Waits(FakeLLM):
         async def create(self, **kwargs):
