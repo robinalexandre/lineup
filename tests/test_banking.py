@@ -357,7 +357,9 @@ async def test_alert_rules_are_set_listed_and_removed_through_the_tools(banking:
     for bad in (
         {"kind": "teleport", "amount": 1},
         {"kind": "expense_above"},
-        {"kind": "balance_above", "amount": -3},
+        {"kind": "expense_above", "amount": 0},
+        {"kind": "incoming_transfer", "amount": -3},
+        {"kind": "balance_above"},
         {"kind": "balance_below", "amount": 10, "account_id": "acc-9"},
         {"kind": "balance_below", "amount": 10, "match": "words"},
     ):
@@ -444,6 +446,29 @@ async def test_the_sync_tells_each_catch_once(banking: Banking):
     provider.transactions_by_account["acc-1"].append(tx("tv2", -800, TODAY, "CARTE FNAC"))
     assert [e["kind"] for e in await banking.sync()] == ["expense_above"]
     assert "FR76" not in json.dumps(banking.told) and "sess-ok" not in json.dumps(banking.told)
+
+
+@pytest.mark.parametrize(
+    ("kind", "amount", "quiet", "caught"),
+    [
+        ("balance_below", 50, 50.01, 50),
+        ("balance_below", 0, 0.01, 0),
+        ("balance_below", -200, -199.99, -200),
+        ("balance_above", 1000, 999.99, 1000),
+    ],
+)
+async def test_a_balance_alert_includes_its_amount(
+    banking: Banking, kind: str, amount: float, quiet: float, caught: float
+):
+    await connect(banking)
+    tools = {t.name: t for t in build_banking_tools(banking, "UTC")}
+    alert = {"kind": kind, "amount": amount, "account_id": "acc-1"}
+    tools["set_bank_alert"].vet(alert, ctx())
+    await tools["set_bank_alert"].handler(alert, ctx())
+    banking.provider.balances_by_account["acc-1"] = quiet
+    assert await banking.sync() == []
+    banking.provider.balances_by_account["acc-1"] = caught
+    assert [e["kind"] for e in await banking.sync()] == [kind]
 
 
 async def test_what_the_sync_saw_survives_a_restart(banking: Banking, tmp_path: Path):

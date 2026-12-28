@@ -1161,7 +1161,10 @@ def _documents(t: set[str]) -> list[str]:
         lines.append(
             "- Files the user sent and those you made or fetched are kept with the "
             "conversation, for days in a chat: look at list_saved_files before asking the "
-            "user to send a file again, and name them exactly as listed."
+            "user to send a file again, and name them exactly as listed. A picture or a "
+            "file from an earlier message is no longer in front of you: before comparing it "
+            "with a new one, or saying more about it than you already did, open it with "
+            "read_saved_file."
         )
     if "create_pdf" in t:
         lines.append(

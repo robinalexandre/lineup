@@ -58,8 +58,8 @@ const fr = {
       return `Une alerte se crée en demandant à ${assistantName()} dans la discussion, par exemple « préviens-moi si mon compte courant passe sous 500${NBSP}€ ». Elle est vérifiée à chaque synchronisation.`;
     },
     empty: 'Aucune alerte pour l’instant.',
-    balanceBelow: (amount: string) => `Solde sous ${amount}`,
-    balanceAbove: (amount: string) => `Solde au-dessus de ${amount}`,
+    balanceBelow: (amount: string) => `Solde à ${amount} ou moins`,
+    balanceAbove: (amount: string) => `Solde à ${amount} ou plus`,
     incomingTransfer: 'Virement entrant',
     incomingFrom: (match: string) => `Virement entrant de ${match}`,
     atLeast: (amount: string) => `d’au moins ${amount}`,
@@ -165,8 +165,8 @@ const en: typeof fr = {
       return `An alert is set by asking ${assistantName()} in the chat, for instance “tell me if my current account goes under €500”. It is checked at each sync.`;
     },
     empty: 'No alert yet.',
-    balanceBelow: (amount: string) => `Balance under ${amount}`,
-    balanceAbove: (amount: string) => `Balance over ${amount}`,
+    balanceBelow: (amount: string) => `Balance at or under ${amount}`,
+    balanceAbove: (amount: string) => `Balance at or over ${amount}`,
     incomingTransfer: 'Incoming transfer',
     incomingFrom: (match: string) => `Incoming transfer from ${match}`,
     atLeast: (amount: string) => `of at least ${amount}`,
@@ -272,8 +272,8 @@ const es: typeof fr = {
       return `Una alerta se crea pidiéndoselo a ${assistantName()} en el chat, por ejemplo «avísame si mi cuenta corriente baja de 500 €». Se comprueba en cada sincronización.`;
     },
     empty: 'Ninguna alerta por ahora.',
-    balanceBelow: (amount: string) => `Saldo por debajo de ${amount}`,
-    balanceAbove: (amount: string) => `Saldo por encima de ${amount}`,
+    balanceBelow: (amount: string) => `Saldo de ${amount} o menos`,
+    balanceAbove: (amount: string) => `Saldo de ${amount} o más`,
     incomingTransfer: 'Transferencia entrante',
     incomingFrom: (match: string) => `Transferencia entrante de ${match}`,
     atLeast: (amount: string) => `de al menos ${amount}`,
@@ -379,8 +379,8 @@ const zh: typeof fr = {
       return `在聊天中向 ${assistantName()} 提出即可创建提醒，例如“活期账户低于 500 欧元时告诉我”。每次同步时都会检查。`;
     },
     empty: '还没有提醒。',
-    balanceBelow: (amount: string) => `余额低于 ${amount}`,
-    balanceAbove: (amount: string) => `余额高于 ${amount}`,
+    balanceBelow: (amount: string) => `余额不高于 ${amount}`,
+    balanceAbove: (amount: string) => `余额不低于 ${amount}`,
     incomingTransfer: '转入',
     incomingFrom: (match: string) => `来自 ${match} 的转入`,
     atLeast: (amount: string) => `至少 ${amount}`,

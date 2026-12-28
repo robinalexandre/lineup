@@ -629,6 +629,22 @@ async def test_without_an_api_key_the_plan_looks_at_the_files_of_a_model_call():
         await SubscriptionFirst(plan, NoApi()).create(**ask, tools=[{"name": "look"}])
 
 
+async def test_a_big_picture_a_tool_read_fits_in_one_message():
+    """Claude Code sends a tool's picture back in base64, twice in one message: past the
+    SDK's own 1 MB, a photo read again ended the turn."""
+    from lineup_agent.agent import MAX_IMAGE_BYTES
+
+    sdk = FakeSdk([init(), AssistantMessage([TextBlock("Hi.")]), ResultMessage()])
+
+    async def call(_name: str, _args: dict) -> tuple[Any, bool]:
+        return "", False
+
+    await engine(sdk).run_turn(
+        "s", [{"role": "user", "content": "hi"}], registry(), call, max_turns=3
+    )
+    assert sdk.options.max_buffer_size > 2 * MAX_IMAGE_BYTES * 4 / 3
+
+
 async def test_claude_code_reads_the_files_of_a_turn_when_no_api_can():
     from test_agent import guarded_registry, make_agent
 

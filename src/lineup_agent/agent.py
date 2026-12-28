@@ -245,7 +245,9 @@ class Agent:
         # The journal keeps another text when this one says where the user went (a zone
         # task's crossing): what the request says is about the user's positions.
         tells_positions = tells_positions or (journal_text is not None and journal_text != text)
-        turn = Turn(display, kept, scheduled, quoted, [f.filename for f in files or []])
+        # A phone names each photo it sends the same way: the later one takes another name.
+        files = [conv.keep_file(f) for f in files or []]
+        turn = Turn(display, kept, scheduled, quoted, [f.filename for f in files])
         started = time.monotonic()
         if progress is not None:
             send_progress = progress
@@ -273,8 +275,6 @@ class Agent:
             text = f"{text}\n\n<phone_context>\n{context}\n</phone_context>"
         user_message: dict[str, Any] = {"role": "user", "content": text}
         if files:
-            for file in files:
-                conv.add_file(file)
             names = ", ".join(f.filename for f in files)
             user_message["content"] = [*(b for f in files for b in file_blocks(f)), _text(text)]
             remembered = {"role": "user", "content": f"{text}\n\n[Files sent and read: {names}]"}
@@ -292,7 +292,7 @@ class Agent:
             answerable=answerable,
             follow_up_to=follow_up_to,
         )
-        ctx.attach(f.filename for f in files or [])
+        ctx.attach(f.filename for f in files)
         ctx.job_grant = job_grant if scheduled else None
         ctx.locked = locked
         ctx.taps_only = taps_only

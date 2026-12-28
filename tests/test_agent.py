@@ -1,4 +1,5 @@
 import asyncio
+import base64
 import json
 from datetime import UTC, datetime
 
@@ -351,6 +352,38 @@ async def test_files_are_read_once_then_kept_by_name_and_taint_the_turn():
         "content": "Summarize\n\n[Files sent and read: quote.pdf, notes.txt]",
     }
     assert set(conv.files) == {"quote.pdf", "notes.txt"}
+
+
+async def test_two_photos_sent_under_one_name_are_both_kept():
+    from lineup_agent.tools.documents import build_document_tools
+
+    fake = FakeLLM(
+        [
+            text_response("A red mug."),
+            text_response("A blue mug."),
+            tool_response(("t1", "read_saved_file", {"file_name": "photo-1.jpg"})),
+            text_response("Two different mugs."),
+            text_response("The same photo again."),
+        ]
+    )
+    agent = make_agent(fake, ToolRegistry(build_document_tools()))
+    conv = Conversation(id="c")
+    red, blue = (Attachment("photo-1.jpg", "image/jpeg", data) for data in (b"red", b"blue"))
+    await agent.ask(conv, "", files=[red])
+    await agent.ask(conv, "", files=[blue])
+    await agent.ask(conv, "Not the same one")
+    assert {name: f.data for name, f in conv.files.items()} == {
+        "photo-1.jpg": b"red",
+        "photo-1 (user).jpg": b"blue",
+    }
+    history = fake.requests[2]["messages"]
+    assert "[Files sent and read: photo-1.jpg]" in str(history[0]["content"])
+    assert "[Files sent and read: photo-1 (user).jpg]" in str(history[2]["content"])
+    read = fake.requests[3]["messages"][-1]["content"][0]["content"][0]
+    assert base64.b64decode(read["source"]["data"]) == b"red"
+
+    await agent.ask(conv, "", files=[blue])
+    assert set(conv.files) == {"photo-1.jpg", "photo-1 (user).jpg"}
 
 
 def test_file_blocks_by_kind():

@@ -115,8 +115,8 @@ your rules, in code, never by the model:
 
 | Kind | Fires when | Told |
 |---|---|---|
-| `balance_below` | the balance is under `amount` | once per crossing: quiet until the balance is back over, then under again |
-| `balance_above` | the balance is over `amount` | once per crossing |
+| `balance_below` | the balance is at `amount` or under; 0 or a negative amount watches an overdraft | once per crossing: quiet until the balance is back over, then under again |
+| `balance_above` | the balance is at `amount` or over | once per crossing |
 | `incoming_transfer` | a credit arrives, at least `amount` if given, whose label or sender holds the words of `match` if given | once per transaction |
 | `expense_above` | a debit of at least `amount`, whose label or counterparty holds the words of `match` if given | once per transaction |
 

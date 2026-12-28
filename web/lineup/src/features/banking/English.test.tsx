@@ -31,7 +31,7 @@ describe('Bank accounts in English', () => {
     renderApp('/settings/banking');
     expect(await screen.findByRole('heading', { level: 1, name: 'Bank accounts' })).toBeInTheDocument();
     await screen.findByTestId(`bank-${fixtures.banking.connections[0]!.id}`);
-    expect(screen.getByText(/Balance under €500 on Compte courant/)).toBeInTheDocument();
+    expect(screen.getByText(/Balance at or under €500 on Compte courant/)).toBeInTheDocument();
     const data = dataStrings(fixtures.banking, fixtures.overview, fixtures.bankingBanks);
     expect(frenchLeft(main(), data)).toEqual([]);
 
