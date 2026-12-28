@@ -40,6 +40,9 @@ class Repositories:
         self._api_url = api_url.rstrip("/")
         # The notes repository's encrypted folders (git-crypt), read with the user's key.
         self._crypt = crypt
+        # The followed repositories (followed_repos), once the dev activity has them: the
+        # list then says which ones check_dependencies takes.
+        self.followed: Any = None
 
     def _text(self, data: bytes) -> str:
         if ConfigCrypt.is_encrypted(data):
@@ -192,7 +195,11 @@ def build_repository_tools(repos: Repositories | None) -> list[Tool]:
         return repo
 
     async def list_repositories(_args: dict[str, Any], _: ToolContext) -> dict[str, Any]:
-        return {"notes_repo": repos.default_repo, "repositories": await repos.owned()}
+        owned = await repos.owned()
+        if repos.followed is not None:
+            for r in owned:
+                r["security_watch"] = repos.followed.allows_github(r["repo"], "security")
+        return {"notes_repo": repos.default_repo, "repositories": owned}
 
     async def browse_repository(args: dict[str, Any], _: ToolContext) -> dict[str, Any]:
         return await repos.contents(repo_of(args), args.get("path") or "")
@@ -219,7 +226,11 @@ def build_repository_tools(repos: Repositories | None) -> list[Tool]:
     return [
         Tool(
             name="list_repositories",
-            description="The user's own GitHub repositories, most recently pushed first.",
+            description=(
+                "The user's own GitHub repositories, most recently pushed first. "
+                "security_watch false: the user doesn't follow it for its security, and "
+                "check_dependencies refuses it."
+            ),
             input_schema={"type": "object", "properties": {}},
             handler=list_repositories,
             taints=True,

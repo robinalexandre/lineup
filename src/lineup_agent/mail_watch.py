@@ -373,9 +373,12 @@ def new_mail_request(request: str, arrivals: list[Arrival]) -> str:
     listed = ", ".join(f"{a.account} {a.id}" for a in arrivals)
     return (
         f"{request}\n\n[New emails just arrived in the inbox, as account and id for "
-        f"read_email: {listed}. Read each with read_email and say what matters in a line or "
-        "two each; anything to do with one (a draft, filing, an event) is proposed, never "
-        f"done. When none matters, answer {SILENT_REPLY}.]"
+        f"read_email: {listed}. Read each with read_email and say what matters in one or two "
+        "short sentences each, 200 characters at most: who or what, then what the user must "
+        "do and by when (for a parcel to collect, its place and code). No list of what the "
+        "email says: they ask for the rest. An earlier report may be longer: don't follow "
+        "its length. Anything to do with an email (a draft, filing, an event) is proposed, "
+        f"never done. When none matters, answer {SILENT_REPLY}.]"
     )
 
 

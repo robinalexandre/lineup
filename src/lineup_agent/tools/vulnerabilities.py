@@ -336,7 +336,7 @@ def build_vulnerability_tools(vulns: Vulnerabilities | None) -> list[Tool]:
                 "the critical, high and malicious ones in full with the version that fixes "
                 "each (upgrade_to: the lowest that fixes all of a package's), the others "
                 "counted. MALICIOUS means a compromised package. Repos from "
-                "list_repositories."
+                "list_repositories, never one whose security_watch is false."
             ),
             input_schema={
                 "type": "object",

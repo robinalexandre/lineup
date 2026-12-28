@@ -433,6 +433,13 @@ def test_the_runs_request_names_ids_never_the_emails_text():
     assert "read_email" in request and SILENT_REPLY in request
 
 
+def test_the_runs_request_bounds_the_message_and_what_an_earlier_report_teaches():
+    request = new_mail_request("Tell me", [Arrival("Home", "3")])
+    assert "200 characters at most" in request and "its place and code" in request
+    assert "don't follow its length" in request
+    assert "is proposed, never done" in request
+
+
 def test_what_was_told_is_kept_two_weeks(tmp_path):
     clock = [datetime(2026, 1, 1, tzinfo=UTC)]
     told = MailTold(tmp_path / "told.json", now=lambda: clock[0])

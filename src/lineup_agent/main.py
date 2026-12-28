@@ -2389,6 +2389,7 @@ def add_notes(
     if repos is not None:
         registry.reachable_repos = repos.reachable
         registry.owned_repos = repos.owned
+        registry.repositories = repos
         registry.extend(build_repository_tools(repos))
         registry.vulnerabilities = Vulnerabilities(http, repos)
         registry.extend(build_vulnerability_tools(registry.vulnerabilities))
@@ -4712,7 +4713,7 @@ def follow_repos(
         sync.is_off = dev_off
     if (push := getattr(app.state, "hub_push", None)) is not None:
         push.followed = store
-    for name in ("github", "vulnerabilities", "job_runner"):
+    for name in ("github", "repositories", "vulnerabilities", "job_runner"):
         if (user := getattr(registry, name, None)) is not None:
             user.followed = store
     provider_sync = open_provider_sync(

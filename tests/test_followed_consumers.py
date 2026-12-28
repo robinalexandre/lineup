@@ -7,10 +7,12 @@ from types import SimpleNamespace
 import pytest
 from test_hub_github_sync import INVOLVED_URL, MINE_URL, Wiring
 
+from lineup_agent import main
 from lineup_agent.followed_repos import FollowedRepos
 from lineup_agent.hub_github import record_name
 from lineup_agent.jobs import JobRunner
 from lineup_agent.tools.base import ToolError
+from lineup_agent.tools.repos import build_repository_tools
 from lineup_agent.tools.vulnerabilities import _owned_repo
 
 
@@ -96,6 +98,51 @@ async def test_the_security_watch_checks_only_followed_repositories(tmp_path):
     assert await _owned_repo(vulns, {"repo": "acme/widgets"}) == "acme/widgets"
     with pytest.raises(ToolError, match="security watch"):
         await _owned_repo(vulns, {"repo": "acme/gears"})
+
+
+async def test_the_repositories_say_which_ones_the_security_watch_takes(tmp_path):
+    class Repos:
+        default_repo = None
+        followed = None
+
+        async def owned(self):
+            return [{"repo": "acme/widgets"}, {"repo": "acme/gears"}]
+
+    repos = Repos()
+    listed = {t.name: t for t in build_repository_tools(repos)}["list_repositories"]
+    plain = await listed.handler({}, None)
+    assert plain["repositories"] == [{"repo": "acme/widgets"}, {"repo": "acme/gears"}]
+    repos.followed = followed(tmp_path, "acme/widgets", follow=["security"])
+    repos.followed.follow("github-github.com", "acme/gears", "", follow=["prs"])
+    told = {
+        r["repo"]: r["security_watch"] for r in (await listed.handler({}, None))["repositories"]
+    }
+    assert told == {"acme/widgets": True, "acme/gears": False}
+    vulns = SimpleNamespace(repos=repos, followed=repos.followed)
+    for repo, taken in told.items():
+        if taken:
+            assert await _owned_repo(vulns, {"repo": repo}) == repo
+        else:
+            with pytest.raises(ToolError, match="security watch"):
+                await _owned_repo(vulns, {"repo": repo})
+
+
+def test_every_tool_that_reads_the_followed_repositories_is_given_them(tmp_path, monkeypatch):
+    store = followed(tmp_path, "acme/widgets")
+    monkeypatch.setattr(main, "open_trackers", lambda *_: None)
+    monkeypatch.setattr(main, "watch_trackers", lambda *_: [])
+    monkeypatch.setattr(main, "open_followed", lambda *_: store)
+    monkeypatch.setattr(main, "open_provider_sync", lambda *_, **__: None)
+    registry = SimpleNamespace(
+        github=SimpleNamespace(),
+        repositories=SimpleNamespace(),
+        vulnerabilities=SimpleNamespace(),
+        job_runner=SimpleNamespace(),
+    )
+    app = SimpleNamespace(state=SimpleNamespace())
+    settings = SimpleNamespace(hub_path=tmp_path, dev_local_hosts=None, dev_provider_poll_seconds=0)
+    main.follow_repos(app, settings, None, registry, None, None, None)
+    assert all(user.followed is store for user in vars(registry).values())
 
 
 async def test_the_pull_requests_tool_lists_only_followed_ones(tmp_path):
