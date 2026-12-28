@@ -167,9 +167,10 @@ flags the tool read-only.
 
 It follows web search's rules: its answers are public data written by others (no writes
 after it in the request); an argument that repeats something the request holds is refused,
-except ids and names data.gouv.fr itself gave; after private content the call waits for
-your go. When the server doesn't answer, the agent says so in one sentence. Set
-`DATA_GOUV_ENABLED=false` to leave it out; it is never offered for another country.
+except ids and names data.gouv.fr itself gave (its ids, for the whole conversation); after
+private content the call waits for your go. When the server doesn't answer, the agent says so
+in one sentence. Set `DATA_GOUV_ENABLED=false` to leave it out; it is never offered for
+another country.
 Not run from this repository against the real server.
 
 ## Investigations

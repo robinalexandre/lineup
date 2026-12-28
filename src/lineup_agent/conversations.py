@@ -295,6 +295,9 @@ class Conversation:
     # The addresses of the plans proposed here that a page had put forward, newest last
     # (tools/proposals.py). Memory only.
     plan_urls: list[str] = field(default_factory=list, repr=False)
+    # The dataset and file ids data.gouv.fr gave in this conversation, newest last
+    # (tools/data_gouv.py). Memory only.
+    open_data_ids: list[str] = field(default_factory=list, repr=False)
 
     def __post_init__(self) -> None:
         if self.id == TAPS_ONLY_CONVERSATION:
