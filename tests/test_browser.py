@@ -915,8 +915,10 @@ async def test_a_tab_holding_a_filled_login_gives_the_assistant_nothing_of_it(br
         (shot, {"file_name": "login.png"}),
     ]
     for tool, args in refused:
-        with pytest.raises(ToolError, match="Login in progress"):
+        with pytest.raises(ToolError, match="Login in progress") as held:
             await tool.handler(args, ctx)
+        # The way to the page comes with the refusal: the user never has to ask for it.
+        assert "wrong password" in str(held.value) and "https://browser.example" in str(held.value)
     result = await click.handler({"element": "7"}, ctx)
 
     assert browser.fake.clicked == ["7"]
@@ -926,8 +928,14 @@ async def test_a_tab_holding_a_filled_login_gives_the_assistant_nothing_of_it(br
     # The page moved on but still shows the password: held, and the user goes on.
     browser.fake.clean = False
     browser.fake.emit("framenavigated", browser.fake.main_frame)
-    with pytest.raises(ToolError, match="Ask the user to continue"):
+    with pytest.raises(ToolError, match="Ask the user to continue.*https://browser.example"):
         await shot.handler({"file_name": "login.png"}, ctx)
+    # Behind the agent's door the model never gets a link, only the place to open it from.
+    browser.door = True
+    with pytest.raises(ToolError, match="Ask the user to continue") as behind:
+        await t["browser_open"].handler({"url": browser.fake.url}, ctx)
+    assert browser_module.DOOR_PLACE in str(behind.value) and "https://" not in str(behind.value)
+    browser.door = False
     # Clean, but with a closed shadow root no sweep can read: held too.
     browser.fake.clean, browser.fake.closed_shadow = True, True
     browser.fake.emit("framenavigated", browser.fake.main_frame)

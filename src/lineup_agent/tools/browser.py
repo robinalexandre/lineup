@@ -720,20 +720,25 @@ LOGIN_IN_PROGRESS = (
     "Login in progress: a login filled from the user's passwords is on this tab, so nothing "
     "of it is read (no snapshot, capture, text, address or title) until the page moves on. "
     "Only click a numbered element you had before the fill (the form's submit button), then "
-    "read the page again."
+    "read the page again. When the user already said the login was sent and it still has not "
+    "moved on, the site most likely refused it (a wrong password) or asks for something only "
+    "they can see: don't have that login filled again, tell them so in one sentence and "
+    "send them to the browser's page."
 )
 LOGIN_STUCK = (
     "Login in progress: the page moved on but may still show the password, so nothing of it "
-    "is read. Ask the user to continue in the browser's page."
+    "is read. Ask the user to continue in the browser's page, where they see what the site "
+    "says (a wrong password, a code); that login filled again would end here again."
 )
 MASK = "data-lineup-mask"
 
 
-async def login_refusal(page: Any) -> str | None:
-    """Why nothing of the tab may be read now (password_fill.login_held), or None."""
+async def login_refusal(page: Any, way: str = "") -> str | None:
+    """Why nothing of the tab may be read now (password_fill.login_held), or None.
+    ``way``: how the user gets to the browser's page (RemoteBrowser.way_in)."""
     if not await login_held(page):
         return None
-    return LOGIN_STUCK if login_stuck(page) else LOGIN_IN_PROGRESS
+    return f"{LOGIN_STUCK if login_stuck(page) else LOGIN_IN_PROGRESS} {way}".strip()
 
 
 async def readable(page: Any) -> bool:
@@ -1130,6 +1135,16 @@ class RemoteBrowser:
         if self.door:
             return {"open_from": DOOR_PLACE}
         return {"login_link": self.public_url}
+
+    def way_in(self) -> str:
+        """The same in a sentence, for a refusal that sends the user to the page: they get
+        the way there with it, instead of having to ask for it."""
+        if self.door:
+            return f"They open it from {DOOR_PLACE} (there is no link to send)."
+        return f"Give them its link with your answer: {self.public_url}"
+
+    async def login_refusal(self, page: Any) -> str | None:
+        return await login_refusal(page, self.way_in())
 
     async def page(self) -> Page:
         """The shared window's tab the agent works in: the one it took over (tab_of) or that
@@ -1887,7 +1902,7 @@ class RemoteBrowser:
 
     async def _read(self, page: Any) -> tuple[dict[str, Any], bool]:
         """One read of the page and its frames, and whether it still seems to load."""
-        refusal = await login_refusal(page)
+        refusal = await self.login_refusal(page)
         if refusal:
             raise ToolError(refusal)
         parts = await self.parts(page)
@@ -2968,7 +2983,7 @@ def build_browser_tools(browser: RemoteBrowser | None, language: str = "en") -> 
             before = browser.finished_downloads()
             await browser.watch(page)
             windows_before = browser.windows_of(page)
-            held = await login_refusal(page)
+            held = await browser.login_refusal(page)
             if held and (
                 not args.get("element")
                 or any(args.get(k) for k in ("text", "row", "right", "double", "download"))
@@ -3002,7 +3017,7 @@ def build_browser_tools(browser: RemoteBrowser | None, language: str = "en") -> 
                     raise ToolError(f"Couldn't click {what}: {exc}") from exc
             await asyncio.sleep(SETTLE_SECONDS)
             if not page.is_closed():
-                still = await login_refusal(page)
+                still = await browser.login_refusal(page)
                 if still:
                     return {"clicked": what, "status": "login_in_progress", "note": still}
                 read(ctx, page.url)
@@ -3062,7 +3077,7 @@ def build_browser_tools(browser: RemoteBrowser | None, language: str = "en") -> 
             _check_loaded(page)
             browser.check_action(ctx, page.url)
             browser.bind(ctx)
-            held = await login_refusal(page)
+            held = await browser.login_refusal(page)
             if held:
                 raise ToolError(held)
             if not ctx.abroad:
@@ -3177,7 +3192,7 @@ def build_browser_tools(browser: RemoteBrowser | None, language: str = "en") -> 
                 # and the digest of their go both carry this value, never a second read.
                 return await park(upload_tool(), {**args, "site": host}, ctx)
             browser.bind(ctx)
-            held = await login_refusal(page)
+            held = await browser.login_refusal(page)
             if held:
                 raise ToolError(held)
             await through_vpn(host, VPN_HOLD_SECONDS)
@@ -3227,6 +3242,8 @@ def build_browser_tools(browser: RemoteBrowser | None, language: str = "en") -> 
                 raise ToolError("Open the page with browser_open first, in this request.")
             browser.bind(ctx)
             await browser.check_landing(page)
+            if held := await browser.login_refusal(page):
+                raise ToolError(held)
             try:
                 data = await capture(
                     page, type="png", full_page=bool(args.get("full_page")), timeout=15_000
@@ -3267,8 +3284,8 @@ def build_browser_tools(browser: RemoteBrowser | None, language: str = "en") -> 
             await check_public(url)
             browser.bind(ctx, url)
             browser.allowed(url, ctx.tainted)
-            if await login_refusal(page):
-                raise ToolError(LOGIN_IN_PROGRESS)
+            if held := await browser.login_refusal(page):
+                raise ToolError(held)
             read(ctx, url)
             try:
                 async with paced(host):
