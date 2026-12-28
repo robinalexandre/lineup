@@ -146,6 +146,13 @@ def _reach_line(door: bool) -> str:
 # Where the user opens a page behind the agent's door (BROWSER_DOOR): a place in the app,
 # whose button asks the hub for a one-time link (POST /hub/v1/browser/door).
 DOOR_PLACE = "the Lineup app: Settings > Features > Remote browser > Open the browser"
+# request_login on a page the chat's fill button could do nothing on.
+NO_LOGIN_HERE = (
+    "This page shows no login field and no sign-in link, so no fill button goes under your "
+    "reply. Unless the user only has a robot check to pass here, find the site's real login "
+    "page before answering (its links, or its customer area, often on another address) and "
+    "call request_login on that one."
+)
 MAX_TEXT_CHARS = 60_000
 # The capture after a click or typing, for the model to check (JPEG, the visible part).
 MAX_CAPTURE_BYTES = 1_500_000
@@ -2552,7 +2559,10 @@ def build_browser_tools(browser: RemoteBrowser | None, language: str = "en") -> 
                 read(ctx, page.url)
                 await browser.check_landing(page)
                 mark_landed(ctx, response)
-                fills = ctx.conversation.taps_only and _fills_logins(browser.filler)
+                in_app = ctx.conversation.taps_only and _fills_logins(browser.filler)
+                fills = in_app and await browser.filler.fillable(page)
+                if in_app and not fills:
+                    result["no_login_here"] = NO_LOGIN_HERE
                 if fills:
                     # The fill link under the reply goes to this tab (hub_password_fill.py);
                     # the code writes it, the model never does nor sees a value.
@@ -3370,7 +3380,14 @@ def build_browser_tools(browser: RemoteBrowser | None, language: str = "en") -> 
             ),
             input_schema={
                 "type": "object",
-                "properties": {"url": {"type": "string", "description": "The login page."}},
+                "properties": {
+                    "url": {
+                        "type": "string",
+                        "description": (
+                            "The page with the login form itself, not the site's home page."
+                        ),
+                    }
+                },
                 "required": ["url"],
             },
             handler=request_login,
