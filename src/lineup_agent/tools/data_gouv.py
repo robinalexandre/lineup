@@ -147,7 +147,7 @@ def _keep_in(arguments: dict[str, Any], ctx: ToolContext) -> None:
             raise ToolError(
                 f"This argument repeats {what} from what this request holds (memory, earlier "
                 "replies, what was read): it can't go out to data.gouv.fr. Ask again in the "
-                "user's own words."
+                f"user's own words.{ctx.number_way(what)}"
             )
 
 

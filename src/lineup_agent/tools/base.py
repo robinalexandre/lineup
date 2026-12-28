@@ -279,8 +279,23 @@ class ToolContext:
             )
             raise ToolError(
                 f"This {kind} repeats {what} from what this request holds (memory, earlier "
-                f"replies, what was read): it can't go out. {instead}"
+                f"replies, what was read): it can't go out. {instead}{self.number_way(what)}"
             )
+
+    def number_way(self, what: str) -> str:
+        """The one way a held number may still go out, for a refusal (``what``, as Leaks
+        names it) to say: the user writes it themselves. Never suggested after private or
+        hostile content, nor when nobody waits for the answer."""
+        if not what.startswith(("the number", "the digits")) or not self.user_waits:
+            return ""
+        if self.private_read or self.account_read or self.hostile_read or self.instructions_read:
+            return ""
+        return (
+            " When nothing can be found without that number and it is public (a company's, a "
+            "product's), try no other way round: ask the user in one line to write it in "
+            "their next message, as what they write may go out. Never ask for a number of "
+            "their own (a phone, an account, a code)."
+        )
 
     def keep_earlier_out(self, text: str, kind: str) -> None:
         """Like keep_in, against what the request held before its tools ran: the text may

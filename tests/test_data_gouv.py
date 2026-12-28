@@ -200,7 +200,7 @@ async def test_arguments_repeating_what_the_request_holds_are_refused(ctx):
     route = respx.post(MCP_URL)
     ctx.leaks.add("Le code du portail est 482913.")
     async with httpx.AsyncClient() as http:
-        with pytest.raises(ToolError, match="can't go out to data.gouv.fr"):
+        with pytest.raises(ToolError, match="can't go out to data.gouv.fr.*ask the user in one"):
             await registry(http).run(
                 "data_gouv",
                 {"tool": "search_datasets", "arguments": {"query": "portail 482913"}},
