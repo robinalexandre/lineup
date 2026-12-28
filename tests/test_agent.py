@@ -1085,6 +1085,13 @@ def test_a_voice_message_s_transcription_is_the_users_own_words(speaker):
     assert own_words(forwarded) == ""
 
 
+def test_the_written_part_of_a_spoken_answer_is_asked_short():
+    asked, aloud = voice_note("How much is it?", _Speaker(), False)
+    assert aloud and "at most 400 characters" in asked
+    assert "five lines at most: never what the voice said again" in asked
+    assert "five lines" not in voice_note("How much is it?", None, False)[0]
+
+
 async def test_a_search_may_repeat_what_the_user_said_aloud():
     leaks: list[str] = []
 

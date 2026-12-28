@@ -55,6 +55,8 @@ SPOKEN_NOTE = (
     "no formatting, emoji, link or list, times and figures as they are said. Anything that "
     "reads better than it sounds (a list, a link, a poll's options, figures or a code to "
     "copy, a command) goes after </voice>, in writing, and the voice only points to it. "
+    "That written part is optional and as short as any chat message, five lines at most: "
+    "never what the voice said again, nor details they didn't ask for. "
     "Nothing to say aloud: no voice tags.]"
 )
 # The file name a voice note is sent under.
