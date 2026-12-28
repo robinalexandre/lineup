@@ -119,12 +119,36 @@ def _same_message(a: str, b: str) -> bool:
     return bool(a) and bool(b) and a.rsplit("_", 1)[-1] == b.rsplit("_", 1)[-1]
 
 
+# What senders put on a file whose type they don't say (a billing program's emails, mostly).
+_UNTYPED = {
+    "application/octet-stream",
+    "application/x-octet-stream",
+    "application/binary",
+    "application/download",
+    "application/x-download",
+    "application/force-download",
+}
+_SIGNATURES = (
+    (b"%PDF", "application/pdf"),
+    (b"\xff\xd8\xff", "image/jpeg"),
+    (b"\x89PNG", "image/png"),
+)
+
+
+def _told_type(mimetype: str, data: bytes) -> str:
+    """The type a file came with or, when it says nothing, the one its first bytes show."""
+    if mimetype.partition(";")[0].strip().lower() not in _UNTYPED:
+        return mimetype
+    return next((kind for start, kind in _SIGNATURES if data.startswith(start)), mimetype)
+
+
 @dataclass(frozen=True)
 class Attachment:
     """A file the user sent, kept by name so it can be attached to an email draft.
 
     The name comes from whoever made the file: it is reduced to a safe character set, as
-    it goes into the prompt and the history.
+    it goes into the prompt and the history. A PDF or a picture sent without its type gets
+    it, as the tools that read files go by it.
     """
 
     filename: str
@@ -135,6 +159,7 @@ class Attachment:
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "filename", safe_filename(self.filename))
+        object.__setattr__(self, "mimetype", _told_type(self.mimetype, self.data))
 
 
 def file_hash(file: Attachment) -> str:

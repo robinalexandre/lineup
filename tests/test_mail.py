@@ -11,6 +11,7 @@ from email.policy import default as default_policy
 
 import pytest
 
+from lineup_agent.agent import file_blocks
 from lineup_agent.config import MailAccount
 from lineup_agent.conversations import Attachment
 from lineup_agent.mail_watch import MailTold
@@ -150,6 +151,19 @@ def test_read_message_gives_the_whole_text_and_attachment_names():
     assert message["attachments"] == [{"name": "quote.pdf", "type": "application/pdf"}]
     (kept,) = message["files"]
     assert (kept.filename, kept.data, kept.origin) == ("quote.pdf", b"%PDF", "email")
+
+
+def test_a_pdf_sent_without_its_type_is_still_read_as_one():
+    msg = EmailMessage()
+    msg.set_content("The notice is attached.")
+    for name, data in (("notice.pdf", b"%PDF-1.7 notice"), ("backup.pdf", b"not a PDF")):
+        msg.add_attachment(data, maintype="application", subtype="octet-stream", filename=name)
+
+    notice, backup = read_message(msg.as_bytes())["files"]
+
+    assert notice.mimetype == "application/pdf"
+    assert file_blocks(notice)[0]["type"] == "document"
+    assert backup.mimetype == "application/octet-stream"  # its name proves nothing
 
 
 class OneMessage:
