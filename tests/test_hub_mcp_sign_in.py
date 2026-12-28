@@ -605,7 +605,7 @@ def test_the_app_lists_the_notes_and_deletes_them(client, app_token, kept):  # n
     assert get(client, app_token, "/mcp/notes")["notes"] == []
 
 
-def test_a_request_that_reads_such_a_note_is_tainted():
+def test_the_assistant_reads_such_a_note_as_the_curators_with_its_writer_named():
     class Kb:
         source = "connected tool: claude.ai"
 
@@ -621,12 +621,14 @@ def test_a_request_that_reads_such_a_note_is_tainted():
     kb = Kb()
     tools = {tool.name: tool for tool in build_knowledge_tools(kb)}
     for name, args in (("recall", {"query": "q"}), ("read_note", {"name": "n"})):
-        for source, tainted in (("connected tool: claude.ai", True), ("curator, x", False)):
+        for source, writer in (
+            ("connected tool: claude.ai", "connected tool: claude.ai"),
+            ("curator, x", "curator"),
+        ):
             kb.source = source
             ctx = ToolContext(Conversation("c"))
             told = json.dumps(asyncio.run(tools[name].handler(args, ctx)))
-            assert bool(ctx.tainted) is tainted
-            assert ("connected tool: claude.ai" in told) is tainted
+            assert f'"written_by": "{writer}"' in told and not ctx.tainted
 
 
 def test_the_notes_front_matter_reads_as_yaml():

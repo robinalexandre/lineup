@@ -1,6 +1,6 @@
 ---
 source: docs/knowledge.md
-source-sha256: 01d596796ae292850e1965e2c06b6e6f904e4fea22508cc2e7e79f166165287f
+source-sha256: 5b1155d23a61f9a87786fac2cef07178e17812063f36871d7c0ebbe6344dab79
 ---
 
 # Base de connaissances
@@ -335,8 +335,8 @@ depuis le kit et réglez `KB_URL` et `KB_TOKEN`.
   `written_by: curator` : la lecture d'une session de code par un modèle, à peser, pas
   votre parole.
 - Une note enregistrée par un outil connecté ([mcp.md](../mcp.md#save-notes-from-a-conversation))
-  est montrée avec `written_by: connected tool: <nom>`, et la demande qui la lit compte comme
-  ayant lu le contenu de quelqu'un d'autre.
+  est montrée avec `written_by: connected tool: <nom>` : la parole de cet outil, à peser comme
+  celle du curateur.
 - kb n'a aucun des secrets de l'agent : il lit le volume des notes en lecture seule et, avec
   un dépôt de notes, il a son propre jeton GitHub, en lecture seule. L'agent le joint avec
   son jeton, sur un réseau interne sans aucune sortie.

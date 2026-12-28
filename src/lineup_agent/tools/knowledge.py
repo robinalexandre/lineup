@@ -3,8 +3,8 @@
 Markdown notes written by hand or curated from the user's coding sessions: decisions, how-tos,
 facts about their projects, servers and tools. The agent searches them before saying it
 does not know. Notes a third party wrote (``trust: third-party``) are left out unless asked
-for, and then taint the request like an email would. So does a note a connected tool saved
-(mcp_notes.py), always found: what that tool had read is not known.
+for, and then taint the request like an email would. A note a connected tool saved (mcp_notes.py)
+is read as the curator's are: an assistant's word, with its writer named.
 """
 
 from __future__ import annotations
@@ -131,7 +131,7 @@ def build_knowledge_tools(kb: KnowledgeBase | None) -> list[Tool]:
             topic=str(args.get("topic") or "").strip() or None,
             third_party=third_party,
         )
-        if any(_saved_by(h) or h.get("trust") == "third-party" for h in hits):
+        if third_party and any(h.get("trust") == "third-party" for h in hits):
             ctx.tainted = True
         return {
             "notes": [_hit(h) for h in hits],
@@ -154,7 +154,7 @@ def build_knowledge_tools(kb: KnowledgeBase | None) -> list[Tool]:
         note = await kb.note(text(args, "name").lower())
         if note is None:
             raise ToolError("No note of that name: recall finds the names.")
-        if note.get("trust") == "third-party" or _saved_by(note):
+        if note.get("trust") == "third-party":
             ctx.tainted = True
         body = str(note.get("body") or "")
         if len(body) > NOTE_CHARS:

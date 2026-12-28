@@ -7998,7 +7998,7 @@ them (as the notes of §14.8).
   <name>"`. No tool changes, deletes or reads a note. The same title and text from the same tool is
   one note (`"status": "already_saved"`).
 - Keys and tokens are masked, 30 notes a day per connection.
-- The assistant's `recall` and `read_note` give such a note with `written_by`, and taint the request.
+- The assistant's `recall` and `read_note` give such a note with `written_by`.
 
 | Route | Answer |
 |---|---|

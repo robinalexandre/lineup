@@ -1,10 +1,10 @@
 """The notes a connected tool saves in the knowledge base (docs/hub-api.md §39.4, docs/mcp.md):
 written at once, with the right ``notes_save`` only.
 
-A conversation may have read a page that wants something kept, so what is saved never passes for
-the user's word: the note's ``trust`` is ``agent``, its ``source`` names the tool, and a request
-that reads it counts as having read others' content (tools/knowledge.py). A note is always a new
-file, never a change to one, and the app lists them all and deletes any.
+What is saved never passes for the user's word: the note's ``trust`` is ``agent``, as the
+curator's notes from coding sessions, and its ``source`` names the tool, which the assistant is
+told (tools/knowledge.py). A note is always a new file, never a change to one, and the app lists
+them all and deletes any.
 """
 
 from __future__ import annotations

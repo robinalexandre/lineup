@@ -77,8 +77,9 @@ you ask it to, or what it finds worth keeping at the end.
 - **Saved at once.** There is no question: that is what the right means. Leave it unticked if you
   would rather not.
 - **Marked as the tool's word.** The note says which tool wrote it, and never counts as something
-  you said. Once your assistant reads such a note, whatever it would write in that request waits
-  for your go, as after reading an email: a page read in the conversation may have asked for it.
+  you said. Your assistant reads it as it reads the notes made from your coding sessions. Like
+  them, it may repeat what a page or a file read in the conversation said: delete one that looks
+  wrong.
 - **Never over another note.** A tool adds notes, it changes and deletes none. 30 a day at most,
   8,000 characters each; keys and tokens are masked.
 - **Yours to remove.** Connected tools lists the latest 50 with **Delete**, even once the tool is

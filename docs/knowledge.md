@@ -301,8 +301,7 @@ Without Docker, run `kb serve` from the kit yourself and set `KB_URL` and `KB_TO
 - A note written by the curator (the server's or the kit's) is shown to the agent as `written_by: curator`: a
   model's reading of a coding session, to be weighed, not your word.
 - A note a connected tool saved ([mcp.md](mcp.md#save-notes-from-a-conversation)) is shown as
-  `written_by: connected tool: <name>`, and the request that reads it counts as having read
-  someone else's content.
+  `written_by: connected tool: <name>`: that tool's word, to be weighed as the curator's.
 - kb has none of the agent's secrets: it reads the notes' volume read-only, and with a
   notes repository it gets its own GitHub token, read-only. The agent reaches it with its
   token on an internal network with no way out.
