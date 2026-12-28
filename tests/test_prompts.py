@@ -319,6 +319,15 @@ def test_a_refused_call_is_never_sent_twice_and_the_chat_answers_the_figure_firs
     assert "The same message twice in a row" in chat
 
 
+def test_a_line_of_the_chat_has_a_size_and_what_the_user_asked_to_be_written_has_none():
+    cfg = PromptConfig("Nova", "en", "UTC")
+    chat = " ".join(build_system_prompt(cfg, display="chat").split())
+    assert "A line here is one idea in about 100 characters" in chat
+    assert "Only a text they asked you to write, or the detail they asked for" in chat
+    for display in ("voice", "notification"):
+        assert "about 100 characters" not in build_system_prompt(cfg, display=display)
+
+
 def test_briefing_follows_the_enabled_sections():
     text = prompt(brief_sections=["calendar", "weather"], weather_detail="detailed")
     briefing = text.split("Morning briefing", 1)[1]
