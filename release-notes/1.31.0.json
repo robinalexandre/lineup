@@ -1,0 +1,25 @@
+{
+  "version": "1.31.0",
+  "notes": {
+    "en": [
+      "Night dreams now give you something to think about: a thread drawn from your last four weeks, and a question to carry on with.",
+      "No more reminders or errands dressed up as dreams, and your assistant stays quiet on the nights it has nothing worth saying.",
+      "The dream comes whole at the end of your morning briefing, instead of being squeezed into one line."
+    ],
+    "fr": [
+      "Les rêves de la nuit te donnent enfin de quoi réfléchir : un fil tiré de tes quatre dernières semaines, et une question pour continuer.",
+      "Fini les rappels et les corvées déguisés en rêves, et ton assistant se tait les nuits où il n’a rien d’intéressant à dire.",
+      "Le rêve arrive en entier à la fin de ton point du matin, au lieu d’être résumé en une ligne."
+    ],
+    "es": [
+      "Los sueños de la noche te dan algo en lo que pensar: un hilo sacado de tus últimas cuatro semanas y una pregunta para seguir.",
+      "Se acabaron los recordatorios y recados disfrazados de sueños, y tu asistente calla las noches en que no tiene nada interesante que decir.",
+      "El sueño llega entero al final de tu resumen de la mañana, en vez de quedar reducido a una línea."
+    ],
+    "zh-Hans": [
+      "夜间的梦现在会带给你值得思考的内容：从最近四周中找出的一条线索，以及一个可以继续想下去的问题。",
+      "梦里不再有伪装成梦的提醒和琐事；没有值得说的内容时，助手当晚会保持安静。",
+      "梦会完整地出现在早间简报的末尾，而不是被压缩成一行。"
+    ]
+  }
+}
