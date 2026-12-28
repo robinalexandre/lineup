@@ -273,7 +273,7 @@ Each feature adds its own rules on top, described on its page:
 | [Claude subscription](docs/subscription.md#what-claude-code-may-do-here) | Claude Code is used as the model only: its own tools are off, the agent's tools and rules apply. |
 | [ChatGPT subscription](docs/chatgpt-subscription.md#what-codex-may-do-here) | Codex is used as the model only: every tool of its own is off, a request to run a command turns it off, the agent's tools and rules apply; the sign-in stays on the server. |
 | [Several models](docs/models.md#keys-and-addresses) | Only a paired app adds, removes or picks a model, which then receives your conversations and memory as the model of `.env` does. A key or a plan's token is sent once and kept on the server (mode 600), never sent back nor logged. A local server's address is called over http(s) on a public or home network address only, never the server's own, link-local or cloud metadata, checked at every connection, its error pages never repeated. The tools and every rule above are the same whatever model answers. |
-| [Connected tools](docs/mcp.md) | A tool's token opens the MCP endpoint only, with the rights you ticked, until it expires or you disconnect it; kept hashed. It reads nothing in Work, confidential or left out. What it sends never reaches the assistant: a message to a session waits for your tap on its exact text, from a device you trust, runs once, and no standing approval covers it. |
+| [Connected tools](docs/mcp.md) | A tool's token opens the MCP endpoint only, with the rights you ticked, until it expires or you disconnect it; kept hashed. claude.ai signs in with OAuth instead: only while you opened it, with a code you type in the app. It reads nothing in Work, confidential or left out. What it sends never reaches the assistant, but for a note it saves with a right of its own, kept as that tool's word: a message to a session waits for your tap on its exact text, from a device you trust, runs once, and no standing approval covers it. |
 
 What leaves your server, and to whom: [docs/deployment.md](docs/deployment.md#data-that-leaves-the-server).
 
@@ -466,8 +466,8 @@ was **not run against the real service** yet, collected from the feature pages:
   providers only; a Claude or ChatGPT plan added from the app was never signed in for real
   ([models.md](docs/models.md)).
 - **Connected tools (MCP)**: run against a server started locally with made-up data, from the
-  official MCP client and plain HTTP only; never from a real Claude Code, another client or a
-  public server ([mcp.md](docs/mcp.md)).
+  official MCP client and plain HTTP only, signing in with a code included; never from a real
+  Claude Code, from claude.ai, another client or a public server ([mcp.md](docs/mcp.md)).
 - **Apple Health**: the server's side (the upload routes, the merge with Withings) ran
   against a simulated app only; the app's HealthKit reads and background delivery were
   never run on a device from this repository ([apple-health.md](docs/apple-health.md)).

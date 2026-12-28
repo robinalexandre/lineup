@@ -440,6 +440,11 @@ new routes, a row kind (`tool`) sent to an app that asks for `needs_you=1`, and 
 push as its text; the request then waits for another app, or expires with nothing sent. A push
 relay older than this release refuses the kind, so that push is lost and the row still shows. An
 older hub lists no `mcp_server` and the apps show no screen.
+Signing a tool in with a code (`mcp_sign_in`, [hub-api.md §39.3](hub-api.md#393-signing-in-with-oauth))
+and the notes tools save (`mcp_notes`, §39.4) are new routes, a scope (`notes_save`) and a call's
+outcome (`saved`). An older app shows those two by their own name, and can tick the scope; it has no
+button to open the sign-in, so no tool can ask. On an older hub the routes answer `404` and the
+apps show neither.
 A session's files (`sessions_files`, [hub-api.md §8.21](hub-api.md#821-a-sessions-files)) adds
 three app routes, one runner route, two optional fields on the runner's poll (`files` and
 `files_upload`, its own switches) and one on the poll answer (`file_requests`). An app shows a

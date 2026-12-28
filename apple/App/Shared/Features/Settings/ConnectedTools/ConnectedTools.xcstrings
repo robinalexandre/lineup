@@ -326,25 +326,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "What it may ask for"
+            "value" : "What it may ask for or write"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lo que puede pedir"
+            "value" : "Lo que puede pedir o escribir"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ce qu’il peut demander"
+            "value" : "Ce qu’il peut demander ou écrire"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "它可以请求什么"
+            "value" : "它可以请求或写入什么"
           }
         }
       }
@@ -355,25 +355,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Each message waits until you read the exact text and allow it here."
+            "value" : "Each message waits until you read the exact text and allow it here. A note is saved at once, marked as written by the tool."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cada envío espera a que leas el texto exacto y lo permitas aquí."
+            "value" : "Cada mensaje espera a que leas el texto exacto y lo permitas aquí. Una nota se guarda al momento, marcada como escrita por la herramienta."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Chaque envoi attend que tu lises le texte exact et l’acceptes ici."
+            "value" : "Chaque message attend que tu lises le texte exact et l’acceptes ici. Une note est enregistrée tout de suite, marquée comme écrite par l’outil."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "每次发送都要等你读过原文并在这里允许。"
+            "value" : "每条消息都要等你读过原文并在这里允许。笔记会立即保存，并标明由该工具撰写。"
           }
         }
       }
@@ -1454,37 +1454,117 @@
     "connectedTools.secret.agent" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Your coding agent" } },
-        "es" : { "stringUnit" : { "state" : "translated", "value" : "Tu agente de código" } },
-        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ton agent de code" } },
-        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "你的编程智能体" } }
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your coding agent"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu agente de código"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ton agent de code"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的编程智能体"
+          }
+        }
       }
     },
     "connectedTools.secret.other" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Any other tool needs only the address and the header “Authorization: Bearer <token>”." } },
-        "es" : { "stringUnit" : { "state" : "translated", "value" : "A cualquier otra herramienta le bastan la dirección y la cabecera «Authorization: Bearer <token>»." } },
-        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Pour un autre outil, l’adresse et l’en-tête « Authorization: Bearer <jeton> » suffisent." } },
-        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "其他工具只需要地址和请求头“Authorization: Bearer <令牌>”。" } }
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Any other tool needs only the address and the header “Authorization: Bearer <token>”."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A cualquier otra herramienta le bastan la dirección y la cabecera «Authorization: Bearer <token>»."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pour un autre outil, l’adresse et l’en-tête « Authorization: Bearer <jeton> » suffisent."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "其他工具只需要地址和请求头“Authorization: Bearer <令牌>”。"
+          }
+        }
       }
     },
     "connectedTools.secret.variable" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Variable to set where it runs" } },
-        "es" : { "stringUnit" : { "state" : "translated", "value" : "Variable que definir donde se ejecuta" } },
-        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Variable à définir là où il tourne" } },
-        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "在它运行的地方要设置的变量" } }
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Variable to set where it runs"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Variable que definir donde se ejecuta"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Variable à définir là où il tourne"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在它运行的地方要设置的变量"
+          }
+        }
       }
     },
     "connectedTools.secret.variable.help" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Codex reads the token from this variable each time it starts: keep it in your shell profile." } },
-        "es" : { "stringUnit" : { "state" : "translated", "value" : "Codex lee el token de esta variable cada vez que arranca: guárdala en el perfil de tu shell." } },
-        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Codex lit le jeton dans cette variable à chaque lancement : garde-la dans le profil de ton shell." } },
-        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "Codex 每次启动时从这个变量读取令牌：请把它保存在你的 shell 配置文件中。" } }
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Codex reads the token from this variable each time it starts: keep it in your shell profile."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Codex lee el token de esta variable cada vez que arranca: guárdala en el perfil de tu shell."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Codex lit le jeton dans cette variable à chaque lancement : garde-la dans le profil de ton shell."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Codex 每次启动时从这个变量读取令牌：请把它保存在你的 shell 配置文件中。"
+          }
+        }
       }
     },
     "connectedTools.secret.command %@" : {
@@ -1976,6 +2056,760 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "上次使用：%@"
+          }
+        }
+      }
+    },
+    "connectedTools.outcome.saved" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "note saved"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "nota guardada"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "note enregistrée"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已保存笔记"
+          }
+        }
+      }
+    },
+    "connectedTools.scope.notes_save" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save notes in your knowledge base"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guardar notas en tus conocimientos"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enregistrer des notes dans tes connaissances"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将笔记保存到你的知识库"
+          }
+        }
+      }
+    },
+    "connectedTools.signIn.open" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect with a code"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conectar con un código"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connecter par code"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用代码连接"
+          }
+        }
+      }
+    },
+    "connectedTools.signIn.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "With a code"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Con código"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Par code"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用代码"
+          }
+        }
+      }
+    },
+    "connectedTools.signIn.footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "With a code: for claude.ai and the tools that open a sign-in page. Lineup must be reachable from the Internet."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Con un código: para claude.ai y las herramientas que abren una página de acceso. Lineup debe ser accesible desde Internet."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Par code : pour claude.ai et les outils qui ouvrent une page de connexion. Lineup doit être joignable depuis Internet."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用代码连接：适用于 claude.ai 以及打开登录页面的工具。Lineup 必须能从互联网访问。"
+          }
+        }
+      }
+    },
+    "connectedTools.signIn.address" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Address to give the tool"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dirección para la herramienta"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adresse à donner à l’outil"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "提供给工具的地址"
+          }
+        }
+      }
+    },
+    "connectedTools.signIn.address.footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In claude.ai: Settings, Connectors, add a custom connector, then paste this address."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En claude.ai: Ajustes, Conectores, añadir un conector personalizado, y pega esta dirección."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dans claude.ai : Paramètres, Connecteurs, ajouter un connecteur personnalisé, puis colle cette adresse."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 claude.ai 中：设置、连接器、添加自定义连接器，然后粘贴此地址。"
+          }
+        }
+      }
+    },
+    "connectedTools.signIn.code" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Code shown by the page"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Código que muestra la página"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Code affiché par la page"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "页面显示的代码"
+          }
+        }
+      }
+    },
+    "connectedTools.signIn.code.footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only type the code of a page you opened yourself."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escribe solo el código de una página que hayas abierto tú."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ne tape que le code d’une page que tu as ouverte toi-même."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "只输入你自己打开的页面上的代码。"
+          }
+        }
+      }
+    },
+    "connectedTools.signIn.until %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connections are open until %@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las conexiones están abiertas hasta las %@."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les connexions sont ouvertes jusqu’à %@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "可在 %@ 之前连接。"
+          }
+        }
+      }
+    },
+    "connectedTools.signIn.next" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continue"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continuar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continuer"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "继续"
+          }
+        }
+      }
+    },
+    "connectedTools.signIn.asks %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ asks to connect"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ pide conectarse"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ demande à se connecter"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 请求连接"
+          }
+        }
+      }
+    },
+    "connectedTools.signIn.unnamed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A tool with no name"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Una herramienta sin nombre"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un outil sans nom"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未命名的工具"
+          }
+        }
+      }
+    },
+    "connectedTools.signIn.back %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Access will be given to %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El acceso se dará a %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’accès sera remis à %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "访问权限将交给 %@"
+          }
+        }
+      }
+    },
+    "connectedTools.signIn.local" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Access will be given to a program on the computer where the page is open"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El acceso se dará a un programa del ordenador donde está abierta la página"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’accès sera remis à un programme de l’ordinateur où la page est ouverte"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "访问权限将交给打开该页面的电脑上的程序"
+          }
+        }
+      }
+    },
+    "connectedTools.signIn.allow" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permitir"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Autoriser"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "允许"
+          }
+        }
+      }
+    },
+    "connectedTools.signIn.allowed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allowed: the browser’s page goes on by itself"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permitido: la página del navegador sigue sola"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Autorisé : la page du navigateur continue toute seule"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已允许：浏览器页面会自动继续"
+          }
+        }
+      }
+    },
+    "connectedTools.signIn.denied" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connection refused"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conexión rechazada"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connexion refusée"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已拒绝连接"
+          }
+        }
+      }
+    },
+    "connectedTools.signIn.wrong_code" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No connection waits with this code. Check it, or start again from the tool."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ninguna conexión espera con este código. Compruébalo o vuelve a empezar desde la herramienta."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucune connexion n’attend avec ce code. Vérifie-le, ou recommence depuis l’outil."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有使用此代码等待的连接。请检查代码，或从工具重新开始。"
+          }
+        }
+      }
+    },
+    "connectedTools.notes.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notes saved by tools"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notas guardadas por herramientas"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notes enregistrées par les outils"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "工具保存的笔记"
+          }
+        }
+      }
+    },
+    "connectedTools.notes.footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "They are in your knowledge base, marked as written by the tool."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Están en tus conocimientos, marcadas como escritas por la herramienta."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elles sont dans tes connaissances, marquées comme écrites par l’outil."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "它们在你的知识库中，并标明由工具撰写。"
+          }
+        }
+      }
+    },
+    "connectedTools.notes.delete" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eliminar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除"
+          }
+        }
+      }
+    },
+    "connectedTools.notes.delete.named %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete: %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eliminar: %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer : %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除：%@"
+          }
+        }
+      }
+    },
+    "connectedTools.notes.delete.confirm %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete “%@”?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Eliminar «%@»?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer « %@ » ?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除“%@”？"
+          }
+        }
+      }
+    },
+    "connectedTools.notes.delete.message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The note leaves your knowledge base, on all your computers."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La nota sale de tus conocimientos, en todos tus ordenadores."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La note quitte tes connaissances, sur tous tes ordinateurs."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "该笔记将从你所有电脑的知识库中移除。"
+          }
+        }
+      }
+    },
+    "connectedTools.notes.deleted" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Note deleted"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nota eliminada"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Note supprimée"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "笔记已删除"
           }
         }
       }

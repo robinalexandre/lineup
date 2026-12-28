@@ -197,6 +197,8 @@ from lineup_agent.hub_mail_automations import router as hub_mail_automations_rou
 from lineup_agent.hub_mail_send import router as hub_mail_send_router
 from lineup_agent.hub_mcp import request_rows, serve_mcp
 from lineup_agent.hub_mcp import router as hub_mcp_router
+from lineup_agent.hub_mcp_sign_in import router as hub_mcp_sign_in_router
+from lineup_agent.hub_mcp_sign_in import well_known as mcp_well_known_router
 from lineup_agent.hub_meals import router as hub_meals_router
 from lineup_agent.hub_models import router as hub_models_router
 from lineup_agent.hub_needs_you import needs_you_items
@@ -313,6 +315,7 @@ from lineup_agent.mail_send import SEND_FILE, Hold, MailOutbox
 from lineup_agent.mail_watch import Arrival, MailTold, MailWatch, new_mail_request
 from lineup_agent.main_channels import MainChats, MainReports, open_main_chats
 from lineup_agent.main_channels import router as main_channels_router
+from lineup_agent.mcp_notes import ToolNotes
 from lineup_agent.meals import MealStore, llm_meal_adviser, llm_meal_estimator
 from lineup_agent.model_roles import Background, RoleClient, plan_for
 from lineup_agent.notes_folder import FolderNotes, FolderReader
@@ -3047,7 +3050,7 @@ def curated_notes(
 
 
 def private_notes(
-    settings: Settings, http: httpx.AsyncClient, what: str
+    settings: Settings, http: httpx.AsyncClient, what: str, *, curated: bool = True
 ) -> tuple[Notes | kb_store.NotesStore, str, Callable[[], Awaitable[bool]]] | None:
     """Where the notes made of private content go (the chat's pictures, the coding
     sessions), their folder, and the check that nobody else can read them there; None, with
@@ -3060,7 +3063,7 @@ def private_notes(
     if notes is None:
         log.warning("%s: off, the assistant cannot write to the notes", what)
         return None
-    if not curation.available():
+    if curated and not curation.available():
         log.warning('%s: off: pip install ".[curation]"', what)
         return None
     folder = settings.review_lessons_path.strip("/") or curation.NOTES_FOLDER
@@ -3076,6 +3079,17 @@ def private_notes(
         )
 
     return notes, folder, allowed
+
+
+def start_tool_notes(app: FastAPI, http: httpx.AsyncClient) -> None:
+    """The notes a connected tool may save (mcp_notes.py), beside the curator's, where the
+    assistant finds them: with the knowledge base on only."""
+    settings: Settings = app.state.settings
+    if not (settings.kb_url and kb_store.kb_token(settings)):
+        return
+    target = private_notes(settings, http, "notes from the connected tools", curated=False)
+    if target is not None:
+        app.state.mcp_notes = ToolNotes(app.state.mcp_server.store, *target, settings.timezone)
 
 
 def start_session_notes(app: FastAPI, http: httpx.AsyncClient, background: list) -> None:
@@ -4017,6 +4031,7 @@ def start_hub(
     # Other tools over MCP (mcp_server.py): only what a token of the user's allows, and
     # nothing before they make one.
     serve_mcp(app, settings.hub_path, registry, AutomationSessions(app))
+    start_tool_notes(app, http)
     # What runs, for GET /hub/v1/about: it lists what of it the user did not turn off
     # (hub_features.py), so the app offers only the screens served here. The overview
     # (Today) is built from whatever else is served, so it is always there.
@@ -4048,6 +4063,8 @@ def start_hub(
         features.add("apple_health")
     if settings.connected_tools:
         features.add("mcp_server")
+        features |= {"mcp_sign_in"} if app.state.mcp_sign_in is not None else set()
+        features |= {"mcp_notes"} if app.state.mcp_notes is not None else set()
     if app.state.usage is not None:
         features.add("usage_analytics")
     if app.state.folder_suggestions is not None:
@@ -4495,6 +4512,9 @@ def live_switches(
         """Off, its routes answer 404 at once (hub_features.gate); the tokens are kept."""
         if on:
             app.state.hub_features.add("mcp_server")
+            for name in ("mcp_sign_in", "mcp_notes"):
+                if getattr(app.state, name, None) is not None:
+                    app.state.hub_features.add(name)
         return True
 
     http = getattr(app.state, "http", None)
@@ -5871,6 +5891,8 @@ app.include_router(hub_repos_router)
 app.include_router(hub_trackers_router)
 app.include_router(hub_github_projects_router)
 app.include_router(hub_mcp_router)
+app.include_router(hub_mcp_sign_in_router)
+app.include_router(mcp_well_known_router)
 app.include_router(hub_webhook_router)
 app.include_router(hub_overview_router)
 app.include_router(hub_needs_you_router)

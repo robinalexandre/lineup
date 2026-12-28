@@ -5539,6 +5539,9 @@ hub should never put a title or a body in a relayed push: the generic alert abov
 | `GET /dev/github-projects`, `GET /dev/github-projects/{id}`, `PUT /dev/github-projects/{id}/items/{card}/status` | `app` | §38 |
 | `POST /mcp` (feature `mcp_server`) | a connected tool's token, and no other | §39 |
 | `GET`/`POST /mcp/tokens`, `DELETE /mcp/tokens/{id}`, `GET /mcp/tokens/{id}/calls`, `GET /mcp/requests`, `POST /mcp/requests/{id}/answer` (feature `mcp_server`) | `app` (making a token and allowing a request need a trusted device) | §39 |
+| `GET`/`POST`/`DELETE /mcp/sign-in`, `POST /mcp/sign-in/code`, `POST /mcp/sign-in/answer` (feature `mcp_sign_in`) | `app` (the three `POST` need a trusted device) | §39.3 |
+| `POST /mcp/register`, `GET /mcp/authorize[/{flow}]`, `POST /mcp/token` (feature `mcp_sign_in`) | none: `404` or refused unless the user opened the sign-in | §39.3 |
+| `GET /mcp/notes`, `DELETE /mcp/notes/{id}` (feature `mcp_notes`) | `app` | §39.4 |
 | `POST /github/webhook` | none (GitHub's signature) | §10.2 |
 | `POST /sessions/ingest`, `PUT /sessions/open` | `uploader` | §8.2 |
 | `GET /sessions`, `GET /sessions/facets`, `GET /sessions/search`, `GET /sessions/{id}`, `GET /sessions/{id}/messages` | `app` | §8.3 |
@@ -7871,8 +7874,8 @@ later, can still be overwritten.
 Other tools read Lineup over MCP, and ask to send a message to a session (`hub_mcp.py`, the
 routes; `mcp_server.py`, the protocol, the tools and the store; [mcp.md](mcp.md)). Served while
 `GET /about` lists `mcp_server` (`CONNECTED_TOOLS`, on by default, switched live in §2.5).
-`POST /mcp` still answers `404` until a first live token exists, so a server whose user
-connected nothing shows no MCP endpoint.
+`POST /mcp` still answers `404` until a first live token exists, or the user opened the sign-in
+(§39.3), so a server whose user connected nothing shows no MCP endpoint.
 
 ### 39.1 The apps' routes
 
@@ -7881,7 +7884,7 @@ connected nothing shows no MCP endpoint.
 | `GET /mcp/tokens` | | `{"endpoint", "tokens": [Tool], "scopes": [{"name", "writes", "available"}], "days": {"default", "max"}}`. `available`: whether this server has what the scope reads |
 | `POST /mcp/tokens` | `{"name" (1-60), "scopes": [string], "expires_in_days"?: 1-365}` | `201 {"token": Tool, "secret"}`: the only time `secret` is given. A trusted device only (`403 untrusted_pairing`, `no_passkey` or `passkey_required`, as §2.7); `422 invalid` with its `field`; `409 too_many` past 20 |
 | `DELETE /mcp/tokens/{id}` | | `204`; its requests still waiting are `canceled`. Any `app` device: it only takes a right away |
-| `GET /mcp/tokens/{id}/calls` | | `{"calls": [{"tool", "outcome": "ok" \| "asked" \| "refused" \| "failed", "at"}]}`, the last 100, latest first |
+| `GET /mcp/tokens/{id}/calls` | | `{"calls": [{"tool", "outcome": "ok" \| "asked" \| "saved" \| "refused" \| "failed", "at"}]}`, the last 100, latest first |
 | `GET /mcp/requests` | | `{"requests": [Request]}`, those waiting first, then those answered lately |
 | `POST /mcp/requests/{id}/answer` | `{"decision": "allow" \| "deny", "digest"}` | `{"request": Request}`. `allow` needs a trusted device and the `digest` of the text shown (`422`, field `digest`, else); `deny`, any `app` device. `409 answered`, `expired`, `canceled`, or `not_available` (the session may no longer be reached) |
 
@@ -7927,6 +7930,7 @@ notification answers `202` with no body; a batch is refused, as MCP no longer ha
 | `sessions` | `list_sessions` (`limit`?), `get_session` (`session_id`) |
 | `pull_requests` | `list_pull_requests` |
 | `sessions_send` (write) | `send_session_message` (`session_id`, `text` 1-8,000), `get_request` (`request_id`) |
+| `notes_save` (write, at once) | `save_note` (`title` 1-120, `text` 1-8,000, `type`?, `topics`? 5) (§39.4) |
 
 - A tool outside the token's scopes, or whose source this server does not have, is neither
   listed nor callable: it answers `-32602`, as an unknown one.
@@ -7943,24 +7947,63 @@ notification answers `202` with no body; a batch is refused, as MCP no longer ha
   60 calls a minute and 4 at once for a token, 16 at once in all (`429`), 20 s a call.
 - The log keeps the token's id, the tool and the outcome, never an argument or an answer.
 - The modules import neither the agent, its chat, nor its standing approvals: nothing sent here
-  reaches the assistant. There is no "ask the assistant" tool, since its answer draws on
+  reaches the assistant, but a note saved (§39.4), which it reads as that tool's word. There is no "ask the assistant" tool, since its answer draws on
   everything it may read and could not be held to a token's scopes.
 
-### 39.3 Not served yet: OAuth
+### 39.3 Signing in with OAuth
 
-claude.ai's connectors, and so Claude in Slack, sign in with OAuth 2.1 and cannot send a token
-of §39.1. Adding it keeps this store, these scopes and this endpoint, and needs:
+For a client that takes no token by hand, as claude.ai's connectors (`mcp_sign_in.py`, the rules;
+`hub_mcp_sign_in.py`, the routes). Served while `GET /about` lists `mcp_sign_in`: `PUBLIC_URL` is
+an `https` address with no path. A connection made here is a `Tool` of §39.1 like any other.
 
-- `401` with `WWW-Authenticate: Bearer resource_metadata="…"`, and the protected resource
-  metadata (RFC 9728) at `/.well-known/oauth-protected-resource`.
-- An authorization server of the hub's own: its metadata (RFC 8414), the registration of a
-  client (dynamic, or a client's metadata document), `/authorize` and `/token` with PKCE
-  (S256), exact redirect addresses, one-time codes of a minute, refresh tokens that rotate, and
-  tokens bound to this endpoint (`resource`, RFC 8707).
-- A consent page opened in a browser, behind a passkey check or a go in the app from a trusted
-  device, that shows the client, its redirect host and the scopes to tick.
-- An endpoint reachable from the Internet, so a decision on the limits above for an address
-  everyone can call, and a real test with both clients.
+The user opens the sign-in for 15 minutes, types in the app the code their browser shows, ticks the
+rights. Nothing is pushed or listed in the app when a client asks: the code is the only way from a
+browser's page to an answer.
+
+| Route | Body | Answer |
+|---|---|---|
+| `GET /mcp/sign-in` | | `{"endpoint", "open_until": instant \| null}` |
+| `POST /mcp/sign-in` | | The same, open for 15 minutes. A trusted device only (as `POST /mcp/tokens`) |
+| `DELETE /mcp/sign-in` | | `204`: closed, and the browsers waiting forgotten |
+| `POST /mcp/sign-in/code` | `{"code"}` | `{"client", "redirect_host", "local", "expires_at"}`: who shows it (`client`: the name it gives itself, maybe empty; `local`: a program on the browser's computer). Trusted only. `422 invalid`, field `code`: nobody does. Case, spaces and dashes don't count |
+| `POST /mcp/sign-in/answer` | `{"code", "decision": "allow" \| "deny", "name", "scopes", "expires_in_days"?}`, the last three to allow, as §39.1 | `{"state": "allowed" \| "denied"}`. Trusted only. `409 answered`, `409 too_many` |
+
+The client's side follows MCP's authorization (`2025-11-25`): RFC 9728, 8414, 7591, 7636, 8707,
+9207. These routes are open to anyone, answer `404` while no sign-in is open and no connection
+made here lives, and check `Host` and `Origin` as §39.2.
+
+| Route | |
+|---|---|
+| `POST /mcp` with no valid token | `401`, `WWW-Authenticate: Bearer resource_metadata="…"` |
+| `GET /.well-known/oauth-protected-resource[/hub/v1/mcp]`, `GET /.well-known/oauth-authorization-server` | At the server's root. The issuer is `PUBLIC_URL` |
+| `POST /mcp/register` | A public client, its `redirect_uris` (1-5) `https` or loopback. Nothing is stored: `client_id` is the registration itself, signed. Only while the sign-in is open |
+| `GET /mcp/authorize` | `code_challenge` with `S256` required. Moves the browser to `/mcp/authorize/{flow}`, a page with no script that shows the code, asks again every 3 s and follows the answer to `redirect_uri` |
+| `POST /mcp/token` | `authorization_code` and `refresh_token`. Errors as RFC 6749 §5.2 |
+
+- A code works once, for a minute. The connection is created when it is exchanged. Used again, it
+  ends the connection.
+- An access token lives an hour (`hub_mcp_…`, kept hashed). A refresh token changes each time, and
+  lives as long as the connection. Used again more than 2 minutes later, it ends the connection.
+- An address not registered is never redirected to: the browser gets an error page.
+- 30 calls a minute per address on each route (the page: 60), 20 browsers waiting at most. What
+  waits is in memory only.
+
+### 39.4 Notes a tool saves
+
+`save_note`, with the scope `notes_save` (`mcp_notes.py`). Served while `GET /about` lists
+`mcp_notes`: the knowledge base is on, and the server may write its notes where nobody else reads
+them (as the notes of §14.8).
+
+- Written at once, in a new file of the curator's folder: `trust: agent`, `source: "connected tool:
+  <name>"`. No tool changes, deletes or reads a note. The same title and text from the same tool is
+  one note (`"status": "already_saved"`).
+- Keys and tokens are masked, 30 notes a day per connection.
+- The assistant's `recall` and `read_note` give such a note with `written_by`.
+
+| Route | Answer |
+|---|---|
+| `GET /mcp/notes` | `{"notes": [{"id": "mn_…", "token_id", "tool", "name", "title", "at"}]}`, the latest 50, those of a tool since disconnected too |
+| `DELETE /mcp/notes/{id}` | `204`: the note leaves the knowledge base. `502 unavailable` when the notes can't be reached |
 
 ## 40. Animal translation (under test)
 

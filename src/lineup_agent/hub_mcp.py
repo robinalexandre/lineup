@@ -2,7 +2,8 @@
 calls, ``POST /mcp``, with a token of its own kind; and the app's, where the user makes and
 revokes those tokens, reads what each one did, and allows or refuses what it asked to send.
 
-``POST /mcp`` answers ``404`` until a first token exists. It is called by programs, not by
+``POST /mcp`` answers ``404`` until a first token exists, or a tool may sign in
+(hub_mcp_sign_in.py). It is called by programs, not by
 web pages: a page of another site (``Origin``) and a name that is not this server's
 (``Host``, a DNS rebinding) are refused before the token is read.
 """
@@ -44,11 +45,14 @@ from lineup_agent.hub_push import Event
 from lineup_agent.hub_sessions import clean_line
 from lineup_agent.hub_store import Device
 from lineup_agent.i18n import strings
+from lineup_agent.mcp_notes import NotesUnreachable, ToolNotes
+from lineup_agent.mcp_sign_in import SignIns
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix=ROUTE, include_in_schema=False)
 
 PATH = "/mcp"
+RESOURCE_METADATA = "/.well-known/oauth-protected-resource"
 # The row of "Needs you" and the push of a request waiting (hub_needs_you.FAMILIES).
 ROW = "tool"
 # Where a request's push leads: Connected tools, in every app.
@@ -146,6 +150,16 @@ async def mcp_endpoint(request: Request) -> Response:
     check_address(request)
     token = server.authenticate(_bearer(request))
     if token is None:
+        signs = getattr(request.app.state, "mcp_sign_in", None)
+        if signs is not None and signs.serving():
+            # Where a client that signs in starts (RFC 9728 §5.1).
+            pointer = f'Bearer resource_metadata="{resource_metadata_url(request)}"'
+            raise HubError(
+                401,
+                "unauthorized",
+                "Missing, unknown or revoked token.",
+                headers={"WWW-Authenticate": pointer},
+            )
         if not server.enabled():
             raise not_found("No tool is connected to this server.")
         raise unauthorized()
@@ -201,10 +215,17 @@ def _token_json(server: mcp_server.McpServer, token: mcp_server.Token) -> dict[s
     return token.as_json(server.state_of(token))
 
 
-def _endpoint(request: Request) -> str:
+def public_base(request: Request) -> str:
     public = request.app.state.settings.public_url
-    base = public.rstrip("/") if public else f"{request.url.scheme}://{request.url.netloc}"
-    return f"{base}{ROUTE}{PATH}"
+    return public.rstrip("/") if public else f"{request.url.scheme}://{request.url.netloc}"
+
+
+def _endpoint(request: Request) -> str:
+    return f"{public_base(request)}{ROUTE}{PATH}"
+
+
+def resource_metadata_url(request: Request) -> str:
+    return f"{public_base(request)}{RESOURCE_METADATA}{ROUTE}{PATH}"
 
 
 async def _request_json(server: mcp_server.McpServer, found: dict[str, Any]) -> dict[str, Any]:
@@ -264,6 +285,13 @@ def _scopes(body: dict[str, Any]) -> tuple[str, ...]:
     return tuple(scope for scope in mcp_server.SCOPES if scope in asked)
 
 
+def _token_days(body: dict[str, Any]) -> int:
+    days = body.get("expires_in_days", mcp_server.DEFAULT_DAYS)
+    if type(days) is not int or not 1 <= days <= mcp_server.MAX_DAYS:
+        raise invalid("expires_in_days", f"expires_in_days is 1 to {mcp_server.MAX_DAYS}.")
+    return days
+
+
 @router.post("/mcp/tokens")
 async def create_token(request: Request, me: AppDevice) -> Response:
     """A trusted device's. ``secret`` is in this answer only, so no ``Idempotency-Key``: a
@@ -275,10 +303,7 @@ async def create_token(request: Request, me: AppDevice) -> Response:
         # It stands in the confirmation and in what the session is told.
         body["name"] = mcp_server.plain_text(body["name"])
     name = text_field(body, "name", mcp_server.NAME_LIMIT, required=True) or ""
-    scopes = _scopes(body)
-    days = body.get("expires_in_days", mcp_server.DEFAULT_DAYS)
-    if type(days) is not int or not 1 <= days <= mcp_server.MAX_DAYS:
-        raise invalid("expires_in_days", f"expires_in_days is 1 to {mcp_server.MAX_DAYS}.")
+    scopes, days = _scopes(body), _token_days(body)
     try:
         token, secret = server.store.create(name, scopes, days, me.id)
     except mcp_server.TooMany:
@@ -308,6 +333,35 @@ async def token_calls(token_id: str, request: Request, _: AppDevice) -> Response
     if not mcp_server.TOKEN_ID.fullmatch(token_id) or server.store.token(token_id) is None:
         raise not_found("No such connected tool.")
     return respond(request, {"calls": server.store.calls(token_id)})
+
+
+# --- The app's routes: the notes tools saved ---------------------------------------------------
+
+
+def _notes(request: Request) -> ToolNotes:
+    _server(request)
+    found: ToolNotes | None = getattr(request.app.state, "mcp_notes", None)
+    if found is None:
+        raise not_found("No tool may save a note on this server.")
+    return found
+
+
+@router.get("/mcp/notes")
+async def list_notes(request: Request, _: AppDevice) -> Response:
+    """The latest first, those of a tool since disconnected too."""
+    return respond(request, {"notes": _notes(request).listed()})
+
+
+@router.delete("/mcp/notes/{note_id}")
+async def delete_note(note_id: str, request: Request, me: AppDevice) -> Response:
+    try:
+        known = await _notes(request).delete(note_id)
+    except NotesUnreachable:
+        raise HubError(502, "unavailable", "The notes can't be reached now.") from None
+    if not known:
+        raise not_found("No such note.")
+    log.info("MCP note %s deleted by %s", note_id, me.id)
+    return no_content()
 
 
 # --- The app's routes: what a tool asks -------------------------------------------------------
@@ -421,10 +475,17 @@ async def request_rows(request: Request, ctx: Context) -> dict[str, list[dict[st
 
 def serve_mcp(app: FastAPI, hub_dir: str, registry: object, sender: Any) -> None:
     """Opens the store: the route itself answers 404 until a first token exists."""
-    app.state.mcp_server = mcp_server.McpServer(
+    server = mcp_server.McpServer(
         app,
         mcp_server.McpStore(Path(hub_dir) / mcp_server.DB_FILE),
         registry,
         sender,
         lambda found: _push(app, found),
     )
+    app.state.mcp_server = server
+    app.state.mcp_notes = None
+    # A client that signs in is given addresses it can check: PUBLIC_URL's, at its root.
+    public = urlsplit(app.state.settings.public_url or "")
+    signs = public.scheme == "https" and public.path in ("", "/")
+    app.state.mcp_sign_in = SignIns(server) if signs else None
+    app.state.mcp_sign_in_limits = {}

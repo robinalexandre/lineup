@@ -241,6 +241,10 @@ src/lineup_agent/
                     the server's own GitHub poll, hub_webhook.py GitHub's signed webhook,
                     hub_related.py what a PR, a run and an issue are related to
                     (docs/dev-activity.md)
+  mcp_server.py     Lineup as an MCP server (docs/mcp.md): the tokens, their scopes, the tools
+                    and what they ask, hub_mcp.py its routes; mcp_sign_in.py the OAuth sign-in
+                    of a tool that takes no token (hub_mcp_sign_in.py: claude.ai), mcp_notes.py
+                    the notes a tool saves in the knowledge base
   redaction.py      the one secret redaction for free text kept or sent (sessions, notes);
                     clients/session_upload carries a byte-for-byte copy
                     (scripts/vendor_redaction.py keeps them in step)
