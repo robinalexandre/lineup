@@ -508,8 +508,7 @@ encore été essayé avec le vrai service**, repris des pages des fonctions :
   fournisseur encore ([mail-calendar.md](mail-calendar.md#envoyer-un-mail)).
 - **Comptes Google et Microsoft** : leurs connexions, Google Agenda, Microsoft Graph et le
   mail Outlook (IMAP, et SMTP pour l'envoi) par XOAUTH2 ont été écrits d'après leur documentation et testés seulement face à des
-  réponses enregistrées ([accounts.md](accounts.md)). La vérification par Google de l'accès
-  à Google Agenda est encore en cours.
+  réponses enregistrées ([accounts.md](accounts.md)).
 - **Plusieurs modèles depuis l'app** : l'ajout, le test et le changement de modèle, et le
   travail de fond qui suit son modèle ou se rabat sur celui du `.env`, n'ont tourné que face
   à des doublures des fournisseurs ; un abonnement Claude ou ChatGPT ajouté

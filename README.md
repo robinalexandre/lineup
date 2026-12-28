@@ -460,8 +460,7 @@ was **not run against the real service** yet, collected from the feature pages:
   ([mail-calendar.md](docs/mail-calendar.md#sending-an-email)).
 - **Google and Microsoft accounts**: their sign-ins, Google Calendar, Microsoft Graph and
   Outlook mail (IMAP, and SMTP for sending) over XOAUTH2 were written from their documentation and tested against recorded answers
-  only ([accounts.md](docs/accounts.md)). Google's verification of the Google Calendar
-  access is still in progress.
+  only ([accounts.md](docs/accounts.md)).
 - **Several models from the app**: adding, testing and switching models, and the background
   work following its model or falling back to `.env`'s, ran against stand-ins of the
   providers only; a Claude or ChatGPT plan added from the app was never signed in for real
