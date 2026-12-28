@@ -1,0 +1,25 @@
+{
+  "version": "1.32.0",
+  "notes": {
+    "en": [
+      "Connect claude.ai to Lineup: in Settings, Connected tools, tap “Connect with a code”, then type the code your browser shows and choose what it may do.",
+      "Claude can then save notes in your knowledge base from any conversation in its app, on the computer or the phone, and your assistant finds them.",
+      "Connected tools lists the notes saved this way, with the tool that wrote each one, and deletes any of them."
+    ],
+    "fr": [
+      "Connecte claude.ai à Lineup : dans Réglages, Outils connectés, touche « Connecter par code », tape le code affiché et choisis ce qu’il peut faire.",
+      "Claude peut alors enregistrer des notes dans tes connaissances depuis son app, sur l’ordinateur ou le téléphone, et ton assistant les retrouve.",
+      "Outils connectés liste les notes enregistrées ainsi, avec l’outil qui a écrit chacune, et te laisse les supprimer."
+    ],
+    "es": [
+      "Conecta claude.ai a Lineup: en Ajustes, Herramientas conectadas, toca «Conectar con un código», escribe el código mostrado y elige qué puede hacer.",
+      "Claude puede entonces guardar notas en tus conocimientos desde cualquier conversación de su app, en el ordenador o el teléfono, y tu asistente las encuentra.",
+      "Herramientas conectadas muestra las notas guardadas así, con la herramienta que escribió cada una, y te deja eliminarlas."
+    ],
+    "zh-Hans": [
+      "将 claude.ai 连接到 Lineup：在“设置”、“已连接的工具”中轻点“用代码连接”，输入浏览器显示的代码，并选择它可以做什么。",
+      "之后，Claude 可以从其 App 的任何对话中把笔记保存到你的知识库，电脑和手机上都可以，你的助手也能找到它们。",
+      "“已连接的工具”会列出这样保存的笔记以及撰写每条笔记的工具，你可以删除其中任何一条。"
+    ]
+  }
+}
