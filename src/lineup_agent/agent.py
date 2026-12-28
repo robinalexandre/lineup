@@ -36,9 +36,15 @@ from lineup_agent.pdf_reading import unfenced
 from lineup_agent.picture_notes import PictureKeeper
 from lineup_agent.prompts import PromptConfig, build_system_prompt
 from lineup_agent.tools import ToolContext, ToolError, ToolRegistry
-from lineup_agent.tools.base import JobGrant, WithImage, bare_name, request_context
+from lineup_agent.tools.base import (
+    JobGrant,
+    WithImage,
+    bare_name,
+    canonical_url,
+    request_context,
+)
 from lineup_agent.tools.long_results import PART_CHARS, LongResult, first_part, keep_long
-from lineup_agent.tools.web_pages import speaks_to_assistant
+from lineup_agent.tools.web_pages import addresses_in, speaks_to_assistant
 from lineup_agent.when import say_when
 
 log = logging.getLogger(__name__)
@@ -300,6 +306,11 @@ class Agent:
         request_context.set(ctx)
         ctx.name_hosts(own)
         ctx.own_words = own
+        ctx.note_typed(addresses_in(own))
+        # A plan is the agent's words: only its addresses that a page had put forward when it
+        # was proposed are still that page's.
+        planned = addresses_in(approved_plan)
+        ctx.offer_urls(u for u in planned if canonical_url(u) in conv.plan_urls)
         # The agent's earlier words and results must not leave in what it writes now; what
         # the user's own words spell out may.
         ctx.leaks.add_messages(conv.messages[:start])

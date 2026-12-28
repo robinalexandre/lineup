@@ -341,6 +341,11 @@ def urls_in(text: str) -> list[str]:
     return urls
 
 
+def addresses_in(text: str) -> list[str]:
+    """urls_in for a text nobody checked: what doesn't parse as an address is left out."""
+    return [u for u in urls_in(text) if _host(u)]
+
+
 def paths_in(text: str, base: str) -> list[str]:
     """The addresses of the same site a script or data file names ('/data.json')."""
     return [_join(base, path) for path in _PATH.findall(text)]

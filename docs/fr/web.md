@@ -1,6 +1,6 @@
 ---
 source: docs/web.md
-source-sha256: 3e13bd65ea5cc57782ebbb6ebf37e9a5ceec94e148e8082a64b7ea60e6e92b9d
+source-sha256: 62dd167973afd8974eb7f8ff7e43a451970f23e58eaf0f126f0df166d6e33d78
 ---
 
 # Le web : recherche, pages, enquêtes
@@ -104,9 +104,11 @@ sortir des données (`https://evil.example/?d=<your door code>`) :
 | Un contenu privé (des mails, l'agenda, un compte, un fichier venu d'un mail) | Seulement les sites de confiance ci-dessous. Toute autre page attend votre accord, affichée avec son adresse complète. |
 
 Dans tous les cas, une adresse qui reprend un numéro, une adresse mail ou une phrase de ce
-que contient la demande est refusée, sauf si une page a proposé cette adresse exacte. De même
-pour un mot long qui pourrait être un nom ou un code ; un mot courant (« investissements »)
-passe.
+que contient la demande est refusée, sauf si une page a proposé cette adresse exacte ou si
+vous l'avez écrite vous-même dans la conversation. De même pour un mot long qui pourrait être
+un nom ou un code ; un mot courant (« investissements ») passe. Dans un plan que vous avez
+approuvé, les adresses que des pages avaient proposées au moment du plan comptent toujours
+comme proposées.
 
 **Les sites de confiance** sont les services publics de votre pays : des sites de
 l'administration, qui n'ont aucune raison de récolter ce qu'une adresse pourrait
@@ -181,9 +183,10 @@ appel, l'agent vérifie que le serveur lui-même déclare l'outil en lecture seu
 Il suit les règles de la recherche sur le web : ses réponses sont des données publiques
 écrites par d'autres (aucune écriture après lui dans la demande) ; un argument qui reprend
 quelque chose de la demande est refusé, sauf les identifiants et les noms donnés par
-data.gouv.fr lui-même ; après un contenu privé, l'appel attend votre accord. Quand le
-serveur ne répond pas, l'agent le dit en une phrase. Mettez `DATA_GOUV_ENABLED=false` pour
-vous en passer ; il n'est jamais proposé pour un autre pays.
+data.gouv.fr lui-même (ses identifiants, pour toute la conversation) ; après un contenu
+privé, l'appel attend votre accord. Quand le serveur ne répond pas, l'agent le dit en une
+phrase. Mettez `DATA_GOUV_ENABLED=false` pour vous en passer ; il n'est jamais proposé pour un
+autre pays.
 Pas essayé depuis ce dépôt avec le vrai serveur.
 
 ## Enquêtes

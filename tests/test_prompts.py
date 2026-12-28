@@ -112,6 +112,7 @@ ALL_TOOLS = {
     "browser_upload",
     "browser_fetch",
     "browser_run",
+    "stop_browser_run",
     "browser_sign_in",
     "web_search",
     "list_saved_files",

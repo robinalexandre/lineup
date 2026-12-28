@@ -617,7 +617,9 @@ def _daily_help(cfg: PromptConfig) -> str:
                 "its own, with an exact instruction (what to get, how to name each file), "
                 "its own budget of steps; its report and files come to the chat by "
                 "themselves. Say in one line that it runs, then go on: another site can be "
-                "used in another tab meanwhile (a login the user asks for, for instance)."
+                "used in another tab meanwhile (a login the user asks for, for instance). "
+                "The user drops or changes part of what it looks for: stop_browser_run, "
+                "then a new browser_run with what they still want."
             )
         if "browser_upload" in t:
             lines.append(

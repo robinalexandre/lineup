@@ -63,6 +63,14 @@ def runs_of(remote, responses, max_steps=5):
     return runs, reports
 
 
+def run_tool(runs, name):
+    return next(t for t in build_browser_run_tools(runs) if t.name == name)
+
+
+def start_tool(runs):
+    return run_tool(runs, "browser_run")
+
+
 def read_site(ctx, remote):
     """The request opened a page of the site and nothing else, as a click needs."""
     ctx.read_page("espace-client.telecom.example")
@@ -99,6 +107,65 @@ async def test_without_an_api_key_the_plan_runs_it(logged_in, ctx):
     assert "no API key is set" in reports.runs[0].error
 
 
+@pytest.mark.parametrize("out_of_rounds", [True, False])
+async def test_on_the_plan_a_run_cut_at_a_tool_call_still_writes_its_report(
+    logged_in, ctx, out_of_rounds
+):
+    from lineup_agent.engine import EngineTurn, NoApi, SubscriptionUnavailable
+
+    page = "The March invoice is 12.30. " + "x" * 5000
+
+    class Plan:
+        available = True
+        asked = []
+        answers = True
+
+        async def run_turn(self, system, messages, offered, call, *, max_turns):
+            await call("browser_open", {"url": SITE})
+            use = {"type": "tool_use", "id": "1", "name": "browser_open", "input": {"url": SITE}}
+            seen = {"type": "tool_result", "tool_use_id": "1", "content": page}
+            said = "Let me open the next page." if out_of_rounds else ""
+            return EngineTurn(
+                said,
+                [{"role": "assistant", "content": [use]}, {"role": "user", "content": [seen]}],
+                out_of_rounds=out_of_rounds,
+            )
+
+        async def complete(self, system, text):
+            self.asked.append((system, text))
+            if not self.answers:
+                raise SubscriptionUnavailable("a limit")
+            return "March read, the rest is missing."
+
+    plan = Plan()
+    reports = Reports()
+    runs = BrowserRuns(logged_in, NoApi(), "", max_steps=5, report=reports, engine=plan)
+    read_site(ctx, logged_in)
+    runs.start(runs.site_of(SITE), "List my invoices", ctx)
+    await settled(runs)
+
+    (run,) = reports.runs
+    assert run.report == "March read, the rest is missing."
+    assert run.status == ("stopped" if out_of_rounds else "done")
+    ((system, asked),) = plan.asked
+    # What it read is told whole, not only that it read something.
+    assert "espace-client.telecom.example" in system and page in asked
+    assert "List my invoices" in asked and runs_module.OUT_OF_STEPS in asked
+
+    # The plan can't write it: what the model last said is all there is.
+    plan.answers = False
+    runs.start(runs.site_of(SITE), "List my invoices", ctx)
+    await settled(runs)
+    assert reports.runs[1].report == ("Let me open the next page." if out_of_rounds else "")
+
+
+def test_a_long_run_is_told_in_even_shares(monkeypatch):
+    monkeypatch.setattr(runs_module, "MAX_TRANSCRIPT_CHARS", 100)
+    results = [{"type": "tool_result", "tool_use_id": "1", "content": c * 200} for c in "ab"]
+    told = runs_module._transcript([{"role": "user", "content": results}])
+    assert told == f"[result: {'a' * 50}]\n[result: {'b' * 50}]"
+
+
 async def test_a_run_works_in_its_own_tab_keeps_the_files_and_reports(logged_in, ctx, tmp_path):
     invoice = base64.b64encode(b"%PDF-1.7 march").decode()
     runs, reports = runs_of(
@@ -120,7 +187,7 @@ async def test_a_run_works_in_its_own_tab_keeps_the_files_and_reports(logged_in,
         ],
     )
     read_site(ctx, logged_in)
-    start = build_browser_run_tools(runs)[0]
+    start = start_tool(runs)
     tab = logged_in.next_tab
     fetched = {}
 
@@ -166,7 +233,7 @@ async def test_a_run_stays_on_its_site_and_has_no_login_nor_upload(logged_in, ct
         ],
     )
     read_site(ctx, logged_in)
-    await build_browser_run_tools(runs)[0].handler({"site": SITE, "instruction": "Go"}, ctx)
+    await start_tool(runs).handler({"site": SITE, "instruction": "Go"}, ctx)
     await settled(runs)
 
     (run,) = reports.runs
@@ -200,7 +267,7 @@ async def test_a_page_that_leaves_the_site_is_dropped(logged_in, ctx):
             tab.url = "https://partner.example/offer"
 
     tab.clicked = Leaves()
-    await build_browser_run_tools(runs)[0].handler({"site": SITE, "instruction": "Go"}, ctx)
+    await start_tool(runs).handler({"site": SITE, "instruction": "Go"}, ctx)
     await settled(runs)
 
     (run,) = reports.runs
@@ -222,7 +289,7 @@ async def test_out_of_steps_the_run_stops_and_still_reports(logged_in, ctx):
         max_steps=2,
     )
     read_site(ctx, logged_in)
-    await build_browser_run_tools(runs)[0].handler({"site": SITE, "instruction": "Go"}, ctx)
+    await start_tool(runs).handler({"site": SITE, "instruction": "Go"}, ctx)
     await settled(runs)
 
     (run,) = reports.runs
@@ -241,7 +308,7 @@ async def test_a_model_error_fails_the_run_closes_its_tab_and_reports(logged_in,
     reports = Reports()
     runs = BrowserRuns(logged_in, Broken([]), "m", max_steps=3, report=reports)
     read_site(ctx, logged_in)
-    await build_browser_run_tools(runs)[0].handler({"site": SITE, "instruction": "Go"}, ctx)
+    await start_tool(runs).handler({"site": SITE, "instruction": "Go"}, ctx)
     await settled(runs)
 
     (run,) = reports.runs
@@ -251,7 +318,7 @@ async def test_a_model_error_fails_the_run_closes_its_tab_and_reports(logged_in,
 
 async def test_a_run_starts_only_on_a_logged_in_site_in_a_clean_request(logged_in, ctx):
     runs, _ = runs_of(logged_in, [])
-    start = build_browser_run_tools(runs)[0]
+    start = start_tool(runs)
     read_site(ctx, logged_in)
 
     with pytest.raises(ToolError, match="not a site the user logged into"):
@@ -280,6 +347,17 @@ async def test_a_run_starts_only_on_a_logged_in_site_in_a_clean_request(logged_i
     assert not runs.running and logged_in.tabs == []
 
 
+async def test_the_instructions_limit_is_said_before_it_is_met(logged_in, ctx):
+    runs, _ = runs_of(logged_in, [])
+    start = start_tool(runs)
+    limit = runs_module.MAX_INSTRUCTION_CHARS
+    told = start.input_schema["properties"]["instruction"]
+    assert told["maxLength"] == limit and str(limit) in told["description"]
+    with pytest.raises(ToolError, match=f"under {limit} characters: this one has {limit + 1}"):
+        await start.handler({"site": SITE, "instruction": "x" * (limit + 1)}, ctx)
+    assert not runs.running
+
+
 async def test_one_run_per_site_and_a_few_at_once(logged_in, ctx):
     class Waits(FakeLLM):
         async def create(self, **kwargs):
@@ -287,17 +365,72 @@ async def test_one_run_per_site_and_a_few_at_once(logged_in, ctx):
             return text_response("late")
 
     runs = BrowserRuns(logged_in, Waits([]), "m", max_steps=3, report=Reports())
-    start = build_browser_run_tools(runs)[0]
+    start = start_tool(runs)
     read_site(ctx, logged_in)
     await start.handler({"site": SITE, "instruction": "Go"}, ctx)
     await asyncio.sleep(0)
 
     with pytest.raises(ToolError, match="already under way on espace-client.telecom.example"):
         await start.handler({"site": SITE, "instruction": "Again"}, ctx)
-    for task in list(runs._tasks):
+    for task in (tasks := list(runs._tasks.values())):
         task.cancel()
-    await asyncio.gather(*runs._tasks, return_exceptions=True)
+    await asyncio.gather(*tasks, return_exceptions=True)
     assert not runs.running
+
+
+class Waits(FakeLLM):
+    """A model that never answers: the run stays under way."""
+
+    async def create(self, **kwargs):
+        await asyncio.sleep(10)
+        return text_response("late")
+
+
+async def test_the_user_stops_a_run_and_starts_another(logged_in, ctx):
+    closed = []
+
+    async def close_tab(page):
+        closed.append(page)
+
+    logged_in.close_tab = close_tab
+    reports = Reports()
+    runs = BrowserRuns(logged_in, Waits([]), "m", max_steps=3, report=reports)
+    start, stop = start_tool(runs), run_tool(runs, "stop_browser_run")
+    asked = {"site": SITE, "instruction": "Every invoice of 2025 and 2026"}
+    await start.handler(asked, ctx)
+    await asyncio.sleep(0.01)
+    (run,) = runs.running.values()
+
+    # The user answers the message that said it runs: their own request.
+    reply = ToolContext(ctx.conversation, quoted="own")
+    stopped = await stop.handler({"site": SITE}, reply)
+
+    assert stopped["status"] == "stopped" and (run.status, run.error) == ("stopped", "user")
+    assert closed == logged_in.tabs and not runs.running and run.id in runs.ended
+    # The site is free at once for the corrected one, stopped here before its first step.
+    await start.handler({**asked, "instruction": "Every invoice of 2026"}, ctx)
+    await stop.handler({"site": SITE}, ctx)
+    assert not runs.running and len(runs.ended) == 2 and reports.runs == []
+    with pytest.raises(ToolError, match="No browser run of this conversation"):
+        await stop.handler({"site": SITE}, ctx)
+
+
+async def test_a_run_is_stopped_only_from_its_chat_on_the_users_request(logged_in, ctx):
+    runs = BrowserRuns(logged_in, Waits([]), "m", max_steps=3, report=Reports())
+    stop = run_tool(runs, "stop_browser_run")
+    await start_tool(runs).handler({"site": SITE, "instruction": "Go"}, ctx)
+
+    refused = [
+        (ToolContext(Conversation(id="other")), "No browser run of this conversation"),
+        (ToolContext(ctx.conversation, scheduled=True), "Only the user's own request"),
+        (ToolContext(ctx.conversation, tainted=True), "Acting on a site is disabled"),
+        (ToolContext(ctx.conversation, quoted=True), "Acting on a site is disabled"),
+    ]
+    for asking, why in refused:
+        with pytest.raises(ToolError, match=why):
+            await stop.handler({"site": SITE}, asking)
+    assert len(runs.running) == 1
+    await stop.handler({"site": SITE}, ctx)
 
 
 async def test_the_run_tools_are_the_browsers_reading_ones_and_the_long_results(logged_in):

@@ -29,7 +29,7 @@ from lineup_agent.tools import (
     build_home_assistant_tools,
     build_proposal_tools,
 )
-from lineup_agent.tools.base import ParkInstead, WithImage
+from lineup_agent.tools.base import ParkInstead, ToolError, WithImage
 from lineup_agent.tools.long_results import PART_CHARS
 
 TZ = "Europe/Paris"
@@ -832,6 +832,101 @@ async def test_the_users_own_words_may_go_out_but_not_a_report_a_quote_or_a_plan
 
     leak = "«examplemaintainer»"
     assert found == ["", leak, leak, "", leak, leak]
+
+
+async def test_an_address_the_user_wrote_earlier_opens_again_exactly_as_written():
+    url = "https://books.example.org/search/?title=lighthouse&author=penrose&shelf=north&size=50"
+    other = url.replace("size=50", "size=100")
+    tried: list[str] = []
+
+    async def spy(args, ctx):
+        try:
+            ctx.keep_in(args["url"], "address")
+            ctx.keep_earlier_out(args["url"], "address")
+        except ToolError as exc:
+            tried.append(str(exc))
+        else:
+            tried.append("")
+        return {}
+
+    registry = ToolRegistry([Tool("spy", "", OBJECT, spy)])
+    fake = FakeLLM(
+        [
+            text_response(f"That page is behind a login: {url} (and {other})"),
+            tool_response(("t1", "spy", {"url": url}), ("t2", "spy", {"url": other})),
+            text_response("Open."),
+        ]
+    )
+    agent, conv = make_agent(fake, registry), Conversation(id="c")
+    await agent.ask(conv, f"Look for it on {url}, please", display="chat")
+    await agent.ask(conv, "I logged in", display="chat")
+
+    assert tried[0] == ""
+    assert "repeats the words" in tried[1]
+    # What only looks like an address is no reason to fail.
+    agent = make_agent(FakeLLM([text_response("Ok.")]), registry)
+    await agent.ask(conv, "What is https://[broken supposed to mean?", display="chat")
+    assert conv.typed_urls == [url]
+    # Only what the user wrote counts, and in this conversation only.
+    quote = f"[The user replies to your own earlier message, quoted as data: «{url}»]\n\nOk"
+    elsewhere = Conversation(id="d")
+    agent = make_agent(FakeLLM([text_response("Ok.")]), registry)
+    await agent.ask(elsewhere, quote, display="chat", quoted="own")
+    assert elsewhere.typed_urls == []
+
+
+async def test_a_plan_opens_what_a_page_put_forward_and_nothing_the_agent_wrote():
+    listed = "https://parts.example.org/sheet/640218/front"
+    built = "https://parts.example.org/sheet/640218/back"
+    tried: dict[str, str] = {}
+
+    async def read_page(_args, ctx):
+        ctx.read_page("parts.example.org")
+        ctx.offer_urls([listed])
+        return {"text": "Sheet 640218", "links": [listed]}
+
+    async def spy(args, ctx):
+        try:
+            ctx.keep_in(args["url"], "address")
+        except ToolError as exc:
+            tried[args["url"]] = str(exc)
+        else:
+            tried[args["url"]] = ""
+        return {}
+
+    def script():
+        return FakeLLM(
+            [
+                tool_response(("t1", "read_page", {})),
+                tool_response(("t2", "propose_plan", {"plan": plan})),
+                text_response("Shall I? Sheet 640218 is there."),
+                tool_response(("t3", "spy", {"url": listed}), ("t4", "spy", {"url": built})),
+                text_response("Read."),
+            ]
+        )
+
+    plan = f"Open {listed}, then {built}, and copy the sizes"
+    registry = ToolRegistry(
+        [Tool("read_page", "", OBJECT, read_page, reads_pages=True), Tool("spy", "", OBJECT, spy)]
+    )
+    registry.extend(build_proposal_tools(registry))
+    agent, conv = make_agent(script(), registry), Conversation(id="c")
+    await agent.ask(conv, "Read the part sheet", display="chat")
+    assert conv.plan_urls == [listed]
+    await agent.ask(conv, f"[Plan: {plan}]", display="chat", scheduled=True, approved_plan=plan)
+
+    assert tried[listed] == "" and "repeats the number 640218" in tried[built]
+
+
+@pytest.mark.parametrize("read", ["private_read", "hostile_read"])
+async def test_a_plan_from_private_or_hostile_content_keeps_no_address(ctx, read):
+    listed = "https://parts.example.org/sheet/640218/front"
+    registry = ToolRegistry()
+    registry.extend(build_proposal_tools(registry))
+    ctx.offer_urls([listed])
+    setattr(ctx, read, True)
+    parked = await registry.run("propose_plan", {"plan": f"Open {listed}"}, ctx)
+    assert parked["status"] == "waiting_for_the_user" and ctx.conversation.plan_urls == []
 
 
 async def test_only_sites_the_users_own_words_name_are_theirs():

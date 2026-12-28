@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import weakref
 from typing import Any
 
@@ -61,6 +62,10 @@ UNAVAILABLE = (
 # What data.gouv.fr answered in each request: public data, whose ids and names the next
 # calls to it may repeat.
 _ANSWERS: weakref.WeakKeyDictionary[ToolContext, list[str]] = weakref.WeakKeyDictionary()
+# The arguments that name one of its datasets, files or APIs, and what such an id looks like.
+ID_ARGUMENTS = frozenset({"dataset_id", "resource_id", "dataservice_id"})
+_ID = re.compile(r"\b(?:[0-9a-f]{24}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\b")
+MAX_KEPT_IDS = 500
 
 
 def is_france(country: str | None) -> bool:
@@ -131,14 +136,18 @@ def _arguments(args: dict[str, Any]) -> tuple[str, dict[str, Any]]:
 
 
 def _keep_in(arguments: dict[str, Any], ctx: ToolContext) -> None:
-    """Refuse an argument that repeats what the request holds, as a web search's query."""
+    """Refuse an argument that repeats what the request holds, as a web search's query. An
+    id it gave earlier in the conversation names its own dataset: a later message, or a plan
+    the user approved, picks up from it."""
     own_answers = " ".join(_ANSWERS.get(ctx, []))
-    for text in _strings(arguments):
+    given = ctx.conversation.open_data_ids
+    written = [v for k, v in arguments.items() if not (k in ID_ARGUMENTS and v in given)]
+    for text in _strings(written):
         if what := ctx.leaks.found(text, also_allowed=own_answers):
             raise ToolError(
                 f"This argument repeats {what} from what this request holds (memory, earlier "
                 "replies, what was read): it can't go out to data.gouv.fr. Ask again in the "
-                "user's own words."
+                f"user's own words.{ctx.number_way(what)}"
             )
 
 
@@ -165,6 +174,9 @@ def build_data_gouv_tools(data_gouv: DataGouv, language: str = "en") -> list[Too
         else:
             # Its files and pages: public addresses written before it saw this request.
             ctx.offer_urls(urls_in(text))
+            kept = ctx.conversation.open_data_ids
+            kept.extend(i for i in dict.fromkeys(_ID.findall(text)) if i not in kept)
+            del kept[:-MAX_KEPT_IDS]
         return result
 
     listing = "\n".join(f"- {name}: {hint}" for name, hint in TOOLS.items())

@@ -14,7 +14,8 @@ from typing import Any
 
 from lineup_agent.conversations import TAPS_ONLY_CONVERSATION, file_hash
 from lineup_agent.i18n import strings
-from lineup_agent.tools.base import Tool, ToolContext, ToolError, ToolRegistry
+from lineup_agent.tools.base import Tool, ToolContext, ToolError, ToolRegistry, keep_urls
+from lineup_agent.tools.web_pages import addresses_in
 
 # What a chat's poll usually takes (12 options), one kept for the button that sends it.
 MAX_QUESTION_OPTIONS = 11
@@ -157,6 +158,17 @@ def build_proposal_tools(
         ctx.conversation.plans.append(plan)
         return {"status": "starting", "note": "The plan runs right after this reply."}
 
+    def note_plan_urls(args: dict[str, Any], ctx: ToolContext) -> None:
+        """Before the plan is parked: which of its addresses pages put forward in this
+        request, or its site already got from it (a navigation ended there). They tell that
+        site nothing new, so the plan's own request may open them; any other is checked
+        there as usual."""
+        if ctx.approving or ctx.private_read or ctx.hostile_read:
+            return
+        named = addresses_in(str(args.get("plan") or ""))
+        theirs = [u for u in named if ctx.offered(u) or u in ctx.landed_urls]
+        keep_urls(ctx.conversation.plan_urls, theirs)
+
     async def describe_plan(args: dict[str, Any]) -> str:
         plan = " ".join(str(args.get("plan") or "").split())
         return strings(language).plan_summary.format(plan=plan)
@@ -235,10 +247,10 @@ def build_proposal_tools(
             description=(
                 "When what you read (an email, a page) calls for several steps, propose the "
                 "whole plan in one line instead of asking a go for each step: what to "
-                "fetch and where, and every argument of each write as you will pass it "
-                "(names, paths, ids). It waits for the user's go with the other actions; "
-                "once approved, it runs as your own request, all steps in a row, without "
-                "another go for the writes it spelled out."
+                "fetch and where (the addresses whole, as the pages gave them), and every "
+                "argument of each write as you will pass it (names, paths, ids). It waits for "
+                "the user's go with the other actions; once approved, it runs as your own "
+                "request, all steps in a row, without another go for the writes it spelled out."
             ),
             input_schema={
                 "type": "object",
@@ -252,6 +264,7 @@ def build_proposal_tools(
             },
             handler=propose_plan,
             describe=describe_plan,
+            vet=note_plan_urls,
             proposable=True,
             always_propose=True,
         ),

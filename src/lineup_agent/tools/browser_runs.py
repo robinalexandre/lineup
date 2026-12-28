@@ -73,6 +73,9 @@ OUT_OF_STEPS = (
     "No steps are left for this run: write your report now with what you did, the files "
     "kept by their names, and plainly what is still missing."
 )
+# What a report written after the plan's last step is told of the run, shared between its
+# results: the engine that made the steps is gone with what it read.
+MAX_TRANSCRIPT_CHARS = 200_000
 CUT_OFF = "Your last reply was cut off before it ended: do it again, shorter."
 SYSTEM = (
     "You are a browsing sub-agent of a personal assistant, working in a tab of its remote "
@@ -148,7 +151,7 @@ class BrowserRuns:
         self._tracker = tracker
         self.running: dict[str, BrowserRun] = {}
         self.ended: dict[str, BrowserRun] = {}
-        self._tasks: set[asyncio.Task] = set()
+        self._tasks: dict[str, asyncio.Task] = {}
 
     def attach(self, report: Reporter, tracker: Any = None) -> None:
         self._report = report
@@ -183,9 +186,25 @@ class BrowserRuns:
         task = asyncio.create_task(
             self._settle(run, held.copy(), parent.own_words, announce=parent.user_waits)
         )
-        self._tasks.add(task)
-        task.add_done_callback(self._tasks.discard)
+        self._tasks[run.id] = task
+        task.add_done_callback(lambda _: self._tasks.pop(run.id, None))
         return run
+
+    async def stop(self, run: BrowserRun) -> None:
+        """End a run the user no longer wants: its tab closes, what it kept stays with the
+        conversation, and no report goes out, as the one who stopped it is told at once."""
+        run.status, run.error = "stopped", "user"
+        task = self._tasks[run.id]
+        task.cancel()
+        await asyncio.wait([task])
+        # Cancelled before its first step, it never got to put itself away.
+        if self.running.pop(run.id, None) is not None:
+            self._keep_ended(run)
+
+    def _keep_ended(self, run: BrowserRun) -> None:
+        self.ended[run.id] = run
+        while len(self.ended) > MAX_ENDED:
+            self.ended.pop(next(iter(self.ended)))
 
     async def _settle(self, run: BrowserRun, held: Any, own_words: str, announce: bool) -> None:
         tracked = None
@@ -214,7 +233,8 @@ class BrowserRuns:
             if run.status == "running":
                 run.status = "done"
         except asyncio.CancelledError:
-            run.status, run.error = "failed", "cancelled"
+            if run.status == "running":
+                run.status, run.error = "failed", "cancelled"
             raise
         except TimeoutError:
             run.status, run.error = "stopped", "time"
@@ -229,9 +249,7 @@ class BrowserRuns:
             if tab is not None:
                 await self.browser.close_tab(tab)
             self.running.pop(run.id, None)
-            self.ended[run.id] = run
-            while len(self.ended) > MAX_ENDED:
-                self.ended.pop(next(iter(self.ended)))
+            self._keep_ended(run)
             if tracked is not None:
                 tracked.end(ok=run.status == "done")
         if self._report is None:
@@ -353,7 +371,15 @@ class BrowserRuns:
             raise ToolError(f"The plan could not take this run: {exc}") from exc
         if turn.out_of_rounds:
             run.status, run.error = "stopped", "steps"
-        return turn.text
+        elif turn.text:
+            return turn.text
+        # The turn ended on a tool call: its text, if any, is what the model said before it.
+        asked = f"{messages[0]['content']}\n\n{_transcript(turn.messages)}\n\n{OUT_OF_STEPS}"
+        try:
+            return await self.engine.complete(system, asked)
+        except SubscriptionUnavailable as exc:
+            log.warning("Browser run %s ends without its report: %s", run.id, exc)
+            return turn.text
 
     async def _call(
         self, registry: ToolRegistry, block: dict[str, Any], ctx: ToolContext
@@ -404,7 +430,10 @@ def build_browser_run_tools(runs: BrowserRuns | None) -> list[Tool]:
         if not where or not instruction:
             raise ToolError("Give the site and the instruction.")
         if len(instruction) > MAX_INSTRUCTION_CHARS:
-            raise ToolError(f"Keep the instruction under {MAX_INSTRUCTION_CHARS} characters.")
+            raise ToolError(
+                f"Keep the instruction under {MAX_INSTRUCTION_CHARS} characters: this one has "
+                f"{len(instruction)}."
+            )
         site = runs.site_of(where)
         if not site:
             raise ToolError(
@@ -432,7 +461,48 @@ def build_browser_run_tools(runs: BrowserRuns | None) -> list[Tool]:
             ),
         }
 
+    async def stop_browser_run(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+        where = str(args.get("site") or "").strip()
+        site = runs.site_of(where) or where
+        run = runs.running_on(site)
+        if run is None or run.conversation_id != ctx.conversation.id:
+            raise ToolError(f"No browser run of this conversation is under way on {site}.")
+        if ctx.scheduled and not ctx.approved_plan:
+            raise ToolError("Only the user's own request stops a browser run.")
+        # The same fences as starting one: never on what an email or another page said.
+        browser.check_action(ctx, f"https://{site}/")
+        await runs.stop(run)
+        return {
+            "run": run.id,
+            "site": site,
+            "status": run.status,
+            "steps": run.steps,
+            "files": run.files,
+            "note": (
+                "Stopped: no report comes. What it had read is lost, the files listed are "
+                "kept. To go on with something else on that site, start a new browser_run "
+                "with the whole corrected instruction."
+            ),
+        }
+
     return [
+        Tool(
+            name="stop_browser_run",
+            description=(
+                "Stop a browser run under way on a site, when the user no longer wants it or "
+                "changes what it should look for: a run takes no message, so stop it, then "
+                "start a new one with the corrected instruction."
+            ),
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "site": {"type": "string", "description": "The site the run works on."}
+                },
+                "required": ["site"],
+            },
+            handler=stop_browser_run,
+            keeps=True,
+        ),
         Tool(
             name="browser_run",
             description=(
@@ -456,14 +526,47 @@ def build_browser_run_tools(runs: BrowserRuns | None) -> list[Tool]:
                         "type": "string",
                         "description": "The site's host or an address of it.",
                     },
-                    "instruction": {"type": "string"},
+                    "instruction": {
+                        "type": "string",
+                        "maxLength": MAX_INSTRUCTION_CHARS,
+                        "description": (
+                            f"{MAX_INSTRUCTION_CHARS} characters at most, or it is refused: "
+                            "what to get and the file names. The run already knows how to "
+                            "browse, to stay on the site, to change nothing and to report."
+                        ),
+                    },
                 },
                 "required": ["site", "instruction"],
             },
             handler=browser_run,
             keeps=True,
+        ),
+    ]
+
+
+def _transcript(messages: list[dict[str, Any]]) -> str:
+    """The run's own words, calls and results, each result cut to an even share."""
+    blocks = [
+        block
+        for message in messages
+        for block in (
+            [_text(message["content"])]
+            if isinstance(message["content"], str)
+            else message["content"]
         )
     ]
+    share = MAX_TRANSCRIPT_CHARS // max(1, sum(b["type"] == "tool_result" for b in blocks))
+    lines = []
+    for block in blocks:
+        if block["type"] == "text":
+            lines.append(block["text"])
+        elif block["type"] == "tool_use":
+            lines.append(f"[called {block['name']} with {_json(block.get('input') or {})}]")
+        elif block["type"] == "tool_result":
+            content = block.get("content") or ""
+            text = content if isinstance(content, str) else _text_of(content)
+            lines.append(f"[result: {text[:share]}]")
+    return "\n".join(lines)
 
 
 def _add_note(message: dict[str, Any], note: str) -> None:

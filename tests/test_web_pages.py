@@ -331,6 +331,39 @@ async def test_an_address_repeating_what_the_request_holds_does_not_go_out(ctx):
     assert page["title"] == "ACME - Directory"
 
 
+async def test_a_refused_number_says_the_user_can_write_it(ctx):
+    company = "https://register.example/company/900100200"
+    conversation = ctx.conversation
+
+    def refusal(asking, url=company):
+        asking.leaks.add("ACME, number 900 100 200, register-of-companies-x7")
+        with pytest.raises(ToolError, match="can't go out") as refused:
+            asking.keep_in(url, "address")
+        return str(refused.value)
+
+    way = "ask the user in one line to write it"
+    assert way in refusal(ctx)
+    # A plan they approved: they wait for it too.
+    plan = ToolContext(conversation, scheduled=True, approved_plan="Read ACME's page")
+    assert way in refusal(plan)
+    # Written by the user, it goes out.
+    asked = ToolContext(conversation)
+    asked.leaks.add("ACME, number 900100200")
+    asked.leaks.allow("Look up 900100200")
+    asked.keep_in(company, "address")
+
+    # Nobody waits, or what was read could be behind the question: refused as before.
+    assert way not in refusal(ToolContext(conversation, scheduled=True))
+    for read in ("private_read", "account_read", "hostile_read", "instructions_read"):
+        steered = ToolContext(conversation)
+        setattr(steered, read, True)
+        assert way not in refusal(steered)
+    # Only a number: another held word is not something to ask for.
+    held = "https://register.example/registerofcompaniesx7"
+    ctx.leaks.add("registerofcompaniesx7")
+    assert way not in refusal(ctx, held)
+
+
 def test_a_plain_address_is_a_site_and_a_short_readable_path():
     for url in [
         "https://www.club.example/calendar/",

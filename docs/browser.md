@@ -115,7 +115,8 @@ opened for it alone in the same Chrome, with your session on that site, and an e
 instruction (what to get, how to name each file: `Orange Internet <Month>.pdf`).
 
 - It has a budget of steps of its own (`BROWSER_RUN_MAX_STEPS`, 60 rounds of tools by
-  default, and an hour at most), apart from the request's.
+  default, and an hour at most), apart from the request's. Out of steps, it still writes its
+  report: what it found, and what is missing.
 - Its tab is its own: neither the conversation nor another run takes it over, and it never
   touches the shared tab. Up to three runs at once, one per site. Meanwhile the
   conversation goes on in the shared tab: you can log into another site, or ask something
@@ -135,6 +136,9 @@ instruction (what to get, how to name each file: `Orange Internet <Month>.pdf`).
   hears where it stands now and then, as it does for coding jobs.
 - The agent starts one only on your own request, in a request that read nothing but that
   site, like a click; a scheduled task can't.
+- Changed your mind, or part of it is no longer wanted? Say so: `stop_browser_run` ends it
+  under the same rules, keeps the files it already had, and the agent can start another with
+  the corrected instruction.
 
 Tested against a fake browser and a scripted model only, never against a real site.
 
@@ -387,7 +391,9 @@ still blocks the browser after you passed its check, it is judging the address: 
   This applies to every top-level navigation Chrome makes, redirects included.
 - **An address carries nothing out.** An address the agent writes may not repeat a number,
   an email address or a long token the request holds (the memory, an earlier reply, what
-  its tools read), so a page can't make it send them out (`leaks.py`). One exception: the
+  its tools read), so a page can't make it send them out (`leaks.py`). An address a page
+  offered, or that you wrote in the conversation, is not the agent's and passes, also in a
+  plan you approved when a page had offered it by then. One exception: the
   exact address an earlier navigation of the same request ended at (where a site
   redirected the tab, a shop's page with your store's number in it) opens again, since it
   tells that site nothing it doesn't have. Only that very text is spared (a fragment or a
