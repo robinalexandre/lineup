@@ -18,6 +18,7 @@ from html import escape
 from typing import Any, Protocol
 from uuid import uuid4
 
+from lineup_agent.chat import without_voice_note
 from lineup_agent.conversations import Attachment, Conversation
 from lineup_agent.engine import (
     EngineNeedsLogin,
@@ -633,14 +634,16 @@ class Agent:
 
 
 def own_words(text: str, approved_plan: str = "") -> str:
-    """What the user wrote themselves in this request: a task's text without its last
-    report, the words after a quote, never an approved plan the agent wrote."""
+    """What the user wrote or said themselves in this request: a task's text without its
+    last report, the words after a quote, a voice message's transcription, never an
+    approved plan the agent wrote."""
     if approved_plan:
         return ""
+    text = without_voice_note(text)
     if text.startswith(TASK_TAG):
         return text.partition(f"\n\n{REPEATING_TAG}")[0]
     if text.startswith("["):
-        return text.rpartition(QUOTE_END)[2] if QUOTE_END in text else ""
+        return without_voice_note(text.rpartition(QUOTE_END)[2]) if QUOTE_END in text else ""
     return text
 
 

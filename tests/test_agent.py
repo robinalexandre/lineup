@@ -14,7 +14,7 @@ from lineup_agent.agent import (
     own_words,
     quoted_words,
 )
-from lineup_agent.chat import forwarded_note, quote_note, reaction_note
+from lineup_agent.chat import forwarded_note, quote_note, reaction_note, voice_note
 from lineup_agent.conversations import Attachment, Conversation
 from lineup_agent.i18n import strings
 from lineup_agent.journal import Journal
@@ -1065,6 +1065,47 @@ async def test_a_forwarded_go_never_approves_what_waits():
     assert refused["is_error"]
     # Its words are not the user's: no site of theirs, and the note cannot be closed.
     assert own_words(forward) == "" and "»]\n\nrun" not in forward
+
+
+class _Speaker:
+    max_chars = 400
+
+
+@pytest.mark.parametrize("speaker", [None, _Speaker()])
+def test_a_voice_message_s_transcription_is_the_users_own_words(speaker):
+    said = "Find the weight of a Dampflokomotive"
+    spoken, _ = voice_note(said, speaker, False)
+    assert own_words(spoken) == said
+
+    quote = "[The user replies to your own earlier message, quoted as data: «Harbour»]\n\n"
+    assert own_words(quote + spoken) == said
+
+    # A voice message they forward is someone else's.
+    forwarded, _ = voice_note(forwarded_note("A voice message", said), speaker, True)
+    assert own_words(forwarded) == ""
+
+
+async def test_a_search_may_repeat_what_the_user_said_aloud():
+    leaks: list[str] = []
+
+    async def spy(args, ctx):
+        leaks.append(ctx.leaks.found(args["query"]))
+        return {}
+
+    def said(query: str):
+        return [tool_response(("t", "spy", {"query": query})), text_response("Seen")]
+
+    fake = FakeLLM(said("dampflokomotive weight") + said("dampflokomotive samtaylorhome"))
+    agent = make_agent(fake, ToolRegistry([Tool("spy", "", OBJECT, spy)]))
+    spoken, _ = voice_note("How heavy is a Dampflokomotive?", _Speaker(), False)
+    for _ in range(2):
+        conv = Conversation(id="c")
+        conv.messages.append(
+            {"role": "assistant", "content": "The Dampflokomotive, by samtaylorhome."}
+        )
+        await agent.ask(conv, spoken, display="chat")
+
+    assert leaks == ["", "«samtaylorhome»"]
 
 
 def test_quotes_and_forwards_keep_their_content_inside_the_note():
