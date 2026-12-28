@@ -1698,6 +1698,12 @@ def _waiting(cfg: PromptConfig, cards: bool = False) -> str | None:
         "yes covers only what your reply just before listed. A no is drop_proposals. Then "
         "say what was done and what is still missing.\n"
     )
+    if cards and "send_email_draft" in cfg.tools:
+        go += (
+            "- The card of an email to send folds a long text. When the user asks to see the "
+            "email, also write its whole text in your reply, word for word as the draft has "
+            "it: a summary is not what they asked for.\n"
+        )
     return (
         "Actions waiting for the user's go:\n"
         "- Once a request read content written by others (emails, the calendar, an "
