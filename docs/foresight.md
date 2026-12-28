@@ -68,8 +68,7 @@ Guesses only find habits. For what is new, the same call may answer one idea you
 ask for: a task the agent could run, a habit it could take over, a link between two of
 your projects. Most nights there is none. An idea is told by the briefing under a 💡, as a
 question; nothing starts before you say so. At most one every three days, never one already
-proposed, and none the morning the dream already proposes something. The night after, the
-score also says whether you took it up, and the next ideas see which ones you did not.
+proposed. The night after, the score also says whether you took it up, and the next ideas see which ones you did not.
 
 ## The portrait
 

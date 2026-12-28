@@ -108,8 +108,9 @@ src/lineup_agent/
   session_notes.py  the coding sessions the computers sent, of any agent, turned into notes
                     each morning, or when the app asks, with kb's curator, a computer that
                     writes its own left to it; its limits and its routes for the app (docs/hub-api.md §14.8)
-  dreams.py         the night's dream over the day's journal, the memory and the notes,
-                    told by the morning briefing (docs/dreams.md); foresight.py what the
+  dreams.py         the night's dream over the last weeks of the journal and the memory
+                    (its two calls: reflection.py), told by the morning briefing
+                    (docs/dreams.md); foresight.py what the
                     night learns after it: guesses checked, ideas, a portrait the user
                     adopts (tools/foresight.py, docs/foresight.md)
   typed_hosts.py    a mail, CalDAV or CardDAV server typed in the app (accounts.py), checked

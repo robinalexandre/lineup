@@ -1170,7 +1170,7 @@ def ask_night(p: Prompter, env: dict[str, str]) -> None:
     if not reached(env):
         p.say("  The night's dream reaches you in a chat or as a push: set one up first.")
         return
-    p.say("  Night dreams: each night the assistant goes back over the day before (two calls")
+    p.say("  Night dreams: each night the assistant goes back over the last weeks (three calls")
     p.say("  to the model, on its journal and its memory) and may tell you a thought, or a")
     p.say("  fact worth remembering, in the morning briefing (docs/dreams.md).")
     turn_on(env, "dreams")

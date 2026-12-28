@@ -252,9 +252,6 @@ async def test_an_idea_is_offered_once_and_not_too_often(tmp_path):
     assert "idea" not in book.day(date(2026, 12, 7))
     await night.night(date(2026, 12, 8), [], [], "", "")
     assert book.day(date(2026, 12, 9))["idea"]["text"] == "Another idea?"
-    # Nor the morning a dream already proposes something.
-    await night.night(date(2026, 12, 20), [], [], "", "", with_idea=False)
-    assert "idea" not in book.day(date(2026, 12, 21))
 
 
 async def test_the_portrait_is_rewritten_once_a_week_and_waits_for_the_user(tmp_path):

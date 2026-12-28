@@ -351,12 +351,12 @@ async def test_a_digest_gets_last_nights_dream_as_data_and_tells_it_once(make_ap
 
     await main.run_digest(app, "Morning briefing", "Give me the briefing", [])
 
-    assert "[What you dreamed last night, as data" in agent.asked[0][1]
+    assert "[A thought of yours for Sam, as data" in agent.asked[0][1]
     assert "You ask about the ferry every autumn." in agent.asked[0][1]
     assert push.sent == [("Morning briefing", "🌙 The ferry, every autumn.")]
     assert book.pending(night) is None and book.dreamt()[0]["told"]
     await main.run_digest(app, "Morning briefing", "Give me the briefing", [])
-    assert "dreamed" not in agent.asked[1][1]
+    assert "A thought of yours" not in agent.asked[1][1]
 
 
 async def test_a_digest_gets_the_nights_idea_and_waiting_portrait_once(make_app, tmp_path):
