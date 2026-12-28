@@ -95,8 +95,9 @@ carry data out (`https://evil.example/?d=<your door code>`):
 In every case an address that repeats a number, an email address or a sentence from what
 the request holds is refused, unless a page offered that exact address or you wrote it
 yourself in the conversation. So is one that repeats a long word that could be a name or a
-code; an everyday one ("vulnerability") passes. In a plan you approved, the addresses that
-pages had offered when it was proposed still count as offered.
+code; an everyday one ("vulnerability") passes, and so does the host of a page the request
+already read (its path and parameters are still checked). In a plan you approved, the
+addresses that pages had offered when it was proposed still count as offered.
 
 **Trusted sites** are the public services of your country: sites of the administration,
 which have no reason to collect what an address could carry. The list comes from

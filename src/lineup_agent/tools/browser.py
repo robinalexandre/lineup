@@ -2291,13 +2291,15 @@ def keep_address_in(browser: RemoteBrowser, ctx: ToolContext, url: str) -> None:
     pages said (a contract number read on the account's page names that contract's
     invoices), since the site learns nothing it didn't say itself. The memory and the
     earlier turns stay out of it (keep_earlier_out), and nothing is spared once anything
-    else was read."""
+    else was read. The hosts of the login sites are the user's choice, made before this
+    request: their names are not checked, only what the address adds."""
     if already_landed(ctx, url):
         return
+    known = {*browser.sites, *browser.pending}
     if reads_one_account(browser, ctx, _host_of(url)):
-        ctx.keep_earlier_out(url, "address")
+        ctx.keep_earlier_out(url, "address", known)
     else:
-        ctx.keep_in(url, "address")
+        ctx.keep_in(url, "address", known)
 
 
 def _load(path: Path, default: Any) -> Any:
@@ -2523,7 +2525,7 @@ def build_browser_tools(browser: RemoteBrowser | None, language: str = "en") -> 
         await browser.note_open_tabs(ctx)
         url = str(args.get("url") or "").strip()
         if not already_landed(ctx, url):
-            ctx.keep_in(url, "address")
+            ctx.keep_in(url, "address", {*browser.sites, *browser.pending})
         await check_public(url)
         host = (urlsplit(url).hostname or "").lower().rstrip(".")
         if is_trusted(host, browser.site_domains()):

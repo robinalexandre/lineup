@@ -14,7 +14,7 @@ import json
 import logging
 import re
 import unicodedata
-from collections.abc import Awaitable, Callable, Iterable
+from collections.abc import Awaitable, Callable, Collection, Iterable
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Any, Protocol
@@ -22,7 +22,7 @@ from urllib.parse import urlsplit
 
 from lineup_agent.conversations import TAPS_ONLY_CONVERSATION, Conversation
 from lineup_agent.i18n import strings
-from lineup_agent.leaks import Leaks
+from lineup_agent.leaks import Leaks, without_host
 from lineup_agent.when import say_when
 
 log = logging.getLogger(__name__)
@@ -264,12 +264,26 @@ class ToolContext:
             except Exception:
                 log.exception("A request's cleanup failed")
 
-    def keep_in(self, text: str, kind: str) -> None:
+    def _past_known_host(self, address: str, known_hosts: Collection[str]) -> str:
+        """The address without its host when that exact host was reached before: its page
+        was read in this request, or it is one of known_hosts. Its name was checked or
+        written by others then, and naming it again tells its site nothing; a page's own
+        address, read back with the page, would otherwise close its site to the request."""
+        try:
+            host = (urlsplit(address.strip()).hostname or "").rstrip(".")
+        except ValueError:
+            return address
+        known = host in self.page_hosts or host in known_hosts
+        return without_host(address.strip()) if host and known else address
+
+    def keep_in(self, text: str, kind: str, known_hosts: Collection[str] = ()) -> None:
         """Refuse text the model wrote for the outside when it repeats what the request
-        holds; an address a page offered is the page's own words and is not checked, nor
-        is one the user wrote."""
-        if kind == "address" and (self.offered(text) or self.typed(text)):
-            return
+        holds; an address a page offered is the page's own words and is not checked, nor is
+        one the user wrote, nor the host of one already reached (_past_known_host)."""
+        if kind == "address":
+            if self.offered(text) or self.typed(text):
+                return
+            text = self._past_known_host(text, known_hosts)
         found = self.leaks.found_in_address if kind == "address" else self.leaks.found
         if what := found(text):
             instead = (
@@ -297,12 +311,14 @@ class ToolContext:
             "their own (a phone, an account, a code)."
         )
 
-    def keep_earlier_out(self, text: str, kind: str) -> None:
+    def keep_earlier_out(self, text: str, kind: str, known_hosts: Collection[str] = ()) -> None:
         """Like keep_in, against what the request held before its tools ran: the text may
         repeat what this request read, never the memory nor what earlier turns held."""
         held = self.held_before or self.leaks
-        if kind == "address" and (self.offered(text) or self.typed(text)):
-            return
+        if kind == "address":
+            if self.offered(text) or self.typed(text):
+                return
+            text = self._past_known_host(text, known_hosts)
         found = held.found_in_address if kind == "address" else held.found
         if what := found(text):
             raise ToolError(

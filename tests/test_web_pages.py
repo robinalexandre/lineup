@@ -318,6 +318,21 @@ async def test_sites_the_user_named_are_not_of_the_agents_own_choosing(ctx):
 
 
 @respx.mock
+async def test_a_second_page_of_the_site_read_opens_though_its_host_was_read_back(ctx):
+    for path in ("news", "about", "11112222"):
+        respx.get(f"https://communityportal.town.example/{path}").mock(
+            return_value=httpx.Response(200, html=PAGE)
+        )
+    open_page = tool()
+    await open_page.handler({"url": "https://communityportal.town.example/news"}, ctx)
+    ctx.leaks.add("https://communityportal.town.example/news Account number 1111 2222")
+
+    await open_page.handler({"url": "https://communityportal.town.example/about"}, ctx)
+    with pytest.raises(ToolError, match="repeats the number 11112222"):
+        await open_page.handler({"url": "https://communityportal.town.example/11112222"}, ctx)
+
+
+@respx.mock
 async def test_an_address_repeating_what_the_request_holds_does_not_go_out(ctx):
     respx.get("https://bank.example/11112222").mock(return_value=httpx.Response(200, html=PAGE))
     ctx.leaks.add("Account number 1111 2222 3333 3456")

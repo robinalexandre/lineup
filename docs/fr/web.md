@@ -1,6 +1,6 @@
 ---
 source: docs/web.md
-source-sha256: 62dd167973afd8974eb7f8ff7e43a451970f23e58eaf0f126f0df166d6e33d78
+source-sha256: 8b4b44aab562a1338822f54c074f53c9b45ff8b126b04dbcb3390af712d29acd
 ---
 
 # Le web : recherche, pages, enquêtes
@@ -106,9 +106,10 @@ sortir des données (`https://evil.example/?d=<your door code>`) :
 Dans tous les cas, une adresse qui reprend un numéro, une adresse mail ou une phrase de ce
 que contient la demande est refusée, sauf si une page a proposé cette adresse exacte ou si
 vous l'avez écrite vous-même dans la conversation. De même pour un mot long qui pourrait être
-un nom ou un code ; un mot courant (« investissements ») passe. Dans un plan que vous avez
-approuvé, les adresses que des pages avaient proposées au moment du plan comptent toujours
-comme proposées.
+un nom ou un code ; un mot courant (« investissements ») passe, tout comme le nom d'hôte d'une
+page que la demande a déjà lue (son chemin et ses paramètres restent contrôlés). Dans un plan
+que vous avez approuvé, les adresses que des pages avaient proposées au moment du plan comptent
+toujours comme proposées.
 
 **Les sites de confiance** sont les services publics de votre pays : des sites de
 l'administration, qui n'ont aucune raison de récolter ce qu'une adresse pourrait

@@ -1,4 +1,6 @@
-from lineup_agent.leaks import Leaks
+import pytest
+
+from lineup_agent.leaks import Leaks, without_host
 
 STATEMENT = (
     "Bank statement: balance 2,340.50. Transfer received from sam.taylor@example.org, "
@@ -132,3 +134,16 @@ def test_text_a_write_cites_may_be_repeated_with_it():
     guard = leaks()
     assert guard.found("reference INV-2026-000481-ACME") == "the number 2026000481"
     assert guard.found("reference INV-2026-000481-ACME", also_allowed=STATEMENT) == ""
+
+
+@pytest.mark.parametrize(
+    ("address", "rest"),
+    [
+        ("https://portal.shop.example/login?next=1", "https:///login?next=1"),
+        ("https://sam:0112@portal.shop.example:8443/a", "https://sam:0112@:8443/a"),
+        ("https://[2001:db8::1]/a", "https:///a"),
+        ("https://[2001:db8::1]:8443/a", "https://:8443/a"),
+    ],
+)
+def test_an_address_without_its_host_keeps_all_the_rest(address, rest):
+    assert without_host(address) == rest

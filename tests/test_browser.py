@@ -2038,6 +2038,63 @@ async def test_an_address_a_page_was_already_shown_at_is_spared_by_the_leak_chec
     assert not browser._seen_file.exists() or "landed" not in browser._seen_file.read_text()
 
 
+PORTAL = "https://customerportal.shop.example"
+
+
+async def test_a_pages_own_address_read_back_does_not_close_its_site(browser, ctx):
+    t = tools(browser)
+    await t["browser_open"].handler({"url": f"{PORTAL}/orders"}, ctx)
+    ctx.leaks.add(f'{{"url": "{PORTAL}/orders"}}')  # the page, as the agent keeps it
+
+    # The login page of the very site just opened, then another page of it.
+    await t["request_login"].handler({"url": f"{PORTAL}/login"}, ctx)
+    await t["browser_open"].handler({"url": f"{PORTAL}/help", "reload": True}, ctx)
+    assert browser.fake.loaded[-2:] == [f"{PORTAL}/login", f"{PORTAL}/help"]
+
+    # What the address adds to the host is still checked, and so is any other host.
+    ctx.leaks.add("Parcel 12345678")
+    for url, what in (
+        (f"{PORTAL}/12345678", "the number 12345678"),
+        (f"{PORTAL}/customerportal", "«customerportal»"),
+        ("https://customerportal@customerportal.shop.example/", "«customerportal»"),
+        ("https://customerportal.other.example/", "«customerportal»"),
+        ("https://customerportal.www.shop.example/", "«customerportal»"),
+    ):
+        for name in ("browser_open", "request_login"):
+            with pytest.raises(ToolError, match=f"repeats {what}"):
+                await t[name].handler({"url": url, "reload": True}, ctx)
+
+
+@pytest.mark.parametrize("known", ["sites", "pending"])
+async def test_a_login_site_opens_again_though_an_earlier_reply_named_it(browser, ctx, known):
+    t = tools(browser)
+    earlier = f"Log in on {PORTAL}/login, then tell me. Your order is 12345678."
+    ctx.leaks.add(earlier)
+    ctx.held_before = ctx.leaks.copy()
+    for name in ("browser_open", "request_login"):
+        with pytest.raises(ToolError, match="repeats «customerportal»"):
+            await t[name].handler({"url": f"{PORTAL}/login"}, ctx)
+
+    if known == "sites":
+        browser.add_site(PORTAL)
+    else:
+        browser.pending.add("customerportal.shop.example")
+    await t["browser_open"].handler({"url": f"{PORTAL}/login"}, ctx)
+    await t["request_login"].handler({"url": f"{PORTAL}/help"}, ctx)
+    assert browser.fake.loaded == [f"{PORTAL}/login", f"{PORTAL}/help"]
+    # Only its name is spared, never what an earlier turn held.
+    with pytest.raises(ToolError, match="repeats the number 12345678"):
+        await t["browser_open"].handler({"url": f"{PORTAL}/orders/12345678"}, ctx)
+
+
+async def test_a_known_host_changes_nothing_to_where_a_request_may_go(browser, ctx):
+    await tools(browser)["browser_open"].handler({"url": f"{PORTAL}/orders"}, ctx)
+    ctx.private_read = True  # an email was read since: the shop is no login site
+
+    with pytest.raises(ToolError, match="only trusted sites"):
+        await tools(browser)["browser_open"].handler({"url": f"{PORTAL}/help"}, ctx)
+
+
 async def test_an_address_a_page_script_moved_to_is_not_spared(browser, ctx, monkeypatch):
     await tools(browser)["browser_open"].handler({"url": SHOP, "reload": True}, ctx)
     browser.fake.url = STORE  # history.pushState: the tab's address, not a navigation's

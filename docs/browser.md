@@ -403,7 +403,9 @@ still blocks the browser after you passed its check, it is judging the address: 
   pages said (a contract number read on your account's page names that contract's
   invoices, for `browser_open` and `browser_fetch`), since the site learns nothing it
   didn't say itself; the memory and the earlier turns stay out of it, and nothing is spared
-  once anything else (an email, a search, another site) was read.
+  once anything else (an email, a search, another site) was read. A host is not checked
+  either once this request read a page of it, or when it is one of your sites: its name
+  tells it nothing. Its path and parameters are, and where the browser may go is unchanged.
 - **The list of your sites** widens that, so a site joins it only on your own request: you
   ask for the login, you approve a plan that names the site, or you ask for the site again
   after its login link. A site you logged into by yourself in the browser's page joins when
