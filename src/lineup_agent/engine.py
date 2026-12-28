@@ -62,6 +62,9 @@ LIMIT_PAUSE_SECONDS = 1800
 FAILURE_PAUSE_SECONDS = 300
 # How long a limit may pause a plan when the vendor says when it ends.
 LONGEST_PAUSE = 24 * 3600
+# The longest message read from Claude Code: past the SDK's own limit (1 MB) the turn fails.
+# A picture a tool returned comes back in base64, twice, and a scan as one per page.
+MAX_MESSAGE_BYTES = 64 * 1024 * 1024
 LIMIT = re.compile(r"usage limit|rate limit|limit reached|too many requests", re.IGNORECASE)
 # How Claude Code says its token is refused or has ended (2.1.355).
 SIGNED_OUT = re.compile(r"^Failed to authenticate\b", re.IGNORECASE)
@@ -484,6 +487,7 @@ class ClaudeCodeEngine(PlanEngineBase):
             permission_mode="dontAsk",
             setting_sources=[],
             max_turns=max_turns,
+            max_buffer_size=MAX_MESSAGE_BYTES,
             cwd=str(cwd or self._config_dir),
             **extra,
             env={
