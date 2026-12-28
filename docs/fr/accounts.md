@@ -173,9 +173,9 @@ Dans la [console Google Cloud](https://console.cloud.google.com/) :
    validation, les utilisateurs voient « Google n'a pas validé cette application » et
    continuent par **Paramètres avancés** ; 100 utilisateurs au plus peuvent se connecter.
 5. **Accès aux données** : ajoutez les champs d'application `openid`,
-   `.../auth/userinfo.email`, `https://www.googleapis.com/auth/calendar.events`,
-   `https://www.googleapis.com/auth/calendar.calendarlist.readonly` (tous deux
-   *sensibles*). Google compare mot pour mot les champs demandés à cette liste : Lineup
+   `.../auth/userinfo.email`, `https://www.googleapis.com/auth/calendar.events`
+   (*sensible*) et `https://www.googleapis.com/auth/calendar.calendarlist.readonly`.
+   Google compare mot pour mot les champs demandés à cette liste : Lineup
    demande donc toujours ces deux-là, même pour un agenda en lecture seule (il n'écrit alors
    jamais), et jamais `calendar.readonly`. Pas `https://mail.google.com/` : Gmail reste en
    mot de passe d'application.
