@@ -63,6 +63,14 @@ def runs_of(remote, responses, max_steps=5):
     return runs, reports
 
 
+def run_tool(runs, name):
+    return next(t for t in build_browser_run_tools(runs) if t.name == name)
+
+
+def start_tool(runs):
+    return run_tool(runs, "browser_run")
+
+
 def read_site(ctx, remote):
     """The request opened a page of the site and nothing else, as a click needs."""
     ctx.read_page("espace-client.telecom.example")
@@ -179,7 +187,7 @@ async def test_a_run_works_in_its_own_tab_keeps_the_files_and_reports(logged_in,
         ],
     )
     read_site(ctx, logged_in)
-    start = build_browser_run_tools(runs)[0]
+    start = start_tool(runs)
     tab = logged_in.next_tab
     fetched = {}
 
@@ -225,7 +233,7 @@ async def test_a_run_stays_on_its_site_and_has_no_login_nor_upload(logged_in, ct
         ],
     )
     read_site(ctx, logged_in)
-    await build_browser_run_tools(runs)[0].handler({"site": SITE, "instruction": "Go"}, ctx)
+    await start_tool(runs).handler({"site": SITE, "instruction": "Go"}, ctx)
     await settled(runs)
 
     (run,) = reports.runs
@@ -259,7 +267,7 @@ async def test_a_page_that_leaves_the_site_is_dropped(logged_in, ctx):
             tab.url = "https://partner.example/offer"
 
     tab.clicked = Leaves()
-    await build_browser_run_tools(runs)[0].handler({"site": SITE, "instruction": "Go"}, ctx)
+    await start_tool(runs).handler({"site": SITE, "instruction": "Go"}, ctx)
     await settled(runs)
 
     (run,) = reports.runs
@@ -281,7 +289,7 @@ async def test_out_of_steps_the_run_stops_and_still_reports(logged_in, ctx):
         max_steps=2,
     )
     read_site(ctx, logged_in)
-    await build_browser_run_tools(runs)[0].handler({"site": SITE, "instruction": "Go"}, ctx)
+    await start_tool(runs).handler({"site": SITE, "instruction": "Go"}, ctx)
     await settled(runs)
 
     (run,) = reports.runs
@@ -300,7 +308,7 @@ async def test_a_model_error_fails_the_run_closes_its_tab_and_reports(logged_in,
     reports = Reports()
     runs = BrowserRuns(logged_in, Broken([]), "m", max_steps=3, report=reports)
     read_site(ctx, logged_in)
-    await build_browser_run_tools(runs)[0].handler({"site": SITE, "instruction": "Go"}, ctx)
+    await start_tool(runs).handler({"site": SITE, "instruction": "Go"}, ctx)
     await settled(runs)
 
     (run,) = reports.runs
@@ -310,7 +318,7 @@ async def test_a_model_error_fails_the_run_closes_its_tab_and_reports(logged_in,
 
 async def test_a_run_starts_only_on_a_logged_in_site_in_a_clean_request(logged_in, ctx):
     runs, _ = runs_of(logged_in, [])
-    start = build_browser_run_tools(runs)[0]
+    start = start_tool(runs)
     read_site(ctx, logged_in)
 
     with pytest.raises(ToolError, match="not a site the user logged into"):
@@ -346,17 +354,72 @@ async def test_one_run_per_site_and_a_few_at_once(logged_in, ctx):
             return text_response("late")
 
     runs = BrowserRuns(logged_in, Waits([]), "m", max_steps=3, report=Reports())
-    start = build_browser_run_tools(runs)[0]
+    start = start_tool(runs)
     read_site(ctx, logged_in)
     await start.handler({"site": SITE, "instruction": "Go"}, ctx)
     await asyncio.sleep(0)
 
     with pytest.raises(ToolError, match="already under way on espace-client.telecom.example"):
         await start.handler({"site": SITE, "instruction": "Again"}, ctx)
-    for task in list(runs._tasks):
+    for task in (tasks := list(runs._tasks.values())):
         task.cancel()
-    await asyncio.gather(*runs._tasks, return_exceptions=True)
+    await asyncio.gather(*tasks, return_exceptions=True)
     assert not runs.running
+
+
+class Waits(FakeLLM):
+    """A model that never answers: the run stays under way."""
+
+    async def create(self, **kwargs):
+        await asyncio.sleep(10)
+        return text_response("late")
+
+
+async def test_the_user_stops_a_run_and_starts_another(logged_in, ctx):
+    closed = []
+
+    async def close_tab(page):
+        closed.append(page)
+
+    logged_in.close_tab = close_tab
+    reports = Reports()
+    runs = BrowserRuns(logged_in, Waits([]), "m", max_steps=3, report=reports)
+    start, stop = start_tool(runs), run_tool(runs, "stop_browser_run")
+    asked = {"site": SITE, "instruction": "Every invoice of 2025 and 2026"}
+    await start.handler(asked, ctx)
+    await asyncio.sleep(0.01)
+    (run,) = runs.running.values()
+
+    # The user answers the message that said it runs: their own request.
+    reply = ToolContext(ctx.conversation, quoted="own")
+    stopped = await stop.handler({"site": SITE}, reply)
+
+    assert stopped["status"] == "stopped" and (run.status, run.error) == ("stopped", "user")
+    assert closed == logged_in.tabs and not runs.running and run.id in runs.ended
+    # The site is free at once for the corrected one, stopped here before its first step.
+    await start.handler({**asked, "instruction": "Every invoice of 2026"}, ctx)
+    await stop.handler({"site": SITE}, ctx)
+    assert not runs.running and len(runs.ended) == 2 and reports.runs == []
+    with pytest.raises(ToolError, match="No browser run of this conversation"):
+        await stop.handler({"site": SITE}, ctx)
+
+
+async def test_a_run_is_stopped_only_from_its_chat_on_the_users_request(logged_in, ctx):
+    runs = BrowserRuns(logged_in, Waits([]), "m", max_steps=3, report=Reports())
+    stop = run_tool(runs, "stop_browser_run")
+    await start_tool(runs).handler({"site": SITE, "instruction": "Go"}, ctx)
+
+    refused = [
+        (ToolContext(Conversation(id="other")), "No browser run of this conversation"),
+        (ToolContext(ctx.conversation, scheduled=True), "Only the user's own request"),
+        (ToolContext(ctx.conversation, tainted=True), "Acting on a site is disabled"),
+        (ToolContext(ctx.conversation, quoted=True), "Acting on a site is disabled"),
+    ]
+    for asking, why in refused:
+        with pytest.raises(ToolError, match=why):
+            await stop.handler({"site": SITE}, asking)
+    assert len(runs.running) == 1
+    await stop.handler({"site": SITE}, ctx)
 
 
 async def test_the_run_tools_are_the_browsers_reading_ones_and_the_long_results(logged_in):

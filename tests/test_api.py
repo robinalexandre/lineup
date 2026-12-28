@@ -424,6 +424,7 @@ def test_registry_only_has_configured_tools(monkeypatch, tmp_path):
         "browser_screenshot",
         "browser_fetch",
         "browser_run",
+        "stop_browser_run",
         "browser_sign_in",
         "list_standing_approvals",
         "revoke_standing_approval",

@@ -135,6 +135,9 @@ instruction (what to get, how to name each file: `Orange Internet <Month>.pdf`).
   hears where it stands now and then, as it does for coding jobs.
 - The agent starts one only on your own request, in a request that read nothing but that
   site, like a click; a scheduled task can't.
+- Changed your mind, or part of it is no longer wanted? Say so: `stop_browser_run` ends it
+  under the same rules, keeps the files it already had, and the agent can start another with
+  the corrected instruction.
 
 Tested against a fake browser and a scripted model only, never against a real site.
 
