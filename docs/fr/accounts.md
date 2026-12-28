@@ -1,6 +1,6 @@
 ---
 source: docs/accounts.md
-source-sha256: e68684109a114208512bb7a1090db5a569e538bc92106a7e0c1793065741ee2c
+source-sha256: 02c40838e857d8df0d244ce4aaa4d1059171da1adf9d7423632c50c108b5cf90
 ---
 
 # Comptes : vos boîtes mail, agendas et contacts dans une seule liste
