@@ -2192,6 +2192,14 @@ def _host_of(url: str) -> str:
     return (urlsplit(url).hostname or "").lower().rstrip(".")
 
 
+async def shown_first(found: Any) -> Any:
+    """The first match on screen: a text is often in a folded menu or a hidden title too,
+    before the one the user sees. The very first when none shows (a menu's hidden entry)
+    or none is there yet, which the click waits for."""
+    shown = found.filter(visible=True)
+    return shown.first if await shown.count() else found.first
+
+
 def _same_address(a: str, b: str) -> bool:
     """The same page, whatever its fragment or a trailing slash."""
 
@@ -2812,13 +2820,14 @@ def build_browser_tools(browser: RemoteBrowser | None, language: str = "en") -> 
                     async with asyncio.timeout(FRAME_SECONDS if part.where else TEXT_SECONDS):
                         if not await shows.count():
                             continue
-                        seen_there = len(parts.found) == 1 or await shows.first.is_visible()
+                        first = await shown_first(shows)
+                        seen_there = len(parts.found) == 1 or await first.is_visible()
                 except Exception as exc:  # noqa: BLE001 - it is loading: looked at again
                     log.info("No text looked for yet: %s", type(exc).__name__)
                     continue
                 if seen_there:
-                    return await resolved(part, shows.first)
-                hidden = hidden or (part, shows.first)
+                    return await resolved(part, first)
+                hidden = hidden or (part, first)
             if hidden is not None:
                 return await resolved(*hidden)
             if time.monotonic() >= deadline:

@@ -24,9 +24,16 @@ class Field:
     def __init__(self, page, element):
         self.page, self.element = page, element
         self.first = self
+        self.none = False
 
     async def count(self):
-        return self.page.shown.get(self.element, 1)
+        return 0 if self.none else self.page.shown.get(self.element, 1)
+
+    def filter(self, *, visible):
+        assert visible
+        found = Field(self.page, self.page.on_screen.get(self.element, self.element))
+        found.none = self.element in self.page.off_screen
+        return found
 
     async def get_attribute(self, name):
         return self.page.types.get(self.element) if name == "type" else None
@@ -141,6 +148,8 @@ class FakePage:
         self.types = {"2": "password", "3": "search"}
         self.typed, self.clicked = [], []
         self.tags = {}  # element -> (tag, value), an <a> by default
+        self.on_screen = {}  # a text -> its match on screen, when the first one is hidden
+        self.off_screen = set()  # texts no match of which is on screen
         self.response = FakeResponse()
         self.text = "Hello   Sam  "
         self.download = None  # called instead of loading the page, as Chrome saves a file
@@ -891,6 +900,20 @@ async def test_a_file_in_a_list_is_clicked_by_its_text_or_double_clicked(browser
         "text=certificate (3).pdf x2",
         "4 right",
     ]
+
+
+async def test_a_text_is_clicked_where_it_is_on_screen(browser, ctx):
+    click = tools(browser)["browser_click"]
+    browser.fake.url = "https://client.payroll.example/documents"
+    ctx.read_page("client.payroll.example")
+    # Its first match sits in a folded menu; another text shows nowhere (a hidden entry).
+    browser.fake.on_screen = {"text=Annual files": "row"}
+    browser.fake.off_screen = {"text=Log out"}
+
+    await click.handler({"text": "Annual files", "double": True}, ctx)
+    await click.handler({"text": "Log out"}, ctx)
+
+    assert browser.fake.clicked == ["row x2", "text=Log out"]
 
 
 async def test_a_tab_holding_a_filled_login_gives_the_assistant_nothing_of_it(browser, ctx):
