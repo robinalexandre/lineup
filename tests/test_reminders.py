@@ -316,6 +316,69 @@ async def test_an_expired_login_asks_to_log_in_again():
         await source.open_reminders()
 
 
+class Refusing(FakeService):
+    """Reminders on a session Apple stopped taking since it was opened."""
+
+    def __init__(self, error):
+        super().__init__([])
+        self.error = error
+
+    def lists(self):
+        raise self.error
+
+
+def icloud_opening(*sessions):
+    """Each opening of the saved session gives the next one, or raises it."""
+    left = list(sessions)
+
+    def opener(*_):
+        session = left.pop(0)
+        if isinstance(session, Exception):
+            raise session
+        return SimpleNamespace(
+            data={"ok": 1}, requires_2fa=False, is_trusted_session=True, reminders=session
+        )
+
+    return ICloudWeb("sam@example.com", "unused", opener=opener), left
+
+
+async def test_a_session_refused_since_it_was_opened_says_the_login_has_expired():
+    from pyicloud.exceptions import PyiCloudAPIResponseException, PyiCloudFailedLoginException
+    from pyicloud.services.reminders.client import RemindersAuthError
+
+    for error in (
+        PyiCloudAPIResponseException("Authentication required", 421),
+        RemindersAuthError("HTTP 401: unauthorized"),
+    ):
+        ended = PyiCloudFailedLoginException("No password set")
+        icloud, left = icloud_opening(Refusing(error), ended)
+        with pytest.raises(ToolError) as caught:
+            await ICloudReminders(icloud, [], None).list_names()
+        assert str(caught.value) == RENEW and left == []
+
+
+async def test_a_session_that_opens_again_serves_the_next_call():
+    from pyicloud.exceptions import PyiCloudAPIResponseException
+
+    refused = Refusing(PyiCloudAPIResponseException("Authentication required", 421))
+    icloud, _ = icloud_opening(refused, FakeService([]))
+    source = ICloudReminders(icloud, [], None)
+    with pytest.raises(ToolError, match=r"\(421\)\. The session was opened again"):
+        await source.list_names()
+    assert await source.list_names() == ["Shopping", "Tasks"]
+
+
+@pytest.mark.parametrize("code", [500, 503, None, "ACCESS_DENIED"])
+async def test_an_outage_never_asks_for_a_login(code):
+    from pyicloud.exceptions import PyiCloudAPIResponseException, PyiCloudFailedLoginException
+
+    down = Refusing(PyiCloudAPIResponseException("Try later", code))
+    icloud, left = icloud_opening(down, PyiCloudFailedLoginException("No password set"))
+    with pytest.raises(ToolError, match="iCloud unavailable") as caught:
+        await ICloudReminders(icloud, [], None).list_names()
+    assert "log in again" not in str(caught.value) and len(left) == 1
+
+
 class Recording(FakeReminders):
     async def create(self, title, list_name, due, notes):
         self.created = due
