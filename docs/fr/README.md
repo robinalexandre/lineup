@@ -1,6 +1,6 @@
 ---
 source: README.md
-source-sha256: 4addcb1e7308e564da83db9e2ce7620bc12e7a8be07ac67489025fd69c24d271
+source-sha256: 7e71bd364bdc4b194024a95e4063cd0aadf056e0ebfe00d3a9aa9da6a70de299
 ---
 
 # Lineup
@@ -508,8 +508,7 @@ encore été essayé avec le vrai service**, repris des pages des fonctions :
   fournisseur encore ([mail-calendar.md](mail-calendar.md#envoyer-un-mail)).
 - **Comptes Google et Microsoft** : leurs connexions, Google Agenda, Microsoft Graph et le
   mail Outlook (IMAP, et SMTP pour l'envoi) par XOAUTH2 ont été écrits d'après leur documentation et testés seulement face à des
-  réponses enregistrées ([accounts.md](accounts.md)). La vérification par Google de l'accès
-  à Google Agenda est encore en cours.
+  réponses enregistrées ([accounts.md](accounts.md)).
 - **Plusieurs modèles depuis l'app** : l'ajout, le test et le changement de modèle, et le
   travail de fond qui suit son modèle ou se rabat sur celui du `.env`, n'ont tourné que face
   à des doublures des fournisseurs ; un abonnement Claude ou ChatGPT ajouté

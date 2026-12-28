@@ -1,6 +1,6 @@
 ---
 source: docs/accounts.md
-source-sha256: e68684109a114208512bb7a1090db5a569e538bc92106a7e0c1793065741ee2c
+source-sha256: 02c40838e857d8df0d244ce4aaa4d1059171da1adf9d7423632c50c108b5cf90
 ---
 
 # Comptes : vos boîtes mail, agendas et contacts dans une seule liste
@@ -135,11 +135,9 @@ reste de `DATA_DIR` ; qui le lit peut lire vos mails, comme avec le `.env`.
 `GOOGLE_IOS_CLIENT_ID` par défaut (`814447775749-d7k68jif2mbhdg60u50nn4e2v303j8qp.apps.googleusercontent.com`).
 C'est un **client iOS** (PKCE, sans secret, public par nature) : les apps iPhone et Mac se
 connectent avec, et l'app web demande de connecter Google Agenda depuis l'une d'elles. Il
-ne demande que les champs d'application de l'agenda. L'app est **En production** chez
-Google, et sa validation est en cours : d'ici là, Google affiche « Google n'a pas validé
-cette application » (continuez par **Paramètres avancés**) et laisse au plus 100
-utilisateurs se connecter. Votre propre client
-(ci-dessous) le remplace : mettez son identifiant dans `GOOGLE_IOS_CLIENT_ID` (vide coupe la
+ne demande que les champs d'application de l'agenda. Google a validé l'app et son accès à
+l'agenda (décembre 2026) : tout le monde peut se connecter, sans page d'avertissement.
+Votre propre client (ci-dessous) le remplace : mettez son identifiant dans `GOOGLE_IOS_CLIENT_ID` (vide coupe la
 connexion Google), et pour votre propre build de l'app Apple, `LINEUP_GOOGLE_IOS_CLIENT_ID`
 et `LINEUP_GOOGLE_URL_SCHEME` dans `Config/Signing.xcconfig`. Un serveur avec son propre
 client web (`GOOGLE_WEB_CLIENT_ID`) se connecte aussi depuis l'app web.
@@ -175,9 +173,9 @@ Dans la [console Google Cloud](https://console.cloud.google.com/) :
    validation, les utilisateurs voient « Google n'a pas validé cette application » et
    continuent par **Paramètres avancés** ; 100 utilisateurs au plus peuvent se connecter.
 5. **Accès aux données** : ajoutez les champs d'application `openid`,
-   `.../auth/userinfo.email`, `https://www.googleapis.com/auth/calendar.events`,
-   `https://www.googleapis.com/auth/calendar.calendarlist.readonly` (tous deux
-   *sensibles*). Google compare mot pour mot les champs demandés à cette liste : Lineup
+   `.../auth/userinfo.email`, `https://www.googleapis.com/auth/calendar.events`
+   (*sensible*) et `https://www.googleapis.com/auth/calendar.calendarlist.readonly`.
+   Google compare mot pour mot les champs demandés à cette liste : Lineup
    demande donc toujours ces deux-là, même pour un agenda en lecture seule (il n'écrit alors
    jamais), et jamais `calendar.readonly`. Pas `https://mail.google.com/` : Gmail reste en
    mot de passe d'application.
