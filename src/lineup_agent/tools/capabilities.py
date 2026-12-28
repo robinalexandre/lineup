@@ -113,6 +113,7 @@ HELPERS = frozenset(
         "tools.calendar_microsoft",
         "tools.contacts",
         "tools.drive_trash",
+        "tools.french_companies",
         "tools.home_exit",
         "tools.likeness",
         "tools.livebox",

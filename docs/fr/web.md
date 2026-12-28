@@ -1,6 +1,6 @@
 ---
 source: docs/web.md
-source-sha256: 8b4b44aab562a1338822f54c074f53c9b45ff8b126b04dbcb3390af712d29acd
+source-sha256: a46fead62737466a4538be60eee42896d8de2ce6b52596e33cd8acaca76e7a94
 ---
 
 # Le web : recherche, pages, enquêtes
@@ -181,6 +181,13 @@ regroupe les dix outils de lecture du serveur (chercher des jeux de données, li
 fichiers d'un jeu de données, lire et filtrer les lignes d'un CSV…). Avant le premier
 appel, l'agent vérifie que le serveur lui-même déclare l'outil en lecture seule.
 
+Pour une entreprise ou une association française, l'agent commence ici de lui-même, avant
+toute recherche sur le web ou tout site : le même outil interroge la
+[recherche d'entreprises](https://recherche-entreprises.api.gouv.fr) de l'État (sans clé), par
+nom, par dirigeant ou par un SIREN qu'elle a donné. En un seul appel, il sait si l'entreprise
+est active, où est son siège, qui la dirige, sa taille, et le chiffre d'affaires et le résultat
+net publiés. Les comptes complets, ou la raison pour laquelle rien n'est publié, n'y sont pas.
+
 Il suit les règles de la recherche sur le web : ses réponses sont des données publiques
 écrites par d'autres (aucune écriture après lui dans la demande) ; un argument qui reprend
 quelque chose de la demande est refusé, sauf les identifiants et les noms donnés par
@@ -188,7 +195,8 @@ data.gouv.fr lui-même (ses identifiants, pour toute la conversation) ; après u
 privé, l'appel attend votre accord. Quand le serveur ne répond pas, l'agent le dit en une
 phrase. Mettez `DATA_GOUV_ENABLED=false` pour vous en passer ; il n'est jamais proposé pour un
 autre pays.
-Pas essayé depuis ce dépôt avec le vrai serveur.
+La recherche d'entreprises a été essayée avec le vrai service ; les outils du serveur MCP,
+pour des recherches seulement.
 
 ## Enquêtes
 

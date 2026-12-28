@@ -554,11 +554,14 @@ def _daily_help(cfg: PromptConfig) -> str:
     if "data_gouv" in t:
         lines.append(
             "- French public data (statistics, fuel prices at the pump, property sales from "
-            "DVF, companies and associations, elections, local figures): data_gouv reads "
-            "data.gouv.fr's open data, now and then, when the question is about such "
-            "figures; give the dataset and its date with the answer. Look a company up by "
-            "the name the user said, never by a number you read. When it says "
-            "data.gouv.fr is unavailable, say so in a sentence."
+            "DVF, elections, local figures): data_gouv reads data.gouv.fr's open data, now and "
+            "then, when the question is about such figures; give the dataset and its date "
+            "with the answer. When it says data.gouv.fr is unavailable, say so in a sentence.\n"
+            "- A French company or association (does it exist, who runs it, its address, size, "
+            "accounts): data_gouv's search_companies first, by yourself, before any web search "
+            "or site; a site only for what it doesn't have, or when the user names one. Look "
+            "it up by the name the user said, or a siren it gave you, never by a number you "
+            "read elsewhere."
         )
     if "browser_open" in t:
         reader = (

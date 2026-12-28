@@ -297,7 +297,8 @@ def test_live_wind_and_alerts_are_only_mentioned_with_their_tools():
     [
         ("open_web_page", "a read is never parked with propose_action"),
         ("open_web_page", "list the site's stations first and take the nearest"),
-        ("data_gouv", "by the name the user said, never by a number you read"),
+        ("data_gouv", "search_companies first, by yourself, before any web search or site"),
+        ("data_gouv", "never by a number you read elsewhere"),
         ("browser_open", "One login per reply"),
         ("browser_open", "type the place and the dates in its form"),
         ("find_procedure", "at once when the steps you had found failed"),
