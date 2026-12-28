@@ -63,7 +63,7 @@ public struct ConnectedTool: Codable, Hashable, Sendable, Identifiable {
 /// Something a tool may be allowed to do (`agenda`, `sessions_send`…).
 public struct ConnectedToolScope: Codable, Hashable, Sendable, Identifiable {
     public var name: String
-    /// It asks for something to be sent, rather than reads.
+    /// It asks for something to be sent, or writes, rather than reads.
     public var writes: Bool
     /// The hub serves what it is about.
     public var available: Bool
@@ -107,6 +107,9 @@ public struct ConnectedToolDays: Codable, Hashable, Sendable {
     public var choices: [Int] {
         Set([7, 30, 90, 180, 365, standard]).filter { (1...Swift.max(1, max)).contains($0) }.sorted()
     }
+
+    /// The choice a form starts on.
+    public var initial: Int { choices.contains(standard) ? standard : choices.first ?? 1 }
 }
 
 /// `GET /mcp/tokens`.
@@ -194,7 +197,7 @@ public struct CreatedConnectedTool: Codable, Sendable, CustomStringConvertible, 
 }
 
 public struct ConnectedToolCall: Codable, Hashable, Sendable {
-    /// `ok`, `asked`, `refused` or `failed`; a later hub may add more.
+    /// `ok`, `asked`, `saved`, `refused` or `failed`; a later hub may add more.
     public var outcome: String
     public var tool: String
     public var at: Date?

@@ -15,14 +15,14 @@ enum ConnectedToolsCopy {
     /// What a right says; one a later hub adds shows its own name.
     static func scope(_ name: String) -> String {
         switch name {
-        case "agenda", "reminders", "sessions", "pull_requests", "sessions_send": named("connectedTools.scope.\(name)")
+        case "agenda", "reminders", "sessions", "pull_requests", "sessions_send", "notes_save": named("connectedTools.scope.\(name)")
         default: name
         }
     }
 
     static func outcome(_ outcome: String) -> String {
         switch outcome {
-        case "ok", "asked", "refused", "failed": named("connectedTools.outcome.\(outcome)")
+        case "ok", "asked", "saved", "refused", "failed": named("connectedTools.outcome.\(outcome)")
         default: outcome
         }
     }
@@ -58,6 +58,7 @@ struct ConnectedToolsScreen: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var reading: ToolRequest?
     @State private var isAdding = false
+    @State private var isSigningIn = false
 
     /// The requests Aujourd'hui knows of: one more or one less, and the list is read again.
     private var announced: [String] {
@@ -76,6 +77,7 @@ struct ConnectedToolsScreen: View {
                 }
                 waiting
                 tools(page)
+                notes
             } else if let error = store.pageError {
                 Section { SettingsErrorRow(error: error) { Task { await store.refresh() } } }
             } else {
@@ -96,6 +98,9 @@ struct ConnectedToolsScreen: View {
         .sheet(item: $reading) { ToolRequestSheet(request: $0) }
         .sheet(isPresented: $isAdding) {
             if let page = store.page { AddConnectedToolSheet(scopes: page.scopes, days: page.days) }
+        }
+        .sheet(isPresented: $isSigningIn, onDismiss: { Task { await store.refresh() } }) {
+            if let page = store.page { ToolSignInSheet(scopes: page.scopes, days: page.days) }
         }
     }
 
@@ -137,8 +142,26 @@ struct ConnectedToolsScreen: View {
             ForEach(page.tokens) { ConnectedToolRow(tool: $0) }
             Button(ConnectedToolsCopy.string("connectedTools.add.title"), systemImage: "plus") { isAdding = true }
                 .accessibilityIdentifier("ConnectedTools.add")
+            if store.takesSignIns {
+                Button(ConnectedToolsCopy.string("connectedTools.signIn.open"), systemImage: "number") { isSigningIn = true }
+                    .accessibilityIdentifier("ConnectedTools.signIn")
+            }
         } header: {
             Text(ConnectedToolsCopy.string("connectedTools.tools.title"))
+        } footer: {
+            if store.takesSignIns { SettingsFooter(ConnectedToolsCopy.string("connectedTools.signIn.footer")) }
+        }
+    }
+
+    @ViewBuilder private var notes: some View {
+        if !store.notes.isEmpty {
+            Section {
+                ForEach(store.notes) { ToolNoteRow(note: $0) }
+            } header: {
+                Text(ConnectedToolsCopy.string("connectedTools.notes.title"))
+            } footer: {
+                SettingsFooter(ConnectedToolsCopy.string("connectedTools.notes.footer"))
+            }
         }
     }
 }

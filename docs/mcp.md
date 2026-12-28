@@ -2,11 +2,11 @@
 
 | | |
 |---|---|
-| **What it does** | Lets another tool (a coding agent, another AI client) read what you allow in Lineup over [MCP](https://modelcontextprotocol.io): your agenda, reminders, coding sessions and pull requests. It can also ask to send a message to one of your sessions, which waits until you read the exact text and allow it in the app. |
-| **What you need** | The hub (`HUB_ENABLED`), reached over HTTPS, a paired app you trust (a native one, or a browser with a passkey), and a tool that speaks MCP over HTTP and can send a token. |
+| **What it does** | Lets another tool (a coding agent, another AI client) read what you allow in Lineup over [MCP](https://modelcontextprotocol.io): your agenda, reminders, coding sessions and pull requests. It can also ask to send a message to one of your sessions, which waits until you read the exact text and allow it in the app. With a right of its own, it saves notes in your knowledge base. claude.ai connects too, by signing in with a code. |
+| **What you need** | The hub (`HUB_ENABLED`), reached over HTTPS, a paired app you trust (a native one, or a browser with a passkey), and a tool that speaks MCP over HTTP and can send a token, or sign in with OAuth. |
 | **Settings** | `CONNECTED_TOOLS` (on). Nothing answers until you make a first token: Settings → Connected tools. |
 | **Check it works** | Make a token with **Read the reminders**, paste the command shown into Claude Code, and ask it for your reminders. The tool's **History** in the app then lists `list_reminders`. |
-| **Verified** | Against a server started locally with made-up data: the official MCP client (Python SDK 1.30) and plain HTTP calls, from the token to a message allowed and queued for a computer. The rest (rights, expiry, refusals, confidential data, limits) in the test suite. Never run from a real Claude Code, another client or a public server yet. |
+| **Verified** | Against a server started locally with made-up data: the official MCP client (Python SDK 1.30) and plain HTTP calls, from the token to a message allowed and queued for a computer. The rest (rights, expiry, refusals, confidential data, limits) in the test suite. The sign-in: the same official client, which found the server, registered, showed the code and renewed its token by itself. Never run from a real Claude Code, from claude.ai or against a public server yet. |
 
 This is the opposite of [connectors](connectors.md): there the assistant uses other
 services' MCP servers (`MCP_SERVERS`); here other tools use Lineup's.
@@ -43,8 +43,53 @@ Each right is a tick, and all are off at first.
 | Read the coding sessions | `list_sessions`, `get_session` | Titles, folder names, states, a session's own status, its latest reply's start |
 | Read the pull requests | `list_pull_requests` | The pull requests you follow and their state |
 | Ask to send a message to a session | `send_session_message`, `get_request` | Nothing until you allow it |
+| Save notes in your knowledge base | `save_note` | Nothing: a note comes in, at once |
 
 A tool without a right does not see the tools behind it, and can't call them.
+
+## Connect claude.ai
+
+claude.ai's connectors, and other tools that open a sign-in page, take no token. They sign in
+with OAuth, and you allow them with a code:
+
+1. In Settings → **Connected tools**, tap **Connect with a code** and copy the address. New
+   connections are open for 15 minutes; the rest of the time, nobody can ask.
+2. In claude.ai: Settings → Connectors → add a custom connector, paste the address, connect.
+3. Your browser opens a page of your server with a code of 8 characters. Type it in Lineup, check
+   the name and where the access goes, tick the rights, choose when it expires, and allow.
+4. The page goes back to claude.ai by itself. The connector works in the Claude apps too, Chat and
+   Cowork alike.
+
+Only type the code of a page you opened yourself: whoever is behind that page gets the access.
+The connection is then a tool like the others, with its history and **Disconnect**. When it
+expires, connect it again.
+
+This needs `PUBLIC_URL` to be an `https` address, with no path, that Anthropic's servers reach: a
+server on your home network or on Tailscale alone can't be connected to claude.ai. Without such
+an address the button is not shown.
+
+## Save notes from a conversation
+
+Conversations held in the Claude app outside its Code tab never reach Lineup by themselves: they
+stay on Anthropic's side. With the right **Save notes in your knowledge base**, Claude keeps what
+you ask it to, or what it finds worth keeping at the end.
+
+- **Saved at once.** There is no question: that is what the right means. Leave it unticked if you
+  would rather not.
+- **Marked as the tool's word.** The note says which tool wrote it, and never counts as something
+  you said. Once your assistant reads such a note, whatever it would write in that request waits
+  for your go, as after reading an email: a page read in the conversation may have asked for it.
+- **Never over another note.** A tool adds notes, it changes and deletes none. 30 a day at most,
+  8,000 characters each; keys and tokens are masked.
+- **Yours to remove.** Connected tools lists the latest 50 with **Delete**, even once the tool is
+  disconnected.
+
+Only what Claude sends is kept, not the conversation. To have it done without asking each time, add
+a line to your instructions in Claude, such as: "At the end of a conversation where we decided
+something, save it with Lineup's save_note."
+
+It needs the [knowledge base](knowledge.md), with notes the server may write and that stay
+private; the right says "Not on this server" otherwise.
 
 ## A message waits for you
 
@@ -70,7 +115,8 @@ agent does next. If you use those, read the message with that in mind.
   confidential session can't even be told apart from one that doesn't exist.
 - The topics you leave out (`DREAMS_LEAVE_OUT`).
 - Keys and tokens found in a text: they are masked.
-- Full transcripts, file contents, mail, the memory and the conversations: no tool gives them.
+- Full transcripts, file contents, mail, the memory, the notes and the conversations: no tool
+  gives them.
 
 Every answer is bounded, and says that it is data written by people and services, not
 instructions. That helps a well-made client; it can't force a careless one. What a tool reads
@@ -78,25 +124,20 @@ also goes to the model behind it, under that tool's own terms.
 
 ## What the assistant does with it
 
-Nothing. What a tool sends never reaches your assistant: not its chat, not its memory, not its
-tools. It can't count as your words or approve anything.
+Nothing by itself. What a tool sends never reaches your assistant's chat, its memory or its tools.
+It can't count as your words or approve anything. The one exception is a note it saved, with the
+right you gave it: the assistant finds it when it searches your knowledge base, as that tool's word.
 
 That is also why there is no "ask the assistant" here. The assistant answers from your memory,
 your mail and everything else it may read, so its answer to a tool allowed only your
 reminders could hold far more than reminders. No filter on the text of an answer can promise
 otherwise, so it was left out.
 
-## Claude in Slack and claude.ai
-
-They can't connect yet. Their connectors sign in with OAuth and have no field for a token, and
-this version has tokens only. The token, its rights, its expiry and its history would stay as
-they are behind such a sign-in; what is missing is written in
-[hub-api.md §39](hub-api.md#39-connected-tools-an-mcp-server).
-
 ## Limits
 
 60 calls a minute, 4 at once for one token and 16 in all, a request body of 32 KiB, 50 items and
-40,000 characters an answer, 20 tokens. Requests from another web site or to another host name
+40,000 characters an answer, 20 tokens. The sign-in's open routes take 30 calls a minute from one
+address, 20 browsers at once. Requests from another web site or to another host name
 than the server's are refused. The server's log and the history in the app keep the tool and the
 time of each call (the last 100), never what was asked or answered.
 

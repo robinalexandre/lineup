@@ -18,6 +18,10 @@ final class ConnectedToolsStore {
     /// The hub answered `404`: no connected tools on this server.
     private(set) var isAbsent = false
     private var requests: [ToolRequest] = []
+    /// A tool may sign in through a browser page on this server (§39.3).
+    private(set) var takesSignIns = false
+    /// The notes tools saved (§39.4), none where none may.
+    private(set) var notes: [ToolNote] = []
 
     init(repository: Repository) {
         self.repository = repository
@@ -37,7 +41,55 @@ final class ConnectedToolsStore {
     func refresh() async {
         async let tools: Void = loadTools()
         async let asked: Void = loadRequests()
-        _ = await (tools, asked)
+        async let signIn: Void = loadSignIn()
+        async let saved: Void = loadNotes()
+        _ = await (tools, asked, signIn, saved)
+    }
+
+    /// An older hub, or one without an address of its own, has no such route: nothing is offered.
+    private func loadSignIn() async {
+        do throws(APIError) {
+            _ = try await repository.client.send(Routes.ConnectedTools.signIn())
+            takesSignIns = true
+        } catch {
+            if error.isNotOnThisServer { takesSignIns = false }
+        }
+    }
+
+    private func loadNotes() async {
+        do throws(APIError) {
+            notes = try await repository.client.send(Routes.ConnectedTools.notes()).notes
+        } catch {
+            if error.isNotOnThisServer { notes = [] }
+        }
+    }
+
+    func openSignIn() async throws(APIError) -> ToolSignIn {
+        try await repository.client.send(Routes.ConnectedTools.openSignIn())
+    }
+
+    /// It closes by itself a little later when this is lost.
+    func closeSignIn() async {
+        _ = try? await repository.client.send(Routes.ConnectedTools.closeSignIn())
+    }
+
+    func signIn(showing code: String) async throws(APIError) -> ToolSignInAsk {
+        try await repository.client.send(Routes.ConnectedTools.readSignIn(code))
+    }
+
+    func answerSignIn(_ answer: ToolSignInAnswer) async throws(APIError) {
+        _ = try await repository.client.send(Routes.ConnectedTools.answerSignIn(answer))
+        await loadTools()
+    }
+
+    func delete(_ note: ToolNote) async throws(APIError) {
+        do throws(APIError) {
+            _ = try await repository.client.send(Routes.ConnectedTools.deleteNote(note.id))
+        } catch {
+            // Already gone, from another device.
+            guard error == .notFound else { throw error }
+        }
+        notes.removeAll { $0.id == note.id }
     }
 
     private func loadTools() async {

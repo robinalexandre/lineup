@@ -156,4 +156,46 @@ struct ConnectedToolsTests {
             _ = try await mock.send(Routes.ConnectedTools.create(NewConnectedTool(name: "Notes", scopes: [], expiresInDays: 7)))
         }
     }
+
+    @Test("A sign-in's answers carry the code, and what is allowed only when it is")
+    func signInRequests() throws {
+        let tool = NewConnectedTool(name: "claude.ai", scopes: ["notes_save"], expiresInDays: 30)
+        let allow = bodyObject(Routes.ConnectedTools.answerSignIn(.allow("ABCD 2345", as: tool)).body)
+        #expect(allow["code"] as? String == "ABCD 2345" && allow["decision"] as? String == "allow")
+        #expect(allow["name"] as? String == "claude.ai" && allow["scopes"] as? [String] == ["notes_save"])
+        #expect(allow["expires_in_days"] as? Int == 30 && allow.count == 5)
+        #expect(bodyObject(Routes.ConnectedTools.answerSignIn(.deny("X")).body) as? [String: String] == ["code": "X", "decision": "deny"])
+        #expect(Routes.ConnectedTools.closeSignIn().method == .delete)
+        #expect(Routes.ConnectedTools.deleteNote("a/b").path == "/mcp/notes/a%2Fb")
+        // Where the access goes is never guessed.
+        #expect(throws: (any Error).self) {
+            try HubJSON.decode(ToolSignInAsk.self, from: Data(#"{"client": "Claude", "local": false}"#.utf8))
+        }
+        let notes = try HubJSON.decode(
+            ToolNotesPage.self, from: Data(#"{"notes": [{"id": "mn_1", "tool": "claude.ai", "title": "Boiler", "at": "bad"}, {}]}"#.utf8))
+        #expect(notes.notes == [ToolNote(id: "mn_1", tool: "claude.ai", title: "Boiler")])
+    }
+
+    @Test("The mock takes one sign-in while it is open, for its own code")
+    func mockSignIn() async throws {
+        let mock = MockHubClient()
+        let wrong = APIError.invalid(field: "code", detail: "No connection waits with this code.")
+        await #expect(throws: wrong) { _ = try await mock.send(Routes.ConnectedTools.readSignIn("DEMO2345")) }
+        #expect(try await mock.send(Routes.ConnectedTools.openSignIn()).openUntil != nil)
+        await #expect(throws: wrong) { _ = try await mock.send(Routes.ConnectedTools.readSignIn("AAAA2345")) }
+        #expect(try await mock.send(Routes.ConnectedTools.readSignIn("demo 2345")).redirectHost == "claude.ai")
+        let tool = NewConnectedTool(name: "claude.ai", scopes: ["notes_save"], expiresInDays: 30)
+        #expect(try await mock.send(Routes.ConnectedTools.answerSignIn(.allow("DEMO2345", as: tool))).state == "allowed")
+        #expect(try await mock.send(Routes.ConnectedTools.list()).tokens.first?.name == "claude.ai")
+        await #expect(throws: wrong) { _ = try await mock.send(Routes.ConnectedTools.readSignIn("DEMO2345")) }
+    }
+
+    @Test("The mock lists a saved note and deletes it once")
+    func mockNotes() async throws {
+        let mock = MockHubClient()
+        let note = try #require(try await mock.send(Routes.ConnectedTools.notes()).notes.first)
+        _ = try await mock.send(Routes.ConnectedTools.deleteNote(note.id))
+        #expect(try await mock.send(Routes.ConnectedTools.notes()).notes.isEmpty)
+        await #expect(throws: APIError.notFound) { _ = try await mock.send(Routes.ConnectedTools.deleteNote(note.id)) }
+    }
 }

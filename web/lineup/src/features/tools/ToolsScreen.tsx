@@ -6,7 +6,6 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useId, useState, type FormEvent } from 'react';
-import { isHubError } from '../../api/errors';
 import { hub } from '../../api/hub';
 import {
   answerToolRequest,
@@ -26,24 +25,16 @@ import { ConfirmDialog, FieldProblem } from '../../design/Dialog';
 import { PendingButton } from '../../design/PendingButton';
 import { commonCopy } from '../../shared/copy';
 import { agoAge, clock, parseInstant, shortDate } from '../../shared/format';
+import { offers } from '../../shared/assistant';
 import { useToast } from '../../shared/toast';
 import { trusted } from '../sessions/remote/queries';
-import { AssistantPage, AssistantProblem, FormSection, SwitchRow, assistantErrorText } from '../settings/AssistantParts';
+import { AssistantPage, AssistantProblem } from '../settings/AssistantParts';
 import { agentName } from '../sessions/remote/model';
 import { connectCommands } from './connectCommands';
 import { toolsCopy as copy } from './copy';
+import { Rights, problemText } from './Rights';
+import { SignInTool, ToolNotes } from './SignInTool';
 import './tools.css';
-
-const DAYS = [7, 30, 90, 180, 365];
-
-function problemText(error: unknown): string {
-  const code = isHubError(error) ? error.body?.code : undefined;
-  if (typeof code === 'string' && copy.trust[code]) return copy.trust[code];
-  if (code === 'too_many') return copy.add.tooMany;
-  if (code === 'answered' || code === 'expired') return copy.requests.over;
-  if (code === 'canceled' || code === 'not_available') return copy.requests.gone;
-  return assistantErrorText(error, copy.off);
-}
 
 export function ToolsScreen() {
   const queryClient = useQueryClient();
@@ -80,6 +71,8 @@ export function ToolsScreen() {
               <ToolCard key={tool.id} tool={tool} onChange={refresh} />
             ))}
           </div>
+          {offers('mcp_notes') ? <ToolNotes /> : null}
+          {offers('mcp_sign_in') ? <SignInTool tools={tools.data} onAdded={refresh} /> : null}
           <AddTool tools={tools.data} onAdded={refresh} />
         </>
       ) : null}
@@ -210,7 +203,6 @@ function ToolCard({ tool, onChange }: { tool: ConnectedTool; onChange: () => voi
 }
 
 function AddTool({ tools, onAdded }: { tools: ConnectedTools; onAdded: () => void }) {
-  const id = useId();
   const [name, setName] = useState('');
   const [scopes, setScopes] = useState<Set<ToolScope>>(new Set());
   const [days, setDays] = useState(tools.days.default);
@@ -242,30 +234,6 @@ function AddTool({ tools, onAdded }: { tools: ConnectedTools; onAdded: () => voi
       />
     );
   }
-  const toggle = (scope: ToolScope, on: boolean) => {
-    const next = new Set(scopes);
-    if (on) next.add(scope);
-    else next.delete(scope);
-    setScopes(next);
-  };
-  const rows = (writes: boolean) =>
-    tools.scopes
-      .filter((scope) => scope.writes === writes)
-      .map((scope) =>
-        scope.available ? (
-          <SwitchRow
-            key={scope.name}
-            label={copy.scope[scope.name] ?? scope.name}
-            checked={scopes.has(scope.name)}
-            onChange={(on) => toggle(scope.name, on)}
-          />
-        ) : (
-          <div key={scope.name} className="form-row t-secondary">
-            <span>{copy.scope[scope.name] ?? scope.name}</span>
-            <span>{copy.add.unavailable}</span>
-          </div>
-        ),
-      );
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (create.isPending) return;
@@ -278,40 +246,7 @@ function AddTool({ tools, onAdded }: { tools: ConnectedTools; onAdded: () => voi
   return (
     <form className="settings__group tool-form" onSubmit={submit} aria-label={copy.add.title}>
       <h2 className="t-section-header">{copy.add.title}</h2>
-      <FormSection>
-        <div className="form-row">
-          <label htmlFor={`${id}-name`}>{copy.add.name}</label>
-          <input
-            id={`${id}-name`}
-            value={name}
-            maxLength={60}
-            placeholder={copy.add.namePlaceholder}
-            autoComplete="off"
-            onChange={(event) => setName(event.target.value)}
-          />
-        </div>
-      </FormSection>
-      <FormSection title={copy.add.reads} footer={copy.add.privacy}>
-        {rows(false)}
-      </FormSection>
-      <FormSection title={copy.add.writes} footer={copy.add.writesHelp}>
-        {rows(true)}
-      </FormSection>
-      <FormSection>
-        <div className="form-row">
-          <label htmlFor={`${id}-days`}>{copy.add.expiry}</label>
-          <select id={`${id}-days`} className="assistant__select" value={days} onChange={(event) => setDays(Number(event.target.value))}>
-            {[...new Set([...DAYS, tools.days.default])]
-              .filter((n) => n <= tools.days.max)
-              .sort((a, b) => a - b)
-              .map((n) => (
-                <option key={n} value={n}>
-                  {copy.add.days(n)}
-                </option>
-              ))}
-          </select>
-        </div>
-      </FormSection>
+      <Rights tools={tools} name={name} onName={setName} scopes={scopes} onScopes={setScopes} days={days} onDays={setDays} />
       <FieldProblem text={problem} />
       <PendingButton type="submit" className="button--primary" pending={create.isPending} expecting="seconds">
         {create.isPending ? copy.add.creating : copy.add.submit}

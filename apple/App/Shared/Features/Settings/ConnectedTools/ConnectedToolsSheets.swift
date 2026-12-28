@@ -167,7 +167,7 @@ struct AddConnectedToolSheet: View {
     init(scopes: [ConnectedToolScope], days: ConnectedToolDays) {
         self.scopes = scopes
         self.days = days
-        _expiry = State(initialValue: days.choices.contains(days.standard) ? days.standard : days.choices.first ?? 1)
+        _expiry = State(initialValue: days.initial)
     }
 
     private var trimmed: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -211,59 +211,11 @@ struct AddConnectedToolSheet: View {
     }
 
     @ViewBuilder private var form: some View {
-        Section {
-            TextField(
-                ConnectedToolsCopy.string("connectedTools.add.name"), text: $name,
-                prompt: Text(ConnectedToolsCopy.string("connectedTools.add.name.placeholder"))
-            )
-            .autocorrectionDisabled()
-            .onChange(of: name) { _, typed in
-                if typed.count > NewConnectedTool.nameLimit { name = String(typed.prefix(NewConnectedTool.nameLimit)) }
-            }
-            .accessibilityIdentifier("ConnectedTools.name")
-        }
-        Section {
-            ForEach(scopes.filter { !$0.writes }) { row($0) }
-        } header: {
-            Text(ConnectedToolsCopy.string("connectedTools.add.reads"))
-        } footer: {
-            SettingsFooter(ConnectedToolsCopy.string("connectedTools.add.privacy"))
-        }
-        Section {
-            ForEach(scopes.filter(\.writes)) { row($0) }
-        } header: {
-            Text(ConnectedToolsCopy.string("connectedTools.add.writes"))
-        } footer: {
-            SettingsFooter(ConnectedToolsCopy.string("connectedTools.add.writes.footer"))
-        }
-        Section {
-            Picker(ConnectedToolsCopy.string("connectedTools.add.expiry"), selection: $expiry) {
-                ForEach(days.choices, id: \.self) { count in
-                    Text(ConnectedToolsCopy.string("connectedTools.add.days \(count)")).tag(count)
-                }
-            }
-        }
+        ConnectedToolRights(scopes: scopes, days: days, name: $name, allowed: $allowed, expiry: $expiry)
         if let problem {
             Section {
                 SettingsNotice(symbol: "exclamationmark.circle.fill", tone: .hub.statusPending, text: problem)
             }
-        }
-    }
-
-    @ViewBuilder private func row(_ scope: ConnectedToolScope) -> some View {
-        if scope.available {
-            Toggle(
-                ConnectedToolsCopy.scope(scope.name),
-                isOn: Binding {
-                    allowed.contains(scope.name)
-                } set: { on in
-                    if on { allowed.insert(scope.name) } else { allowed.remove(scope.name) }
-                }
-            )
-            .accessibilityIdentifier("ConnectedTools.scope.\(scope.name)")
-        } else {
-            RowText(ConnectedToolsCopy.scope(scope.name), detail: ConnectedToolsCopy.string("connectedTools.add.unavailable"))
-                .foregroundStyle(Color.hub.rowSecondary)
         }
     }
 

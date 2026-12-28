@@ -8,7 +8,7 @@ import { queryOptions } from '@tanstack/react-query';
 import type { HubClient } from './client';
 import type { Instant } from './types';
 
-export type ToolScope = 'agenda' | 'reminders' | 'sessions' | 'pull_requests' | 'sessions_send' | (string & {});
+export type ToolScope = 'agenda' | 'reminders' | 'sessions' | 'pull_requests' | 'sessions_send' | 'notes_save' | (string & {});
 
 export interface ConnectedTool {
   id: string;
@@ -30,7 +30,7 @@ export interface ConnectedTools {
 
 export interface ToolCall {
   tool: string;
-  outcome: 'ok' | 'asked' | 'refused' | 'failed' | (string & {});
+  outcome: 'ok' | 'asked' | 'saved' | 'refused' | 'failed' | (string & {});
   at: Instant;
 }
 
@@ -101,4 +101,64 @@ export function answerToolRequest(client: HubClient, request: ToolRequest, decis
     method: 'POST',
     body: { decision, digest: request.digest },
   });
+}
+
+/** A sign-in through a browser page (§39.3), while `/about` lists `mcp_sign_in`. */
+export interface SignInState {
+  /** The address to give the tool. */
+  endpoint: string;
+  open_until: Instant | null;
+}
+
+/** Who shows a code. */
+export interface SignInAsk {
+  /** The name the tool gives itself; empty when it gave none. */
+  client: string;
+  /** Where the access goes once allowed. */
+  redirect_host: string;
+  /** A program on the computer where the page is open. */
+  local: boolean;
+  expires_at: Instant;
+}
+
+export type SignInAnswer = { code: string; decision: 'deny' } | ({ code: string; decision: 'allow' } & NewTool);
+
+/** A note a tool saved (§39.4), while `/about` lists `mcp_notes`. */
+export interface ToolNote {
+  id: string;
+  token_id: string;
+  tool: string;
+  name: string;
+  title: string;
+  at: Instant;
+}
+
+export const toolNotesKey = ['mcp-notes'] as const;
+
+export function openSignIn(client: HubClient) {
+  return client.request<SignInState>('/mcp/sign-in', { method: 'POST' });
+}
+
+export function closeSignIn(client: HubClient) {
+  return client.request<void>('/mcp/sign-in', { method: 'DELETE' });
+}
+
+export function readSignInCode(client: HubClient, code: string) {
+  return client.request<SignInAsk>('/mcp/sign-in/code', { method: 'POST', body: { code } });
+}
+
+export function answerSignIn(client: HubClient, body: SignInAnswer) {
+  return client.request<{ state: string }>('/mcp/sign-in/answer', { method: 'POST', body });
+}
+
+export function toolNotesQuery(client: HubClient) {
+  return queryOptions({
+    queryKey: toolNotesKey,
+    queryFn: () => client.request<{ notes: ToolNote[] }>('/mcp/notes'),
+    retry: false,
+  });
+}
+
+export function deleteToolNote(client: HubClient, id: string) {
+  return client.request<void>(`/mcp/notes/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }

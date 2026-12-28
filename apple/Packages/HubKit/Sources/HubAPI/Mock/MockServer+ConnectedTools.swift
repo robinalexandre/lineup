@@ -8,12 +8,18 @@ struct MockConnectedTools: Sendable {
     static let scopes = [
         ConnectedToolScope(name: "agenda"), ConnectedToolScope(name: "reminders"), ConnectedToolScope(name: "sessions"),
         ConnectedToolScope(name: "pull_requests"), ConnectedToolScope(name: "sessions_send", writes: true),
+        ConnectedToolScope(name: "notes_save", writes: true),
     ]
 
     var tools: [ConnectedTool] = []
     var calls: [String: [ConnectedToolCall]] = [:]
     var requests: [ToolRequest] = []
     var created = 0
+    var signInOpenUntil: Date?
+    var notes: [ToolNote] = []
+
+    /// The code the demo's browser page would show.
+    static let demoCode = "DEMO2345"
 
     /// Longer than a phone's screen, so that the demo shows a text read to its end before the go.
     static let demoText = """
@@ -57,6 +63,11 @@ struct MockConnectedTools: Sendable {
         mock.calls["m_1a2b3c4d"] = [
             ConnectedToolCall(tool: "send_session_message", outcome: "asked", at: now.addingTimeInterval(-4 * 60)),
             ConnectedToolCall(tool: "list_sessions", outcome: "ok", at: now.addingTimeInterval(-5 * 60)),
+        ]
+        mock.notes = [
+            ToolNote(
+                id: "mn_0123456789abcdef", tool: "claude.ai", title: "The boiler is serviced each May",
+                at: now.addingTimeInterval(-2 * day))
         ]
         if let session {
             mock.requests = [
@@ -105,13 +116,63 @@ extension MockServer {
         case ("POST", "requests", 4) where parts[3] == "answer":
             return try answerToolRequest(request, id: parts[2])
 
+        case (_, "sign-in", _):
+            return try toolSignInRoute(request, parts: parts)
+
+        case ("GET", "notes", 2):
+            return .json(ToolNotesPage(notes: db.connectedTools.notes))
+
+        case ("DELETE", "notes", 3):
+            guard db.connectedTools.notes.contains(where: { $0.id == parts[2] }) else { throw .notFound }
+            db.connectedTools.notes.removeAll { $0.id == parts[2] }
+            return .noContent
+
         default:
             throw .notFound
         }
     }
 
+    /// `/mcp/sign-in…`: one page waits, with `demoCode`, while the sign-in is open.
+    private func toolSignInRoute(_ request: MockRequest, parts: [String]) throws(APIError) -> MockResponse {
+        let until = db.connectedTools.signInOpenUntil.flatMap { $0 > db.clock.now ? $0 : nil }
+        switch (request.method, parts.count, parts.last) {
+        case ("GET", 2, _):
+            return .json(ToolSignIn(endpoint: "https://hub.example.com/mcp", openUntil: until))
+        case ("POST", 2, _):
+            db.connectedTools.signInOpenUntil = db.clock.now.addingTimeInterval(15 * 60)
+            return .json(ToolSignIn(endpoint: "https://hub.example.com/mcp", openUntil: db.connectedTools.signInOpenUntil))
+        case ("DELETE", 2, _):
+            db.connectedTools.signInOpenUntil = nil
+            return .noContent
+        case ("POST", 3, "code"):
+            try checkSignIn(request.decode(ToolSignInCode.self).code, until)
+            return .json(ToolSignInAsk(client: "Claude", redirectHost: "claude.ai"))
+        case ("POST", 3, "answer"):
+            let answer = try request.decode(ToolSignInAnswer.self)
+            try checkSignIn(answer.code, until)
+            if answer.decision == .allow {
+                try addTool(NewConnectedTool(name: answer.name ?? "", scopes: answer.scopes ?? [], expiresInDays: answer.expiresInDays ?? 90))
+            }
+            db.connectedTools.signInOpenUntil = nil
+            return .json(ToolSignInState(state: answer.decision == .allow ? "allowed" : "denied"))
+        default:
+            throw .notFound
+        }
+    }
+
+    private func checkSignIn(_ code: String, _ until: Date?) throws(APIError) {
+        guard until != nil, code.uppercased().filter(\.isLetterOrDigit) == MockConnectedTools.demoCode else {
+            throw .invalid(field: "code", detail: "No connection waits with this code.")
+        }
+    }
+
     private func createTool(_ request: MockRequest) throws(APIError) -> MockResponse {
-        let asked = try request.decode(NewConnectedTool.self)
+        let tool = try addTool(request.decode(NewConnectedTool.self))
+        return .json(CreatedConnectedTool(token: tool, secret: "hub_mcp_demo-token-that-opens-nothing"), status: 201)
+    }
+
+    @discardableResult
+    private func addTool(_ asked: NewConnectedTool) throws(APIError) -> ConnectedTool {
         let name = asked.name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty, name.count <= NewConnectedTool.nameLimit else {
             throw .invalid(field: "name", detail: "name is 1 to 60 characters.")
@@ -131,7 +192,7 @@ extension MockServer {
             id: "m_" + String(format: "%08x", db.connectedTools.created), name: name, scopes: asked.scopes, createdAt: now,
             expiresAt: now.addingTimeInterval(TimeInterval(asked.expiresInDays) * 24 * 3600))
         db.connectedTools.tools.insert(tool, at: 0)
-        return .json(CreatedConnectedTool(token: tool, secret: "hub_mcp_demo-token-that-opens-nothing"), status: 201)
+        return tool
     }
 
     private func expireToolRequests() {
@@ -172,4 +233,8 @@ extension MockServer {
                 tone: .attention, host: nil, at: request.createdAt, unread: true, needsAnswer: true)
         }
     }
+}
+
+extension Character {
+    fileprivate var isLetterOrDigit: Bool { isLetter || isNumber }
 }

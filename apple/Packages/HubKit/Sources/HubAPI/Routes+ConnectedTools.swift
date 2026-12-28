@@ -29,5 +29,28 @@ extension Routes {
                 .post, "/mcp/requests/\(segment(request.id))/answer",
                 body: ToolRequestAnswer(decision: decision, digest: request.digest), timeout: .seconds(30))
         }
+
+        /// A tool that signs in through a browser page (§39.3). An older hub answers `404`.
+        public static func signIn() -> Endpoint<ToolSignIn> { .get("/mcp/sign-in") }
+
+        /// A trusted device only: tools may ask for a while.
+        public static func openSignIn() -> Endpoint<ToolSignIn> { .send(.post, "/mcp/sign-in") }
+
+        public static func closeSignIn() -> Endpoint<NoContent> { .send(.delete, "/mcp/sign-in") }
+
+        /// Who shows this code: `422 invalid` (field `code`) when nobody does.
+        public static func readSignIn(_ code: String) -> Endpoint<ToolSignInAsk> {
+            .send(.post, "/mcp/sign-in/code", body: ToolSignInCode(code: code))
+        }
+
+        /// The first answer counts: `409 answered` after it.
+        public static func answerSignIn(_ answer: ToolSignInAnswer) -> Endpoint<ToolSignInState> {
+            .send(.post, "/mcp/sign-in/answer", body: answer)
+        }
+
+        /// The notes tools saved (§39.4). `404` where none may.
+        public static func notes() -> Endpoint<ToolNotesPage> { .get("/mcp/notes") }
+
+        public static func deleteNote(_ id: String) -> Endpoint<NoContent> { .send(.delete, "/mcp/notes/\(segment(id))") }
     }
 }

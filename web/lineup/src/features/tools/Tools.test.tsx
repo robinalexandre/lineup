@@ -140,6 +140,63 @@ describe('Connected tools', () => {
     await waitFor(() => expect(calls.some((call) => call.method === 'DELETE')).toBe(true));
   });
 
+  const SIGN_IN = [...about.features, 'mcp_server', 'mcp_sign_in', 'mcp_notes'];
+  const waits = { client: 'Claude', redirect_host: 'claude.example', local: false, expires_at: '2026-12-01T10:10:00Z' };
+  const signIns: MockRoutes = {
+    [`GET ${API}/mcp/notes`]: { body: { notes: [] } },
+    [`POST ${API}/mcp/sign-in`]: { body: { endpoint: ENDPOINT, open_until: '2026-12-01T10:15:00Z' } },
+    [`POST ${API}/mcp/sign-in/code`]: { body: waits },
+    [`POST ${API}/mcp/sign-in/answer`]: { body: { state: 'allowed' } },
+  };
+
+  it('lets a tool sign in with the code of its page and the ticked rights only', async () => {
+    const { calls, user } = open(signIns, SIGN_IN);
+    await user.click(await screen.findByRole('button', { name: 'Connect with a code' }));
+    const part = screen.getByRole('region', { name: 'Connect claude.ai' });
+    expect(await within(part).findByText(ENDPOINT)).toBeInTheDocument();
+    await user.type(within(part).getByRole('textbox', { name: 'Code shown by the page' }), 'abcd 2345');
+    await user.click(within(part).getByRole('button', { name: 'Continue' }));
+    const form = await screen.findByRole('form', { name: 'Claude asks to connect' });
+    expect(form).toHaveTextContent('Access will be given to claude.example');
+    for (const box of within(form).getAllByRole('switch')) expect(box).not.toBeChecked();
+    await user.click(within(form).getByRole('button', { name: 'Allow' }));
+    expect(within(form).getByText('Give a name and tick at least one right.')).toBeInTheDocument();
+    await user.click(within(form).getByRole('switch', { name: 'Read the reminders' }));
+    await user.click(within(form).getByRole('button', { name: 'Allow' }));
+    await screen.findByText('Allowed: the browser’s page goes on by itself');
+    const answered = calls.find((call) => call.path.endsWith('/mcp/sign-in/answer'));
+    expect(answered?.body).toEqual({ code: 'abcd 2345', decision: 'allow', name: 'Claude', scopes: ['reminders'], expires_in_days: 90 });
+  });
+
+  it('refuses a sign-in, and says when a code is not known', async () => {
+    const { calls, user } = open(
+      { ...signIns, [`POST ${API}/mcp/sign-in/code`]: { status: 422, body: { detail: 'x', code: 'invalid', field: 'code' } } },
+      SIGN_IN,
+    );
+    await user.click(await screen.findByRole('button', { name: 'Connect with a code' }));
+    await user.type(await screen.findByRole('textbox', { name: 'Code shown by the page' }), 'ABCD2345');
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    await screen.findByText(/No connection waits with this code/);
+    expect(calls.some((call) => call.path.endsWith('/answer'))).toBe(false);
+  });
+
+  it('lists the notes tools saved and deletes one', async () => {
+    const note = { id: 'mn_1', token_id: token.id, tool: 'claude.ai', name: 'boiler', title: 'Boiler', at: '2026-12-01T10:00:00Z' };
+    const { calls, user } = open(
+      { ...signIns, [`GET ${API}/mcp/notes`]: { body: { notes: [note] } }, [`DELETE ${API}/mcp/notes/mn_1`]: { status: 204 } },
+      SIGN_IN,
+    );
+    await user.click(await screen.findByRole('button', { name: 'Delete: Boiler' }));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(calls.some((call) => call.method === 'DELETE' && call.path.endsWith('/mcp/notes/mn_1'))).toBe(true));
+  });
+
+  it('offers no sign-in on a server that has none', async () => {
+    open();
+    await screen.findByRole('form', { name: 'Connect a tool' });
+    expect(screen.queryByRole('button', { name: 'Connect with a code' })).toBeNull();
+  });
+
   it('is not there when the server does not offer it', async () => {
     open({}, ['dev', 'reminders']);
     await waitFor(() => expect(screen.queryByRole('heading', { name: 'Connected tools' })).toBeNull());

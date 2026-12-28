@@ -198,6 +198,8 @@ def test_an_mcp_token_opens_no_other_route(client, app_token):
     _, secret = made(client, app_token, list(mcp_server.SCOPES))
     # No token at all: signed webhooks, the codes traded for a device and the public scripts.
     open_to_all = {"/about", "/devices/pair", "/computers/claim"}
+    # What a tool's sign-in calls before it has a token (hub_mcp_sign_in.py).
+    open_to_all |= {"/mcp/register", "/mcp/token", "/mcp/authorize", "/mcp/authorize/{flow_id}"}
     open_to_all |= {f"/computers/install{end}" for end in ("", ".sh", ".ps1")}
     refused_as_unknown = 0
     for method, path in api_snapshot().routes(client):
@@ -335,7 +337,9 @@ def test_tools_outside_the_scopes_are_neither_listed_nor_callable(client, app_to
         "sessions_send": ["send_session_message", "get_request"],
     }
     every = {tool.name for tool in mcp_server.TOOLS}
-    assert every == {"list_agenda", *(n for tools in by_scope.values() for n in tools)}
+    seen = {n for tools in by_scope.values() for n in tools}
+    # The agenda and the notes are not on this server: test_hub_mcp_sign_in.py saves notes.
+    assert every == {"list_agenda", "save_note", *seen}
     for scope, mine in by_scope.items():
         _, secret = made(client, app_token, [scope])
         assert names(client, secret) == mine
@@ -354,7 +358,8 @@ def test_a_source_the_server_does_not_have_is_not_offered(client, app_token):
     scopes = {s["name"]: s for s in get(client, app_token, "/mcp/tokens")["scopes"]}
     assert scopes["agenda"]["available"] is False and scopes["reminders"]["available"] is True
     assert [s for s in scopes.values() if s["writes"]] == [
-        {"name": "sessions_send", "writes": True, "available": False}
+        {"name": "sessions_send", "writes": True, "available": False},
+        {"name": "notes_save", "writes": True, "available": False},
     ]
 
 
@@ -719,6 +724,8 @@ def test_no_request_reaches_the_assistant_or_a_standing_approval():
     source = (
         Path(mcp_server.__file__).read_text()
         + Path(mcp_server.__file__).with_name("hub_mcp.py").read_text()
+        + Path(mcp_server.__file__).with_name("hub_mcp_sign_in.py").read_text()
+        + Path(mcp_server.__file__).with_name("mcp_sign_in.py").read_text()
     )
     imports = "\n".join(re.findall(r"^\s*(?:from|import) .*", source, re.M))
     for name in ("agent", "chat", "autonomy", "proposals", "conversations", "tools.base"):

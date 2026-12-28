@@ -81,4 +81,30 @@ final class ConnectedToolsTests: XCTestCase {
         XCTAssertTrue(done.waitForNonExistence(timeout: 10))
         XCTAssertFalse(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'hub_mcp_'")).firstMatch.exists)
     }
+
+    /// The code of the browser's page, then who asks and what it may do, nothing ticked at first.
+    func testAToolSignsInWithTheCodeOfItsPage() {
+        let app = launch()
+        XCTAssertTrue(app.buttons["ToolRequest.mr_0123456789abcdef"].firstMatch.waitForExistence(timeout: 15))
+        let open = app.buttons["ConnectedTools.signIn"].firstMatch
+        for _ in 0..<6 where !(open.exists && open.isHittable) { app.swipeUp() }
+        open.tap()
+        let code = app.textFields["ToolSignIn.code"].firstMatch
+        XCTAssertTrue(code.waitForExistence(timeout: 10), app.debugDescription)
+        snapshot("Sign-in, address and code")
+        code.tap()
+        code.typeText("DEMO2345")
+        app.buttons["ToolSignIn.next"].firstMatch.tap()
+        let allow = app.buttons["ToolSignIn.allow"].firstMatch
+        XCTAssertTrue(allow.waitForExistence(timeout: 10), app.debugDescription)
+        let notes = app.switches["ConnectedTools.scope.notes_save"].firstMatch
+        for _ in 0..<6 where !(notes.exists && notes.isHittable) { app.swipeUp() }
+        XCTAssertEqual(notes.value as? String, "0")
+        notes.switches.firstMatch.tap()
+        snapshot("Sign-in, rights")
+        allow.tap()
+        XCTAssertTrue(allow.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Claude"].firstMatch.waitForExistence(timeout: 10), app.debugDescription)
+        snapshot("Tools, signed in")
+    }
 }

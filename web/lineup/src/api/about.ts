@@ -155,6 +155,8 @@ export const FEATURES = [
   'watches_visited',
   // Connected tools: tokens for tools that read Lineup over MCP and the messages they ask to send (§39).
   'mcp_server',
+  'mcp_sign_in',
+  'mcp_notes',
   // Réglages › Comptes bancaires (§41): the read-only bank connector; absent when not configured.
   'banking',
   // The notes the server writes from the coding sessions, on the knowledge map's panel (§14.8).
