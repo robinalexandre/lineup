@@ -572,7 +572,7 @@ _ROW_TARGET_JS = (
   if (!rows.length) return {error: `No row shows «${row}».`, none: true};
   const wanted = clean(name).toLowerCase();
   const pointer = (el) => getComputedStyle(el).cursor === 'pointer';
-  const matches = [];
+  const matches = [], others = [];
   for (const r of rows) {
     const controls = under(r).filter((el) => el.matches(
       'button, a[href], [role=button], [role=link], [role=menuitem], ' +
@@ -585,20 +585,36 @@ _ROW_TARGET_JS = (
     const outer = controls.filter((el) => !controls.some((o) => o !== el && holds(o, el)));
     for (const el of outer) {
       const named = nameOf(el);
-      if (!wanted || named.toLowerCase().includes(wanted)) matches.push([el, named]);
+      const fits = !wanted || named.toLowerCase().includes(wanted);
+      (fits ? matches : others).push([el, named]);
     }
   }
   if (matches.length === 1 || (matches.length && rows.length === 1 && wanted)) {
     const [el, named] = matches[0];
     return {id: number(el), name: named, rows: rows.length};
   }
+  const listed = (found) =>
+    found.slice(0, 10).map(([el, n]) => `${number(el)} «${hide(n)}»`).join(', ');
   if (!matches.length) {
-    return {error: `The row «${row}» has no button or link` +
-      (wanted ? ` named like «${name}»` : '') + '.'};
+    // A row that opens on a click of its own: the innermost part showing the text is
+    // clicked, so never a check box beside it.
+    const own = rows.length === 1 && !others.length && [rows[0], ...under(rows[0])].filter(
+      (el) => visible(el) && has(el) && pointer(el) && !closest(el, 'label')).pop();
+    if (own && !wanted) return {id: number(own), name: hide(clean(textOf(own)).slice(0, 80)),
+                                rows: 1};
+    const none = `The row «${row}» has no button or link` +
+      (wanted ? ` named like «${name}»` : '') + '. ';
+    if (others.length) {
+      return {error: `${none}It has: ${listed(others)}. Give the element number.`,
+              next: marks.next};
+    }
+    return {error: none + (own ? 'The row itself opens on a click: give row without text.' :
+      'Click the text it shows instead (text without row, double if the list opens on a ' +
+      'double-click).')};
   }
   return {error: `Several match in «${row}»: ` +
-    matches.slice(0, 10).map(([el, n]) => `${number(el)} «${n}»`).join(', ') +
-    '. Give the element number, or the name of the one to click.', next: marks.next};
+    listed(matches) + '. Give the element number, or the name of the one to click.',
+          next: marks.next};
 }"""
 )
 
@@ -3450,9 +3466,10 @@ def build_browser_tools(browser: RemoteBrowser | None, language: str = "en") -> 
                 "text it shows (a file's name in a list, even when it has no number). For a "
                 "button or link inside a row, often a bare icon (download), give row, the "
                 "text the row shows (e.g. July 2026), and text, part of the control's name "
-                "(e.g. download); without text, the row's only button or link is clicked, "
-                "never its check box. Set double to double-click, as file lists often "
-                "open or select on a double-click; set right for a right-click, which opens "
+                "(e.g. download); without text, the row's only button or link is clicked, or the "
+                "row itself when it has none and opens on a click, never its check box. Set "
+                "double to double-click, as file lists often open or select on a double-click; "
+                "set right for a right-click, which opens "
                 "the element's own menu (download, rename...), whose entries the next "
                 "snapshot shows. Set download when the click should download a file (it "
                 "can then be attached to a draft). When the click opens a new window, the "

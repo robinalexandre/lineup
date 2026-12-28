@@ -82,7 +82,8 @@ start, and see "If it doesn't start" at the end.
   title or its icon, and by its row (`download icon in row «July 2026 6,00 €»`).
   `browser_click` with `row` (text the row shows) and `text` (part of the control's name,
   e.g. `download`) clicks a button or link inside that row, never its check box: for
-  lists whose rows hold only icons, like many invoice lists.
+  lists whose rows hold only icons, like many invoice lists. A row with none that opens on
+  a click itself is clicked on its text.
 - **A tab you left open is taken as it is.** When `browser_open` asks for a site and a tab
   of that site is already open in the browser (you passed a robot check there, or moved
   to the page you want), the request's first `browser_open` takes that tab without
