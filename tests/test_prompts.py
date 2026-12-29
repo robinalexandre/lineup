@@ -543,6 +543,14 @@ def test_the_chat_channel_rules_come_only_with_a_channel_and_only_in_the_chat():
     assert "ask_in_poll" not in bare and "read_whatsapp_chats" not in bare
 
 
+def test_what_the_user_signed_is_looked_for_in_the_drives_first():
+    rule = "look for it before working the answer out from anything else"
+    assert rule in build_system_prompt(
+        PromptConfig("Nova", "en", "UTC", tools={"list_drive_folder"})
+    )
+    assert rule not in build_system_prompt(PromptConfig("Nova", "en", "UTC", tools={"recall"}))
+
+
 def test_drives_are_described_by_what_is_on():
     full = prompt()
     assert "search_drive_content finds them by what they say" in full
