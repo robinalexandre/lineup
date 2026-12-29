@@ -29,6 +29,8 @@ class PullState:
     # "open", "merged", or "closed" without a merge.
     state: str
     created_at: str
+    # When it was merged or closed, "" while it is open.
+    closed_at: str = ""
 
 
 class GitHub:
@@ -79,7 +81,8 @@ class GitHub:
         return resp.json()
 
     async def pull_state(self, url: str) -> PullState | None:
-        """Where the pull request at ``url`` stands; None when the token sees none there."""
+        """Where the pull request at ``url`` stands; None when the token sees none there
+        or may not read it."""
         match = _PULL.fullmatch(url)
         # No "." or ".." segment: the API's address stays the repository's.
         if match is None or not all(part.strip(".") for part in match.groups()):
@@ -98,15 +101,15 @@ class GitHub:
                 },
                 follow_redirects=True,  # a renamed repository
             )
-            self.limits.note(resp, path)
-            if resp.status_code == 404:
+            limited = self.limits.note(resp, path).refused
+            if resp.status_code in (403, 404, 410, 451) and not limited:
                 return None
             resp.raise_for_status()
             pull = resp.json()
         except (httpx.HTTPError, ValueError) as exc:
             raise ToolError(f"GitHub unavailable: {exc}") from exc
         state = "merged" if pull.get("merged_at") else str(pull.get("state") or "open")
-        return PullState(state, str(pull.get("created_at") or ""))
+        return PullState(state, str(pull.get("created_at") or ""), str(pull.get("closed_at") or ""))
 
 
 def _summary(item: dict[str, Any], now: datetime) -> dict[str, Any]:

@@ -383,7 +383,11 @@ def clean_job(job_id: str, now: float | None = None) -> int:
 
 
 def mark_closed(job_id: str) -> None:
-    (WORK / "jobs" / f"{job_id}{CLOSED}").touch()
+    try:
+        (WORK / "jobs" / f"{job_id}{CLOSED}").touch()
+    except OSError:
+        # A full disk: its cleanup, which comes next, matters more.
+        log.warning("Job %s: closed, but not marked so", job_id, exc_info=True)
 
 
 def closed_sessions() -> dict[str, float]:

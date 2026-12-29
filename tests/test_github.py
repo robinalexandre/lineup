@@ -120,11 +120,18 @@ async def test_where_a_pull_request_stands():
     answers = {
         1: httpx.Response(200, json={"state": "open", "created_at": created}),
         2: httpx.Response(
-            200, json={"state": "closed", "merged_at": created, "created_at": created}
+            200,
+            json={
+                "state": "closed",
+                "merged_at": created,
+                "created_at": created,
+                "closed_at": created,
+            },
         ),
         3: httpx.Response(200, json={"state": "closed", "merged_at": None, "created_at": created}),
         4: httpx.Response(404),
         5: httpx.Response(502),
+        6: httpx.Response(403, json={"message": "Resource protected by SAML enforcement."}),
     }
     for number, answer in answers.items():
         respx.get(f"{base}/{number}").mock(return_value=answer)
@@ -132,9 +139,10 @@ async def test_where_a_pull_request_stands():
         github = GitHub(http, "ghp_test")
         link = "https://github.com/acme/api/pull"
         assert await github.pull_state(f"{link}/1") == PullState("open", created)
-        assert await github.pull_state(f"{link}/2") == PullState("merged", created)
+        assert await github.pull_state(f"{link}/2") == PullState("merged", created, created)
         assert await github.pull_state(f"{link}/3") == PullState("closed", created)
         assert await github.pull_state(f"{link}/4") is None
+        assert await github.pull_state(f"{link}/6") is None
         with pytest.raises(ToolError):
             await github.pull_state(f"{link}/5")
         assert await github.pull_state("https://github.com/../api/pull/1") is None

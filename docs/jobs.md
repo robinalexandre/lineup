@@ -99,7 +99,8 @@ coder into the coder's volume. Claude Code for the coder ships in its image.
   and says whether something is still expected: work you gave it for after the merge (a
   release), or a question whose answer still matters ("shall I merge?" no longer does). If
   so, or in doubt, the job stays open, and is looked at again only when it stops again or a
-  pull request changes. A job at work, or without a pull request, is never closed this way.
+  pull request changes. A job at work, or without a pull request, is never closed this way,
+  nor one an older version started and you wrote to since: stop it yourself.
   `list_jobs` keeps it, as `done`; a handoff note it worked on moves to `done/`.
 - Jobs are kept in `DATA_DIR/jobs.json`: after a restart, the agent follows every open
   session again, reads its history first and reports only the stops it had not reported.

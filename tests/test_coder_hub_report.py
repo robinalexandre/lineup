@@ -141,6 +141,10 @@ def test_a_closed_job_no_longer_waits_unless_it_is_written_to_again(paths, tmp_p
     assert hub_report.states(now, paths.claude) == {JOB: "waiting", CUT: "waiting"}
     cleanup.mark_closed("ab12")
     assert hub_report.states(now, paths.claude) == {CUT: "waiting"}
+    # A mark that cannot be written does not stop the cleanup that follows.
+    monkeypatch.setattr(cleanup, "WORK", tmp_path / "gone")
+    cleanup.mark_closed("ab12")
+    monkeypatch.setattr(cleanup, "WORK", tmp_path)
     transcript(paths.claude, JOB, ended=False, mtime=now + 60)
     assert hub_report.states(now + 61, paths.claude) == {JOB: "running", CUT: "waiting"}
 
