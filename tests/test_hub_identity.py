@@ -9,6 +9,7 @@ from io import BytesIO
 
 import httpx
 import pytest
+import respx
 from fastapi.testclient import TestClient
 from PIL import Image
 
@@ -335,6 +336,34 @@ def test_a_face_is_made_from_a_description_then_refined_from_a_version(app):
     # The refined picture is a new version; the face is still the one chosen.
     assert refined["identity"]["face"] == first["id"]
     assert [v["id"] for v in refined["identity"]["versions"]] == [first["id"], second["id"]]
+
+
+@respx.mock
+def test_the_provider_of_the_pictures_feature_makes_the_face_and_its_key_stays_inside(
+    env, monkeypatch
+):
+    monkeypatch.setenv("GENERATION_OPENAI_API_KEY", "sk-test-pictures-0001")
+    get_settings.cache_clear()
+    made = base64.b64encode(picture((64, 64), "blue")).decode()
+    route = respx.post("https://api.openai.com/v1/images/generations").respond(
+        json={"data": [{"b64_json": made}]}
+    )
+    with TestClient(main.app) as client:
+        _app(client)
+        generation = client.get(IDENTITY).json()["identity"]["generation"]
+        assert generation["available"] is True and generation["provider"] == "openai"
+        assert route.call_count == 0
+        answer = client.post(f"{FACE}/generate", json={"description": "a calm fox"})
+        assert answer.status_code == 201 and "sk-test-pictures" not in answer.text
+        sent = json.loads(route.calls.last.request.content)
+        assert "a calm fox" in sent["prompt"] and sent["size"] == "1024x1024" and sent["n"] == 1
+        # The feature switched off in the app: no generation is offered or made.
+        off = client.put(f"{BASE}/features/pictures", json={"on": False})
+        assert off.status_code == 200
+        assert client.get(IDENTITY).json()["identity"]["generation"]["available"] is False
+        refused = client.post(f"{FACE}/generate", json={"description": "a calm fox"})
+        assert_error(refused, 409, "not_available")
+    assert route.call_count == 1
 
 
 def test_a_generation_needs_words_a_known_version_and_a_provider_that_answers(app):

@@ -4100,12 +4100,16 @@ def start_hub(
     if (held := switches(app)) is not None:
         held.live.update(live_switches(app, settings, registry))
     app.state.settings_appliers = live_settings(app, registry, http)
+
     # The assistant's face made from a description (hub_identity.py): the providers as the
     # Pictures feature stands when the app asks, its switch and its keys included.
-    app.state.picture_providers = lambda: picture_providers(
-        held.chosen(held.env) if (held := switches(app)) is not None else app.state.settings,
-        http,
-    )
+    def face_providers() -> list[Provider]:
+        now = switches(app)
+        return picture_providers(
+            now.chosen(now.env) if now is not None else app.state.settings, http
+        )
+
+    app.state.picture_providers = face_providers
     if app.state.hub_cache is not None:
         features |= {"reminders", "handoffs", "tasks"}
     if getattr(app.state, "hub_location", None) is not None:
