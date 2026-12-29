@@ -1335,6 +1335,35 @@
         }
       }
     },
+    "connectedTools.scope.notes_read" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Read your personal notes (they go to this tool)"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leer tus notas personales (van a esta herramienta)"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lire tes notes perso (elles partent vers cet outil)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "读取你的个人笔记（会发送给此工具）"
+          }
+        }
+      }
+    },
     "connectedTools.scope.pull_requests" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2783,6 +2812,15 @@
             "value" : "该笔记将从你所有电脑的知识库中移除。"
           }
         }
+      }
+    },
+    "connectedTools.notes.merged" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "This note was brought together with others: put them apart first in Knowledge. Nothing was deleted." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Esta nota se ha reunido con otras: sepáralas antes en Conocimiento. No se ha eliminado nada." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Cette note a été regroupée avec d’autres : sépare-les d’abord dans Savoir. Rien n’a été supprimé." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "这条笔记已与其他笔记合并：请先在“知识库”中把它们拆开。没有删除任何内容。" } }
       }
     },
     "connectedTools.notes.deleted" : {

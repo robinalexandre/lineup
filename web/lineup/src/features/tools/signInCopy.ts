@@ -37,6 +37,7 @@ const fr = {
     deleteTitle: (title: string) => `Supprimer «\u202f${title}\u202f»\u202f?`,
     deleteMessage: 'La note quitte tes connaissances, sur tous tes ordinateurs.',
     deleted: 'Note supprimée',
+    merged: 'Cette note a été regroupée avec d’autres\u202f: sépare-les d’abord dans Savoir. Rien n’a été supprimé.',
   },
 };
 
@@ -75,6 +76,7 @@ const en: typeof fr = {
     deleteTitle: (title) => `Delete “${title}”?`,
     deleteMessage: 'The note leaves your knowledge base, on all your computers.',
     deleted: 'Note deleted',
+    merged: 'This note was brought together with others: put them apart first in Knowledge. Nothing was deleted.',
   },
 };
 
@@ -113,6 +115,7 @@ const es: typeof fr = {
     deleteTitle: (title) => `¿Eliminar «${title}»?`,
     deleteMessage: 'La nota sale de tus conocimientos, en todos tus ordenadores.',
     deleted: 'Nota eliminada',
+    merged: 'Esta nota se ha reunido con otras: sepáralas antes en Conocimiento. No se ha eliminado nada.',
   },
 };
 
@@ -151,6 +154,7 @@ const zh: typeof fr = {
     deleteTitle: (title) => `删除“${title}”？`,
     deleteMessage: '该笔记将从你所有电脑的知识库中移除。',
     deleted: '笔记已删除',
+    merged: '这条笔记已与其他笔记合并：请先在“知识库”中把它们拆开。没有删除任何内容。',
   },
 };
 

@@ -1182,7 +1182,7 @@ def _note_rev(note: Mapping[str, Any]) -> str | None:
     return rev[:12] if isinstance(rev, str) and _REV.fullmatch(rev) else None
 
 
-def _outside_graph(note_id: str, note: Mapping[str, Any]) -> dict[str, Any]:
+def note_node(note_id: str, note: Mapping[str, Any]) -> dict[str, Any]:
     """What the space rule reads of a fiche the graph does not hold, from kb's own note."""
     return {
         "name": note_id,
@@ -1244,7 +1244,7 @@ async def read_note(note_id: str, request: Request, me: AppDevice, scope: SpaceS
         root = _root(note.get("root"))
         folder = _folder(note.get("rel_path"))
         project = _project(note.get("project"), folder, root)
-        rule_input = _outside_graph(note_id, note)
+        rule_input = note_node(note_id, note)
         rev = _note_rev(note) or _rev(None, [note_id, note.get("title"), body])
     space = note_space(rule_input, *topics_lists)
     if not in_scope(space, scope):
@@ -1302,7 +1302,7 @@ async def read_media(
         note = await kb.note(note_id)
         if note is not None and scope != "all":
             own = _own_node(kb, graph, note_id, note)
-            rule_input = own[1] if own else _outside_graph(note_id, note)
+            rule_input = own[1] if own else note_node(note_id, note)
             if not in_scope(note_space(rule_input, *topics_lists), scope):
                 note = None
         files = _media(note.get("media")) if note is not None else []

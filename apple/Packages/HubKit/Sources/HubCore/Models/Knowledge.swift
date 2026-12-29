@@ -346,6 +346,21 @@ public struct KBSearchResults: Codable, Sendable, Hashable {
     public var hits: [KBSearchHit]
 }
 
+/// Notes on one subject the night brought together (`GET /kb/merges`, hub-api.md §14.9).
+public struct KBNoteMerge: Codable, Sendable, Hashable, Identifiable {
+    public var id: String
+    public var at: Date?
+    /// The note that stayed.
+    public var name: String
+    public var title: String
+    /// The titles of all the notes it was made of.
+    public var notes: [String]
+}
+
+public struct KBNoteMerges: Codable, Sendable, Hashable {
+    public var merges: [KBNoteMerge]
+}
+
 /// The notes the server writes each morning from the coding sessions, and where they stand
 /// (`GET /kb/session-notes`, hub-api.md §14.8).
 public struct KBSessionNotes: Codable, Sendable, Hashable {

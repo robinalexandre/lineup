@@ -338,8 +338,9 @@ def test_tools_outside_the_scopes_are_neither_listed_nor_callable(client, app_to
     }
     every = {tool.name for tool in mcp_server.TOOLS}
     seen = {n for tools in by_scope.values() for n in tools}
-    # The agenda and the notes are not on this server: test_hub_mcp_sign_in.py saves notes.
-    assert every == {"list_agenda", "save_note", *seen}
+    # The agenda and the notes are not on this server: test_hub_mcp_sign_in.py saves notes,
+    # test_mcp_notes_read.py reads them.
+    assert every == {"list_agenda", "save_note", "search_notes", "read_note", *seen}
     for scope, mine in by_scope.items():
         _, secret = made(client, app_token, [scope])
         assert names(client, secret) == mine

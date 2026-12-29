@@ -14,8 +14,8 @@ import hashlib
 import json
 import logging
 import re
-from collections.abc import Awaitable, Callable, Mapping
-from datetime import datetime, timedelta
+from collections.abc import Awaitable, Callable, Collection, Mapping
+from datetime import timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -31,9 +31,9 @@ from lineup_agent.mcp_server import (
     plain_text,
 )
 from lineup_agent.redaction import redact
-from lineup_agent.tools.assistant_notes import slugify
 from lineup_agent.tools.base import ToolError
 from lineup_agent.tools.knowledge import TOOL_SOURCE
+from lineup_agent.tools.save_note import free_path, note_name, note_text
 
 log = logging.getLogger(__name__)
 
@@ -42,6 +42,10 @@ NOTE_ID = re.compile(r"mn_[0-9a-f]{16}")
 
 class NotesUnreachable(Exception):
     """The notes could not be changed now."""
+
+
+class NoteMerged(Exception):
+    """What the tool wrote now stands in a note with others' words (note_merges.py)."""
 
 
 TOPIC_LIMIT = 40
@@ -53,25 +57,9 @@ def _line(value: Any, limit: int) -> str:
     return redact(text) if len(text) <= limit else ""
 
 
-def note_text(
-    name: str, title: str, text: str, kind: str, topics: list[str], tool: str, day: str
-) -> str:
-    """The note as kb reads it; every value a tool gives is quoted, so none adds a field."""
-    front = [
-        f"name: {name}",
-        f"title: {json.dumps(title, ensure_ascii=False)}",
-        f"type: {kind}",
-        "trust: agent",
-        f"source: {json.dumps(TOOL_SOURCE + tool, ensure_ascii=False)}",
-        f"topics: {json.dumps(topics, ensure_ascii=False)}",
-        f"created: {day}",
-    ]
-    return "---\n" + "\n".join(front) + f"\n---\n\n{text}\n"
-
-
 class ToolNotes:
     """Where they go: ``notes`` and ``folder`` are the curator's, ``allowed`` its check that
-    nobody else can read them there."""
+    nobody else can read them there, ``merged`` whether a note was brought together with others."""
 
     def __init__(
         self,
@@ -80,12 +68,14 @@ class ToolNotes:
         folder: str,
         allowed: Callable[[], Awaitable[bool]],
         timezone: str,
+        merged: Callable[[str, Collection[str]], bool] = lambda path, files: False,
     ) -> None:
         self.store = store
         self.notes = notes
         self.folder = folder.strip("/")
         self.allowed = allowed
         self.zone = ZoneInfo(timezone)
+        self.merged = merged
         self._one = asyncio.Lock()
 
     async def save(self, token: Token, args: Mapping[str, Any]) -> dict[str, Any]:
@@ -112,7 +102,7 @@ class ToolNotes:
 
         hashed = hashlib.sha256(json.dumps([title, text]).encode()).hexdigest()
         if (known := self.store.same_note(token.id, hashed)) is not None:
-            return {"status": "already_saved", "name": _name(known["path"])}
+            return {"status": "already_saved", "name": note_name(known["path"])}
         now = self.store.now()
         if self.store.notes_since(token.id, now - timedelta(days=1)) >= NOTES_PER_DAY:
             raise ToolRefused(f"At most {NOTES_PER_DAY} notes a day: keep the ones that matter.")
@@ -120,9 +110,10 @@ class ToolNotes:
             log.warning("MCP: a note was not saved, others could read the notes' repository")
             raise ToolRefused("The notes are not kept private on this server: nothing was saved.")
 
-        path = await self._free(slugify(title), now)
+        path = free_path(await self.notes.files(self.folder), self.folder, title, now)
         day = now.astimezone(self.zone).date().isoformat()
-        whole = note_text(_name(path), title, text, kind, topics, token.name, day)
+        source = TOOL_SOURCE + token.name
+        whole = note_text(note_name(path), title, text, kind, topics, source, day)
         try:
             await self.notes.commit({path: whole}, f"save a connected tool's note as {path}")
         except ToolError as exc:
@@ -131,15 +122,7 @@ class ToolNotes:
                 "The note was not saved. It may hold a key or a password: leave it out."
             ) from None
         self.store.note_saved(token, path, title, hashed)
-        return {"status": "saved", "name": _name(path)}
-
-    async def _free(self, stem: str, now: datetime) -> str:
-        """A name no note has, in any folder of the notes: kb knows them by it."""
-        taken = {_name(path) for path in await self.notes.files(self.folder)}
-        name = stem
-        if name in taken:
-            name = f"{stem}-{now:%Y%m%d-%H%M%S-%f}"
-        return f"{self.folder}/{name}.md"
+        return {"status": "saved", "name": note_name(path)}
 
     def listed(self) -> list[dict[str, Any]]:
         return [
@@ -147,7 +130,7 @@ class ToolNotes:
                 "id": note["id"],
                 "token_id": note["token_id"],
                 "tool": note["name"],
-                "name": _name(note["path"]),
+                "name": note_name(note["path"]),
                 "title": note["title"],
                 "at": note["at"],
             }
@@ -161,14 +144,13 @@ class ToolNotes:
             return False
         path = note["path"]
         try:
-            if path in await self.notes.files(self.folder):
+            files = await self.notes.files(self.folder)
+            if self.merged(path, files):
+                raise NoteMerged
+            if path in files:
                 await self.notes.commit({path: None}, f"delete the tool's note {path}")
         except ToolError as exc:
             log.warning("MCP note %s not deleted: %s", note_id, type(exc).__name__)
             raise NotesUnreachable from exc
         self.store.forget_note(note_id)
         return True
-
-
-def _name(path: str) -> str:
-    return path.rpartition("/")[2].removesuffix(".md")
