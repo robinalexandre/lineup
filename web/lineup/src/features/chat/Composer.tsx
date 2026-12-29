@@ -5,7 +5,7 @@
  * the line, Échap stops the assistant while it works.
  */
 
-import { forwardRef, useImperativeHandle, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
 import type { ChatMessage, Upload } from '../../api/chat';
 import { isHubError } from '../../api/errors';
 import { Icon } from '../../design/Icon';
@@ -28,12 +28,14 @@ interface ComposerProps {
   working: boolean;
   voice: { transcription: boolean; max_seconds: number } | undefined;
   disabled?: boolean;
+  /** Told when a voice message starts and stops being recorded. */
+  onRecording?: (recording: boolean) => void;
 }
 
 const HOLD_MS = 350;
 
 export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Composer(
-  { onSend, replyTo = null, onCancelReply, onStop, working, voice, disabled = false },
+  { onSend, replyTo = null, onCancelReply, onStop, working, voice, disabled = false, onRecording },
   ref,
 ) {
   const [text, setText] = useState('');
@@ -133,6 +135,10 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   };
 
   const recording = recorder.status === 'recording';
+  useEffect(() => {
+    onRecording?.(recording);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recording]);
   const empty = !text.trim() && !files.length;
 
   return (

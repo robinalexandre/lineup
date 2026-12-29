@@ -49,7 +49,10 @@ FILES = (
     "server-settings.json",
     "pr-notes.json",
     "session-change-notes.json",
+    "assistant-face.json",
 )
+# Folders of small files copied whole: the versions of the assistant's face (hub_identity.py).
+FOLDERS = ("assistant-faces",)
 # Rebuilt from the notes repository at startup, from kb or from GitHub, and some of them
 # decrypted: never worth a copy.
 REBUILT = ("cache.json", "pr-snapshot.json", "kb-graph.json", "github-sync.json")
@@ -184,6 +187,12 @@ def backup(
             if path.is_file():
                 _add(archive, name, path, path.stat().st_mtime)
                 kept.append(name)
+        for folder in FOLDERS:
+            for path in sorted((hub_dir / folder).glob("*")):
+                if path.is_file() and not path.name.startswith("."):
+                    name = f"{folder}/{path.name}"
+                    _add(archive, name, path, path.stat().st_mtime)
+                    kept.append(name)
         if notes is not None and _add_notes(archive, notes, now):
             kept.append(f"{NOTES_ROOT}/{NOTES_REPO}")
     return kept

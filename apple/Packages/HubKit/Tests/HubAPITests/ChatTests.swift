@@ -119,6 +119,24 @@ struct ChatTests {
         #expect(try HubJSON.decode(ChatItem.self, from: missing).read == .others)
     }
 
+    @Test("An action's short line stands for its exact one only when it says less")
+    func shortLines() throws {
+        func item(_ fields: String) throws -> ChatItem {
+            try HubJSON.decode(ChatItem.self, from: Data(#"{"number": 1, "rev": "r", "summary": "Start the job: all of it", "status": "pending"\#(fields)}"#.utf8))
+        }
+        let folded = try item(#", "short": "Start the job: all…""#)
+        #expect(folded.foldedLine == "Start the job: all…" && folded.summary == "Start the job: all of it")
+        #expect(try HubJSON.decode(ChatItem.self, from: HubJSON.encode(folded)) == folded)
+        // An older hub, a line short already, a shape this build does not know: the exact line alone.
+        for fields in ["", #", "short": null"#, #", "short": " ""#, #", "short": 7"#, #", "short": "Start the job: all of it""#] {
+            #expect(try item(fields).foldedLine == nil, "\(fields)")
+        }
+        let proposal = ChatProposal(
+            number: 1, rev: "r", summary: "Start the job: all of it", short: "Start the job: all…", tool: "start_job",
+            createdAt: Fixtures.now, expiresAt: Fixtures.now)
+        #expect(proposal.item.foldedLine == "Start the job: all…")
+    }
+
     @Test("Pictures get a cache name from their hash; other files do not")
     func imageNames() {
         let sha = String(repeating: "a", count: 64)

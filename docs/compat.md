@@ -48,6 +48,7 @@ paired app only, so a stranger cannot tell which release runs there
 | 5 | 1.5.0 | Each feature's settings set from the app: `configure` and `not_in_app` in `GET /features`, `GET`/`PUT /features/{name}/settings`, `POST /features/{name}/test`, `POST /restart`, and error `detail` in the caller's language ([hub-api.md §2.8](hub-api.md#28-a-features-settings)) |
 | 6 | 1.5.0 | With `server_bricks`: `server_add` in `GET /features`, `GET`/`POST /server/bricks` and `POST /server/restart`, a part added to the server by root's supervisor ([hub-api.md §2.9](hub-api.md#29-adding-a-part-to-the-server)) |
 | 7 | 1.5.0 | A connector signed in from the app (`/features/connectors/sign-in`, [hub-api.md §2.10](hub-api.md#210-a-connector-signed-in-from-the-app)), and asking a computer to allow self-running handoffs (`/handoff-trust`, [§6.2](hub-api.md#62-handoffs)) |
+| 8 | 1.33.0 | The assistant's name, persona and face set from the app: `/assistant/identity`, `/assistant/face` and `assistant_face` in `GET /about` ([hub-api.md §44](hub-api.md#44-the-assistants-name-persona-and-face)) |
 
 A level is never lowered. Each new level adds a row here and a line in hub-api.md where its
 routes are described.
@@ -493,6 +494,13 @@ listed, and an older app never calls them. A session an automation starts is an 
 and an older app lists it in the Sessions screens as any other. A job it starts is an
 ordinary job. Turned off from the app, the routes answer `404` and nothing runs; turned on
 again, the automations come back as they were (paused or on).
+
+The short line of an action that waits (`short`, [hub-api.md
+§20.5](hub-api.md#205-what-waits-for-the-users-go)) is one optional field on a card's item and
+on a proposal; `summary` stays the exact line. An older app skips it and shows the exact line,
+as before; a newer app on an older hub finds none and does the same. It is made when it is
+read and never saved, so an older server started on the same folder reads what waits as
+before.
 
 The pictures and videos of notes ([hub-api.md §14.7](hub-api.md#147-get-kbnotesidmedian)) are
 one optional field, `media`, on a node of the graph, on a note and on a search hit, and one new

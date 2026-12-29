@@ -108,10 +108,11 @@ app polls every few seconds and says so. Files go by the paperclip, a paste or a
 photo by the camera button on a phone); the microphone records on a tap (Envoyer or the
 bin), or while held and sent on release, with a timer and a waveform; a refused micro, a
 browser that cannot record or a hub without transcription each get their sentence. What
-waits for the user's go is a card: one checkbox per action, ticked by default unless the
-request read a page that spoke to an assistant (then nothing is ticked, the warning is red,
-and Tout accepter asks a second click). Entrée sends, Maj + Entrée breaks the line, Échap
-stops the assistant, Ctrl Entrée in a card accepts the selection, `/` goes to the
+waits for the user's go is a card: one checkbox per action with a short line, its exact
+one behind « Voir le détail », ticked by default unless the request read a page that spoke
+to an assistant (then the details are open, nothing is ticked, the warning is red, and Tout
+accepter asks a second click). Entrée sends, Maj + Entrée breaks the line, Échap stops the
+assistant, Ctrl Entrée in a card accepts the selection, `/` goes to the
 composer. A `hub://chat` link has no path here yet: the native app's deep links do not
 list it.
 

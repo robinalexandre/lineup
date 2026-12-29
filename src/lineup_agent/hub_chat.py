@@ -394,9 +394,10 @@ class AppChat:
     """The ``lineup`` chat channel (``chat.ChatChannel``), its turns and its event stream."""
 
     name = LINEUP
-    # One card holds every action listed under a reply, each line written out whole.
+    # One card holds every action listed under a reply, each exact line in it (folded under
+    # its short one): however long, it is never written out in the reply too.
     max_options = 50
-    option_chars = 2000
+    option_chars = 1_000_000
     # A tap in the app is sent once, on purpose: no grace to change it.
     vote_grace_seconds = 0.0
     session_class = AppSession
@@ -666,6 +667,7 @@ class AppChat:
                 "number": p.number,
                 "rev": proposal_rev(LINEUP, p),
                 "summary": p.summary,
+                "short": p.short,
                 "read": p.read or "none",
                 "status": "pending",
                 "note": None,
@@ -1140,6 +1142,7 @@ def waiting_in(chat: AppChat, session: ChatSession, thread: str) -> list[dict[st
                 "number": p.number,
                 "rev": proposal_rev(thread, p),
                 "summary": p.summary,
+                "short": p.short,
                 "tool": p.tool,
                 "kind": "plan" if p.tool == "propose_plan" else "write",
                 "read": p.read or "none",

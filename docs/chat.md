@@ -45,15 +45,16 @@ the settings.
   steps) is listed by the code as a choice right under the reply. Tick what you want,
   then "✅ Go": exactly those run, as shown; "❌ Cancel" drops the list. Ticking alone
   does nothing. You can also answer in writing ("yes", "yes except 2"). A line too long
-  for an option is written out in the message and the option points to it. When the
+  for an option is written out in the message and the option points to it: these chats
+  can't fold a line, so it is never shortened there. When the
   agent lists what waits again, a tick in the earlier choice still counts, and what you
   were shown keeps waiting for 14 days even once the conversation itself is over.
 - **After your go** the agent's reply alone says what was done. The code never echoes an
   action with its arguments or the note a tool leaves for the agent; it writes a short line
-  under the choice only for an action that failed ("❌ Not done: Start the job "…" on
-  owner/repo", before the reply), or one ✅ line per action done when the agent has
-  nothing to add. An approved plan says nothing there: its own run answers next. The same
-  holds for the app's card.
+  under the choice, the one the app's card shows, only for an action that failed ("❌ Not done:
+  Start the job "…" on owner/repo: Fix the…", before the reply), or one ✅ line per action done
+  when the agent has nothing to add. An approved plan says nothing there: its own run answers
+  next. The same holds for the app's card.
 - **Questions with a few answers** come as a choice too (`ask_in_poll`): one tap
   answers, with `CHAT_VOTE_GRACE_SECONDS` (5 s) to change your mind before the agent
   acts on it.
@@ -105,12 +106,15 @@ the same voice messages and voice replies, and no messaging app to run. It is a 
 like the two above, named `lineup`, shared by every paired app: a message sent from the
 iPhone shows on the Mac. Its contract is [hub-api.md §20](hub-api.md#20-chat).
 
-- **What waits for your go** comes as a card under the reply: one line per action, ticked
-  by default, with *Approve selected*, *Approve all* and *Decline*. Only that tap runs
-  them, and only on the exact version shown: a typed "yes" never does here (a pasted text
-  or a dictation could say anything). When the request had read someone else's content,
-  the card says so; when that content spoke to an assistant (hidden text on a page), it
-  warns in red.
+- **What waits for your go** comes as a card under the reply: one short line per action,
+  ticked by default, with *Approve selected*, *Approve all* and *Decline*. A long text (a
+  job's request, a note) is cut there; *See the details* unfolds the exact line, which is what
+  runs. Who it goes to, the amounts, the files and the deletions stay in the short line, the
+  ones of the cut text too (three at most, then "+2"). Only that tap runs them, and only on
+  the exact version shown: a typed "yes" never does here (a pasted text or a dictation could
+  say anything). When the request had read someone else's content, the card says so; when that
+  content spoke to an assistant (hidden text on a page), it warns in red and the details are
+  open from the start.
 - **Its words fit a card**: the line under the reply asks you to tick what you want done,
   never to "pick below" or answer "yes", and the assistant never speaks of a poll there.
   WhatsApp and Telegram keep their own words.

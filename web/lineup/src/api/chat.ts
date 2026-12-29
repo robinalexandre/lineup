@@ -28,7 +28,10 @@ export interface ChatFile {
 export interface CardItem {
   number: number;
   rev: string;
+  /** The exact line of what will run. */
   summary: string;
+  /** The same in one short line, its long texts cut (§20.5); absent from an older hub: read with `foldedLine`. */
+  short?: string | undefined;
   read: ReadKind;
   status: ItemStatus;
   note: string | null;
@@ -222,6 +225,7 @@ export interface Proposal {
   number: number;
   rev: string;
   summary: string;
+  short?: string | undefined;
   tool: string;
   kind: 'write' | 'plan';
   read: ReadKind;

@@ -115,6 +115,8 @@ export const PAGES = {
   chat: 'chat',
   /** The assistant's card, opened from the chat's title. */
   assistantCard: 'assistant',
+  /** Its name, character and face (docs/hub-api.md §44). */
+  assistantIdentity: 'assistant/identity',
   settings: 'settings',
   followUps: 'settings/followups',
   sentinel: 'settings/sentinel',
@@ -235,6 +237,7 @@ export const paths = {
   chat: () => '/chat',
   fill: () => '/fill',
   assistantCard: () => '/assistant',
+  assistantIdentity: () => '/assistant/identity',
   settings: () => '/settings',
   followUps: () => '/settings/followups',
   sentinel: () => '/settings/sentinel',

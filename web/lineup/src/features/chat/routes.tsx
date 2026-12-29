@@ -2,6 +2,7 @@ import { Navigate, type RouteObject } from 'react-router';
 import { DEEP_LINKS, PAGES, paths } from '../../app/links';
 import { AssistantCardScreen } from './AssistantCard';
 import { ChatScreen } from './ChatScreen';
+import { IdentityScreen } from './IdentityScreen';
 
 /**
  * `/chat`: the conversation with the assistant; `/assistant`: its card, opened from the chat's
@@ -10,6 +11,7 @@ import { ChatScreen } from './ChatScreen';
 export const chatRoutes: RouteObject[] = [
   { path: PAGES.chat, element: <ChatScreen /> },
   { path: PAGES.assistantCard, element: <AssistantCardScreen /> },
+  { path: PAGES.assistantIdentity, element: <IdentityScreen /> },
   // `hub://fill` opened as a link: the chat, its fill dialog open.
   { path: DEEP_LINKS.fill, element: <Navigate to={`${paths.chat()}?fill=1`} replace /> },
 ];

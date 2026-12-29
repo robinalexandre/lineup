@@ -1,6 +1,6 @@
 ---
 source: docs/chat.md
-source-sha256: a300e57d01138e6e901689bde8ac007eedd316ecd7a34f8fdbf2f8b6a819974b
+source-sha256: 133260da033ea137998a9ea99c7cb56af4ede63fc38fb67d9131f34f50d56c5b
 ---
 
 # Les messageries
@@ -55,15 +55,16 @@ parler ? ») et écrit les réglages.
   vous voulez, puis « ✅ Valider » : exactement ces actions-là s'exécutent, telles
   qu'affichées ; « ❌ Annuler » abandonne la liste. Cocher seul ne fait rien. Vous pouvez
   aussi répondre par écrit (« oui », « oui sauf 2 »). Une ligne trop longue pour une option
-  est écrite en entier dans le message, et l'option y renvoie. Quand l'agent liste à
+  est écrite en entier dans le message, et l'option y renvoie : ces messageries ne savent
+  pas replier une ligne, elle n'y est donc jamais raccourcie. Quand l'agent liste à
   nouveau ce qui attend, cocher dans le choix précédent compte toujours, et ce qui vous a
   été montré attend 14 jours, même une fois la conversation elle-même terminée.
 - **Après votre accord**, seule la réponse de l'agent dit ce qui a été fait. Le code ne
-  recopie jamais une action avec ses arguments ni la note qu'un outil laisse à l'agent ;
-  il n'écrit une ligne courte sous le choix que pour une action qui a échoué (« ❌ Pas
-  fait : Lancer le job « … » sur owner/repo », avant la réponse), ou une ligne ✅ par
-  action faite quand l'agent n'a rien à ajouter. Un plan approuvé ne dit rien là : son
-  exécution répond ensuite. Il en va de même pour la carte de l'app.
+  recopie jamais une action avec ses arguments ni la note qu'un outil laisse à l'agent ; il
+  n'écrit une ligne courte sous le choix, celle de la carte de l'app, que pour une action qui
+  a échoué (« ❌ Pas fait : Lancer le job « … » sur owner/repo : Corriger le… », avant la
+  réponse), ou une ligne ✅ par action faite quand l'agent n'a rien à ajouter. Un plan approuvé
+  ne dit rien là : son exécution répond ensuite. Il en va de même pour la carte de l'app.
 - **Les questions à quelques réponses** arrivent aussi sous forme de choix
   (`ask_in_poll`) : un geste suffit pour répondre, avec `CHAT_VOTE_GRACE_SECONDS` (5 s)
   pour changer d'avis avant que l'agent agisse.
@@ -124,12 +125,16 @@ tourner. C'est une messagerie comme les deux autres, nommée `lineup`, partagée
 les apps appairées : un message envoyé depuis l'iPhone s'affiche sur le Mac. Son contrat
 est dans [hub-api.md §20](../hub-api.md#20-chat).
 
-- **Ce qui attend votre accord** arrive en carte sous la réponse : une ligne par action,
-  cochée par défaut, avec *Accepter la sélection*, *Tout accepter* et *Refuser*. Seul ce
-  geste les exécute, et seulement dans la version exacte affichée : un « oui » tapé ne le
-  fait jamais ici (un texte collé ou une dictée pourrait dire n'importe quoi). Quand la
-  demande a lu le contenu de quelqu'un d'autre, la carte le dit ; quand ce contenu
-  s'adressait à un assistant (du texte caché dans une page), elle avertit en rouge.
+- **Ce qui attend votre accord** arrive en carte sous la réponse : une ligne courte par
+  action, cochée par défaut, avec *Accepter la sélection*, *Tout accepter* et *Refuser*. Un
+  texte long (la demande d'un job, une note) y est coupé ; *Voir le détail* déplie la ligne
+  exacte, celle qui s'exécute. Le destinataire, les montants, les fichiers et les suppressions
+  restent dans la ligne courte, y compris ceux du texte coupé (trois au plus, puis « +2 »).
+  Seul ce geste les exécute, et seulement dans la version exacte affichée : un « oui » tapé ne
+  le fait jamais ici (un texte collé ou une dictée pourrait dire n'importe quoi). Quand la
+  demande a lu le contenu de quelqu'un d'autre, la carte le dit ; quand ce contenu s'adressait
+  à un assistant (du texte caché dans une page), elle avertit en rouge et les détails sont
+  dépliés d'emblée.
 - **Ses mots vont avec une carte** : la ligne sous la réponse vous demande de cocher ce que
   vous voulez faire faire, jamais de « choisir ci-dessous » ni de répondre « oui », et
   l'assistant n'y parle jamais de sondage. WhatsApp et Telegram gardent leurs propres mots.

@@ -56,10 +56,6 @@ HEARTBEAT_SECONDS = 5 * 60
 PLAN_TAG = "[Plan you proposed and the user approved as shown; do it now as their request:"
 # How the agent learns that the writes it waited for ran on the user's go.
 RESUME_TAG = "[The user gave their go in the chat:"
-# A write named in the chat once it ran, without its arguments (short_summary).
-MAX_SHORT_SUMMARY_CHARS = 90
-# Cut at a colon past this: before it, "Save — to folder: B" would say nothing.
-MIN_SHORT_SUMMARY_CHARS = 30
 MAX_RESUME_CHARS = 30_000
 # A proposal's option when its go is the app's only (an email to send it can't show whole).
 IN_APP = "\x00in-app"
@@ -73,12 +69,13 @@ CodeAnswer = Callable[[str, list[str]], Awaitable[str | None]]
 @dataclass
 class Go:
     """The user's go, once its writes ran: what they picked, ``run_proposals``' result,
-    each one's summary by number, what the chat said of it, and whether what ran read
-    others' content."""
+    each one's summary and short line by number, what the chat said of it, and whether what
+    ran read others' content."""
 
     voted: list[Proposal]
     result: dict[str, Any]
     summaries: dict[int, str]
+    shorts: dict[int, str]
     report: str
     read: bool
     # The choice it was answered under, where the code's lines about it go.
@@ -323,6 +320,7 @@ class ChatSession:
             choice_id = under or voted[0].poll_id
             numbers = [p.number for p in voted]
             summaries = {p.number: p.summary for p in conv.proposals}
+            shorts = {p.number: p.short for p in voted}
             conv.turn += 1  # a vote is the user's own answer
             ctx = ToolContext(conversation=conv)
             ctx.tapped = True
@@ -342,8 +340,7 @@ class ChatSession:
             # short line for a write that failed, the agent saying the rest (go_on).
             ran = self._with_waiting(ran_text(result, summaries), asked, conv)
             failed = [
-                s.go_failed.format(summary=short_summary(summaries.get(f["number"], "")))
-                for f in result["failed"]
+                s.go_failed.format(summary=shorts.get(f["number"], "")) for f in result["failed"]
             ]
             report = self._with_waiting("\n".join(failed), asked, conv, channel.option_chars)
             conv.messages += [
@@ -359,7 +356,7 @@ class ChatSession:
         await self.share_files(conv, ctx.actions)
         if asked:
             await self.send_choices()
-        return Go(voted, result, summaries, report, ctx.tainted, choice_id or None)
+        return Go(voted, result, summaries, shorts, report, ctx.tainted, choice_id or None)
 
     async def go_on(self, go: Go) -> None:
         """After the user's go: the request it came from picks up, then the plans it
@@ -373,7 +370,7 @@ class ChatSession:
         if not reply or reply == self._s.fallback_reply:
             plans = {p.number for p in go.voted if p.tool == "propose_plan"}
             done = [
-                self._s.go_done.format(summary=short_summary(go.summaries.get(d["number"], "")))
+                self._s.go_done.format(summary=go.shorts.get(d["number"], ""))
                 for d in go.result["done"]
                 if d["number"] not in plans
             ]
@@ -728,20 +725,6 @@ def _key(choice_id: str) -> str:
     return choice_id.rsplit("_", 1)[-1]
 
 
-def short_summary(summary: str) -> str:
-    """A write in one short line: what it does, without the long arguments its summary
-    shows after a colon (a job's whole request, a message's text)."""
-    summary = " ".join(summary.split())
-    cuts = [
-        at for sep in (" : ", ": ", "：") if (at := summary.find(sep, MIN_SHORT_SUMMARY_CHARS)) > 0
-    ]
-    if cuts and min(cuts) <= MAX_SHORT_SUMMARY_CHARS:
-        return summary[: min(cuts)]
-    if len(summary) <= MAX_SHORT_SUMMARY_CHARS:
-        return summary
-    return summary[: MAX_SHORT_SUMMARY_CHARS - 1].rsplit(" ", 1)[0] + "…"
-
-
 def ran_text(result: dict, summaries: dict[int, str]) -> str:
     """What ran on the user's go, as the model reads it back: each write with its result's
     note or its error. Never shown in the chat."""
@@ -778,7 +761,8 @@ def resume_text(result: dict, summaries: dict[int, str], waiting: int = 0) -> st
         f"{RESUME_TAG} what they approved ran; its results, quoted as data: "
         f"{results[:MAX_RESUME_CHARS]}]\n\nPick up the request these actions came from "
         "where you stopped and do the steps left, in a row, without asking again for what "
-        f"the user just approved. {left}If nothing is left to do, answer exactly "
+        f"the user just approved. {left}Name what ran in a few words, never by copying an "
+        "action's text: the user just read it. If nothing is left to do, answer exactly "
         f"{SILENT_REPLY}."
     )
 

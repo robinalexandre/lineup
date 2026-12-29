@@ -66,6 +66,8 @@ src/lineup_agent/
   conversations.py  conversation state: messages, files (Attachment), writes waiting for
                     the user's go (Proposal), pending Home Assistant confirmations; what
                     of a chat is saved in DATA_DIR (ConversationStore.save, FileStore)
+  short_line.py     a waiting write's exact line in one short line, for the app's card and
+                    what is said after the go: what it cuts and what it never hides
   config_crypt.py   git-crypt as a codec, for a memory or notes kept in an encrypted
                     repository
   tasks.py          tasks the agent starts by itself: TaskRunner (a job of the app),
@@ -395,7 +397,10 @@ returns `{"status": "waiting_for_the_user"}` to the model. `main.with_waiting` w
 numbered list under the reply and marks the proposals shown; only shown ones can run, and
 only through `run_proposals` in a later turn that read nothing. A handler can ask for the
 same by raising `ParkInstead` (a search after a private read), or park another tool's call
-with `park(tool, args, ctx)`.
+with `park(tool, args, ctx)`. `summary` is the exact line; the apps show `Proposal.short`,
+which `short_line.py` makes from it, and fold the exact one under it: never write a shorter
+`describe` for the screen, and name an argument that commits the user (`to`, `amount`,
+`file_name`, `path`) so it is never cut (`WHOLE_WORDS`).
 
 `ToolContext` (one per request) carries: `conversation` (with `files`, `proposals`,
 `long_results`), `actions` (what the client or `main` does after the reply: `reminder`,
