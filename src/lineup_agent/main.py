@@ -3485,6 +3485,7 @@ async def answer_task(
     wants_clean: list[bool] | None = None,
     job_grant: JobGrant | None = None,
     journal_text: str | None = None,
+    report: list[str] | None = None,
 ) -> str | None:
     """Answer a task the user left, as if they had just asked; the reply is written for
     the channel it leaves through (deliver.py). ``journal_text``: what the journal keeps of
@@ -3502,6 +3503,8 @@ async def answer_task(
     clean runs would get (tasks.py).
     ``job_grant``: the task may start coding jobs by itself; the code says under the reply
     which ones it started, so a run that started one is never silent.
+    ``report`` gets what the task's next run reads back as its last report: the reply, or,
+    of a run that failed, only the jobs it started.
     """
     settings: Settings = app.state.settings
     store: ConversationStore = app.state.store
@@ -3535,6 +3538,8 @@ async def answer_task(
             conv.drop_unshown()
             started = job_grant.summary() if job_grant else ""
             fallback = strings(settings.language).fallback_reply
+            if report is not None and started:
+                report.append(started)
             return "\n\n".join(t for t in (fallback, started) if t)
         if wants_clean is not None and reply.wants_clean_runs:
             wants_clean.append(True)
@@ -3560,6 +3565,8 @@ async def answer_task(
     if (share := getattr(channel, "share_files", None)) is not None:
         # A chat takes the files the run made (a PDF, a chart), before its report.
         await share(conv, reply.actions)
+    if report is not None and (kept := started if reply.failed else said):
+        report.append(kept)
     return said
 
 
@@ -3602,17 +3609,20 @@ async def run_task(
     settings: Settings = app.state.settings
     reports = TaskReports(task_reports_file(settings), settings.timezone)
     wants_clean: list[bool] = []
+    report: list[str] = []
     reply = await answer_task(
         app,
         _repeating(reports, title, body),
         quiet=True,
         wants_clean=wants_clean,
         job_grant=grant,
+        report=report,
     )
     if reply is None:
         log.info("Task %s: nothing new", title)
         return bool(wants_clean)
-    reports.put(title, reply)
+    for text in report:
+        reports.put(title, text)
     await delivery.deliver(title, reply)
     return bool(wants_clean)
 
@@ -3647,6 +3657,7 @@ async def run_digest(
     started: list[str] = []
     for task_title, task_body, *task_jobs in gathered:
         wanted: list[bool] = []
+        report: list[str] = []
         grant = JobGrant.parse(task_jobs[0] if task_jobs else "", settings.language)
         reply = await answer_task(
             app,
@@ -3655,6 +3666,7 @@ async def run_digest(
             held=held,
             wants_clean=wanted,
             job_grant=grant,
+            report=report,
         )
         if grant and grant.started:
             started.append(grant.summary())
@@ -3663,7 +3675,8 @@ async def run_digest(
         if reply is None:
             log.info("Task %s: nothing new", task_title)
             continue
-        reports.put(task_title, reply)
+        for text in report:
+            reports.put(task_title, text)
         found.append(f"{task_title}:\n{reply}")
     request = _repeating(reports, title, body)
     if found:
@@ -3681,13 +3694,14 @@ async def run_digest(
     foresight: Foresight | None = getattr(app.state, "foresight", None)
     foreseen = foresight.briefing_note() if foresight is not None else ""
     request += foreseen
-    reply = await answer_task(app, request, quiet=True, held=held)
+    own_report: list[str] = []
+    reply = await answer_task(app, request, quiet=True, held=held, report=own_report)
     if dreamer is not None and dream is not None:
         dreamer.told(dream)
     if foresight is not None and foreseen:
         foresight.told()
-    if reply is not None:
-        reports.put(title, reply)
+    for kept in own_report:
+        reports.put(title, kept)
     text = reply or "\n\n".join(found)
     # Said by the code, whatever the digest kept of the tasks' reports.
     text = "\n\n".join(t for t in (text.strip(), *(s for s in started if s not in text)) if t)

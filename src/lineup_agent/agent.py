@@ -122,6 +122,8 @@ class AgentReply:
     actions: list[dict[str, Any]] = field(default_factory=list)
     # A repeating task's run was refused a tool its clean runs would get.
     wants_clean_runs: bool = False
+    # The text only says that the request could not be answered.
+    failed: bool = False
 
 
 class Agent:
@@ -340,7 +342,9 @@ class Agent:
             reply,
             # Where the user is stays out of the journal the nightly review hands a coder.
             ctx.tainted or bool(ctx.position_words),
-            _outcome(conv.messages[start:], reply, self._fallback()),
+            f"error: {ctx.engine_error}"
+            if ctx.engine_error
+            else _outcome(conv.messages[start:], reply, self._fallback()),
             started,
             ctx.visits,
         )
@@ -360,7 +364,8 @@ class Agent:
             ]
         compact_old_turns(conv.messages)
         conv.trim(self._max_history)
-        return AgentReply(reply, ctx.actions, bool(ctx.wants_clean_runs))
+        failed = bool(ctx.engine_error) or reply == self._fallback()
+        return AgentReply(reply, ctx.actions, bool(ctx.wants_clean_runs), failed)
 
     async def _run_turn(
         self,
@@ -516,6 +521,7 @@ class Agent:
             # Nothing else can answer, or do the turn again: the user hears why.
             log.warning("Engine unavailable, and no API to take this turn: %s", exc)
             conv.messages.extend(ran)
+            ctx.engine_error = type(exc).__name__
             plan = getattr(engine, "plan", "Claude")
             if isinstance(exc, EngineNeedsLogin):
                 if exc.url:

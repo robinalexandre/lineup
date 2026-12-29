@@ -251,6 +251,37 @@ async def test_a_task_that_fails_says_so_and_a_channel_that_fails_leaves_the_out
     assert reports[1]["text"] == "Done."
 
 
+async def test_a_run_that_failed_is_told_but_is_no_report_for_the_next_one(make_app):
+    cut = AgentReply("The subscription stopped on an error.", failed=True)
+    agent = ScriptedAgent("2 receipts missing", cut, RuntimeError("boom"), "1 left")
+    chat = Channel()
+    app = make_app(agent, chat)
+
+    for _ in range(4):
+        await main.run_task(app, "Receipts", "Look for receipts.", True)
+
+    assert [text for _, text in chat.sent] == [
+        "2 receipts missing",
+        "The subscription stopped on an error.",
+        "Sorry, I couldn't finish that request.",
+        "1 left",
+    ]
+    last = agent.asked[3][1]
+    assert "2 receipts missing]" in last
+    assert "stopped on an error" not in last and "couldn't finish" not in last
+
+
+async def test_a_digest_and_its_tasks_keep_no_failure_as_their_report(make_app):
+    cut = AgentReply("The subscription stopped on an error.", failed=True)
+    push = OneWay()
+    app = make_app(ScriptedAgent(cut, cut), push)
+
+    await main.run_digest(app, "Briefing", "The briefing", [("Parcels", "P.")])
+
+    assert push.sent == [("Briefing", "The subscription stopped on an error.")]
+    assert reports_of(app).get("Parcels") is None and reports_of(app).get("Briefing") is None
+
+
 async def test_a_digest_folds_what_the_other_tasks_found_into_one_message(make_app):
     agent = ScriptedAgent(
         "A parcel comes today.",
@@ -324,6 +355,11 @@ async def test_a_task_whose_run_failed_still_names_the_jobs_it_started(make_app)
     app = make_app(Failing("x"), push)
     await main.run_task(app, "Watch", "Start a job", jobs="own")
     assert push.sent == [("Watch", f"Sorry, I couldn't finish that request.\n\n{JOB_LINE}")]
+
+    # A repeating one's next run knows of the job, or it would start it again.
+    app.state.agent = Failing("x")
+    await main.run_task(app, "Watch", "Start a job", True, jobs="own")
+    assert reports_of(app).get("Watch")["text"] == JOB_LINE
 
 
 async def test_a_digest_lists_the_jobs_its_tasks_started(make_app):

@@ -1498,13 +1498,16 @@ async def test_the_engine_answers_only_where_its_start_up_time_is_fine():
     assert (await everywhere.ask(Conversation(id="v2"), "Hi")).text == "By the subscription."
 
 
-async def test_a_turn_the_engine_drops_after_a_tool_ran_is_not_done_twice():
+async def test_a_turn_the_engine_drops_after_a_tool_ran_is_not_done_twice(tmp_path):
     engine = FakeEngine([("act", {})], "", fail_after=1)
     fake = FakeLLM([text_response("never")])
-    agent = make_agent(fake, guarded_registry(), engine=engine)
+    journal = Journal(tmp_path, "UTC")
+    agent = make_agent(fake, guarded_registry(), engine=engine, journal=journal)
     conv = Conversation(id="c")
     reply = await agent.ask(conv, "Act", display="chat")
-    assert reply.text == strings("en").engine_cut.format(plan="Claude")
+    assert reply.text == strings("en").engine_cut.format(plan="Claude") and reply.failed
+    (entry,) = journal.day(journal.now().date())
+    assert entry["outcome"] == "error: SubscriptionUnavailable"
     assert fake.requests == []
     assert_kept(conv, engine.results)
 
