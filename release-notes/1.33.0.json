@@ -1,0 +1,37 @@
+{
+  "version": "1.33.0",
+  "notes": {
+    "en": [
+      "Make your assistant yours: from Lineup on the web, give it a name, a character and a picture of its own, and change them whenever you like.",
+      "React to a message with an emoji in the app’s chat; your assistant can react to yours too. A reaction never approves an action.",
+      "Actions waiting for your yes now show in one short line; the exact text is one tap away, under “See the details”.",
+      "Notes go both ways: your assistant saves one when you ask, and connected tools can read your personal notes if you allow it.",
+      "With a paid ChatGPT plan, your assistant can make pictures without any extra key. And a new widget to write or talk to it comes with the next app.",
+      "Repeating tasks no longer tell you the same thing twice, and a run that failed no longer counts as a report."
+    ],
+    "fr": [
+      "Un assistant à ton image : depuis Lineup sur le web, donne-lui un nom, un caractère et un visage, et change-les quand tu veux.",
+      "Réagis à un message avec un emoji dans la discussion de l’app ; ton assistant peut réagir aux tiens. Une réaction n’autorise jamais une action.",
+      "Les actions qui attendent ton accord tiennent en une ligne courte ; le texte exact est à un toucher, sous « Voir le détail ».",
+      "Les notes circulent dans les deux sens : ton assistant en enregistre une si tu le demandes, et tes outils connectés lisent les tiennes si tu l’autorises.",
+      "Avec un abonnement ChatGPT payant, ton assistant crée des images sans autre clé. Et un widget pour lui écrire ou lui parler arrive avec la prochaine app.",
+      "Les tâches répétées ne te redisent plus la même chose, et un passage raté ne compte plus comme un compte rendu."
+    ],
+    "es": [
+      "Un asistente a tu medida: desde Lineup en la web, dale un nombre, un carácter y una imagen propios, y cámbialos cuando quieras.",
+      "Reacciona a un mensaje con un emoji en el chat de la app; tu asistente también puede hacerlo. Una reacción nunca autoriza una acción.",
+      "Las acciones que esperan tu visto bueno caben en una línea corta; el texto exacto está a un toque, en «Ver el detalle».",
+      "Las notas van en ambos sentidos: tu asistente guarda una si se lo pides, y tus herramientas conectadas leen las tuyas si lo permites.",
+      "Con un plan de pago de ChatGPT, tu asistente crea imágenes sin otra clave. Y con la próxima app llega un widget para escribirle o hablarle.",
+      "Las tareas repetidas ya no te cuentan dos veces lo mismo, y una ejecución fallida ya no cuenta como informe."
+    ],
+    "zh-Hans": [
+      "打造你自己的助手：在网页版 Lineup 中为它设置名字、性格和头像，随时都可以更改。",
+      "在 App 的聊天中用表情回应消息，你的助手也可以回应你的消息。表情回应绝不会批准任何操作。",
+      "等待你同意的操作现在只显示简短的一行；轻点即可展开查看完整的原文。",
+      "笔记双向互通：你提出要求时，助手会保存笔记；经你允许，已连接的工具也可以读取你的个人笔记。",
+      "使用付费的 ChatGPT 订阅，助手无需其他密钥即可生成图片。下一版 App 还会带来一个小组件，方便你给它写消息或说话。",
+      "重复任务不再把同一件事告诉你两次，失败的运行也不再算作一次报告。"
+    ]
+  }
+}
