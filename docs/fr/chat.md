@@ -1,6 +1,6 @@
 ---
 source: docs/chat.md
-source-sha256: b6711c5d7ed514734c27b32344ce8f54ba15e5a8b2b200548ab460b59147ae2d
+source-sha256: 7d6ce1dae77d6bbef0e8245ea51f1efa31113df4cf6b647356905daabb67c8c8
 ---
 
 # Les messageries
