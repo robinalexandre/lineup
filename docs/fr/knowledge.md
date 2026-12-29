@@ -1,6 +1,6 @@
 ---
 source: docs/knowledge.md
-source-sha256: 5b6dc522e57ce3699f0dff9723c8c9394287b5682c432da46c24493ae5e5c731
+source-sha256: 21a0c171a2a110d8c7ffe841ac0a9ecd89d285b2f7bd56b56052d60200365a7a
 ---
 
 # Base de connaissances
@@ -196,10 +196,10 @@ nuit après 05:40 (`KB_MERGE_NOTES_AT`), quand l'assistant ou un outil connecté
 notes depuis la nuit d'avant, le modèle de fond en cherche d'autres sur le même sujet précis et
 écrit une seule note avec tout ce qu'elles disaient. Rien d'enregistré, rien de demandé.
 
-- **Jamais les vôtres.** Seules les notes écrites par un assistant changent. Une note marquée comme
-  votre parole, le reflet de la mémoire de l'assistant, une note avec des images ou une note vers
-  laquelle une autre renvoie n'est jamais retirée. Les notes Pro et personnelles ne se mélangent
-  jamais.
+- **Jamais les vôtres.** Seules les notes créées par un assistant changent, d'après leur `source`.
+  Une note que vous avez écrite, avec ou sans ligne `trust`, le reflet de la mémoire de
+  l'assistant, une note avec des images ou une note vers laquelle une autre renvoie n'est jamais
+  retirée. Les notes Pro et personnelles ne se mélangent jamais.
 - **Chaque regroupement s'annule** pendant 30 jours, dans l'écran Connaissances de l'app, tant que
   la note n'a pas changé depuis. Les notes que vous séparez ne sont plus jamais regroupées entre
   elles.

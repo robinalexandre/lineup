@@ -7,11 +7,12 @@ shown to the background model with the list of all the notes: it says which are 
 subject, then, for each group, writes the one note that holds what all of them said. Nothing
 saved since: no call.
 
-Only notes that are an assistant's word change (``trust: agent``), and only with others of the
-same space: never the user's own, never the mirror of the assistant's memory, never a note with
-pictures. A note another one links to is not taken away. Every merge keeps the notes as they
-were in ``DATA_DIR/kb-merges.json`` for ``KEPT_FOR``: the app lists them and undoes any, as long
-as the merged note was not changed since. Notes put apart again are never merged again.
+Only notes an assistant wrote change (``trust: agent`` and a ``source`` of
+``_by_assistant``), and only with others of the same space: never the user's own, never the
+mirror of the assistant's memory, never a note with pictures. A note another one links to is
+not taken away. Every merge keeps the notes as they were in ``DATA_DIR/kb-merges.json`` for
+``KEPT_FOR``: the app lists them and undoes any, as long as the merged note was not changed
+since. Notes put apart again are never merged again.
 """
 
 from __future__ import annotations
@@ -36,11 +37,12 @@ from lineup_agent.session_notes import CHECK_SECONDS, RETRY_AFTER, Book, _logged
 from lineup_agent.tools.assistant_notes import holds_secret
 from lineup_agent.tools.base import ToolError
 from lineup_agent.tools.knowledge import ASSISTANT_SOURCE, TOOL_SOURCE
-from lineup_agent.tools.memory_notes import SOURCE as MIRROR_SOURCE
 
 log = logging.getLogger(__name__)
 
 STATE_FILE = "kb-merges.json"
+# What kb's curator puts first in the ``source`` of the notes it makes.
+CURATOR_SOURCE = "curator"
 KEPT_FOR = timedelta(days=30)
 TRIES_A_DAY = 3
 MAX_GROUPS = 8
@@ -318,7 +320,7 @@ class NoteMerges:
 
     @staticmethod
     def _may_change(note: Any) -> bool:
-        return note.trust == "agent" and note.source != MIRROR_SOURCE and not note.media
+        return note.trust == "agent" and _by_assistant(note.source) and not note.media
 
     def _forget_old(self, now: datetime) -> None:
         oldest = (now - KEPT_FOR).isoformat()
@@ -366,6 +368,14 @@ class NoteMerges:
             apart = self.book.part("apart")
             self.book.save(merges=merges, apart={**apart, merge_id: entry["names"]})
             return True
+
+
+def _by_assistant(source: str) -> bool:
+    """Whether an assistant made the note. ``trust`` alone does not say: kb reads "agent" on a
+    note that has none, as one written by hand may, and the curator writes it down when it adds
+    to such a note. The writer who made a note always comes first in its ``source``."""
+    writer = source.partition(",")[0]
+    return writer in (CURATOR_SOURCE, ASSISTANT_SOURCE) or writer.startswith(TOOL_SOURCE)
 
 
 def _head(note: Any) -> str:

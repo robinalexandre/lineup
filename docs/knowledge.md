@@ -171,9 +171,10 @@ Notes now come from several places, and two may say the same thing. Each night a
 the background model looks for others on the very same subject and writes one note with all that
 they said. Nothing saved, nothing asked.
 
-- **Never yours.** Only notes written by an assistant change. A note marked as your word, the
-  mirror of the assistant's memory, a note with pictures or one that another note links to is
-  never taken away. Pro and personal notes never meet.
+- **Never yours.** Only notes made by an assistant change, as their `source` says. A note you
+  wrote, with or without a `trust` line, the mirror of the assistant's memory, a note with
+  pictures or one that another note links to is never taken away. Pro and personal notes never
+  meet.
 - **Every merge can be undone** for 30 days, in the app's Knowledge screen, as long as the note
   was not changed since. Notes you put apart are never merged with one another again.
 - `KB_MERGE_NOTES=false`, or its switch in Settings → Features, turns it off.

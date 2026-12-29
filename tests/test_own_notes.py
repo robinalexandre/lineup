@@ -357,6 +357,32 @@ def test_what_may_not_be_merged_is_left_alone(tmp_path, group):
     assert notes.held == before and tidy.listed() == [] and len(runner.asked) == 1
 
 
+@pytest.mark.parametrize(
+    "front",
+    [
+        "",
+        "---\nname: mine\ntitle: Mine\ntype: fact\n---\n\n",
+        "---\nname: mine\ntitle: Mine\nsource: a letter\n---\n\n",
+        # The curator added to it: kb then wrote down the trust it had read.
+        '---\nname: mine\ntitle: Mine\ntrust: agent\nsource: "session:x"\n---\n\n',
+    ],
+)
+@pytest.mark.parametrize("file", ["mine", "README"])
+@pytest.mark.parametrize("into", ["mine", "second"])
+def test_a_note_written_by_hand_without_a_trust_is_never_merged(tmp_path, front, file, into):
+    notes = pair_of_notes()
+    notes.held[f"knowledge/{file}.md"] = f"{front}The boiler was my grandmother's.\n"
+    before = dict(notes.held)
+    name = "mine" if front else file.lower()
+    into = name if into == "mine" else into
+    gone = "second" if into == name else name
+    tidy, runner = merges(tmp_path, notes, [{"into": into, "from": [gone]}], MERGED)
+    assert asyncio.run(tidy.check_once(NOW)) == 0
+    assert notes.held == before and tidy.listed() == []
+    assert len(runner.asked) == 1 and "grandmother" not in runner.asked[0]
+    assert f"- {name} " not in runner.asked[0]
+
+
 def test_pro_and_personal_notes_never_meet(tmp_path):
     notes = pair_of_notes()
     notes.held["knowledge/second.md"] = a_note("second", "x", source=TOOL, extra="space: pro\n")
