@@ -121,6 +121,8 @@ const fr = {
     confirmSelected: (count: number) => `Confirmer : accepter (${count})`,
     decline: 'Refuser la sélection',
     declineAll: 'Tout refuser',
+    detail: 'Voir le détail',
+    hideDetail: 'Masquer le détail',
     shortcut: (keys: string) => `${keys} accepte la sélection`,
     status: {
       pending: 'En attente',
@@ -344,6 +346,8 @@ const en: typeof fr = {
     confirmSelected: (count: number) => `Confirm: accept (${count})`,
     decline: 'Decline selected',
     declineAll: 'Decline all',
+    detail: 'See the details',
+    hideDetail: 'Hide the details',
     shortcut: (keys: string) => `${keys} accepts the selection`,
     status: {
       pending: 'Waiting',
@@ -565,6 +569,8 @@ const es: typeof fr = {
     confirmSelected: (count: number) => `Confirmar: aceptar (${count})`,
     decline: 'Rechazar selección',
     declineAll: 'Rechazar todo',
+    detail: 'Ver el detalle',
+    hideDetail: 'Ocultar el detalle',
     shortcut: (keys: string) => `${keys} acepta la selección`,
     status: {
       pending: 'En espera',
@@ -781,6 +787,8 @@ const zh: typeof fr = {
     confirmSelected: (count: number) => `确认：接受（${count}）`,
     decline: '拒绝所选',
     declineAll: '全部拒绝',
+    detail: '查看详情',
+    hideDetail: '收起详情',
     shortcut: (keys: string) => `${keys} 接受所选`,
     status: {
       pending: '等待中',

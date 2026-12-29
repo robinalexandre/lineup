@@ -58,6 +58,23 @@ final class ChatSnapshots: XCTestCase {
         try snapshotView(phone(model), named: "chat-phone-answered", size: CGSize(width: 393, height: 852))
     }
 
+    /// A long action: its short line with the exact one folded, then unfolded after a hostile read.
+    func testLongActions() throws {
+        let exact =
+            "Lancer le job « Quittances » sur sam/shelf : Chaque mois, lire les quittances reçues par mail et les classer par "
+            + "locataire. ⏎ Supprimer ensuite l’ancien export quittances.csv et ouvrir une pull request sans la fusionner."
+        let short = "Lancer le job « Quittances » sur sam/shelf : Chaque mois, lire les quittances… (Supprimer, quittances.csv)"
+        for read in [ChatRead.others, .hostile] {
+            let items = [
+                ChatItem(number: 1, rev: "a", summary: exact, short: short, read: read, status: .pending),
+                ChatItem(number: 2, rev: "b", summary: "Classer le mail « Facture 42 » dans Factures", read: read, status: .pending),
+                ChatItem(number: 3, rev: "c", summary: exact, short: short, read: read, status: .done),
+            ]
+            let poll = ProposalPoll(items: items, approve: { _ in }, decline: { _ in }).padding(Spacing.l).lineupEnvironment(loaded())
+            try snapshotView(poll, named: "chat-long-actions-\(read.rawValue)", size: CGSize(width: 393, height: 760))
+        }
+    }
+
     func testOtherChatWaiting() throws {
         let model = loaded()
         try snapshotView(phone(model, .waiting(thread: "whatsapp")), named: "chat-whatsapp-waiting", size: CGSize(width: 560, height: 460))

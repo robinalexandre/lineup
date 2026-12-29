@@ -2671,8 +2671,11 @@ declined quiet) follows each answered card. Pictures as thumbnails opening full 
 files as chips. Replies arrive whole (server-sent events, polling every 2 s while a turn
 runs when the stream is not available); a message that cannot leave stays with "Réessayer".
 
-**The card of actions (a native poll).** One line per action, its whole sentence, a
-checkbox while it waits. "Tout cocher", then "Accepter la sélection (n)" / "Tout accepter"
+**The card of actions (a native poll).** One short line per action, a checkbox while
+it waits. When the hub cut a long text in it ("…"), "Voir le détail" under the line, outside the
+checkbox, unfolds the exact one, which is what runs; what commits the user (who, how much,
+which file, a deletion) stays in the short line. After words aimed at an assistant it is
+unfolded from the start. "Tout cocher", then "Accepter la sélection (n)" / "Tout accepter"
 (both confirm in a dialog) and "Refuser". Each line then shows its state with a symbol and
 a word: En cours, Faite, Échouée, Refusée (struck through), Expirée. What the request read
 sets the warning: others' words, a quiet note; words aimed at an assistant ("hostile"), a

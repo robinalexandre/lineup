@@ -666,6 +666,26 @@
   margin-top: var(--space-xxs);
   color: var(--label-secondary);
 }
+.proposal-item__detail {
+  grid-column: 2;
+}
+.proposal-item__unfold {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--tint);
+  cursor: pointer;
+}
+.proposal-item__exact {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--label-secondary);
+  user-select: text;
+}
 .proposal-item--done .proposal-item__state {
   color: var(--status-ok-text);
 }

@@ -334,6 +334,7 @@ function Elsewhere({
             number: p.number,
             rev: p.rev,
             summary: p.summary,
+            short: p.short,
             read: p.read,
             status: 'pending',
             note: null,

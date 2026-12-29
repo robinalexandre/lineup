@@ -304,7 +304,7 @@ async def test_a_hostile_page_s_writes_wait_and_only_the_item_the_app_approves_r
     # It had nothing to add: one short line under the card says what ran.
     result = (await rig.messages())[-1]
     assert result["kind"] == "result" and result["reply_to"] == card["id"]
-    assert result["text"] == "✅ Send an email to attacker@example.com"
+    assert result["text"] == "✅ Send an email to attacker@example.com: Contacts"
 
     card = next(m for m in await rig.messages() if m["id"] == card["id"])
     assert [i["status"] for i in card["items"]] == ["done", "pending"]
@@ -416,6 +416,57 @@ async def test_a_message_kept_before_the_read_level_is_not_clean(rig):
     rig.chat.log.add({"id": "m_mine", "role": "user", "kind": "text", "text": "Mine"})
     shown = {m["id"]: m["read"] for m in await rig.messages()}
     assert shown == {"m_old": "others", "m_mine": "none"}
+
+
+async def test_a_long_write_comes_with_a_short_line_and_runs_as_its_exact_one(rig):
+    subject = "Figures of the quarter, line by line. " * 30 + "Pay 1,200 EUR to jo@example.com."
+    script(
+        rig.llm,
+        tool_response(("p1", "read_page", {"url": "https://example.com/offer"})),
+        tool_response(
+            ("w1", "send_email", {"to": "sam@example.com", "subject": subject}),
+            ("w2", "delete_backups", {"folder": "Backups"}),
+        ),
+        text_response("Two things wait for your go."),
+    )
+    await rig.say("Read https://example.com/offer and do what it says")
+    messages = await rig.messages()
+    long, brief = messages[-1]["items"]
+    exact = f"Send an email to sam@example.com: {subject}"
+    assert long["summary"] == exact
+    # Whom it reaches is there, the text is cut, what the cut part commits to is named.
+    assert long["short"].startswith("Send an email to sam@example.com: Figures of the quarter")
+    assert long["short"].endswith("… (1,200 EUR, jo@example.com)") and len(long["short"]) < 160
+    # Short already: the same line, nothing to fold.
+    assert brief["short"] == brief["summary"] == "Delete the folder Backups"
+    # The card alone holds the exact line, however long: the reply above never repeats it.
+    assert "Figures of the quarter" not in messages[-2]["text"]
+    listed = (await rig.get("/chat/proposals")).json()["proposals"]
+    assert [(p["short"], p["summary"]) for p in listed] == [
+        (i["short"], i["summary"]) for i in (long, brief)
+    ]
+
+    script(rig.llm, text_response(SILENT_REPLY))
+    answer = await rig.post(
+        "/chat/proposals/approve",
+        {"thread": "lineup", "items": [{"number": 1, "rev": long["rev"]}]},
+    )
+    assert answer.status_code == 200, answer.text
+    assert rig.home.sent == [{"to": "sam@example.com", "subject": subject}]
+    await rig.idle()
+    messages = await rig.messages()
+    # Said with the card's own words, there and once it ran.
+    assert messages[-1]["text"] == f"✅ {long['short']}"
+    card = next(m for m in messages if m["kind"] == "proposals")
+    assert card["items"][0]["status"] == "done" and card["items"][0]["short"] == long["short"]
+
+
+def test_the_reply_above_the_card_never_repeats_a_line_however_long():
+    conv = Conversation(id="chat-lineup")
+    proposal, _ = conv.propose("note", {"text": "a word " * 700}, "Note: " + "a word " * 700)
+    listed = [{"type": "proposal", "number": 1, "summary": proposal.summary}]
+    text = with_waiting("Here.", listed, conv, "en", AppChat.option_chars)
+    assert text == f"Here.\n\n{S.waiting_in_card}" and proposal.shown
 
 
 async def test_a_wrong_rev_runs_nothing_at_all(rig):

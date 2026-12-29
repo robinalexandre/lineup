@@ -6167,7 +6167,9 @@ Message = {
   "choice": Choice | null                // kind "choice": a question to tap
 }
 File = {"name": "receipt.jpg", "mimetype": "image/jpeg", "size": 48213, "sha256": "…"}
-Item = {"number": 3, "rev": "9f2c4e1a7b3d", "summary": "…", "read": "none" | "others" | "hostile",
+Item = {"number": 3, "rev": "9f2c4e1a7b3d", "summary": "…",
+        "short": "…",                    // the same in one short line (§20.5); absent from an older hub
+        "read": "none" | "others" | "hostile",
         "status": "pending" | "running" | "done" | "failed" | "declined" | "expired"
                   | "replaced",          // only with proof: a newer card of its kind took its place
         "note": string | null,
@@ -6189,6 +6191,7 @@ Turn = {"id": "t_…", "status": "queued" | "running" | "done" | "failed" | "can
 Proposal = {
   "thread": "lineup", "number": 3, "rev": "9f2c4e1a7b3d",
   "summary": "Move the email “Invoice 42” to Invoices (Personal)",
+  "short": "Move the email “Invoice 42” to Invoices (Personal)",  // §20.5
   "tool": "move_email", "kind": "write" | "plan",
   "read": "none" | "others" | "hostile",
   "message": "m_…" | null,               // the proposals card it is on, in lineup
@@ -6316,8 +6319,20 @@ data: {"id": "m_…", "seq": 40, …}       // a card's items changed state, a c
 The registry's rules (`AGENTS.md`, "Tool flags") decide what waits, exactly as on
 WhatsApp: a write in a request that read others' content (an email, a page, a file) is
 parked with its exact arguments; a plan or a connector's write always is. The code then
-lists it under the reply. In the app the list is a **card**: one checkbox per action, the
-whole line of what it will do, and *Approve selected*, *Approve all* and *Decline*.
+lists it under the reply. In the app the list is a **card**: one checkbox per action, a
+short line of what it will do with its exact line folded under it, and *Approve selected*,
+*Approve all* and *Decline*.
+
+- **`short` and `summary`.** `summary` is the exact line, as before `short` existed.
+  `short` is made from it by the code (`short_line.py`), never by the model: up to 140
+  characters it is the same line; past that its long texts (a job's request, a note, a
+  message) are cut to their first words, each cut marked by "…". Recipients, amounts, files,
+  addresses and commands given as arguments are never cut, and what the part left out commits
+  to (a deletion, an amount, an IBAN, an address, a file) is named after the "…", three at
+  most then "+2". An action whose length is not a text of its arguments (a command to allow)
+  keeps its whole line. The app shows `short` and, when it differs from `summary`, "See the
+  details" that unfolds `summary`; after a `hostile` read it is unfolded from the start.
+  Without `short` (an older hub) it shows `summary`. The line said after the go is `short`.
 
 - **Only an explicit action of a paired app approves.** `POST /chat/proposals/approve`
   names each action by `number` and `rev`. `rev` is a hash of the thread, the number, the

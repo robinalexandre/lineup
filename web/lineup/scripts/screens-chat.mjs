@@ -72,6 +72,16 @@ const FOLDER = [
     turn: 't_1',
     items: [
       { number: 1, rev: rev(1), summary: 'Ranger dans le dossier « Locataires/Sam Lee » (iCloud) le mail de Gmail « Quittance de décembre » de Sam Lee <sam@example.com>', read: 'others', status: 'pending', note: null },
+      {
+        number: 2,
+        rev: rev(2),
+        summary:
+          'Lancer le job « Quittances » sur sam/shelf : Chaque mois, lire les quittances reçues par mail et les classer par locataire. ⏎ Reprendre le format des noms de fichiers déjà utilisé, prévenir quand une quittance manque, écrire les tests et la documentation. ⏎ Supprimer ensuite l’ancien export quittances.csv et ouvrir une pull request sans la fusionner.',
+        short: 'Lancer le job « Quittances » sur sam/shelf : Chaque mois, lire les quittances reçues par mail et… (Supprimer, quittances.csv)',
+        read: 'others',
+        status: 'pending',
+        note: null,
+      },
     ],
   }),
 ];

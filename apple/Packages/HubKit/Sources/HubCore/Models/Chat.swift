@@ -176,7 +176,10 @@ public enum ChatItemStatus: String, LenientEnum, CaseIterable {
 public struct ChatItem: Codable, Hashable, Sendable, Identifiable {
     public var number: Int
     public var rev: String
+    /// The exact line of what will run.
     public var summary: String
+    /// The same in one short line, its long texts cut; `nil` from an older hub.
+    public var short: String?
     public var read: ChatRead
     public var status: ChatItemStatus
     public var note: String?
@@ -194,7 +197,7 @@ public struct ChatItem: Codable, Hashable, Sendable, Identifiable {
     public var needsProof: Bool
 
     public init(
-        number: Int, rev: String, summary: String, read: ChatRead = .none, status: ChatItemStatus, note: String? = nil,
+        number: Int, rev: String, summary: String, short: String? = nil, read: ChatRead = .none, status: ChatItemStatus, note: String? = nil,
         email: ChatEmail? = nil, sendsEmail: Bool? = nil, hold: String? = nil, undoUntil: Date? = nil,
         proof: ChatProof? = nil, needsProof: Bool? = nil
     ) {
@@ -203,6 +206,7 @@ public struct ChatItem: Codable, Hashable, Sendable, Identifiable {
         self.number = number
         self.rev = rev
         self.summary = summary
+        self.short = short
         self.read = read
         self.status = status
         self.note = note
@@ -213,6 +217,13 @@ public struct ChatItem: Codable, Hashable, Sendable, Identifiable {
     }
 
     public var id: Int { number }
+
+    /// The short line that stands for the exact one, folded under it; `nil` when the exact line is
+    /// all there is to show.
+    public var foldedLine: String? {
+        guard let short, !short.allSatisfy(\.isWhitespace), short != summary else { return nil }
+        return short
+    }
 
     /// Still cancellable at `now`: held (the hub clears `hold` once the send is over, whatever the
     /// item's status says meanwhile) and its seconds not over.
@@ -225,7 +236,7 @@ public struct ChatItem: Codable, Hashable, Sendable, Identifiable {
     public var isSending: Bool { sendsEmail && (hold != nil || status == .running) }
 
     enum CodingKeys: String, CodingKey {
-        case number, rev, summary, read, status, note, email, hold, proof
+        case number, rev, summary, short, read, status, note, email, hold, proof
         case undoUntil = "undo_until"
     }
 
@@ -234,6 +245,7 @@ public struct ChatItem: Codable, Hashable, Sendable, Identifiable {
         number = try c.decode(Int.self, forKey: .number)
         rev = try c.decodeIfPresent(String.self, forKey: .rev) ?? ""
         summary = try c.decodeIfPresent(String.self, forKey: .summary) ?? ""
+        short = try? c.decodeIfPresent(String.self, forKey: .short)
         read = ChatRead.warning(try c.decodeIfPresent(ChatRead.self, forKey: .read))
         status = try c.decodeIfPresent(ChatItemStatus.self, forKey: .status) ?? .unknown
         note = try c.decodeIfPresent(String.self, forKey: .note)
@@ -549,6 +561,8 @@ public struct ChatProposal: Codable, Hashable, Sendable, Identifiable {
     public var number: Int
     public var rev: String
     public var summary: String
+    /// The same in one short line, as on the card's item.
+    public var short: String?
     public var tool: String
     public var kind: ChatProposalKind
     public var read: ChatRead
@@ -569,7 +583,7 @@ public struct ChatProposal: Codable, Hashable, Sendable, Identifiable {
     public static let sendEmailTool = "send_email_draft"
 
     public init(
-        thread: String = ChatThread.lineup, number: Int, rev: String, summary: String, tool: String,
+        thread: String = ChatThread.lineup, number: Int, rev: String, summary: String, short: String? = nil, tool: String,
         kind: ChatProposalKind = .write, read: ChatRead = .none, message: String? = nil, createdAt: Date,
         expiresAt: Date, email: ChatEmail? = nil, hold: String? = nil, undoUntil: Date? = nil, proof: ChatProof? = nil
     ) {
@@ -579,6 +593,7 @@ public struct ChatProposal: Codable, Hashable, Sendable, Identifiable {
         self.number = number
         self.rev = rev
         self.summary = summary
+        self.short = short
         self.tool = tool
         self.kind = kind
         self.read = read
@@ -599,12 +614,12 @@ public struct ChatProposal: Codable, Hashable, Sendable, Identifiable {
     /// As a card's item, for the poll that answers it.
     public var item: ChatItem {
         ChatItem(
-            number: number, rev: rev, summary: summary, read: read, status: .pending, email: email, sendsEmail: sendsEmail,
-            hold: hold, undoUntil: undoUntil, proof: proof, needsProof: needsProof)
+            number: number, rev: rev, summary: summary, short: short, read: read, status: .pending, email: email,
+            sendsEmail: sendsEmail, hold: hold, undoUntil: undoUntil, proof: proof, needsProof: needsProof)
     }
 
     enum CodingKeys: String, CodingKey {
-        case thread, number, rev, summary, tool, kind, read, message, email, hold, proof
+        case thread, number, rev, summary, short, tool, kind, read, message, email, hold, proof
         case createdAt = "created_at"
         case expiresAt = "expires_at"
         case undoUntil = "undo_until"
@@ -616,6 +631,7 @@ public struct ChatProposal: Codable, Hashable, Sendable, Identifiable {
         number = try c.decode(Int.self, forKey: .number)
         rev = try c.decode(String.self, forKey: .rev)
         summary = try c.decodeIfPresent(String.self, forKey: .summary) ?? ""
+        short = try? c.decodeIfPresent(String.self, forKey: .short)
         tool = try c.decodeIfPresent(String.self, forKey: .tool) ?? ""
         kind = try c.decodeIfPresent(ChatProposalKind.self, forKey: .kind) ?? .write
         read = ChatRead.warning(try c.decodeIfPresent(ChatRead.self, forKey: .read))
