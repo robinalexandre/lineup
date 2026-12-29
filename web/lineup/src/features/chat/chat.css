@@ -63,10 +63,19 @@
 }
 
 .assistant-avatar {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  border-radius: 50%;
+}
+
+.assistant-avatar__disc {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  flex: none;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
   border-radius: 50%;
   background: linear-gradient(160deg, var(--tint), color-mix(in srgb, var(--tint) 70%, #000));
   color: var(--tint-contrast);
@@ -74,14 +83,120 @@
   line-height: 1;
 }
 
-.assistant-avatar {
-  overflow: hidden;
-}
-
 .assistant-avatar__face {
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+/*
+ * The face moves a little with what the assistant does (activity.ts). Only the disc and a ring
+ * around it move, by transform and opacity alone, so any picture and the initial behave alike
+ * and nothing is laid out or painted again. At rest there is no animation at all; listening,
+ * thinking and acting last as long as they are true; a reply, an action done and a failure
+ * play once. With "Reduce motion" nothing moves: the ring stays still, in the state's colour.
+ */
+.assistant-avatar[data-activity]::after {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border: 2px solid var(--tint);
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.assistant-avatar[data-activity='listening']::after {
+  animation: face-listen 1.6s ease-out infinite;
+}
+
+.assistant-avatar[data-activity='thinking'] .assistant-avatar__disc {
+  animation: face-breathe 1.8s ease-in-out infinite alternate;
+}
+
+.assistant-avatar[data-activity='acting']::after {
+  border-color: var(--tint) transparent transparent;
+  opacity: 0.9;
+  animation: face-turn 1.4s linear infinite;
+}
+
+.assistant-avatar[data-activity='replied'] .assistant-avatar__disc {
+  animation: face-nod 0.5s ease-out 1;
+}
+
+.assistant-avatar[data-activity='done']::after {
+  border-color: var(--status-ok);
+  animation: face-settle 0.9s ease-out 1;
+}
+
+.assistant-avatar[data-activity='failed'] .assistant-avatar__disc {
+  animation: face-shake 0.45s ease-in-out 1;
+}
+.assistant-avatar[data-activity='failed']::after {
+  border-color: var(--status-attention);
+  animation: face-settle 0.7s ease-out 1;
+}
+
+@keyframes face-listen {
+  from {
+    opacity: 0.7;
+    transform: scale(0.9);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.3);
+  }
+}
+
+@keyframes face-breathe {
+  from {
+    transform: scale(1);
+  }
+  to {
+    transform: scale(1.06);
+  }
+}
+
+@keyframes face-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes face-nod {
+  40% {
+    transform: translateY(-2px) scale(1.04);
+  }
+}
+
+@keyframes face-settle {
+  from {
+    opacity: 0.9;
+    transform: scale(0.9);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.2);
+  }
+}
+
+@keyframes face-shake {
+  25% {
+    transform: translateX(-2px);
+  }
+  75% {
+    transform: translateX(2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .assistant-avatar[data-activity]::after,
+  .assistant-avatar[data-activity] .assistant-avatar__disc {
+    animation: none;
+  }
+  .assistant-avatar[data-activity]::after {
+    opacity: 0.7;
+  }
 }
 
 /* Its name, character and face: the versions of the face as a row of round pictures. */

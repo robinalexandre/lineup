@@ -23,6 +23,7 @@ import { useChat } from './useChat';
 import { listProposals } from '../../api/chat';
 import { hub } from '../../api/hub';
 import { LinkGuardContext } from '../handoffs/Markdown';
+import { useAssistantActivity } from './activity';
 import { AssistantCardTitle } from './AssistantCard';
 import { useChatLinks } from './ChatLinks';
 import { useSearchParams } from 'react-router';
@@ -33,6 +34,8 @@ import './chat.css';
 
 export function ChatScreen() {
   const chat = useChat();
+  const [recording, setRecording] = useState(false);
+  const activity = useAssistantActivity(chat, recording);
   const online = useOnline();
   const list = useRef<HTMLDivElement>(null);
   const composer = useRef<ComposerHandle>(null);
@@ -169,7 +172,7 @@ export function ChatScreen() {
         <h1 id="chat-title" className="visually-hidden">
           {chatCopy.title}
         </h1>
-        <AssistantCardTitle />
+        <AssistantCardTitle activity={activity} />
         <WorkingLine working={chat.state.working} since={chat.state.since} progress={chat.state.progress} onStop={chat.stop} />
       </header>
       {!online ? (
@@ -256,6 +259,7 @@ export function ChatScreen() {
         onStop={() => void chat.stop()}
         working={chat.state.working}
         voice={chat.thread?.voice}
+        onRecording={setRecording}
         disabled={!online || chat.failed}
       />
       {links.dialog}

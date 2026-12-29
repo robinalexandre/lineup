@@ -37,9 +37,12 @@ export const assistantName = (): string => aboutStore.get().assistant_name;
 /** The API path of a picture of the assistant's face (docs/hub-api.md §44). */
 export const facePath = (image: string): string => `/assistant/faces/${image}`;
 
-/** The chosen face's path, or null without one: the name's initial is drawn instead. */
-export function assistantFacePath(): string | null {
-  const image = aboutStore.get().assistant_face;
+/**
+ * The chosen face's path, or null without one: the name's initial is drawn instead. A hook: a
+ * face chosen on this device or another shows at once, without drawing the app again.
+ */
+export function useAssistantFacePath(): string | null {
+  const image = aboutStore.use().assistant_face;
   return image ? facePath(image) : null;
 }
 

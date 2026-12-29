@@ -162,8 +162,17 @@ title, then **Name, character and face**); the routes are in
   the app says what is missing and importing still works. Your description and the version
   you start from go to that provider.
 
-Never run against a real image provider, and the screen was only run in tests (no browser
-session against a real server). The native iOS and macOS app still shows the initial.
+- **The face moves a little** in the chat's title with what the assistant does: a ring that
+  widens while you record a voice message, a slow breath while it thinks, a turning arc
+  while a tool runs, a nod when a reply arrives, a ring that fades when an action is done
+  and a short shake when one fails. The app draws it from what the chat already knows, around
+  any picture and around the initial alike: nothing is generated and nothing is billed. At
+  rest nothing moves, and with the system's "Reduce motion" setting nothing moves at all (a
+  still ring says the assistant is busy).
+
+Never run against a real image provider, and the screen and the moving face were only run
+in tests (no browser session against a real server). The native iOS and macOS app still
+shows the initial, still.
 
 ## What a plugin cannot do
 
