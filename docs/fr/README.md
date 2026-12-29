@@ -1,6 +1,6 @@
 ---
 source: README.md
-source-sha256: 6120559e13261a9f661b551202a90e007edf908d3ece1375fd52970130a5861e
+source-sha256: 5f385e7e16811e3d5734e868b574c2cfb648b8e77b82eefb28743b86a307fb7b
 ---
 
 # Lineup
@@ -445,6 +445,8 @@ Les tests couvrent le code sans le réseau, face à des services simulés. Ce qu
 encore été essayé avec le vrai service**, repris des pages des fonctions :
 
 - **Les images gardées dans les notes** : testées avec des réponses simulées du modèle seulement.
+- **Le visage de l'assistant** : généré et retouché avec un faux fournisseur d'images
+  seulement, et son écran dans l'app web lancé dans les tests seulement.
 - **Les fichiers zip** : un dossier de stockage essayé à travers un vrai rclone sur un dossier
   local seulement, pas depuis un espace en ligne ; aucun zip n'a encore été ouvert sur un Mac ou
   sous Windows

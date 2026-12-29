@@ -65,6 +65,12 @@ def folder_name(assistant: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", assistant.lower()).strip("-") or "assistant"
 
 
+def assistant_folder(settings: Any) -> str:
+    """The folder the assistant's files live in: ASSISTANT_FOLDER once the assistant was
+    renamed in the app, so that a new name moves nothing; else named after it."""
+    return folder_name(settings.assistant_folder or settings.assistant_name)
+
+
 class TextFile(Protocol):
     """Where a file of the agent's lives. ``version`` is whatever ``read`` returned: a write
     made on an older version is refused (False), so an edit the user made meanwhile is

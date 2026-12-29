@@ -16,7 +16,10 @@ import { portraitQuery } from '../../api/portrait';
 import { sentinelDevicesQuery, sentinelQuery } from '../../api/sentinel';
 import { paths } from '../../app/links';
 import { Icon, type IconName } from '../../design/Icon';
-import { assistantName, offers } from '../../shared/assistant';
+import { useHubImage } from '../../api/images';
+import { IDENTITY_LEVEL } from '../../api/identity';
+import { apiLevel, assistantName, offers, useAssistantFacePath } from '../../shared/assistant';
+import type { Activity } from './activity';
 import { ASSISTANT_SCREENS, cardLine, cardWaits, type AssistantScreen, type CardPages } from './cardLines';
 import { chatCopy } from './copy';
 import '../settings/settings.css';
@@ -70,17 +73,32 @@ function useCardPages(): CardPages {
   };
 }
 
-export function AssistantAvatar({ size = 28 }: { size?: number }) {
+/**
+ * The assistant's face: the picture the user chose, else its initial (the sparkles without a
+ * name). With an `activity` it moves a little with what the assistant does: the disc and a ring
+ * around it are what move, so any picture and the initial behave alike (chat.css).
+ */
+export function AssistantAvatar({ size = 28, image, activity = 'idle' }: { size?: number; image?: string | null; activity?: Activity }) {
+  const chosen = useAssistantFacePath();
+  const path = image === undefined ? chosen : image;
+  const { url } = useHubImage(path);
   const initial = assistantName().trim().charAt(0).toUpperCase();
   return (
-    <span className="assistant-avatar" style={{ width: size, height: size, fontSize: size * 0.45 }} aria-hidden="true">
-      {initial || <Icon name="sparkles" size={Math.round(size * 0.45)} />}
+    <span
+      className="assistant-avatar"
+      style={{ width: size, height: size, fontSize: size * 0.45 }}
+      data-activity={activity === 'idle' ? undefined : activity}
+      aria-hidden="true"
+    >
+      <span className="assistant-avatar__disc">
+        {url ? <img className="assistant-avatar__face" src={url} alt="" /> : initial || <Icon name="sparkles" size={Math.round(size * 0.45)} />}
+      </span>
     </span>
   );
 }
 
 /** The chat's title: the assistant's face and name, a dot when something waits, the card one click away. */
-export function AssistantCardTitle() {
+export function AssistantCardTitle({ activity = 'idle' }: { activity?: Activity }) {
   const waits = cardWaits(useCardPages());
   const copy = chatCopy.profile;
   return (
@@ -91,7 +109,7 @@ export function AssistantCardTitle() {
       data-testid="assistant-card-title"
     >
       <span className="chat__who-face">
-        <AssistantAvatar size={26} />
+        <AssistantAvatar size={26} activity={activity} />
         {waits ? <span className="chat__who-dot" /> : null}
       </span>
       <span className="t-headline">{assistantName()}</span>
@@ -118,6 +136,17 @@ export function AssistantCardScreen() {
           {assistantName()}
         </h1>
       </header>
+      {apiLevel() >= IDENTITY_LEVEL ? (
+        <div className="form-card">
+          <Link className="assistant-row assistant-card__row" to={paths.assistantIdentity()} data-testid="card-identity">
+            <Icon name="portrait" size={17} />
+            <span className="assistant-row__text">
+              <span className="t-body">{copy.identity}</span>
+            </span>
+            <Icon name="chevronRight" size={14} />
+          </Link>
+        </div>
+      ) : null}
       {screens.length > 0 ? (
         <div className="form-card">
           {screens.map((screen) => {

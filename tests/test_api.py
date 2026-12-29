@@ -513,6 +513,11 @@ def test_documents_pictures_and_the_sandbox_follow_their_settings(monkeypatch, t
     assert "generate_image" in on_plan.names() and "generate_video" not in on_plan.names()
     schema = next(d for d in on_plan.definitions() if d["name"] == "generate_image")
     assert schema["input_schema"]["properties"]["provider"]["enum"] == ["chatgpt"]
+    # The assistant's face is made by the first of the same providers: the plan, before a key.
+    monkeypatch.setenv("GENERATION_GEMINI_API_KEY", "g-key")
+    both = main.picture_providers(main.Settings(_env_file=None), object())
+    assert [p.name for p in both] == ["chatgpt", "gemini"]
+    monkeypatch.delenv("GENERATION_GEMINI_API_KEY")
     monkeypatch.delenv("GENERATION_CHATGPT_ENABLED")
     monkeypatch.setenv("GENERATION_OPENAI_BASE_URL", "http://192.168.1.50:8080/v1")
     described = {d["name"]: d["description"] for d in registry.definitions()}

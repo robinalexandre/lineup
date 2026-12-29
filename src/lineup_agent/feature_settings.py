@@ -2593,12 +2593,17 @@ class AppSettings:
     def keys(self) -> set[str]:
         return {attr.upper() for attr in self.overrides()}
 
-    def update(self, changes: dict[str, Any], by: str) -> None:
+    def update(self, changes: dict[str, Any], by: str, forget: Iterable[str] = ()) -> None:
+        """Keeps ``changes``; a setting in ``forget`` is taken out instead, for ``.env`` to
+        decide it again (one set to ``None`` stays blank whatever ``.env`` says)."""
         sensitive = _sensitive_attrs()
         with self._lock:
             values, secrets = dict(self.values), dict(self.secrets)
             for attr, value in changes.items():
                 (secrets if attr in sensitive else values)[attr] = value
+            for attr in forget:
+                values.pop(attr, None)
+                secrets.pop(attr, None)
             stamp = {
                 "updated_at": self.now().isoformat(timespec="seconds").replace("+00:00", "Z"),
                 "updated_by": by,
