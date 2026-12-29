@@ -377,16 +377,18 @@ struct ReminderCheckbox: View {
 /// The filled call to action of a widget ("Photo", the round play button). In full colour it
 /// is white on the tint; on a tinted or clear Home Screen and on the Mac's vibrant desktop the
 /// system flattens each group to one colour, so the glyph takes the accent and the shape
-/// becomes a faint plate behind it instead (DESIGN §11.3).
+/// becomes a faint plate behind it instead (DESIGN §11.3). A second action beside it, not
+/// prominent, is the tint on a pale plate, as the composer's microphone.
 struct CallToActionStyle<S: InsettableShape>: ViewModifier {
     let shape: S
+    var isProminent = true
     @Environment(\.widgetRenderingMode) private var renderingMode
 
     func body(content: Content) -> some View {
         if renderingMode == .fullColor {
             content
-                .foregroundStyle(Color.hub.onTint)
-                .background(Color.hub.tint, in: shape)
+                .foregroundStyle(isProminent ? Color.hub.onTint : Color.hub.tint)
+                .background(isProminent ? Color.hub.tint : Color.hub.tint.opacity(0.14), in: shape)
         } else {
             content
                 .foregroundStyle(Color.primary)
@@ -398,7 +400,7 @@ struct CallToActionStyle<S: InsettableShape>: ViewModifier {
 }
 
 extension View {
-    func callToAction(in shape: some InsettableShape) -> some View {
-        modifier(CallToActionStyle(shape: shape))
+    func callToAction(in shape: some InsettableShape, isProminent: Bool = true) -> some View {
+        modifier(CallToActionStyle(shape: shape, isProminent: isProminent))
     }
 }

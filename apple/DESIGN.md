@@ -2955,6 +2955,7 @@ when unpaired.
 | **Rappels du jour** | small, medium | Due and next reminders with an interactive "Fait" |
 | **Repas** | small, medium | The two band gauges, "68 / 100 à 125 g"; medium adds a "Photo" button |
 | **Séance** | small | The week as seven dots, "2 séances", and "Reprendre · Séance A" or the next session with "Commencer" |
+| **Assistant** | small, medium; Mac desktop | The assistant's badge (its initial, later its picture) and name over two buttons, "Question" (the chat, keyboard up) and "Vocal" (the chat, a voice message recording); anywhere else opens the chat. On the Lock Screen: circular asks a question, rectangular has the two buttons (§11.4) |
 | Lock Screen circular | accessory | The "À toi" count with a tone ring, or the protein gauge |
 | Lock Screen rectangular | accessory | The next reminder, or "2 PR à traiter" |
 | Lock Screen inline | accessory | "3 à traiter · prochain rappel 14 h" |
@@ -2993,9 +2994,14 @@ intent, without its words, so Siri and Spotlight suggest it.
   Siri, <name>"), with Apple's Shortcuts link (iPhone) or a button opening Shortcuts (Mac).
   No app can create that shortcut itself; the sheet says what to do and does not pretend.
 - **Control "Parler à <name>"** (Control Center, the Lock Screen, the Action button): opens
-  the chat with a hands-free voice message already recording. The request goes through the
-  App Group (`VoiceRequest`, 30 s), never through a link, so no link can turn the
-  microphone on.
+  the chat with a hands-free voice message already recording.
+- **Widget "Assistant"** (§11.3). A widget can neither take text nor use the microphone, so
+  "Question" and "Vocal" open the app on the chat. They and the control leave their request in
+  the App Group (`ChatRequest`, 30 s), never in a link, so no link can turn the microphone on.
+  The composer answers it once the app is active and no cover hides the chat: a voice message
+  waits for the hub to say it understands them, and "no" brings the keyboard with a line saying
+  so. The first time, iOS asks for the microphone and a yes starts the recording; a refused
+  microphone shows the alert that leads to its settings.
 
 ### 11.5 Mac menu bar extra
 

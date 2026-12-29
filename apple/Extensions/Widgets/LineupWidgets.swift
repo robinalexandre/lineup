@@ -4,7 +4,7 @@ import HubIntents
 import SwiftUI
 import WidgetKit
 
-/// The widget extension (DESIGN §11.2, §11.3): the four widgets with their Lock Screen
+/// The widget extension (DESIGN §11.2, §11.3): the five widgets with their Lock Screen
 /// accessories, the controls, and on iOS the two Live Activities of A20.
 @main
 struct LineupWidgets: WidgetBundle {
@@ -13,6 +13,7 @@ struct LineupWidgets: WidgetBundle {
         RemindersWidget()
         MealsWidget()
         WorkoutWidget()
+        AssistantWidget()
         MealPhotoControl()
         NewReminderControl()
         ResumeWorkoutControl()
