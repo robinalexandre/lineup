@@ -68,7 +68,7 @@ final class WidgetSnapshots: XCTestCase {
         let later = Self.now.addingTimeInterval(2 * 3600 + 120)
         let stale = Models(
             attention: models.attention.at(later), attentionPro: models.attentionPro.at(later), reminders: models.reminders.at(later),
-            meals: models.meals.at(later), workout: models.workout.at(later))
+            meals: models.meals.at(later), workout: models.workout.at(later), assistant: models.assistant)
         for scheme in [ColorScheme.light, .dark] {
             try attach(
                 MoreStatesBoard(stale: stale, resume: resume, work: work, locked: models, perso: perso, persoReminders: persoReminders),
@@ -129,6 +129,7 @@ struct Models {
     var reminders: RemindersModel
     var meals: MealsModel
     var workout: WorkoutModel
+    var assistant: AssistantWidgetModel
 
     static func load(_ loader: WidgetLoader) async -> Models {
         await Models(
@@ -136,7 +137,8 @@ struct Models {
             attentionPro: loader.attention(scope: .pro),
             reminders: loader.reminders(scope: .all),
             meals: loader.meals(),
-            workout: loader.workout())
+            workout: loader.workout(),
+            assistant: loader.assistant(name: "Alma"))
     }
 }
 
@@ -242,10 +244,12 @@ struct Board: View {
             VStack(alignment: .leading, spacing: Spacing.xxl) {
                 Tile(layout.medium) { RemindersWidgetView(model: models.reminders, family: .systemMedium) }
                 Tile(layout.medium) { MealsWidgetView(model: models.meals, family: .systemMedium) }
+                Tile(layout.medium) { AssistantWidgetView(model: models.assistant, family: .systemMedium) }
                 HStack(spacing: layout.medium.width - 2 * layout.small.width) {
                     Tile(layout.small) { RemindersWidgetView(model: models.reminders, family: .systemSmall) }
                     Tile(layout.small) { MealsWidgetView(model: models.meals, family: .systemSmall) }
                 }
+                Tile(layout.small) { AssistantWidgetView(model: models.assistant, family: .systemSmall) }
             }
         }
     }
@@ -337,6 +341,11 @@ struct StatesBoard: View {
                 Tile(small) { MealsWidgetView(model: empty.meals, family: .systemSmall) }
                 Tile(small) { WorkoutWidgetView(model: empty.workout, family: .systemSmall) }
             }
+            HStack(spacing: Spacing.xxl) {
+                Tile(small) { AssistantWidgetView(model: unpaired.assistant, family: .systemSmall) }
+                Tile(medium) { AssistantWidgetView(model: AssistantWidgetModel(), family: .systemMedium) }
+                Tile(small) { AssistantWidgetView(model: AssistantWidgetModel(availability: .turnedOff), family: .systemSmall) }
+            }
         }
         .padding(Spacing.xxxl)
         .background(Wallpaper())
@@ -356,6 +365,10 @@ struct LockBoard: View {
                 accessory(CGSize(width: 172, height: 76)) { AttentionWidgetView(model: models.attention, family: .accessoryRectangular) }
             }
             accessory(CGSize(width: 172, height: 76)) { RemindersWidgetView(model: models.reminders, family: .accessoryRectangular) }
+            HStack(spacing: Spacing.xl) {
+                accessory(CGSize(width: 76, height: 76)) { AssistantWidgetView(model: models.assistant, family: .accessoryCircular) }
+                accessory(CGSize(width: 172, height: 76)) { AssistantWidgetView(model: models.assistant, family: .accessoryRectangular) }
+            }
             accessory(CGSize(width: 300, height: 26)) { AttentionWidgetView(model: models.attention, family: .accessoryInline) }
             accessory(CGSize(width: 300, height: 26)) { MealsWidgetView(model: models.meals, family: .accessoryInline) }
         }

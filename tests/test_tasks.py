@@ -300,22 +300,22 @@ async def test_a_fresh_task_alone_does_not_wake_the_digest(tmp_path):
 
 
 def test_the_last_report_of_a_task_is_kept(tmp_path):
-    reports = TaskReports(tmp_path / "r.json")
+    reports = TaskReports(tmp_path / "r.json", "Europe/Paris")
     assert reports.get("Backups") is None
     reports.put("Backups", "2 backups missing", datetime(2026, 10, 22, 12, 0))
-    assert TaskReports(tmp_path / "r.json").get("Backups") == {
+    assert TaskReports(tmp_path / "r.json", "Europe/Paris").get("Backups") == {
         "at": "2026-10-22 12:00",
         "text": "2 backups missing",
     }
 
 
 def test_a_task_keeps_the_reports_before_its_last_one(tmp_path):
-    reports = TaskReports(tmp_path / "r.json")
+    reports = TaskReports(tmp_path / "r.json", "Europe/Paris")
     for day, text in enumerate(["Critical flaw in left-pad", "Web search skipped", "x"]):
         reports.put("Watch", text, datetime(2026, 11, 3 + day, 8, 0))
     reports.put("Watch", "Nothing more" + "y" * 4000, datetime(2026, 11, 8, 8, 0))
 
-    last = TaskReports(tmp_path / "r.json").get("Watch")
+    last = TaskReports(tmp_path / "r.json", "Europe/Paris").get("Watch")
     assert last["at"] == "2026-11-08 08:00" and len(last["text"]) == 3000
     assert last["earlier"] == [
         {"at": "2026-11-05 08:00", "text": "x"},

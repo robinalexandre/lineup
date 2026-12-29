@@ -37,7 +37,7 @@ struct ComposerTextView: UIViewRepresentable {
         Task { @MainActor in
             let wanted = context.coordinator.parent.isFocused
             if wanted, !view.isFirstResponder {
-                view.becomeFirstResponder()
+                view.focus()
             } else if !wanted, view.isFirstResponder {
                 view.resignFirstResponder()
             }
@@ -78,6 +78,21 @@ struct ComposerTextView: UIViewRepresentable {
 final class PastingTextView: UITextView {
     var onSend: @MainActor () -> Void = {}
     var onPaste: @MainActor ([NSItemProvider]) -> Void = { _ in }
+
+    private var focusesOnArrival = false
+
+    /// Takes the focus now, or on arrival in the window when the chat is only opening.
+    func focus() {
+        focusesOnArrival = window == nil
+        if window != nil { becomeFirstResponder() }
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        guard window != nil, focusesOnArrival else { return }
+        focusesOnArrival = false
+        becomeFirstResponder()
+    }
 
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
         if action == #selector(UIResponderStandardEditActions.paste(_:)),

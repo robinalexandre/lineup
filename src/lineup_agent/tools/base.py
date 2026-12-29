@@ -225,6 +225,9 @@ class ToolContext:
         self.repeating = repeating
         # Tools such a run was refused that its next runs get by running clean.
         self.wants_clean_runs: set[str] = set()
+        # Why the engine left this request without an answer (the error's name), or "": the
+        # reply only says so.
+        self.engine_error = ""
         # The user's message quotes an earlier one, which may repeat what an email said:
         # "own" when it quotes one of the agent's own replies, "other" for any other message.
         self.quoted = bool(quoted)

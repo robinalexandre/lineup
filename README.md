@@ -503,6 +503,9 @@ was **not run against the real service** yet, collected from the feature pages:
   unread count on the icon ran against the test suite, the apps' mock hubs and a fake push
   service only; not yet between real devices, with Apple's push service or the relay, nor
   with a real runner's prompt or a real GitHub deployment.
+- **The Assistant widget** (a question or a voice message in one tap, iPhone and Mac): its
+  Swift files were only checked for syntax where they were written, without Xcode; the build,
+  the tests, the keyboard, the microphone and the Lock Screen still have to run on a device.
 - **Universal links**: the `apple-app-site-association` file and the `/lineup/...` links
   were checked by the test suite only; opening a link in the App Store app on a device,
   through your own domain or through lineup-agent.tech (`LINEUP_LINK_HOST`), was not
