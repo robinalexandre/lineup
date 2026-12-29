@@ -178,6 +178,8 @@ export interface ChatMessage {
   mark: 'waiting' | 'done' | 'failed' | null;
   items: CardItem[];
   choice: Choice | null;
+  /** The other side's emoji on it (§20.9); missing from an older hub. */
+  reaction?: string | null;
   /** What the request that wrote it had read; missing from an older hub (§20.2). */
   read?: ReadKind;
   /** Said after a location tool: hidden from this browser until a passkey check (§2.7). */
@@ -263,6 +265,26 @@ export function listMessages(client: HubClient, query: { before?: number; after?
 /** The cards this app draws, told only to a hub that knows the field: an older one answers 422. */
 const drawnCards = () => (lists('proof_cards') ? { cards: ['proof'] } : {});
 
+/** Whether the hub takes and keeps emoji reactions (§20.9). */
+export const takesReactions = () => lists('chat_reactions');
+
+/** The emojis offered on a message of the assistant's; the hub takes any other too. */
+export const REACTIONS = ['👍', '👎', '❤️', '🙏', '😂', '🎉'] as const;
+
+/** A card and a question are answered by their own buttons, never by an emoji. */
+export function canReact(message: ChatMessage): boolean {
+  return message.role === 'assistant' && ['text', 'voice', 'report', 'result'].includes(message.kind);
+}
+
+/** Puts an emoji on a message of the assistant's, or takes it back (`null`). */
+export function reactTo(client: HubClient, id: string, emoji: string | null) {
+  return client.request<{ message: ChatMessage; turn: Turn | null }>(`/chat/messages/${encodeURIComponent(id)}/reaction`, {
+    method: 'PUT',
+    body: { emoji, ...drawnCards() },
+    idempotencyKey: false,
+  });
+}
+
 export function sendMessage(client: HubClient, body: { text: string; files?: Upload[]; reply_to?: string }, key = newIdempotencyKey()) {
   return client.request<{ message: ChatMessage; turn: Turn }>('/chat/messages', {
     method: 'POST',
@@ -271,6 +293,7 @@ export function sendMessage(client: HubClient, body: { text: string; files?: Upl
       ...(body.files?.length ? { files: body.files } : {}),
       ...(body.reply_to ? { reply_to: body.reply_to } : {}),
       ...drawnCards(),
+      ...(takesReactions() ? { reactions: true } : {}),
     },
     idempotencyKey: key,
     timeoutMs: 120_000,

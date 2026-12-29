@@ -58,6 +58,17 @@ final class ChatSnapshots: XCTestCase {
         try snapshotView(phone(model), named: "chat-phone-answered", size: CGSize(width: 393, height: 852))
     }
 
+    /// The user's emoji under a reply, the assistant's under the user's message.
+    func testReactions() throws {
+        let model = loaded()
+        let reply = try XCTUnwrap(model.chat.messages.last { $0.canReact })
+        var mine = try XCTUnwrap(model.chat.messages.last { $0.isFromUser })
+        mine.reaction = "❤️"
+        model.chat.apply(.messageChanged(mine))
+        wait { await model.chat.react("👍", to: reply) }
+        try snapshotView(phone(model), named: "chat-phone-reactions", size: CGSize(width: 393, height: 1820))
+    }
+
     func testOtherChatWaiting() throws {
         let model = loaded()
         try snapshotView(phone(model, .waiting(thread: "whatsapp")), named: "chat-whatsapp-waiting", size: CGSize(width: 560, height: 460))
@@ -143,6 +154,22 @@ final class ChatStoreTests: XCTestCase {
         XCTAssertTrue(store.state.working)
         store.apply(.turn(ChatTurn(id: "t_1", status: .done, message: "m_x", createdAt: Fixtures.now)))
         XCTAssertFalse(store.state.working)
+    }
+
+    func testAReactionShowsAtOnceAndGoesBackWhenRefused() async throws {
+        let (store, client) = store()
+        await store.load()
+        let reply = try XCTUnwrap(store.messages.last { $0.canReact })
+        await store.react("👍", to: reply)
+        XCTAssertEqual(store.messages.first { $0.id == reply.id }?.reaction, "👍")
+        await client.setOffline(true)
+        await store.react(nil, to: reply)
+        XCTAssertEqual(store.messages.first { $0.id == reply.id }?.reaction, "👍")
+        XCTAssertEqual(store.failures, 1)
+        let card = try XCTUnwrap(store.messages.first { $0.kind == .proposals })
+        await store.react("👍", to: card)
+        XCTAssertNil(store.messages.first { $0.id == card.id }?.reaction)
+        XCTAssertEqual(store.approvals, 0)
     }
 
     /// A link in a reply that read others' content asks first, until the user sends or opens

@@ -94,8 +94,17 @@ async def test_sensitive_action_requires_confirmation_in_a_later_turn(tools, ctx
         )
     assert not route.called
 
-    # Next user turn: confirmation goes through, exactly once.
+    # An emoji put on the question in the app is no go for the door.
     ctx.conversation.turn += 1
+    ctx.reacted = True
+    with pytest.raises(ToolError, match="reaction never confirms"):
+        await tools.run(
+            "confirm_pending_action", {"confirmation_id": pending["confirmation_id"]}, ctx
+        )
+    assert not route.called
+    ctx.reacted = False
+
+    # Next user turn: confirmation goes through, exactly once.
     result = await tools.run(
         "confirm_pending_action", {"confirmation_id": pending["confirmation_id"]}, ctx
     )

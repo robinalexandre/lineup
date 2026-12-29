@@ -1033,6 +1033,11 @@ public enum Routes {
             Endpoint.send(.post, "/chat/messages", body: message, creating: true, timeout: .seconds(60)).reusing(idempotencyKey)
         }
 
+        /// The user's emoji on a message of the assistant's, `nil` to take it back (§20.9).
+        public static func react(to id: String, emoji: String?, cards: [String]? = nil) -> Endpoint<ChatReactionResponse> {
+            .send(.put, "/chat/messages/\(segment(id))/reaction", body: ChatReactionIn(emoji: emoji, cards: cards))
+        }
+
         public static func turn(_ id: String) -> Endpoint<ChatTurnResponse> { .get("/chat/turns/\(segment(id))") }
 
         public static func cancel(turn id: String) -> Endpoint<ChatTurnResponse> {

@@ -5294,7 +5294,7 @@ def start_app_chat(app: FastAPI, settings: Settings, http: httpx.AsyncClient) ->
         transcribe=transcriber.transcribe if transcriber else None,
         speaker=speaker,
     )
-    app.state.hub_features.add("chat")
+    app.state.hub_features |= {"chat", "chat_reactions"}
     # What a proof card checks the user's code with (hub_proof.py); None: no such card.
     app.state.unlock_codes = unlock_codes(settings)
     if app.state.unlock_codes is not None:

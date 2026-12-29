@@ -231,7 +231,8 @@
   gap: var(--space-xs);
   max-width: 100%;
 }
-.chat-message__reply {
+.chat-message__reply,
+.chat-message__react {
   opacity: 0;
   flex: none;
   border-radius: 50%;
@@ -242,14 +243,71 @@
   top: 0;
   right: 0;
 }
+.chat-message--assistant > .chat-message__react {
+  position: absolute;
+  top: 0;
+  right: var(--touch-target);
+}
 .chat-message:hover .chat-message__reply,
-.chat-message:focus-within .chat-message__reply {
+.chat-message:focus-within .chat-message__reply,
+.chat-message:hover .chat-message__react,
+.chat-message:focus-within .chat-message__react {
   opacity: 1;
 }
+/* The open choices hold both: on a narrow screen the buttons would cover the words. */
+.chat-message:has(> .chat-reactions) > .chat-message__reply,
+.chat-message:has(> .chat-reactions) > .chat-message__react {
+  opacity: 0;
+}
 @media (hover: none) {
-  .chat-message__reply {
+  .chat-message__reply,
+  .chat-message__react {
     display: none;
   }
+}
+.chat-reactions {
+  display: flex;
+  align-items: center;
+  justify-self: start;
+  max-width: 100%;
+  margin-top: var(--space-xs);
+  padding: var(--space-xxs);
+  border-radius: 999px;
+  background: var(--fill-tertiary);
+}
+.chat-reactions__emoji,
+.chat-reactions__reply {
+  display: grid;
+  place-items: center;
+  width: var(--touch-target);
+  height: var(--touch-target);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  font-size: 1.375rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.chat-reactions__emoji:hover,
+.chat-reactions__emoji[aria-pressed='true'] {
+  background: var(--fill-selected);
+}
+.chat-reaction {
+  justify-self: start;
+  margin-top: var(--space-xxs);
+  padding: var(--space-xxs) var(--space-s);
+  border: 0;
+  border-radius: 999px;
+  background: var(--fill-tertiary);
+  font-size: 1rem;
+  line-height: 1.25;
+}
+.chat-message--user .chat-reaction {
+  justify-self: end;
+}
+.chat-reaction--mine {
+  cursor: pointer;
 }
 .chat-quote {
   display: grid;

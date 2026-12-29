@@ -114,6 +114,13 @@ iPhone shows on the Mac. Its contract is [hub-api.md §20](hub-api.md#20-chat).
 - **Its words fit a card**: the line under the reply asks you to tick what you want done,
   never to "pick below" or answer "yes", and the assistant never speaks of a poll there.
   WhatsApp and Telegram keep their own words.
+- **Reactions**, both ways. Long press one of the assistant's messages (or hover it in a
+  browser) and pick an emoji: it shows under the message, on every paired app, and you can
+  change it or take it back. It means what it does in the other chats: 👍 is a yes to what
+  the message asked, 👎 a no, a thanks or a feeling on a message that asked nothing gets no
+  answer. It never approves a waiting action, nor opens the door: a card and a question take
+  no reaction, only their buttons count. The assistant puts one on a message of yours now
+  and then (a thanks, good news), beside its reply or instead of it.
 - **Dates** read as people say them, in your language and time zone ("tomorrow at 9:00",
   "samedi 28 nov. à 9 h"), in every chat: in replies, in what waits for your go and in
   what the code writes; the API's JSON keeps ISO 8601.

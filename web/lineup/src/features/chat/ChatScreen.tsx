@@ -20,7 +20,7 @@ import { chatCopy } from './copy';
 import { MessageView, Steps } from './parts';
 import { ProposalCard } from './ProposalCard';
 import { useChat } from './useChat';
-import { listProposals } from '../../api/chat';
+import { listProposals, takesReactions } from '../../api/chat';
 import { hub } from '../../api/hub';
 import { LinkGuardContext } from '../handoffs/Markdown';
 import { AssistantCardTitle } from './AssistantCard';
@@ -225,6 +225,7 @@ export function ChatScreen() {
                 first={row.first}
                 quoted={row.message.reply_to ? byId.get(row.message.reply_to) : undefined}
                 onReply={reply}
+                onReact={takesReactions() ? chat.react : undefined}
                 onDecide={decide}
                 onAnswer={chat.answer}
               />

@@ -193,6 +193,17 @@ const PROOF_API = {
   'POST /hub/v1/chat/proposals/approve': () => ({ status: 403, body: JSON.stringify({ detail: 'No.', code: 'proof_refused' }) }),
 };
 
+// The assistant's emoji on a thanks, the user's on its answer; the choices open on the last one.
+const REACTIONS = [
+  msg(1, { role: 'user', text: 'J’ai eu le poste !', device: 'd_1', reaction: '🎉' }),
+  msg(2, { turn: 't_1', text: 'Bravo ! Je note l’entretien de lundi comme passé.', reaction: '❤️' }),
+  msg(3, { role: 'user', text: 'Il me reste quoi pour ce soir ?', device: 'd_1' }),
+  msg(4, { turn: 't_2', text: 'Les courses. Je t’ajoute un rappel à **18 h 30** ?', reaction: '👍' }),
+];
+const REACTIONS_API = {
+  'GET /hub/v1/about': () => JSON.stringify({ assistant_name: 'Sam', languages: ['fr'], features: ['chat', 'chat_reactions'] }),
+};
+
 const openCard = async (page, action) => {
   await page.getByRole('button', { name: action }).click();
   await page.getByRole('textbox', { name: `Code pour « ${action} »` }).waitFor();
@@ -209,6 +220,7 @@ const VARIANTS = {
   'email-undo': { messages: EMAIL_UNDO, proposals: [], alone: true },
   transfer: { messages: TRANSFER, proposals: [], alone: true, api: PROOF_API },
   door: { messages: DOOR, proposals: [], alone: true, api: PROOF_API },
+  reactions: { messages: REACTIONS, proposals: [], alone: true, api: REACTIONS_API },
   expired: { messages: EXPIRED, proposals: [], alone: true, api: PROOF_API },
 };
 
@@ -274,6 +286,16 @@ export const CHAT_SCREENS = [
       await page.getByRole('textbox', { name: 'Code pour « Ouvrir la porte »' }).fill('000000');
       await page.getByRole('button', { name: 'Ouvrir la porte' }).click();
       await page.getByRole('alert').waitFor();
+    },
+  },
+  {
+    name: 'chat-reactions',
+    path: '/lineup/chat',
+    variant: 'reactions',
+    narrow: true,
+    act: async (page) => {
+      await page.getByRole('button', { name: /^Ta réaction.*Pouce levé/ }).click();
+      await page.getByRole('group', { name: 'Réagir' }).waitFor();
     },
   },
   { name: 'chat-proof-expired', path: '/lineup/chat', variant: 'expired', narrow: true },

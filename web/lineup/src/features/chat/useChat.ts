@@ -11,6 +11,7 @@ import {
   getChat,
   listMessages,
   listProposals,
+  reactTo,
   readChatStream,
   sendMessage,
   type ChatEvent,
@@ -27,6 +28,7 @@ import { tokenStore } from '../../auth/tokenStore';
 import { rollbackLine } from '../../shared/optimistic';
 import { useToast } from '../../shared/toast';
 import { lastSeq, merge } from './chatModel';
+import { chatCopy } from './copy';
 
 /** Timings, shortened by the tests. */
 export const chatTiming = { retryMs: 1000, maxRetryMs: 15_000, pollMs: 3000, failuresBeforePolling: 2 };
@@ -122,8 +124,8 @@ export function useChat() {
     async function poll() {
       while (!signal.aborted) {
         try {
-          const after = seq.current;
-          const answer = await listMessages(hub, after === null ? { limit: 50 } : { after, limit: 100 });
+          // The latest page, not only what came after: a card and a reaction change in place.
+          const answer = await listMessages(hub, { limit: 100 });
           if (signal.aborted) return;
           add(answer.messages);
           await refreshThreads();
@@ -132,6 +134,13 @@ export function useChat() {
         }
         await wait(chatTiming.pollMs);
       }
+    }
+
+    /** What changed in place while no stream was open: the stream only replays new messages. */
+    async function catchUp() {
+      if (signal.aborted) return;
+      const page = await listMessages(hub, { limit: 50 }).catch(() => null);
+      if (page && !signal.aborted) add(page.messages);
     }
 
     async function run() {
@@ -157,6 +166,7 @@ export function useChat() {
           delay = chatTiming.retryMs;
           // The server closes it every few minutes: opened again, never in a tight loop.
           await wait(chatTiming.retryMs);
+          await catchUp();
         } catch {
           if (signal.aborted) return;
           failures += 1;
@@ -166,6 +176,7 @@ export function useChat() {
             return;
           }
           await wait(delay);
+          await catchUp();
           delay = Math.min(delay * 2, chatTiming.maxRetryMs);
         }
       }
@@ -237,10 +248,30 @@ export function useChat() {
     [toast],
   );
 
+  /** Shown at once, as an answered choice is; taken back with the same toast. */
+  const react = useCallback(
+    async (message: ChatMessage, emoji: string | null) => {
+      const put = (reaction: string | null) =>
+        setChat((current) => ({
+          ...current,
+          messages: current.messages.map((m) => (m.id === message.id ? { ...m, reaction } : m)),
+        }));
+      put(emoji);
+      try {
+        const answer = await reactTo(hub, message.id, emoji);
+        add([answer.message]);
+      } catch (error) {
+        put(message.reaction ?? null);
+        toast.show({ text: rollbackLine(chatCopy.reaction.title, error) });
+      }
+    },
+    [add, toast],
+  );
+
   const retry = useCallback(() => {
     setChat((current) => ({ ...current, failed: false, loaded: false }));
     setAttempt((n) => n + 1);
   }, []);
 
-  return { ...chat, loadOlder, send, stop, decide: decideOn, answer, retry, refreshThreads };
+  return { ...chat, loadOlder, send, stop, decide: decideOn, answer, react, retry, refreshThreads };
 }

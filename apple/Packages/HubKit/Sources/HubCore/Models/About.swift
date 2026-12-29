@@ -247,6 +247,12 @@ public struct HubAbout: Codable, Hashable, Sendable {
         features?.contains(HubFeature.proofCards.rawValue) == true
     }
 
+    /// The hub takes and keeps emoji reactions in the chat (hub-api.md §20.9): it lists
+    /// `chat_reactions`. An older hub refuses the `reactions` field with `422`.
+    public var takesChatReactions: Bool {
+        features?.contains(HubFeature.chatReactions.rawValue) == true
+    }
+
     /// The name to show: the hub's, trimmed and at most 40 characters, else "Assistant".
     public var displayName: String {
         let trimmed = (assistantName ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -506,6 +512,9 @@ public enum HubFeature: String, CaseIterable, Codable, Hashable, Sendable {
     /// The door, the car and a transfer proved on their own card, by a code or Face ID / Touch ID
     /// (§2.12, §20.5). Checked with `HubAbout.takesProofCards`.
     case proofCards = "proof_cards"
+
+    /// Emoji reactions in the chat, both ways (§20.9). Checked with `HubAbout.takesChatReactions`.
+    case chatReactions = "chat_reactions"
 
     /// The feature whose list or root a request path reads (`/dev`, `/kb/graph`), or `nil` for
     /// paths that are not a feature's root (an item, a write, the core routes).

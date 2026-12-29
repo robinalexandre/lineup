@@ -245,6 +245,8 @@ class ToolContext:
         # Started by a tap in the app on a copy of another chat's question: only a tap on a
         # card is a go then, as in the app's own chat, never this request's words.
         self.taps_only = False
+        # An emoji put on a message in the app: an answer, never the go of what waits.
+        self.reacted = False
         # The country a browsing tool's pages of this request are seen from, "" at home.
         self.abroad = ""
         # The remote browser's tab this request works in alone (a browser run's,

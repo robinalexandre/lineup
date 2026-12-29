@@ -2714,6 +2714,17 @@ wait. Then "Vérification…", and the outcome with a symbol and a word: Faite w
 and on each button, and speaks a refusal. A proof this build cannot read shows its sentence and
 "Refuser" alone.
 
+**Reactions (`chat_reactions`).** A long press on what the assistant said (a right click on the
+Mac) opens the message's menu: the six emojis with their names (Pouce levé, Pouce baissé, Cœur,
+Merci, Rire, Bravo), the one there ticked, then "Répondre". On the web, a long press or the
+"Réagir" button shown on hover and on keyboard focus opens them in a row, the reply beside
+them. The emoji shows at once in a small capsule under the message, on the side of whoever wrote
+the message; tapping it opens the choices again, and picking the ticked one takes it back.
+A refusal puts back what was there and says so in a toast. The assistant's emoji on the user's
+message looks the same and does nothing when tapped. The card of actions and a question offer
+none: their buttons alone answer them. VoiceOver reads "Ta réaction : Pouce levé" and
+"<name> a réagi : Cœur". An older hub: nothing of this shows.
+
 **Voice.** Shown when `voice.transcription` is on. Hold the microphone to talk, release to
 send; slide up to the lock to keep talking hands-free, then send or bin; slide left to
 cancel; a tap starts a hands-free note (on the Mac, a click). Pulsing dot, timer, live

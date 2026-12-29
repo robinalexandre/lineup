@@ -137,7 +137,7 @@ extension MockServer {
     }
 
     func chatRoute(_ request: MockRequest, parts: [String]) throws(APIError) -> MockResponse {
-        switch (request.method, Self.shape(parts, words: ["messages", "turns", "cancel", "proposals", "approve", "decline", "choices", "files", "events"])) {
+        switch (request.method, Self.shape(parts, words: ["messages", "reaction", "turns", "cancel", "proposals", "approve", "decline", "choices", "files", "events"])) {
         case ("GET", ""):
             return .json(chatOverview())
 
@@ -155,6 +155,14 @@ extension MockServer {
 
         case ("POST", "messages"):
             return try sendChat(request)
+
+        case ("PUT", "messages/*/reaction"):
+            guard let index = db.chat.messages.firstIndex(where: { $0.id == parts[1] }) else { throw .notFound }
+            guard db.chat.messages[index].canReact else {
+                throw .invalid(field: "emoji", detail: "This message takes no reaction.")
+            }
+            db.chat.messages[index].reaction = try request.decode(ChatReactionIn.self).emoji
+            return .json(ChatReactionResponse(message: db.chat.messages[index]))
 
         case ("GET", "turns/*"):
             guard let turn = db.chat.turns[parts[1]] else { throw .notFound }
