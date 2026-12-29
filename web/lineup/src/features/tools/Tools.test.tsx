@@ -191,6 +191,21 @@ describe('Connected tools', () => {
     await waitFor(() => expect(calls.some((call) => call.method === 'DELETE' && call.path.endsWith('/mcp/notes/mn_1'))).toBe(true));
   });
 
+  it('says why a note brought together with others is not deleted', async () => {
+    const note = { id: 'mn_1', token_id: token.id, tool: 'claude.ai', name: 'boiler', title: 'Boiler', at: '2026-12-01T10:00:00Z' };
+    const { user } = open(
+      {
+        ...signIns,
+        [`GET ${API}/mcp/notes`]: { body: { notes: [note] } },
+        [`DELETE ${API}/mcp/notes/mn_1`]: { status: 409, body: { detail: 'x', code: 'merged' } },
+      },
+      SIGN_IN,
+    );
+    await user.click(await screen.findByRole('button', { name: 'Delete: Boiler' }));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' }));
+    expect(await screen.findByText(/put them apart first in Knowledge/)).toBeInTheDocument();
+  });
+
   it('offers no sign-in on a server that has none', async () => {
     open();
     await screen.findByRole('form', { name: 'Connect a tool' });

@@ -21,7 +21,7 @@ import json
 import logging
 import re
 import secrets
-from collections.abc import Awaitable, Callable, Iterable, Mapping
+from collections.abc import Awaitable, Callable, Collection, Iterable, Mapping
 from datetime import datetime, time, timedelta
 from pathlib import Path
 from typing import Any
@@ -85,6 +85,23 @@ def _parsed(answer: str, opening: str, closing: str) -> Any:
     if start < 0 or end < start:
         raise ValueError("no JSON in the answer")
     return json.loads(answer[start : end + 1])
+
+
+def merged_in(book: Path) -> Callable[[str, Collection[str]], bool]:
+    """Whether the words of the note at ``path`` now stand in a merged note, among the notes'
+    ``files``. Read from the state file: true of past merges with the feature off too."""
+
+    def merged(path: str, files: Collection[str]) -> bool:
+        kept = Book(book)
+        made = [*kept.part("past").values(), *kept.part("merges").values()]
+        holder = None
+        for entry in sorted(made, key=lambda entry: entry["at"]):
+            if (holder or path) in entry["before"]:
+                holder = entry["into"]
+        # A file merged away that is there again is a new note's.
+        return holder in files and (holder == path or path not in files)
+
+    return merged
 
 
 class NoteMerges:
@@ -305,8 +322,17 @@ class NoteMerges:
 
     def _forget_old(self, now: datetime) -> None:
         oldest = (now - KEPT_FOR).isoformat()
-        merges = {k: v for k, v in self.book.part("merges").items() if v["at"] >= oldest}
-        self.book.save(merges=merges)
+        merges = self.book.part("merges")
+        old = {
+            k: {"at": v["at"], "into": v["into"], "before": list(v["before"])}
+            for k, v in merges.items()
+            if v["at"] < oldest
+        }
+        # Which files went where is kept for good, their texts are not (``merged_in``).
+        self.book.save(
+            merges={k: v for k, v in merges.items() if k not in old},
+            past={**self.book.part("past"), **old},
+        )
 
     # --- The app ------------------------------------------------------------------------
 

@@ -5,6 +5,7 @@ import { isHubError } from '../../api/errors';
 import type { ConnectedTools, ToolScope } from '../../api/mcp';
 import { FormSection, SwitchRow, assistantErrorText } from '../settings/AssistantParts';
 import { toolsCopy as copy } from './copy';
+import { signInCopy } from './signInCopy';
 
 const DAYS = [7, 30, 90, 180, 365];
 
@@ -12,6 +13,7 @@ export function problemText(error: unknown): string {
   const code = isHubError(error) ? error.body?.code : undefined;
   if (typeof code === 'string' && copy.trust[code]) return copy.trust[code];
   if (code === 'too_many') return copy.add.tooMany;
+  if (code === 'merged') return signInCopy.notes.merged;
   if (code === 'answered' || code === 'expired') return copy.requests.over;
   if (code === 'canceled' || code === 'not_available') return copy.requests.gone;
   return assistantErrorText(error, copy.off);

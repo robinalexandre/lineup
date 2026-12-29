@@ -8020,7 +8020,7 @@ them (as the notes of §14.8), and its switch is on (§2.5, `CONNECTED_TOOLS_SAV
 | Route | Answer |
 |---|---|
 | `GET /mcp/notes` | `{"notes": [{"id": "mn_…", "token_id", "tool", "name", "title", "at"}]}`, the latest 50, those of a tool since disconnected too |
-| `DELETE /mcp/notes/{id}` | `204`: the note leaves the knowledge base. `502 unavailable` when the notes can't be reached |
+| `DELETE /mcp/notes/{id}` | `204`: the note leaves the knowledge base. `409 merged`, and nothing is deleted, when it was brought together with others (§14.9): it now holds more than the tool wrote. `502 unavailable` when the notes can't be reached |
 
 ### 39.5 Notes a tool reads
 
@@ -8031,7 +8031,8 @@ once, whatever a token's scopes.
 
 - `search_notes` answers `{"notes": [{"name", "title", "type", "topics", "created", "written_by",
   "snippet"}]}`, 5 unless `limit` says otherwise. `read_note` answers `{"note": {…, "text"},
-  "cut"}`. `written_by` is `the user`, `curator`, `saved by the assistant`, `connected tool:
+  "cut"}`. Keys and tokens are masked, and a note that holds one has an empty `snippet`.
+  `written_by` is `the user`, `curator`, `saved by the assistant`, `connected tool:
   <name>` or `an assistant`.
 - Never given: a Pro note, one that names confidential work or a topic of `DREAMS_LEAVE_OUT`, one
   a third party wrote (`trust: third-party`), the notes of the assistant's memory. Each is judged

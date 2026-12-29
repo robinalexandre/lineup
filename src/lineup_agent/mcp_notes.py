@@ -14,7 +14,7 @@ import hashlib
 import json
 import logging
 import re
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Collection, Mapping
 from datetime import timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -44,6 +44,10 @@ class NotesUnreachable(Exception):
     """The notes could not be changed now."""
 
 
+class NoteMerged(Exception):
+    """What the tool wrote now stands in a note with others' words (note_merges.py)."""
+
+
 TOPIC_LIMIT = 40
 MAX_TOPICS = 5
 
@@ -55,7 +59,7 @@ def _line(value: Any, limit: int) -> str:
 
 class ToolNotes:
     """Where they go: ``notes`` and ``folder`` are the curator's, ``allowed`` its check that
-    nobody else can read them there."""
+    nobody else can read them there, ``merged`` whether a note was brought together with others."""
 
     def __init__(
         self,
@@ -64,12 +68,14 @@ class ToolNotes:
         folder: str,
         allowed: Callable[[], Awaitable[bool]],
         timezone: str,
+        merged: Callable[[str, Collection[str]], bool] = lambda path, files: False,
     ) -> None:
         self.store = store
         self.notes = notes
         self.folder = folder.strip("/")
         self.allowed = allowed
         self.zone = ZoneInfo(timezone)
+        self.merged = merged
         self._one = asyncio.Lock()
 
     async def save(self, token: Token, args: Mapping[str, Any]) -> dict[str, Any]:
@@ -138,7 +144,10 @@ class ToolNotes:
             return False
         path = note["path"]
         try:
-            if path in await self.notes.files(self.folder):
+            files = await self.notes.files(self.folder)
+            if self.merged(path, files):
+                raise NoteMerged
+            if path in files:
                 await self.notes.commit({path: None}, f"delete the tool's note {path}")
         except ToolError as exc:
             log.warning("MCP note %s not deleted: %s", note_id, type(exc).__name__)

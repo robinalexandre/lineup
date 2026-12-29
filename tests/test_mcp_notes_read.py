@@ -74,11 +74,24 @@ def test_a_tool_finds_a_note_and_opens_it(client, app_token, kb):  # noqa: F811
         ("ours", "saved by the assistant"),
         ("said", "the user"),
     ]
-    assert "text" not in found[0] and found[0]["snippet"] == "The [boiler]"
+    assert "text" not in found[1] and found[1]["snippet"] == "The [boiler]"
     assert len(read(client, secret, "search_notes", query="boiler", limit=1)["notes"]) == 1
     told = read(client, secret, "read_note", name="boiler")
     assert told["note"]["text"].startswith("Serviced each May.") and SECRET not in str(told)
     assert told["cut"] is False
+
+
+def test_a_key_cut_by_the_marks_of_the_words_found_is_not_shown(client, app_token, kb):  # noqa: F811
+    key = "ghp_" + "a1B2" * 9
+    kb.add("boiler", body=f"The panel's token: {key}")
+
+    async def search(params) -> list[dict]:
+        return [{"name": "boiler", "snippet": f"The panel's token: [ghp]_{key[4:]}"}]
+
+    kb.search = search
+    _, secret = made(client, app_token, ["notes_read"])
+    (found,) = read(client, secret, "search_notes", query="ghp")["notes"]
+    assert found["name"] == "boiler" and found["snippet"] == ""
 
 
 def test_a_long_note_is_given_whole_up_to_its_limit(client, app_token, kb):  # noqa: F811

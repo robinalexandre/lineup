@@ -16,7 +16,7 @@ from lineup_agent.chat_notes import ChatNotes, conversation
 from lineup_agent.config import get_settings
 from lineup_agent.conversations import Conversation
 from lineup_agent.journal import Journal
-from lineup_agent.note_merges import Changed, NoteMerges
+from lineup_agent.note_merges import Changed, NoteMerges, merged_in
 from lineup_agent.tools.base import ToolContext, ToolError, ToolRegistry
 from lineup_agent.tools.save_note import AssistantNotes, build_save_note_tools, note_text
 
@@ -395,6 +395,41 @@ def test_nothing_changes_when_the_notes_cannot_be_written(tmp_path):
     with pytest.raises(ToolError):
         asyncio.run(tidy.check_once(NOW))
     assert tidy.listed() == [] and "knowledge/second.md" in notes.held
+
+
+def test_what_was_brought_together_is_known_as_such(tmp_path):
+    first, second = "knowledge/first.md", "knowledge/second.md"
+    notes = pair_of_notes()
+    tidy, _ = merges(tmp_path, notes, GROUP, MERGED)
+    merged = merged_in(tmp_path / "merges.json")
+    assert not merged(first, notes.held)
+    asyncio.run(tidy.check_once(NOW))
+    assert merged(first, notes.held) and merged(second, notes.held)
+    assert not merged("knowledge/other.md", notes.held)
+    # A new note took the file of the one merged away; the merged note was deleted by hand.
+    assert not merged(second, [first, second]) and not merged(second, [])
+    # Too old to be undone, it still holds both.
+    asyncio.run(tidy.check_once(NOW + timedelta(days=31)))
+    assert tidy.listed() == [] and merged(first, notes.held) and merged(second, notes.held)
+
+
+def test_notes_put_apart_are_no_longer_merged(tmp_path):
+    notes = pair_of_notes()
+    tidy, _ = merges(tmp_path, notes, GROUP, MERGED)
+    asyncio.run(tidy.check_once(NOW))
+    asyncio.run(tidy.undo(tidy.listed()[0]["id"]))
+    merged = merged_in(tmp_path / "merges.json")
+    assert not merged("knowledge/first.md", notes.held)
+    assert not merged("knowledge/second.md", notes.held)
+
+
+def test_a_note_merged_twice_is_followed(tmp_path):
+    a, b, c = ("knowledge/a.md", "knowledge/b.md", "knowledge/c.md")
+    book = tmp_path / "merges.json"
+    past = {"mg_1": {"at": "2026-11-01", "into": b, "before": [a, b]}}
+    live = {"mg_2": {"at": "2026-12-20", "into": c, "before": {b: "x", c: "y"}}}
+    book.write_text(json.dumps({"past": past, "merges": live}), encoding="utf-8")
+    assert all(merged_in(book)(path, [c]) for path in (a, b, c))
 
 
 # --- The app and the switches --------------------------------------------------------------

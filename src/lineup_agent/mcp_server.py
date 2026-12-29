@@ -777,7 +777,8 @@ class Readers:
 
     async def notes(self, query: str, limit: int) -> dict[str, Any]:
         """The notes that answer ``query``. Each is judged on all it says, not on the few words
-        found: a snippet may not show why the note stays here."""
+        found: a snippet may not show why the note stays here. One that holds a key comes without
+        its snippet, whose marks around the words found would hide the key from the masking."""
         found: list[dict[str, Any]] = []
         try:
             hits = await self.app.state.hub_kb.search([("q", query), ("n", str(LISTED))])
@@ -788,7 +789,8 @@ class Readers:
                 if (note := await self._note(name)) is None:
                     continue
                 shown = {key: note[key] for key in _NOTE_KEYS}
-                found.append({**shown, "snippet": str(hit.get("snippet") or "")})
+                clean = redact(note["text"]) == note["text"]
+                found.append({**shown, "snippet": str(hit.get("snippet") or "") if clean else ""})
                 if len(found) == limit:
                     break
         except KbUnavailable:

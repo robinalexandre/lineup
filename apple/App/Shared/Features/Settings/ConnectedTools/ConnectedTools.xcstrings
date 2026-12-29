@@ -2814,6 +2814,15 @@
         }
       }
     },
+    "connectedTools.notes.merged" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "This note was brought together with others: put them apart first in Knowledge. Nothing was deleted." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Esta nota se ha reunido con otras: sepáralas antes en Conocimiento. No se ha eliminado nada." } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Cette note a été regroupée avec d’autres : sépare-les d’abord dans Savoir. Rien n’a été supprimé." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "这条笔记已与其他笔记合并：请先在“知识库”中把它们拆开。没有删除任何内容。" } }
+      }
+    },
     "connectedTools.notes.deleted" : {
       "extractionState" : "manual",
       "localizations" : {

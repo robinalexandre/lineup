@@ -33,6 +33,7 @@ enum ConnectedToolsCopy {
         case "too_many": string("connectedTools.error.too_many")
         case "answered", "expired": string("connectedTools.error.over")
         case "canceled", "not_available": string("connectedTools.error.gone")
+        case "merged": string("connectedTools.notes.merged")
         default: ErrorCopy.message(for: error.settingsErrorCase())
         }
     }

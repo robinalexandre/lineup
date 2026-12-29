@@ -329,7 +329,7 @@ from lineup_agent.mcp_notes import ToolNotes
 from lineup_agent.meals import MealStore, llm_meal_adviser, llm_meal_estimator
 from lineup_agent.model_roles import Background, RoleClient, plan_for
 from lineup_agent.note_merges import STATE_FILE as NOTE_MERGES_FILE
-from lineup_agent.note_merges import NoteMerges
+from lineup_agent.note_merges import NoteMerges, merged_in
 from lineup_agent.note_merges import router as note_merges_router
 from lineup_agent.notes_folder import FolderNotes, FolderReader
 from lineup_agent.notify import NotifyError, Ntfy
@@ -3115,7 +3115,12 @@ def start_tool_notes(app: FastAPI, http: httpx.AsyncClient) -> None:
         return
     target = private_notes(settings, http, "notes from the connected tools", curated=False)
     if target is not None:
-        app.state.mcp_notes = ToolNotes(app.state.mcp_server.store, *target, settings.timezone)
+        app.state.mcp_notes = ToolNotes(
+            app.state.mcp_server.store,
+            *target,
+            settings.timezone,
+            merged_in(Path(settings.data_dir) / NOTE_MERGES_FILE),
+        )
 
 
 def start_session_notes(app: FastAPI, http: httpx.AsyncClient, background: list) -> None:

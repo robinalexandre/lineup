@@ -608,6 +608,18 @@ def test_the_app_lists_the_notes_and_deletes_them(client, app_token, kept):  # n
     assert get(client, app_token, "/mcp/notes")["notes"] == []
 
 
+def test_a_note_brought_together_with_others_is_not_deleted(client, app_token, kept):  # noqa: F811
+    _, secret = made(client, app_token, ["notes_save"])
+    read(client, secret, "save_note", title="Boiler", text="May")
+    (note,) = get(client, app_token, "/mcp/notes")["notes"]
+    path = f"{BASE}/mcp/notes/{note['id']}"
+    before = dict(kept.held)
+    client.app.state.mcp_notes.merged = lambda path, files: path == "knowledge/boiler.md"
+    answer = client.delete(path, headers=bearer(app_token))
+    assert answer.status_code == 409 and answer.json()["code"] == "merged"
+    assert kept.held == before and len(get(client, app_token, "/mcp/notes")["notes"]) == 1
+
+
 def test_the_assistant_reads_such_a_note_as_the_curators_with_its_writer_named():
     class Kb:
         source = "connected tool: claude.ai"
