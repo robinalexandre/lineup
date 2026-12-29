@@ -58,6 +58,17 @@ final class ChatSnapshots: XCTestCase {
         try snapshotView(phone(model), named: "chat-phone-answered", size: CGSize(width: 393, height: 852))
     }
 
+    func testOtherChatWaiting() throws {
+        let model = loaded()
+        try snapshotView(phone(model, .waiting(thread: "whatsapp")), named: "chat-whatsapp-waiting", size: CGSize(width: 560, height: 460))
+    }
+
+    /// "Parler à <name> avec Siri": the phrases that work, then the steps for the name.
+    func testSheetForSiri() throws {
+        let model = loaded()
+        try snapshotView(SiriGuideSheet().lineupEnvironment(model), named: "chat-siri-guide", size: CGSize(width: 520, height: 620))
+    }
+
     /// A long action: its short line with the exact one folded, then unfolded after a hostile read.
     func testLongActions() throws {
         let exact =
@@ -73,17 +84,6 @@ final class ChatSnapshots: XCTestCase {
             let poll = ProposalPoll(items: items, approve: { _ in }, decline: { _ in }).padding(Spacing.l).lineupEnvironment(loaded())
             try snapshotView(poll, named: "chat-long-actions-\(read.rawValue)", size: CGSize(width: 393, height: 760))
         }
-    }
-
-    func testOtherChatWaiting() throws {
-        let model = loaded()
-        try snapshotView(phone(model, .waiting(thread: "whatsapp")), named: "chat-whatsapp-waiting", size: CGSize(width: 560, height: 460))
-    }
-
-    /// "Parler à <name> avec Siri": the phrases that work, then the steps for the name.
-    func testSheetForSiri() throws {
-        let model = loaded()
-        try snapshotView(SiriGuideSheet().lineupEnvironment(model), named: "chat-siri-guide", size: CGSize(width: 520, height: 620))
     }
 
     func testEmptyThread() throws {
