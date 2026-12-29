@@ -22,7 +22,7 @@ from lineup_agent.tools.drive_trash import LocalTrash
 from lineup_agent.tools.drives import RcloneDrive, build_drive_tools, build_drives
 from lineup_agent.tools.find_my import FindMy, build_find_my_tools
 from lineup_agent.tools.general import build_general_tools
-from lineup_agent.tools.generation import Gemini, OpenAI, build_generation_tools
+from lineup_agent.tools.generation import ChatGPTPlan, Gemini, OpenAI, build_generation_tools
 from lineup_agent.tools.github import GitHub, build_github_tools
 from lineup_agent.tools.goals import build_goal_tools
 from lineup_agent.tools.guides import build_guide_tools
@@ -109,6 +109,7 @@ __all__ = [
     "build_withings_tools",
     "CalDavCalendar",
     "CardDavBirthdays",
+    "ChatGPTPlan",
     "EntityPolicy",
     "Gemini",
     "FindMy",

@@ -118,7 +118,8 @@ public struct SheetField: Codable, Hashable, Sendable, Identifiable {
     /// A list of small forms: the sub-field naming each item, and the sub-fields.
     public var keyField: String?
     public var fields: [SheetField]
-    /// The app's screen a sign-in (`accounts`) or a guide (`banking_setup`) opens.
+    /// The app's screen a sign-in (`accounts`) or a guide (`banking_setup`) opens; the engine of
+    /// the plan a `plan_sign_in` signs in to.
     public var target: String?
     /// A list of connectors whose items the server signs in from the app (hub-api.md §2.10, API
     /// level 7): each item then says `signed_in`.
@@ -212,6 +213,9 @@ public struct SheetField: Codable, Hashable, Sendable, Identifiable {
     public enum Kind: String, LenientEnum {
         case text, url, number, choice, toggle, secret, host, list, objects
         case signIn = "sign_in"
+        /// No value: whether the server is signed in to the plan `target` names, and a sign-in
+        /// with a code made from the sheet.
+        case planSignIn = "plan_sign_in"
         /// No value: a button to the app's screen `target` that sets the sheet step by step.
         case guide
         case unknown
@@ -320,6 +324,14 @@ public struct SheetDraft: Hashable, Sendable {
     }
 
     public var hasChanges: Bool { !change.isEmpty }
+
+    /// A plan signed in to beside the sheet: what the hub says now, what is typed stays.
+    public mutating func refreshPlanSignIns(from fresh: FeatureSheet) {
+        for index in sheet.fields.indices where sheet.fields[index].kind == .planSignIn {
+            guard let now = fresh.fields.first(where: { $0.key == sheet.fields[index].key }) else { continue }
+            sheet.fields[index].set = now.set
+        }
+    }
 
     /// A kept secret is bound to its address on the server (feature_settings.py): a new
     /// address needs the key typed again, or the server answers `422` on the secret's field.
@@ -447,14 +459,20 @@ public struct SheetDraft: Hashable, Sendable {
             case .list, .objects:
                 if field.required, case .array(let items)? = value(field), items.isEmpty { found[field.key] = .required }
                 if field.required && value(field) == nil { found[field.key] = .required }
-            case .toggle, .signIn, .guide, .unknown:
+            case .toggle, .signIn, .planSignIn, .guide, .unknown:
                 break
             }
         }
         for key in secretsToRetype { found[key] = .retype }
         if !sheet.oneOf.isEmpty {
             let fields = sheet.fields.filter { sheet.oneOf.contains($0.key) }
-            let any = fields.contains { $0.kind == .secret ? isSet($0) : !Self.isBlank(value($0)) }
+            let any = fields.contains { field in
+                switch field.kind {
+                case .secret: isSet(field)
+                case .toggle: value(field) == .bool(true)
+                default: !Self.isBlank(value(field))
+                }
+            }
             if !any, let first = sheet.oneOf.first, found[first] == nil { found[first] = .oneOf }
         }
         return found

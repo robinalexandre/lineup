@@ -44,7 +44,8 @@ from pydantic import BaseModel, SecretStr, ValidationError
 
 from lineup_agent import dev_providers
 from lineup_agent.activities import CATALOG
-from lineup_agent.config import Settings
+from lineup_agent.config import CHATGPT_ENGINE, Settings
+from lineup_agent.engines import SIGN_IN_PLANS
 
 log = logging.getLogger(__name__)
 
@@ -62,6 +63,7 @@ KINDS = (
     "objects",
     "sign_in",
     "guide",
+    "plan_sign_in",
 )
 TEXT_LIMIT = 500
 SECRET_LIMIT = 4096
@@ -91,7 +93,9 @@ class Field:
       forms (``fields``), each named by ``key_field``; ``sign_in`` no value, a button to the
       app's screen ``target`` (``accounts``) where that sign-in is made; ``guide`` no value
       either, a button to the app's screen ``target`` (``banking_setup``) that sets the
-      sheet's values step by step.
+      sheet's values step by step; ``plan_sign_in`` no value: whether the server is signed in
+      to the plan ``target`` (``chatgpt-subscription``, a key of engines.SIGN_IN_PLANS), and a
+      button that signs it in with a device code, from the sheet itself.
     - ``lan``: an address on the home network (Home Assistant, a Hue bridge): private
       addresses are allowed, and only those or public ones. Every other address the server
       will call must be public.
@@ -137,7 +141,7 @@ class Field:
 
     @property
     def stored(self) -> bool:
-        return self.kind not in ("sign_in", "guide")
+        return self.kind not in ("sign_in", "guide", "plan_sign_in")
 
 
 Values = dict[str, Any]
@@ -719,8 +723,19 @@ async def _test_hosting(values: Values, network: Network) -> TestResult:
     return await _get(network, name, url, headers={"Authorization": f"Bearer {token}"})
 
 
+_ON_PLAN = _l(
+    "Nothing to test for the ChatGPT plan: its sign-in is asked for at the first picture.",
+    "Rien à tester pour l'abonnement ChatGPT : la connexion est demandée à la première image.",
+    "Nada que probar para el plan de ChatGPT: la conexión se pide con la primera imagen.",
+    "ChatGPT 订阅无需测试：生成第一张图片时会要求登录。",
+)
+
+
 async def _test_pictures(values: Values, network: Network) -> TestResult:
-    result = TestResult(False, _ERRORS["one_of"])
+    # The ChatGPT plan has nothing to test from here: its sign-in is asked for with a code
+    # at the first picture.
+    on_plan = values.get("generation_chatgpt_enabled") is True
+    result = TestResult(on_plan, _ON_PLAN if on_plan else _ERRORS["one_of"])
     if key := _plain(values.get("generation_gemini_api_key")):
         result = await _get(
             network,
@@ -1407,25 +1422,67 @@ CONFIGS: dict[str, Config] = {
                 _l("OpenAI key", "Clé OpenAI", "Clave de OpenAI", "OpenAI 密钥"),
             ),
             Field(
+                "GENERATION_CHATGPT_ENABLED",
+                "toggle",
+                _l(
+                    "My ChatGPT plan, no key (pictures only)",
+                    "Mon abonnement ChatGPT, sans clé (images seulement)",
+                    "Mi plan de ChatGPT, sin clave (solo imágenes)",
+                    "我的 ChatGPT 订阅，无需密钥（仅图片）",
+                ),
+            ),
+            Field(
+                "GENERATION_CHATGPT_SIGN_IN",
+                "plan_sign_in",
+                _l(
+                    "ChatGPT sign-in",
+                    "Connexion ChatGPT",
+                    "Conexión con ChatGPT",
+                    "ChatGPT 登录",
+                ),
+                _l(
+                    "The server signs in to ChatGPT once, with a code you type on OpenAI's "
+                    "page. Pictures count in the plan's usage limits (not on a Free plan); "
+                    "a key set here is only used when you ask for it.",
+                    "Le serveur se connecte à ChatGPT une fois, avec un code que tu saisis "
+                    "sur la page d'OpenAI. Les images comptent dans les limites d'usage de "
+                    "l'abonnement (pas avec Free) ; une clé réglée ici ne sert que si tu le "
+                    "demandes.",
+                    "El servidor se conecta a ChatGPT una vez, con un código que escribes en "
+                    "la página de OpenAI. Las imágenes cuentan en los límites de uso del plan "
+                    "(no con Free); una clave puesta aquí solo se usa si lo pides.",
+                    "服务器使用你在 OpenAI 页面输入的代码登录 ChatGPT，只需一次。图片计入订阅的"
+                    "使用额度（Free 订阅不支持）；这里设置的密钥只在你要求时使用。",
+                ),
+                target=CHATGPT_ENGINE,
+            ),
+            Field(
                 "GENERATION_DEFAULT_PROVIDER",
                 "choice",
                 _l("Used first", "Utilisé en premier", "Se usa primero", "优先使用"),
-                choices=("", "gemini", "openai"),
+                choices=("", "gemini", "openai", "chatgpt"),
                 choice_labels={
                     "": _l("Either", "Peu importe", "Cualquiera", "任意"),
                     "gemini": _l("Google", "Google", "Google", "Google"),
                     "openai": _l("OpenAI", "OpenAI", "OpenAI", "OpenAI"),
+                    "chatgpt": _l(
+                        "ChatGPT plan", "Abonnement ChatGPT", "Plan de ChatGPT", "ChatGPT 订阅"
+                    ),
                 },
             ),
         ),
         _l(
-            "A Google AI Studio or an OpenAI API key.",
-            "Une clé d'API Google AI Studio ou OpenAI.",
-            "Una clave de API de Google AI Studio o de OpenAI.",
-            "一个 Google AI Studio 或 OpenAI 的 API 密钥。",
+            "A Google AI Studio or an OpenAI API key, or a ChatGPT plan.",
+            "Une clé d'API Google AI Studio ou OpenAI, ou un abonnement ChatGPT.",
+            "Una clave de API de Google AI Studio o de OpenAI, o un plan de ChatGPT.",
+            "一个 Google AI Studio 或 OpenAI 的 API 密钥，或 ChatGPT 订阅。",
         ),
         test=_test_pictures,
-        one_of=("GENERATION_GEMINI_API_KEY", "GENERATION_OPENAI_API_KEY"),
+        one_of=(
+            "GENERATION_GEMINI_API_KEY",
+            "GENERATION_OPENAI_API_KEY",
+            "GENERATION_CHATGPT_ENABLED",
+        ),
         applies="live",
     ),
     "home_devices": Config(
@@ -2083,7 +2140,7 @@ def configured(
             if requires is not None and not requires(settings):
                 return False
             continue
-        if f.kind == "guide":
+        if f.kind in ("guide", "plan_sign_in"):
             continue
         if f.required and not is_set(getattr(settings, f.attr)):
             return False
@@ -2168,6 +2225,9 @@ def describe(
             item["set"] = requires(settings) if requires is not None else False
         elif f.kind == "guide":
             item["target"] = f.target
+        elif f.kind == "plan_sign_in":
+            item["target"] = f.target
+            item["set"] = SIGN_IN_PLANS[f.target or ""].signed_in(settings)
         else:
             item["value"] = _public(value, f)
         if f.placeholder:

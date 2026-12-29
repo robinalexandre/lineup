@@ -7,6 +7,7 @@ import { queryOptions } from '@tanstack/react-query';
 import type { Feature } from './about';
 import { language } from '../shared/i18n';
 import type { HubClient } from './client';
+import { readSignIn, type SignIn } from './models';
 
 /** The hub's name of a feature where the web app's differs (`/about` lists both). */
 export function hubFeatureName(feature: Feature): string {
@@ -160,7 +161,19 @@ export interface FeatureList {
   restart?: { available: boolean; needed: boolean };
 }
 
-export type SettingKind = 'text' | 'url' | 'number' | 'choice' | 'toggle' | 'secret' | 'host' | 'list' | 'objects' | 'sign_in' | 'guide';
+export type SettingKind =
+  | 'text'
+  | 'url'
+  | 'number'
+  | 'choice'
+  | 'toggle'
+  | 'secret'
+  | 'host'
+  | 'list'
+  | 'objects'
+  | 'sign_in'
+  | 'guide'
+  | 'plan_sign_in';
 
 export interface SettingChoice {
   value: string;
@@ -187,7 +200,7 @@ export interface SettingField {
   /** Where its value comes from: set in the app, in the server's settings, or not set. */
   from: 'app' | 'server' | null;
   value?: unknown;
-  /** A secret or a sign-in: whether it is there. */
+  /** A secret or a sign-in: whether it is there. A `plan_sign_in`: whether the server is signed in to the plan. */
   set?: boolean;
   placeholder?: string;
   choices?: SettingChoice[];
@@ -197,7 +210,7 @@ export interface SettingField {
   item?: 'text' | 'number' | 'choice';
   fields?: SettingSubField[];
   key_field?: string;
-  /** The app's screen a `sign_in` (`accounts`) or a `guide` (`banking_setup`) opens. */
+  /** The app's screen a `sign_in` (`accounts`) or a `guide` (`banking_setup`) opens; the plan of a `plan_sign_in` (`chatgpt-subscription`). */
   target?: string;
   /** `objects` (API level 7): its items may be signed in from the app (§2.10, the connectors). */
   sign_in?: boolean;
@@ -291,4 +304,17 @@ export async function switchFeature(client: HubClient, name: string, on: boolean
     body: { on },
   });
   return answer.feature;
+}
+
+/** The sheets whose `plan_sign_in` field this app can sign in from, and the route that does it. */
+const PLAN_SIGN_INS: Record<string, string> = { pictures: '/features/pictures/sign-in' };
+
+export function signsInPlan(sheet: string): boolean {
+  return sheet in PLAN_SIGN_INS;
+}
+
+/** The server's ChatGPT sign-in for the pictures made on the plan (§2.8): a device code, as a model's. */
+export async function signInPlan(client: HubClient, sheet: string): Promise<SignIn> {
+  const answer = await client.request<{ sign_in?: unknown }>(PLAN_SIGN_INS[sheet] ?? '', { method: 'POST', body: {} });
+  return readSignIn(answer?.sign_in);
 }

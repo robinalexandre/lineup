@@ -374,7 +374,11 @@ GROUPS: tuple[Group, ...] = (
                     "为你生成的图片和短片",
                 ),
                 hub=("pictures",),
-                connect=("GENERATION_GEMINI_API_KEY", "GENERATION_OPENAI_API_KEY"),
+                connect=(
+                    "GENERATION_GEMINI_API_KEY",
+                    "GENERATION_OPENAI_API_KEY",
+                    "GENERATION_CHATGPT_ENABLED",
+                ),
                 wizard="documents",
                 doc="documents.md",
             ),

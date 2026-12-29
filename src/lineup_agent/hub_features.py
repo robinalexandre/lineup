@@ -1871,7 +1871,7 @@ FEATURES: tuple[Feature, ...] = (
     ),
     Feature(
         "pictures",
-        "GENERATION_GEMINI_API_KEY or GENERATION_OPENAI_API_KEY",
+        "GENERATION_GEMINI_API_KEY, GENERATION_OPENAI_API_KEY or GENERATION_CHATGPT_ENABLED",
         {
             "en": "Pictures and clips made for you",
             "fr": "Images et clips créés pour toi",
@@ -1879,12 +1879,14 @@ FEATURES: tuple[Feature, ...] = (
             "zh": "为你生成的图片和短片",
         },
         _wizard(
-            "Needs a Google or OpenAI key (GENERATION_GEMINI_API_KEY, GENERATION_OPENAI_API_KEY)",
+            "Needs a Google or OpenAI key (GENERATION_GEMINI_API_KEY, "
+            "GENERATION_OPENAI_API_KEY) or a ChatGPT plan (GENERATION_CHATGPT_ENABLED)",
             "Il faut une clé Google ou OpenAI (GENERATION_GEMINI_API_KEY, "
-            "GENERATION_OPENAI_API_KEY)",
+            "GENERATION_OPENAI_API_KEY) ou un abonnement ChatGPT (GENERATION_CHATGPT_ENABLED)",
             "Necesita una clave de Google u OpenAI (GENERATION_GEMINI_API_KEY, "
-            "GENERATION_OPENAI_API_KEY)",
-            "需要 Google 或 OpenAI 密钥（GENERATION_GEMINI_API_KEY、GENERATION_OPENAI_API_KEY）",
+            "GENERATION_OPENAI_API_KEY) o un plan de ChatGPT (GENERATION_CHATGPT_ENABLED)",
+            "需要 Google 或 OpenAI 密钥（GENERATION_GEMINI_API_KEY、GENERATION_OPENAI_API_KEY）"
+            "或 ChatGPT 订阅（GENERATION_CHATGPT_ENABLED）",
         ),
         _about(
             "Pictures and short videos drawn by an AI from what you describe.",
@@ -1892,11 +1894,16 @@ FEATURES: tuple[Feature, ...] = (
             "Imágenes y vídeos cortos que una IA crea a partir de lo que describes.",
             "根据你的描述，由 AI 生成图片和短视频。",
         ),
-        runs=lambda s: bool(s.generation_gemini_api_key or s.generation_openai_api_key),
+        runs=lambda s: bool(
+            s.generation_gemini_api_key
+            or s.generation_openai_api_key
+            or s.generation_chatgpt_enabled
+        ),
         off={
             "generation_gemini_api_key": None,
             "generation_openai_api_key": None,
             "generation_openai_base_url": None,
+            "generation_chatgpt_enabled": False,
         },
     ),
     Feature(

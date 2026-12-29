@@ -1,6 +1,6 @@
 ---
 source: docs/documents.md
-source-sha256: 1c78557dedd90abbf83d64c39b49b7adad6486c0bac13cb70c87084b42be1dc5
+source-sha256: 5cd19f51d7497387bbc9818742d7c2f44d264b31a2732758ba5ed9097dafdb0b
 ---
 
 # Documents, PDF et images
@@ -8,10 +8,10 @@ source-sha256: 1c78557dedd90abbf83d64c39b49b7adad6486c0bac13cb70c87084b42be1dc5
 | | |
 |---|---|
 | **Ce que ça fait** | Fabrique des fichiers et vous les remet : une lettre en PDF, un formulaire rempli, des pages extraites d'un PDF, plusieurs documents dans un zip, un schéma, une animation ; avec une clé à vous, des images et des clips faits par un modèle d'images, et des calculs dans un bac à sable. |
-| **Ce qu'il vous faut** | Rien avec Docker (l'extra `documents` et Pango sont dans l'image). Sans Docker, Pango pour les PDF écrits en HTML. Une clé Google ou OpenAI pour les images générées ; l'API d'Anthropic pour le bac à sable de code. |
+| **Ce qu'il vous faut** | Rien avec Docker (l'extra `documents` et Pango sont dans l'image). Sans Docker, Pango pour les PDF écrits en HTML. Une clé Google ou OpenAI, ou un abonnement ChatGPT, pour les images générées ; l'API d'Anthropic pour le bac à sable de code. |
 | **Réglages** | `DOCUMENTS_ENABLED`, `PAPER_SIZE`, `PDF_FONT_DIR`, `GENERATION_*`, `CODE_EXECUTION_ENABLED` ; la rubrique `documents` de l'assistant d'installation. Tous les réglages : [settings.md](../settings.md#files-and-documents). |
 | **Vérifier que ça marche** | `create_pdf` figure parmi les outils du journal de démarrage ; demandez « écris-moi une lettre de test d'une ligne en PDF » et téléchargez-la depuis les `files` de la réponse. |
-| **Vérifié** | Les PDF écrits en HTML (WeasyPrint) servent chaque jour dans un déploiement privé de ce code ; dans ce dépôt, les tests mettent en page de vrais PDF quand Pango est là. Pas encore essayé sur le vrai service, y compris un serveur d'images compatible OpenAI (`GENERATION_OPENAI_BASE_URL`) : seulement les tests, contre des services simulés. Un dossier de stockage a été mis dans un zip puis réenregistré à travers un vrai rclone sur un dossier local, pas encore depuis un espace en ligne ; aucun zip n'a encore été ouvert sur un Mac ou sous Windows. |
+| **Vérifié** | Les PDF écrits en HTML (WeasyPrint) servent chaque jour dans un déploiement privé de ce code ; dans ce dépôt, les tests mettent en page de vrais PDF quand Pango est là. Pas encore essayé sur le vrai service, y compris un serveur d'images compatible OpenAI (`GENERATION_OPENAI_BASE_URL`) et les images faites avec un abonnement ChatGPT (`GENERATION_CHATGPT_ENABLED`) : seulement les tests, contre des services simulés. Un dossier de stockage a été mis dans un zip puis réenregistré à travers un vrai rclone sur un dossier local, pas encore depuis un espace en ligne ; aucun zip n'a encore été ouvert sur un Mac ou sous Windows. |
 
 L'assistant peut fabriquer des fichiers et vous les remettre : une lettre en PDF, un
 formulaire rempli, quelques pages tirées d'un long PDF, un schéma, une courte animation.
@@ -27,7 +27,7 @@ faire des calculs dans un bac à sable.
 | Formulaires PDF | `read_pdf_layout`, `fill_pdf` | idem | non |
 | Dessins et animations | `draw_image`, `make_animation` | idem | non |
 | Photos d'exercices | `find_exercise_photos`, `save_exercise_photos` | `EXERCISE_PHOTOS_ENABLED=true` | un téléchargement depuis GitHub |
-| Images et clips générés | `generate_image`, `generate_video` | une clé `GENERATION_*` | la consigne et les images que vous désignez, vers Google ou OpenAI |
+| Images et clips générés | `generate_image`, `generate_video` | une clé `GENERATION_*`, ou un abonnement ChatGPT | la consigne et les images que vous désignez, vers Google ou OpenAI |
 | Calculs et graphiques | `run_code` | `CODE_EXECUTION_ENABLED=true`, Anthropic seulement | la tâche et les fichiers que vous désignez, vers Anthropic |
 
 Un fichier fabriqué par l'assistant revient dans la liste `files` de la réponse de
@@ -162,6 +162,7 @@ vrai clip vidéo, l'assistant fait appel à un modèle d'images, sur un compte �
 | Google (une clé depuis [AI Studio](https://aistudio.google.com/apikey)) | `GENERATION_GEMINI_API_KEY` | le modèle d'images de Gemini | Veo |
 | OpenAI (une clé depuis [platform.openai.com](https://platform.openai.com/api-keys)) | `GENERATION_OPENAI_API_KEY` | gpt-image | Sora |
 | Un serveur qui parle l'API d'images d'OpenAI, le vôtre ou hébergé | `GENERATION_OPENAI_BASE_URL` (une clé seulement s'il en demande une) | son modèle | mettez `GENERATION_OPENAI_VIDEO_MODEL=off` |
+| Votre abonnement ChatGPT, sans clé (Plus, Pro, Business, Edu ou Enterprise ; pas Free) | `GENERATION_CHATGPT_ENABLED=true` | la génération d'images de Codex (gpt-image) | aucun |
 
 Un seul suffit. Avec les deux, le modèle peut choisir ; sinon,
 `GENERATION_DEFAULT_PROVIDER` dit lequel. Les noms de modèles sont des réglages
@@ -170,6 +171,21 @@ modèle réglé sur `off` retire ce type de contenu pour ce fournisseur. Ces cl�
 distinctes de `LLM_API_KEY`, même quand le fournisseur est le même, pour que rien ne soit
 facturé sans que vous le demandiez. Chacune est facturée à l'image ou à la seconde de
 vidéo sur le compte de ce fournisseur : consultez ses tarifs.
+
+Avec un abonnement ChatGPT, rien n'est facturé à l'image : Codex, l'agent d'OpenAI, la
+fabrique avec la génération d'images comprise dans l'abonnement, et chaque image compte
+dans les limites d'usage de l'abonnement (d'après OpenAI, trois à cinq fois un tour sans
+image). Cela marche quel que soit le modèle qui répond dans le chat, Claude compris, et
+c'est lui qui sert en premier quand il est activé. Dans les apps, c'est un interrupteur de
+la fiche de cette fonction (Réglages › Fonctionnalités, sur iPhone, iPad, Mac et le web), à
+côté des clés et sans clé à saisir : la fiche dit si le serveur est connecté à ChatGPT et
+le connecte avec un code quand il ne l'est pas. Sans les apps, la première image demandée
+vous donne l'adresse et le code, une fois. Quand l'abonnement a atteint sa limite ou n'est
+pas connecté, l'assistant vous le dit et ne fabrique rien : une
+clé réglée à côté ne sert que si vous le demandez, dans un message à vous. Pour retoucher
+un portrait, envoyez-le et demandez un petit changement à la fois : chaque étape part de la
+dernière version. [chatgpt-subscription.md](chatgpt-subscription.md#les-images-avec-labonnement)
+dit ce que Codex a le droit de faire dans ce passage, et ce qui a été vérifié.
 
 Ce qui sort : la consigne, et les images que vous désignez comme référence. La consigne
 est vérifiée comme une requête de recherche web (elle ne peut pas reprendre un numéro,

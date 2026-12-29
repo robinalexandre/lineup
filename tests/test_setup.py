@@ -370,6 +370,17 @@ def test_file_drives_get_a_sidecar_a_password_and_their_list(tmp_path, monkeypat
     assert not settings.drives_enabled  # compose/drive.yml sets DRIVE_URL
 
 
+def test_pictures_on_a_chatgpt_plan_ask_for_no_key(tmp_path):
+    answers = essentials(docker=False, model=("lmstudio", "m"), features="documents,web,memory")
+    answers += ["", "chatgpt"]  # the usual paper, pictures on the ChatGPT plan
+    answers += ["searxng", "http://10.0.0.6:8080", "", ""]
+    answers += ["github", "notes", "someone/config"]
+    env, output = run_with(tmp_path, answers, ["", "gh-write-secret"])
+    assert env["GENERATION_CHATGPT_ENABLED"] == "true"
+    assert not {"GENERATION_OPENAI_API_KEY", "GENERATION_GEMINI_API_KEY"} & set(env)
+    assert "gives you the code to sign in to ChatGPT" in output
+
+
 def test_without_docker_no_compose_question_and_the_extras_to_install(tmp_path):
     answers = essentials(docker=False, model=("lmstudio", "m"), features="documents,web,memory")
     answers += ["", ""]  # the usual paper, no generated pictures

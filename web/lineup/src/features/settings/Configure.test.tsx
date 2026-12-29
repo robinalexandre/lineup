@@ -160,3 +160,98 @@ describe('a feature turned on and set up from the app', () => {
     expect(within(kb).queryByRole('button', { name: /Configurer/ })).toBeNull();
   });
 });
+
+describe('pictures made on a ChatGPT plan, set from the sheet', () => {
+  const pictures = {
+    ...byName('home_assistant'),
+    name: 'pictures',
+    label: 'Images',
+    setting: 'GENERATION_GEMINI_API_KEY, GENERATION_OPENAI_API_KEY or GENERATION_CHATGPT_ENABLED',
+    on: false,
+    served: false,
+    restart_needed: false,
+    configure: { what: 'Une clé d’API Google AI Studio ou OpenAI, ou un abonnement ChatGPT.', configured: false, available: true, test: true, applies: 'live' },
+  } as unknown as FeatureState;
+  const withPictures = { ...list, features: [...list.features, pictures] } as FeatureList;
+  const field = (key: string, kind: string, label: string, more: object = {}) => ({ key, kind, label, help: null, required: false, from: null, ...more });
+  const sheetOf = (signedIn: boolean, target = 'chatgpt-subscription') => ({
+    settings: {
+      name: 'pictures',
+      what: 'Une clé d’API Google AI Studio ou OpenAI, ou un abonnement ChatGPT.',
+      configured: false,
+      available: true,
+      test: true,
+      applies: 'live',
+      one_of: ['GENERATION_GEMINI_API_KEY', 'GENERATION_OPENAI_API_KEY', 'GENERATION_CHATGPT_ENABLED'],
+      fields: [
+        field('GENERATION_OPENAI_API_KEY', 'secret', 'Clé OpenAI', { set: false }),
+        field('GENERATION_CHATGPT_ENABLED', 'toggle', 'Mon abonnement ChatGPT, sans clé (images seulement)', { value: false }),
+        field('GENERATION_CHATGPT_SIGN_IN', 'plan_sign_in', 'Connexion ChatGPT', { set: signedIn, target, help: 'Le serveur se connecte à ChatGPT une fois.' }),
+      ],
+    },
+  });
+
+  async function openSheet() {
+    renderApp('/settings/features');
+    await openGroup(/Maison et voiture/);
+    const row = document.querySelector('[data-testid="feature-pictures"]') as HTMLElement;
+    await userEvent.click(within(row).getByRole('button', { name: 'Configurer Images' }));
+    return screen.findByRole('dialog', { name: 'Images' });
+  }
+
+  it('shows whether the server is signed in, signs in with a code, and turns the plan on with no key', async () => {
+    signIn();
+    let signedIn = false;
+    const calls = mockFetch({
+      'GET /hub/v1/about': { body: ABOUT },
+      'GET /hub/v1/features': { body: withPictures },
+      'GET /hub/v1/features/pictures/settings': () => ({ body: sheetOf(signedIn) }),
+      'POST /hub/v1/features/pictures/sign-in': () => {
+        signedIn = true;
+        return { body: { sign_in: { signed_in: false, url: 'https://auth.example.com/device', code: 'ABCD-1234' } } };
+      },
+      'PUT /hub/v1/features/pictures/settings': () => ({
+        body: { settings: sheetOf(true).settings, feature: { ...pictures, on: true, served: true } },
+      }),
+    });
+    const sheet = await openSheet();
+    const state = within(sheet).getByTestId('setting-GENERATION_CHATGPT_SIGN_IN');
+    expect(within(state).getByRole('status')).toHaveTextContent('Le serveur n’est pas connecté à ChatGPT.');
+    // The sign-in is made here: the code to type on OpenAI's page, and only an https page is opened.
+    await userEvent.click(within(state).getByRole('button', { name: 'Se connecter à ChatGPT' }));
+    const code = await screen.findByRole('dialog', { name: 'Connexion à ChatGPT' });
+    expect(await within(code).findByTestId('model-code')).toHaveTextContent('ABCD-1234');
+    expect(within(code).getByRole('link')).toHaveAttribute('href', 'https://auth.example.com/device');
+    expect(within(code).getByText(/ferme cette fenêtre/)).toBeInTheDocument();
+    expect(calls.find((c) => c.method === 'POST')?.path).toBe('/hub/v1/features/pictures/sign-in');
+    // Closed, the sheet reads the state again: signed in, nothing left to do there.
+    await userEvent.click(within(code).getByRole('button', { name: 'Fermer' }));
+    await waitFor(() => expect(within(state).getByRole('status')).toHaveTextContent('Le serveur est connecté à ChatGPT.'));
+    expect(within(state).queryByRole('button', { name: 'Se connecter à ChatGPT' })).toBeNull();
+    // The plan is a switch beside the keys: on with no key typed.
+    await userEvent.click(within(sheet).getByRole('switch', { name: /Mon abonnement ChatGPT/ }));
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Enregistrer' }));
+    await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true));
+    expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ values: { GENERATION_CHATGPT_ENABLED: true }, remove: [] });
+  });
+
+  it('says Codex is still being installed, and leaves a plan it does not know to the server', async () => {
+    signIn();
+    let target = 'chatgpt-subscription';
+    mockFetch({
+      'GET /hub/v1/about': { body: ABOUT },
+      'GET /hub/v1/features': { body: withPictures },
+      'GET /hub/v1/features/pictures/settings': () => ({ body: sheetOf(false, target) }),
+      'POST /hub/v1/features/pictures/sign-in': { status: 409, body: { detail: 'Codex is being installed', code: 'installing' } },
+    });
+    const sheet = await openSheet();
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Se connecter à ChatGPT' }));
+    const code = await screen.findByRole('dialog', { name: 'Connexion à ChatGPT' });
+    expect(await within(code).findByRole('status')).toBeInTheDocument();
+    expect(within(code).queryByTestId('model-code')).toBeNull();
+    target = 'another-plan';
+    await userEvent.click(within(code).getByRole('button', { name: 'Fermer' }));
+    expect(await within(sheet).findByText('Ce réglage se change sur le serveur.')).toBeInTheDocument();
+    expect(within(sheet).queryByRole('button', { name: /Se connecter/ })).toBeNull();
+  });
+});

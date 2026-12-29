@@ -6,7 +6,7 @@
 | **What you need** | `LLM_PROVIDER=openai`, a ChatGPT plan that includes Codex, device code sign-in allowed in your ChatGPT security settings. The agent downloads Codex itself at its first start (some 300 MB of disk). An API key as well is optional. |
 | **Settings** | `ENGINE=chatgpt-subscription`, `SUBSCRIPTION_MODEL`, `SUBSCRIPTION_DISPLAYS`; the wizard's "chatgpt-subscription" model choice, « Abonnement ChatGPT (Codex) » on the setup page. |
 | **Check it works** | The startup log says who answers what, e.g. `engine: ChatGPT subscription (the plan's default) for every display, no API key for the rest`; your first message gets a sign-in address and code in reply. |
-| **Verified** | The first start's install was run for real (Codex downloaded from its GitHub release, checked against its pin, `codex --version` from the data volume, in the image on Linux arm64 and on macOS arm64), and a real Codex was driven by the agent against a stand-in of OpenAI's API: it was offered the agent's tools only, ran one through the agent, and a shell call from the model was refused. The real ChatGPT sign-in was started from the image, up to the code OpenAI gives. Finishing it and answering on a real plan: not run yet, the test suite only, with a stand-in for Codex. Codex's hosted web search and the attached picture: the test suite only. |
+| **Verified** | The first start's install was run for real (Codex downloaded from its GitHub release, checked against its pin, `codex --version` from the data volume, in the image on Linux arm64 and on macOS arm64), and a real Codex was driven by the agent against a stand-in of OpenAI's API: it was offered the agent's tools only, ran one through the agent, and a shell call from the model was refused. The real ChatGPT sign-in was started from the image, up to the code OpenAI gives. Finishing it and answering on a real plan: not run yet, the test suite only, with a stand-in for Codex. Codex's hosted web search and the attached picture: the test suite only. The pictures made on the plan: read in Codex 0.174.0's source and in OpenAI's documentation, then the test suite only, with a stand-in for Codex; never run on a real plan. |
 
 With `ENGINE=chatgpt-subscription`, replies are written by
 [Codex](https://developers.openai.com/codex), running inside the agent, signed in to your own
@@ -146,6 +146,36 @@ a Claude plan and nothing more (the whole comparison, the coder included:
   API key login, the plan is turned off until the agent restarts.
 - Each turn is a fresh Codex app-server with an ephemeral thread that gets the conversation
   as text; nothing is kept between turns.
+
+## Pictures on the plan
+
+`GENERATION_CHATGPT_ENABLED=true` has the plan make the pictures of `generate_image`
+([documents.md](documents.md#generated-pictures-and-clips)), with no API key and whatever
+`ENGINE` and model answer in the chat: Claude can answer and ChatGPT draw. Clips are not
+made this way.
+
+- It is a run of its own, like the web search's: Codex starts with its image generation
+  switched on and everything else off as above, without the agent's tools, and gets only
+  the picture's description (checked like a search query) and the reference pictures you
+  named, attached to its message. Chat turns and search runs keep image generation off.
+- The run may hold Codex's words and its image generation, two tries at most. Anything else
+  (a command, a file, a web or MCP call) stops it and turns the plan off until the agent
+  restarts, and so does a picture made from a file Codex picked by itself. The run ends as
+  soon as the picture is there; the copy Codex keeps in `DATA_DIR/codex` is erased.
+- It uses the server's own ChatGPT sign-in (`DATA_DIR/codex`), the one the chat uses with
+  `ENGINE=chatgpt-subscription`. The feature's sheet in the apps (Settings › Features) has
+  the switch, says whether the server is signed in and starts the sign-in with a code;
+  without one, the first picture asked for also gives you the address and the code, as
+  above. The coder's Codex login is another one, in the coder's
+  container: it is never read or copied.
+- No sign-in, a Free plan, the plan's limit reached: the assistant says so and makes no
+  picture. It never goes to a billed key by itself: in the same request the code refuses
+  it, and a key is used only when you ask in a message of yours.
+- What OpenAI documents: image generation is built into Codex with a ChatGPT sign-in, for
+  Plus, Pro, Business, Edu and Enterprise plans (not Free), and counts in the same usage
+  limits as the rest of Codex, three to five times a turn without a picture on average. In
+  Codex 0.174.0 the tool is offered only with the ChatGPT sign-in, never with an API key,
+  and the picture comes back in the app-server's `imageGeneration` item.
 
 ## When it doesn't answer
 

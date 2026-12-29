@@ -176,6 +176,7 @@ GENERATORS = {
     "none": "no generated pictures",
     "gemini": "Google: Gemini's image model and Veo clips, with an AI Studio key",
     "openai": "OpenAI: gpt-image and Sora clips, with an API key",
+    "chatgpt": "your ChatGPT plan, with no key: pictures only, in the plan's limits",
 }
 # Calendar and contacts servers that take a password made for one app
 # (docs/mail-calendar.md): the CalDAV address, then the CardDAV one.
@@ -806,9 +807,12 @@ def ask_documents(p: Prompter, env: dict[str, str]) -> None:
     usual = "letter" if env.get("HOME_COUNTRY", "").upper() in LETTER_COUNTRIES else "a4"
     env["PAPER_SIZE"] = p.pick("Paper for the PDFs", PAPERS, usual)
     p.say("  A language model writes no photo-like pictures: an image model can, billed")
-    p.say("  per picture on an account of yours.")
+    p.say("  per picture on an account of yours, or made on a ChatGPT plan you already pay.")
     provider = p.pick("Generated pictures", GENERATORS, "none")
-    if provider != "none" and (key := p.secret(f"API key for {provider}")):
+    if provider == "chatgpt":
+        env["GENERATION_CHATGPT_ENABLED"] = "true"
+        p.say("  The first picture asked for gives you the code to sign in to ChatGPT with.")
+    elif provider != "none" and (key := p.secret(f"API key for {provider}")):
         env[f"GENERATION_{provider.upper()}_API_KEY"] = key
     # The sandbox is the API's: not with a Claude subscription alone.
     sandbox = env.get("LLM_PROVIDER", "anthropic") == "anthropic" and (
@@ -1821,6 +1825,7 @@ GROUPS = [
             "PAPER_SIZE",
             "GENERATION_GEMINI_API_KEY",
             "GENERATION_OPENAI_API_KEY",
+            "GENERATION_CHATGPT_ENABLED",
             "CODE_EXECUTION_ENABLED",
         ],
     ),

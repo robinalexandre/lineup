@@ -1,6 +1,6 @@
 ---
 source: README.md
-source-sha256: 07ccaae63db72caf02335c9c66c7e0f580f91bf55f0a41a701d2a647355dbd48
+source-sha256: ecf31e0e45f0e4907d193d8a352e6d1d274017806fe293aef9bbde7995a42e7b
 ---
 
 # Lineup
@@ -455,6 +455,11 @@ encore été essayé avec le vrai service**, repris des pages des fonctions :
   qu'utilisent les modèles) : l'adresse, un code refusé et la date de fin ont tourné avec le vrai
   Claude Code ; un code accepté, seulement face à un faux
   ([models.md](../models.md#when-a-sign-in-ends)).
+- **Les images avec un abonnement ChatGPT** : lu dans le code source de Codex 0.174.0 et dans
+  la documentation d'OpenAI, puis testé seulement avec un remplaçant de Codex ; aucune image
+  n'a encore été faite avec un vrai abonnement, et la connexion depuis la fiche des apps n'a
+  jamais été essayée avec un vrai abonnement
+  ([chatgpt-subscription.md](chatgpt-subscription.md#les-images-avec-labonnement)).
 - **Les réactions dans la discussion de l'app** : testées avec un faux modèle seulement, donc on
   ne sait pas encore à quelle fréquence l'assistant réagit ; l'écran web a été vu dans un
   navigateur avec des données inventées, ceux de l'iPhone et du Mac pas encore.

@@ -14,6 +14,7 @@ import pytest
 
 from lineup_agent import dev_providers, feature_settings, hub_feature_settings, hub_messages
 from lineup_agent.config import Settings, get_settings
+from lineup_agent.engine import EngineNeedsLogin, EngineNotReady
 from lineup_agent.feature_settings import AppSettings, with_app_settings
 from lineup_agent.hub_features import with_choices
 from tests import test_hub_features
@@ -459,6 +460,92 @@ def test_pictures_apply_at_once(app):
     assert "generate_image" not in registry.names()
     assert switch(app, "pictures", True)["served"] is True
     assert "generate_image" in registry.names()
+
+
+def providers_of(registry) -> list[str]:
+    tool = next(d for d in registry.definitions() if d["name"] == "generate_image")
+    return tool["input_schema"]["properties"]["provider"]["enum"]
+
+
+def test_pictures_on_a_chatgpt_plan_are_switched_on_and_off_with_no_key(app, env):
+    registry = app.app.state.agent.tools
+    listed = fields(sheet(app, "pictures"))
+    assert listed["GENERATION_CHATGPT_ENABLED"]["kind"] == "toggle"
+    assert listed["GENERATION_CHATGPT_ENABLED"]["value"] is False
+    state = listed["GENERATION_CHATGPT_SIGN_IN"]
+    assert (state["kind"], state["target"]) == ("plan_sign_in", "chatgpt-subscription")
+    assert state["set"] is False and "value" not in state and state["from"] is None
+
+    answer = put(app, "pictures", {"GENERATION_CHATGPT_ENABLED": True})
+    assert answer.status_code == 200, answer.text
+    feature = answer.json()["feature"]
+    assert feature["on"] and feature["served"] and feature["restart_needed"] is False
+    assert answer.json()["settings"]["configured"] is True
+    assert "generate_image" in registry.names() and "generate_video" not in registry.names()
+    assert providers_of(registry) == ["chatgpt"]
+    # The state shown is the server's own ChatGPT login, never a value the app sends.
+    refused = put(app, "pictures", {"GENERATION_CHATGPT_SIGN_IN": True})
+    assert refused.status_code == 422
+    login = env / "data" / "codex" / "auth.json"
+    login.parent.mkdir(parents=True, exist_ok=True)
+    login.write_text("{}")
+    assert fields(sheet(app, "pictures"))["GENERATION_CHATGPT_SIGN_IN"]["set"] is True
+
+    # Alone, it can't be switched off in the sheet: the feature's own switch stops it.
+    alone = put(app, "pictures", {"GENERATION_CHATGPT_ENABLED": False})
+    assert alone.status_code == 422 and "at least one" in alone.json()["detail"]
+    assert switch(app, "pictures", False)["on"] is False
+    assert "generate_image" not in registry.names()
+    assert switch(app, "pictures", True)["served"] is True
+    # Beside a key, the plan is used first, and switched off the key stays.
+    assert put(app, "pictures", {"GENERATION_OPENAI_API_KEY": "sk-openai-1"}).status_code == 200
+    assert providers_of(registry) == ["chatgpt", "openai"]
+    assert put(app, "pictures", {"GENERATION_CHATGPT_ENABLED": False}).status_code == 200
+    assert providers_of(registry) == ["openai"]
+
+
+class Plan:
+    """The ChatGPT plan's engine as the sign-in route sees it."""
+
+    def __init__(self, login=None, why=None, signed_in=False):
+        self.login, self.why, self.signed_in = login, why, signed_in
+
+    async def settle(self):
+        pass
+
+    def not_ready(self):
+        return self.why
+
+    async def sign_in(self):
+        return self.login
+
+
+def test_the_chatgpt_sign_in_starts_from_the_pictures_sheet(app, monkeypatch):
+    route = f"{BASE}/features/pictures/sign-in"
+    plan = Plan(EngineNeedsLogin("https://auth.example.com/device", "ABCD-1234"))
+    monkeypatch.setattr(hub_feature_settings, "picture_engine", lambda settings: plan)
+    assert app.post(route, headers={"Authorization": ""}).status_code == 401
+    answer = app.post(route)
+    assert answer.status_code == 200, answer.text
+    assert answer.json()["sign_in"] == {
+        "signed_in": False,
+        "url": "https://auth.example.com/device",
+        "code": "ABCD-1234",
+    }
+    plan.signed_in = True
+    assert app.post(route).json()["sign_in"] == {"signed_in": True}
+    # Codex not installed yet, then a sign-in that could not start: said, never a code.
+    plan.signed_in, plan.why = False, EngineNotReady("Codex", failed=False)
+    waiting = app.post(route)
+    assert waiting.status_code == 409 and waiting.json()["code"] == "installing"
+    plan.why, plan.login = None, EngineNeedsLogin(error="no network")
+    failed = app.post(route)
+    assert failed.status_code == 502 and "no network" in failed.json()["detail"]
+
+
+def test_the_sign_in_from_the_sheet_is_the_server_s_own_chatgpt_login(app, env):
+    engine = hub_feature_settings.picture_engine(app.app.state.settings)
+    assert engine._home == (env / "data" / "codex").absolute() and not engine.signed_in
 
 
 def test_a_tool_only_switch_applies_at_once(app):

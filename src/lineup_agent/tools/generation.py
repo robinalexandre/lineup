@@ -5,7 +5,11 @@ images and real video clips come from an image or video model, billed on that pr
 account, through its REST API. Two providers are known: Google (Gemini image, Veo) and
 OpenAI (gpt-image, Sora), or any server that speaks OpenAI's images API at another
 address. Each is used for what it has a model for: one with no video model makes no video.
-Another provider is a class with the same two methods (see Provider).
+Another provider is a class with the same two methods (see Provider). A third one needs no
+key: ChatGPTPlan has Codex make the picture on the user's ChatGPT plan, within the plan's
+usage limits (docs/chatgpt-subscription.md); it makes no video. When the plan can't make a
+picture (no sign-in yet, its limit reached), the user is told, and no billed provider makes
+it in its place in the same request.
 
 What goes out is the model's prompt and, when asked, kept images the user sent or the agent
 made: the prompt is checked like a web search's query, so it can't carry out what the
@@ -18,6 +22,7 @@ import asyncio
 import base64
 import time
 import weakref
+from collections.abc import Sequence
 from io import BytesIO
 from typing import Any, Protocol
 from urllib.parse import urlsplit
@@ -26,6 +31,12 @@ import httpx
 from PIL import Image, UnidentifiedImageError
 
 from lineup_agent.conversations import Attachment
+from lineup_agent.engine import (
+    EngineNeedsLogin,
+    EngineNotReady,
+    PlanLimit,
+    SubscriptionUnavailable,
+)
 from lineup_agent.i18n import strings
 from lineup_agent.tools.base import Tool, ToolContext, ToolError
 from lineup_agent.tools.documents import IMAGE_TYPES
@@ -53,6 +64,10 @@ OPENAI_SIZES = {
 
 class GenerationError(Exception):
     """The provider refused or failed: its reason, meant for the model."""
+
+
+class PlanRefused(GenerationError):
+    """The user's plan made no picture. No billed provider makes it in the same request."""
 
 
 class Provider(Protocol):
@@ -295,6 +310,71 @@ class OpenAI:
         return (await _checked(resp, "Sora")).content
 
 
+class PictureEngine(Protocol):
+    """What ChatGPTPlan asks of the plan's engine (engine_codex.CodexEngine)."""
+
+    async def picture(
+        self, description: str, references: Sequence[tuple[str, bytes]] = ()
+    ) -> tuple[bytes, str]: ...
+
+
+REFERENCE_NAMES = {
+    "image/png": "reference.png",
+    "image/jpeg": "reference.jpg",
+    "image/gif": "reference.gif",
+    "image/webp": "reference.webp",
+}
+
+
+class ChatGPTPlan:
+    """Codex's own image generation on the user's ChatGPT plan, with the plan's sign-in and
+    no API key: a run of Codex that has this one tool and sees only the prompt and the
+    reference pictures (CodexEngine.picture). Counted in the plan's usage limits."""
+
+    name = "chatgpt"
+    # Codex's own choice (gpt-image-2 with Codex 0.174.0): not a setting here.
+    image_model = "gpt-image"
+    video_model = ""
+
+    def __init__(self, engine: PictureEngine) -> None:
+        self._engine = engine
+
+    async def image(
+        self, prompt: str, aspect: str, references: list[Attachment]
+    ) -> tuple[bytes, str]:
+        # A retouch keeps its picture's shape unless another one is asked for.
+        keep_shape = bool(references) and aspect == "1:1"
+        description = prompt if keep_shape else f"{prompt}\n\nAspect ratio: {aspect}."
+        pictures = [(REFERENCE_NAMES[f.mimetype], f.data) for f in references]
+        try:
+            return await self._engine.picture(description, pictures)
+        except EngineNeedsLogin as exc:
+            if not exc.url:
+                raise PlanRefused(
+                    f"The ChatGPT sign-in could not start ({exc.error}): tell the user."
+                ) from exc
+            raise PlanRefused(
+                "The ChatGPT plan is not signed in on this server yet. Tell the user to open "
+                f"{exc.url} and type the code {exc.code} there (valid 15 minutes), then to "
+                "ask for the picture again. Give the address and the code exactly."
+            ) from exc
+        except PlanLimit as exc:
+            until = f" until {exc.ends:%Y-%m-%d %H:%M} UTC" if exc.ends else ""
+            raise PlanRefused(
+                f"The ChatGPT plan has reached its usage limit{until}: tell the user, who "
+                "can ask again later."
+            ) from exc
+        except EngineNotReady as exc:
+            if exc.failed:
+                raise PlanRefused(f"{exc}: tell the user.") from exc
+            raise PlanRefused(
+                "Codex, which makes the picture on the ChatGPT plan, is being installed on "
+                "the server: tell the user to ask again in a minute."
+            ) from exc
+        except SubscriptionUnavailable as exc:
+            raise PlanRefused(f"The ChatGPT plan made no picture ({exc}).") from exc
+
+
 def _fitted(file: Attachment, size: str) -> bytes:
     width, height = (int(n) for n in size.split("x"))
     with Image.open(BytesIO(file.data)) as image:
@@ -327,6 +407,10 @@ def build_generation_tools(
     for_videos = {p.name: p for p in providers if p.video_model}
     s = strings(language)
     used: weakref.WeakKeyDictionary[ToolContext, dict[str, int]] = weakref.WeakKeyDictionary()
+    on_plan = [name for name, p in for_images.items() if isinstance(p, ChatGPTPlan)]
+    billed = [name for name in for_images if name not in on_plan]
+    # The requests where the plan made no picture: no billed provider in its place.
+    refused: weakref.WeakSet[ToolContext] = weakref.WeakSet()
 
     def provider_for(args: dict[str, Any], by_name: dict[str, Provider]) -> Provider:
         asked = str(args.get("provider") or "").lower()
@@ -380,6 +464,12 @@ def build_generation_tools(
     async def generate_image(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
         prompt = checked_prompt(args, ctx)
         provider = provider_for(args, for_images)
+        if ctx in refused and provider.name in billed:
+            raise ToolError(
+                f"The user's plan made no picture in this request, and {provider.name} is "
+                "billed per picture: say what happened and ask the user first. With their "
+                "yes, make it in their next message."
+            )
         aspect = str(args.get("aspect_ratio") or "1:1")
         if aspect not in ASPECTS:
             raise ToolError(f"aspect_ratio is one of {', '.join(ASPECTS)}.")
@@ -390,11 +480,22 @@ def build_generation_tools(
         count(ctx, "image", max_images)
         try:
             data, mimetype = await provider.image(prompt, aspect, references)
+        except PlanRefused as exc:
+            refused.add(ctx)
+            other = (
+                f" Don't make it with {' or '.join(billed)} instead without the user's yes: "
+                "that is billed per picture."
+                if billed
+                else ""
+            )
+            raise ToolError(f"{exc}{other}") from exc
         except GenerationError as exc:
             raise ToolError(str(exc)) from exc
         except httpx.HTTPError as exc:
             raise ToolError(f"{provider.name} can't be reached right now.") from exc
-        extension = {"image/jpeg": "jpg", "image/webp": "webp"}.get(mimetype, "png")
+        extension = {"image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif"}.get(
+            mimetype, "png"
+        )
         send = args.get("send", True) is not False
         name = _name(args.get("file_name"), s.image_name, extension)
         file = Attachment(name, mimetype, data, "agent")
@@ -440,6 +541,16 @@ def build_generation_tools(
         }
 
     send = {"type": "boolean", "description": "Send it to the user now (default true)."}
+    if not on_plan:
+        cost = "Billed per picture"
+    elif billed:
+        cost = (
+            f"With {on_plan[0]} it is made on the user's ChatGPT plan, within its usage "
+            f"limits; {' and '.join(billed)} are billed per picture, so only when the user "
+            "asks for them"
+        )
+    else:
+        cost = "Made on the user's ChatGPT plan, within its usage limits"
     tools = []
     if for_images:
         tools.append(
@@ -448,12 +559,15 @@ def build_generation_tools(
                 description=(
                     "Have an AI image model make a picture from a description: a photo-like "
                     "scene, an illustration, a logo idea, a room redone, a product shot... "
-                    "Billed per picture: only when the user wants a generated picture, not "
+                    f"{cost}: only when the user wants a generated picture, not "
                     "for a diagram or a chart (draw_image, when you have it, does those "
                     "exactly and for free). Write a detailed prompt in English (subject, "
                     "setting, style, framing, light). reference_images (kept images the "
                     "user sent or you made) are edited or followed: 'this photo of my "
-                    "living room, with green walls'. The picture is kept with the "
+                    "living room, with green walls'. To retouch a picture step by step (a "
+                    "portrait: the hair, then the light), give the latest version as the "
+                    "reference each time and say only what changes and what must stay as "
+                    "it is. The picture is kept with the "
                     "conversation's files, for a PDF or to send to the user."
                 ),
                 input_schema={

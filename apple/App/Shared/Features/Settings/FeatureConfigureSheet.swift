@@ -29,6 +29,7 @@ struct FeatureConfigureSheet: View {
     @State private var tested: FeatureTestResult?
     @State private var signingIn = false
     @State private var settingUpBanking = false
+    @State private var signingInPlan = false
     @State private var disconnecting: Disconnecting?
 
     /// A connector to disconnect, asked first.
@@ -47,6 +48,11 @@ struct FeatureConfigureSheet: View {
             disconnect: { name, label in disconnecting = Disconnecting(name: name, label: label) })
     }
 
+    /// The sign-in of the plan this sheet's feature runs on: the pictures made on a ChatGPT plan.
+    private var planSignIn: Endpoint<ModelSignInResponse>? {
+        feature.name == "pictures" ? Routes.Features.signInForPictures() : nil
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -54,7 +60,8 @@ struct FeatureConfigureSheet: View {
                     FeatureSheetForm(
                         draft: binding(draft), showProblems: showProblems, serverError: serverError,
                         replacing: $replacing, openAccounts: { dismiss(); openAccounts() },
-                        openGuide: { target in if target == BankingSetupSheet.target { settingUpBanking = true } })
+                        openGuide: { target in if target == BankingSetupSheet.target { settingUpBanking = true } },
+                        signInPlan: planSignIn == nil ? nil : { signingInPlan = true })
                     if draft.sheet.test { testSection(draft) }
                     if let general = generalError {
                         Section { Label(general, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Color.hub.statusAttentionText) }
@@ -85,6 +92,21 @@ struct FeatureConfigureSheet: View {
                     done(nil)
                     dismiss()
                     openBankAccounts()
+                }
+            }
+            // The sign-in is the server's: its state is read again, what is typed in the sheet stays.
+            .sheet(isPresented: $signingInPlan, onDismiss: { Task { await refreshPlanSignIns() } }) {
+                if let planSignIn {
+                    DeviceCodeSheet(
+                        account: ModelEngine.chatGPTPlan.signInAccount ?? "",
+                        after: SettingsCopy.string("settings.configure.plan_sign_in.after"), done: { signingInPlan = false }
+                    ) {
+                        do throws(APIError) {
+                            return .success(try await model.repository.client.send(planSignIn).signIn)
+                        } catch {
+                            return .failure(error)
+                        }
+                    }
                 }
             }
             .confirmationDialog(
@@ -160,6 +182,11 @@ struct FeatureConfigureSheet: View {
                     .accessibilityIdentifier("configure.test.result")
             }
         }
+    }
+
+    private func refreshPlanSignIns() async {
+        guard let fresh = try? await model.repository.client.send(Routes.Features.settings(feature.name)).settings else { return }
+        draft?.refreshPlanSignIns(from: fresh)
     }
 
     private func load() async {
@@ -251,6 +278,8 @@ struct FeatureSheetForm: View {
     @Binding var replacing: Set<String>
     var openAccounts: () -> Void = {}
     var openGuide: (String) -> Void = { _ in }
+    /// Starts the sign-in of the sheet's plan; `nil` where this sheet has none.
+    var signInPlan: (() -> Void)?
 
     var body: some View {
         Section {
@@ -263,7 +292,8 @@ struct FeatureSheetForm: View {
         ForEach(draft.sheet.fields) { field in
             Section {
                 SheetFieldView(
-                    field: field, draft: $draft, replacing: $replacing, openAccounts: openAccounts, openGuide: openGuide)
+                    field: field, draft: $draft, replacing: $replacing, openAccounts: openAccounts, openGuide: openGuide,
+                    signInPlan: signInPlan)
             } header: {
                 // An iOS form shows a text field's value, not its name.
                 #if os(iOS)
@@ -310,6 +340,7 @@ private struct SheetFieldView: View {
     @Binding var replacing: Set<String>
     let openAccounts: () -> Void
     let openGuide: (String) -> Void
+    let signInPlan: (() -> Void)?
 
     var body: some View {
         switch field.kind {
@@ -336,6 +367,27 @@ private struct SheetFieldView: View {
                     Button(SettingsCopy.string("settings.configure.sign_in.open"), action: openAccounts)
                         .buttonStyle(.borderless)
                         .accessibilityIdentifier("configure.sign_in.\(field.key)")
+                }
+            }
+        case .planSignIn:
+            // A plan, or a sheet, this build cannot sign in from is said as a kind it does not know.
+            if let signInPlan, let account = ModelEngine(rawValue: field.target ?? "")?.signInAccount {
+                LabeledContent(field.label) {
+                    if field.set == true {
+                        Label(SettingsCopy.string("settings.configure.plan_sign_in.set"), systemImage: "checkmark.circle.fill")
+                            .foregroundStyle(Color.hub.statusOkText)
+                    } else {
+                        Text(SettingsCopy.string("settings.configure.plan_sign_in.unset")).foregroundStyle(Color.hub.rowSecondary)
+                    }
+                }
+                .accessibilityIdentifier("configure.plan_sign_in.state.\(field.key)")
+                if field.set != true {
+                    Button(ModelsCopy.string("models.sign_in \(account)"), action: signInPlan)
+                        .accessibilityIdentifier("configure.plan_sign_in.\(field.key)")
+                }
+            } else {
+                LabeledContent(field.label) {
+                    Text(SettingsCopy.string("settings.configure.unsupported")).foregroundStyle(Color.hub.rowSecondary)
                 }
             }
         case .guide:

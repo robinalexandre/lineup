@@ -119,6 +119,7 @@ from lineup_agent.engines import (
     check_subscription,
     engine_program,
     erase_leftovers,
+    picture_engine,
     program_for,
     subscription_engine,
 )
@@ -486,6 +487,7 @@ from lineup_agent.tools.documents import (
 from lineup_agent.tools.foresight import build_foresight_tools
 from lineup_agent.tools.generation import (
     OPENAI_URL,
+    ChatGPTPlan,
     Gemini,
     OpenAI,
     Provider,
@@ -1749,8 +1751,10 @@ def build_document_side_tools(
 
 def picture_providers(settings: Settings, http: httpx.AsyncClient) -> list[Provider]:
     """The image and video providers set up, with the keys set in .env or the app's
-    Configure sheet; the default one first."""
+    Configure sheet, or the user's ChatGPT plan with no key; the default one first."""
     providers: list[Provider] = []
+    if settings.generation_chatgpt_enabled:
+        providers.append(ChatGPTPlan(picture_engine(settings)))
     if key := settings.generation_gemini_api_key:
         providers.append(
             Gemini(

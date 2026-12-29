@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 import os
 import sys
 import time
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -17,10 +19,11 @@ from lineup_agent.engine import (
     LIMIT_PAUSE_SECONDS,
     EngineNeedsLogin,
     EngineNotReady,
+    PlanLimit,
     SubscriptionUnavailable,
 )
 from lineup_agent.engine_cli import CODEX, Program, _catalog_failed
-from lineup_agent.engine_codex import CONFIG, CodexEngine
+from lineup_agent.engine_codex import CONFIG, IMAGE_OFF, IMAGE_ON, CodexEngine
 from lineup_agent.tools import Tool, ToolRegistry
 
 FAKE = Path(__file__).with_name("fake_codex.py")
@@ -710,3 +713,189 @@ def test_pictures_reach_codex_as_data_urls():
         {"type": "inputImage", "imageUrl": "data:image/png;base64,QUJD"},
         {"type": "inputText", "text": engine_codex.FILE_NOTE},
     ]
+
+
+PNG = b"\x89PNG\r\n\x1a\n picture"
+DRAWING = {"type": "imageGeneration", "id": "ig_1", "status": "in_progress", "result": ""}
+
+
+def drawn(**more: Any) -> dict[str, Any]:
+    return {
+        "type": "imageGeneration",
+        "id": "ig_1",
+        "status": "completed",
+        "revisedPrompt": "a red fox",
+        "failure": None,
+        "result": base64.b64encode(PNG).decode(),
+        **more,
+    }
+
+
+def flags_of(tmp_path: Path) -> list[str]:
+    return next(e for e in sent(tmp_path) if "argv" in e)["argv"][1::2]
+
+
+async def test_a_picture_run_gets_codex_s_image_generation_and_nothing_else(tmp_path):
+    turn = [{"started": DRAWING}, {"item": drawn()}, {"say": "done"}]
+    engine = make(tmp_path, {"account": CHATGPT, "turn": turn})
+    assert await engine.picture("a red fox") == (PNG, "image/png")
+    # Everything else stays off, as in any other run, and the agent's tools are not there.
+    assert flags_of(tmp_path) == [
+        *(IMAGE_ON if item == IMAGE_OFF else item for item in CONFIG),
+        catalog(tmp_path),
+    ]
+    start = requests(tmp_path, "thread/start")[0]["params"]
+    assert start["dynamicTools"] == [] and start["sandbox"] == "read-only"
+    assert start["baseInstructions"] == engine_codex.IMAGE_SYSTEM
+    # The run sees the description and nothing else.
+    given = requests(tmp_path, "turn/start")[0]["params"]["input"]
+    assert given == [{"type": "text", "text": "a red fox"}]
+    assert engine.available
+
+
+async def test_a_chat_turn_and_a_search_run_keep_image_generation_off(tmp_path):
+    engine = make(tmp_path, {"account": CHATGPT, "turn": [{"say": "Hello."}]})
+    assert IMAGE_OFF in CONFIG
+    await engine.run_turn("s", [{"role": "user", "content": "Hi"}], registry(), None, max_turns=3)
+    assert IMAGE_OFF in flags_of(tmp_path) and IMAGE_ON not in flags_of(tmp_path)
+    (tmp_path / "codex" / "fake-log.jsonl").unlink()
+    await engine.complete("s", "tide times", builtin=["WebSearch"])
+    assert IMAGE_OFF in flags_of(tmp_path) and IMAGE_ON not in flags_of(tmp_path)
+
+
+@pytest.mark.parametrize("run", ["turn", "search"])
+async def test_a_picture_made_outside_a_picture_run_turns_the_engine_off(tmp_path, run):
+    engine = make(tmp_path, {"account": CHATGPT, "turn": [{"started": DRAWING}]})
+    with pytest.raises(SubscriptionUnavailable, match="imageGeneration"):
+        if run == "turn":
+            await engine.run_turn(
+                "s", [{"role": "user", "content": "Hi"}], registry(), None, max_turns=3
+            )
+        else:
+            await engine.complete("s", "a fox", builtin=["WebSearch"])
+    assert not engine.available
+
+
+async def test_reference_pictures_are_attached_and_the_copy_codex_keeps_is_erased(tmp_path):
+    copy = tmp_path / "codex" / "generated_images" / "th_1" / "ig_1.png"
+    copy.parent.mkdir(parents=True)
+    copy.write_bytes(PNG)
+    # No picture in the item itself: it is read from Codex's copy, in its home.
+    turn = [{"started": DRAWING}, {"item": drawn(result="", savedPath=str(copy))}]
+    engine = make(tmp_path, {"account": CHATGPT, "turn": turn})
+    references = [("portrait.JPG", b"\xff\xd8\xff one"), ("hat.png", b"\x89PNG two")]
+    assert await engine.picture("the same face, with this hat", references) == (PNG, "image/png")
+    given = requests(tmp_path, "turn/start")[0]["params"]["input"]
+    assert given[0] == {"type": "text", "text": "the same face, with this hat"}
+    assert [g["type"] for g in given[1:]] == ["localImage", "localImage"]
+    # Named by the code, in the run's folder, removed with it.
+    names = [Path(g["path"]).name for g in given[1:]]
+    assert names == ["picture-1.jpg", "picture-2.png"]
+    assert not left(given[1]["path"]) and not left(str(copy.parent))
+
+
+async def test_a_reference_that_is_not_a_picture_is_refused(tmp_path):
+    engine = make(tmp_path, {"account": CHATGPT, "turn": [{"item": drawn()}]})
+    with pytest.raises(SubscriptionUnavailable, match="only pictures"):
+        await engine.picture("a fox", [("notes.txt", b"words")])
+    # Codex was not even started.
+    assert not (tmp_path / "codex" / "fake-log.jsonl").exists()
+
+
+async def test_a_picture_made_from_a_file_codex_picked_turns_the_engine_off(tmp_path):
+    read = [{"path": "/etc/hostname", "sha256": "0" * 64}]
+    engine = make(tmp_path, {"account": CHATGPT, "turn": [{"item": drawn(inputImages=read)}]})
+    with pytest.raises(SubscriptionUnavailable, match="a file of its own"):
+        await engine.picture("a fox")
+    assert not engine.available
+
+
+async def test_a_copy_outside_codex_s_own_folder_is_never_read(tmp_path):
+    other = tmp_path / "secret.png"
+    other.write_bytes(PNG)
+    turn = [{"item": drawn(result="", savedPath=str(other))}, {"say": "done"}]
+    engine = make(tmp_path, {"account": CHATGPT, "turn": turn})
+    with pytest.raises(SubscriptionUnavailable, match="made no picture"):
+        await engine.picture("a fox")
+    assert other.exists() and engine.available
+
+
+@pytest.mark.parametrize("kind", ["commandExecution", "fileChange", "mcpToolCall", "webSearch"])
+async def test_any_other_tool_stops_a_picture_run_and_turns_the_engine_off(tmp_path, kind):
+    turn = [{"started": {"type": kind, "id": "x1"}}, {"item": drawn()}]
+    engine = make(tmp_path, {"account": CHATGPT, "turn": turn})
+    with pytest.raises(SubscriptionUnavailable, match=kind):
+        await engine.picture("a fox")
+    assert not engine.available
+
+
+async def test_a_command_asked_for_in_a_picture_run_is_declined(tmp_path):
+    turn = [{"ask": "item/commandExecution/requestApproval"}, {"item": drawn()}]
+    engine = make(tmp_path, {"account": CHATGPT, "turn": turn})
+    with pytest.raises(SubscriptionUnavailable, match="declined"):
+        await engine.picture("a fox")
+    assert not ran(tmp_path) and not engine.available
+
+
+async def test_the_plan_s_limit_for_pictures_is_said_and_the_chat_is_not_paused(tmp_path):
+    failure = {"type": "usageLimitExceeded", "limitId": "image_gen", "resetsAt": 1798761600}
+    failed = drawn(status="failed", result="", failure=failure)
+    engine = make(tmp_path, {"account": CHATGPT, "turn": [{"started": DRAWING}, {"item": failed}]})
+    with pytest.raises(PlanLimit) as limit:
+        await engine.picture("a fox")
+    assert limit.value.ends == datetime(2027, 1, 1, tzinfo=UTC)
+    assert engine.available
+
+
+async def test_a_plan_out_of_its_allowance_says_so_before_a_picture_run(tmp_path):
+    clock = Clock()
+    end = {
+        "status": "failed",
+        "error": {"message": "limit", "codexErrorInfo": "usageLimitExceeded"},
+    }
+    engine = make(tmp_path, {"account": CHATGPT, "turn": [], "end": end}, clock=clock)
+    with pytest.raises(PlanLimit):
+        await engine.picture("a fox")
+    with pytest.raises(PlanLimit):
+        await engine.picture("a fox")
+    assert len(requests(tmp_path, "turn/start")) == 1
+
+
+async def test_a_refused_picture_says_why(tmp_path):
+    failed = drawn(status="failed", result="")
+    turn = [{"started": DRAWING}, {"item": failed}, {"say": "This request is not allowed."}]
+    engine = make(tmp_path, {"account": CHATGPT, "turn": turn})
+    with pytest.raises(SubscriptionUnavailable, match="made no picture: This request is not"):
+        await engine.picture("a fox")
+    assert engine.available
+
+
+async def test_a_picture_run_makes_a_few_tries_at_most(tmp_path):
+    turn = [{"item": drawn(id=f"ig_{n}", status="failed", result="")} for n in range(3)]
+    engine = make(tmp_path, {"account": CHATGPT, "turn": turn})
+    with pytest.raises(SubscriptionUnavailable, match="too many pictures"):
+        await engine.picture("a fox")
+
+
+async def test_something_else_than_a_picture_is_not_kept(tmp_path):
+    words = base64.b64encode(b"#!/bin/sh").decode()
+    engine = make(tmp_path, {"account": CHATGPT, "turn": [{"item": drawn(result=words)}]})
+    with pytest.raises(SubscriptionUnavailable, match="not one that can be read"):
+        await engine.picture("a fox")
+
+
+async def test_a_free_plan_has_no_picture_run(tmp_path):
+    free = {**CHATGPT, "planType": "free"}
+    engine = make(tmp_path, {"account": free, "turn": [{"item": drawn()}]})
+    with pytest.raises(SubscriptionUnavailable, match="Free ChatGPT plan"):
+        await engine.picture("a fox")
+    assert requests(tmp_path, "turn/start") == [] and engine.available
+
+
+async def test_a_picture_asked_without_a_sign_in_gives_the_device_code(tmp_path):
+    login = {"url": "https://auth.example.com/device", "code": "ABCD-1234"}
+    engine = make(tmp_path, {"account": CHATGPT, "login": login}, signed_in=False)
+    with pytest.raises(EngineNeedsLogin) as needs:
+        await engine.picture("a fox")
+    assert (needs.value.url, needs.value.code) == (login["url"], "ABCD-1234")
+    assert requests(tmp_path, "turn/start") == []

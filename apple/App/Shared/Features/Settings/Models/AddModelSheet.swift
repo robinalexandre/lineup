@@ -250,6 +250,25 @@ struct ModelSignInSheet: View {
     let client: any HubClientProtocol
     let model: AssistantModel
     let done: () -> Void
+
+    var body: some View {
+        DeviceCodeSheet(account: ModelsCopy.account(model), after: ModelsCopy.string("models.sign_in.after"), done: done) {
+            do throws(APIError) {
+                return .success(try await client.send(Routes.Models.signIn(model.id)).signIn)
+            } catch {
+                return .failure(error)
+            }
+        }
+    }
+}
+
+/// A sign-in the hub starts with a device code: the page to open and the code to type there.
+/// `after` says what to do once the code is typed.
+struct DeviceCodeSheet: View {
+    let account: String
+    let after: String
+    let done: () -> Void
+    let start: @MainActor () async -> Result<ModelSignIn, APIError>
     @Environment(AppModel.self) private var app
     @Environment(\.openURL) private var openURL
     @State private var found: ModelSignIn?
@@ -260,14 +279,14 @@ struct ModelSignInSheet: View {
             Form {
                 if let error {
                     Section {
-                        ModelsErrorRow(error: error) { Task { await start() } }
+                        ModelsErrorRow(error: error) { Task { await run() } }
                     }
                 } else if let found {
                     if found.signedIn {
-                        Section { Text(ModelsCopy.string("models.sign_in.done \(ModelsCopy.account(model))")) }
+                        Section { Text(ModelsCopy.string("models.sign_in.done \(account)")) }
                     } else if let code = found.code {
                         Section {
-                            Text(ModelsCopy.string("models.sign_in.step \(ModelsCopy.account(model))"))
+                            Text(ModelsCopy.string("models.sign_in.step \(account)"))
                             Text(verbatim: code)
                                 .font(.system(.largeTitle, design: .monospaced).weight(.semibold))
                                 .textSelection(.enabled)
@@ -281,7 +300,7 @@ struct ModelSignInSheet: View {
                                 Button(ModelsCopy.string("models.sign_in.open"), systemImage: "safari") { openURL(url) }
                             }
                         } footer: {
-                            SettingsFooter(ModelsCopy.string("models.sign_in.after"))
+                            SettingsFooter(after)
                         }
                     }
                 } else {
@@ -289,25 +308,24 @@ struct ModelSignInSheet: View {
                 }
             }
             .formStyle(.grouped)
-            .navigationTitle(ModelsCopy.signIn(model))
+            .navigationTitle(ModelsCopy.string("models.sign_in \(account)"))
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button(CommonCopy.close) { done() }
                 }
             }
-            .task { await start() }
+            .task { await run() }
         }
         #if os(macOS)
         .frame(minWidth: 420, idealWidth: 460, minHeight: 360)
         #endif
     }
 
-    private func start() async {
+    private func run() async {
         error = nil
-        do throws(APIError) {
-            found = try await client.send(Routes.Models.signIn(model.id)).signIn
-        } catch {
-            self.error = error
+        switch await start() {
+        case .success(let signIn): found = signIn
+        case .failure(let failure): error = failure
         }
     }
 }

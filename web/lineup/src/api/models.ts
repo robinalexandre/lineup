@@ -202,7 +202,12 @@ export async function signInModel(client: HubClient, id: string): Promise<SignIn
     method: 'POST',
     body: {},
   });
-  const found = answer?.sign_in ?? {};
+  return readSignIn(answer?.sign_in);
+}
+
+/** A device code as the hub answers it, for a model's plan or a feature's (§2.8). */
+export function readSignIn(raw: unknown): SignIn {
+  const found = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
   return { signed_in: found.signed_in === true, url: textOrNull(found.url) ?? undefined, code: textOrNull(found.code) ?? undefined };
 }
 

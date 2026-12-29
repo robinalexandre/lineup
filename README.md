@@ -413,6 +413,10 @@ was **not run against the real service** yet, collected from the feature pages:
 - **Zip files**: a drive's folder ran through a real rclone on a local folder only, not from
   an online drive; no zip was opened on a Mac or on Windows yet
   ([documents.md](docs/documents.md#zip-files)).
+- **Pictures on a ChatGPT plan**: read in Codex 0.174.0's source and in OpenAI's
+  documentation, then tested with a stand-in for Codex only; no picture was made on a real
+  plan yet, and the sign-in from the apps' sheet was never run against a real plan
+  ([chatgpt-subscription.md](docs/chatgpt-subscription.md#pictures-on-the-plan)).
 - **Reactions in the app's chat**: tested with a fake model only, so how often the assistant
   reacts is unknown; the web screen was seen in a browser on made-up data, the iPhone and Mac
   screens not yet.
