@@ -230,8 +230,13 @@ class ChatSession:
         *,
         locked: bool = False,
         tells_positions: bool = False,
+        reacted: bool = False,
     ) -> str:
+        """``reacted``: the message is an emoji put on one of the agent's, which may call for
+        no answer at all ("")."""
         options = {"tells_positions": True} if tells_positions else {}
+        if reacted:
+            options |= {"reacted": True, "may_be_silent": True}
         return await self.ask(text, files, quoted=quoted, locked=locked, **options) or ""
 
     async def after_reply(self) -> None:
@@ -428,6 +433,7 @@ class ChatSession:
         locked: bool = False,
         taps_only: bool = False,
         tells_positions: bool = False,
+        reacted: bool = False,
     ) -> str | None:
         """Answer a message written in the chat, with the files it carries; what waits for
         the user's go is listed under the reply by the code.
@@ -435,7 +441,8 @@ class ChatSession:
         ``scheduled``: not a message the user just wrote (a briefing, an approved plan).
         ``approved_plan``: the plan the agent proposed and the user approved as shown.
         ``may_be_silent``: the agent may answer SILENT_REPLY (picking up after the user's
-        go, with nothing left to do); None is returned and the chat keeps no trace of it.
+        go with nothing left to do, a reaction that asks for nothing); None is returned
+        and the chat keeps no trace of it.
         ``follow_up_to``: a follow-up the user asked for by a tap; its draft goes to that
         address only (followups.py).
         """
@@ -469,6 +476,7 @@ class ChatSession:
                     **({"locked": True} if locked else {}),
                     **({"taps_only": True} if taps_only else {}),
                     **({"tells_positions": True} if tells_positions else {}),
+                    **({"reacted": True} if reacted else {}),
                 )
             except asyncio.CancelledError:
                 # Stopped by the user or a shutdown: what it parked was never shown.

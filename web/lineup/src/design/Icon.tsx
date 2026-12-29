@@ -133,6 +133,14 @@ const PATHS = {
       <path d="m10.5 13.5 4.5-4.5" />
     </>
   ),
+  smile: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M8.5 14a4.2 4.2 0 0 0 7 0" />
+      <circle cx="9.2" cy="9.8" r="0.7" />
+      <circle cx="14.8" cy="9.8" r="0.7" />
+    </>
+  ),
   reply: (
     <>
       <path d="M9.5 6 4.5 11l5 5" />

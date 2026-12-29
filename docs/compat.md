@@ -424,6 +424,12 @@ card's item. An app sends `cards` only to a hub that lists the feature; one that
 it is asked for the code in the chat, as before. An older app that meets such a card (another
 device asked for it) gets `409 proof_required` when it approves, and nothing runs.
 
+Emoji reactions in the chat (`chat_reactions`, hub-api.md §20.9) add a route, `reaction` on a
+message and an optional `reactions` on a message sent. An app offers the emojis and sends
+`reactions` only on a hub that lists the feature. An older app ignores `reaction`; since it
+does not say it shows them, an answer that is only a reaction reaches it as a message holding
+the emoji.
+
 Taking a session over from a terminal (`sessions_take_over`, hub-api.md §8.17) adds an optional
 `take_over` on a send, the route `send-now`, a `take_over` field on a command and the `held`
 values `terminal_busy` and `terminal_stays`. A send that does not say `take_over` waits for the

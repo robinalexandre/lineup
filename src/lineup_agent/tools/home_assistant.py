@@ -183,6 +183,8 @@ def build_home_assistant_tools(ha: HomeAssistantClient, policy: EntityPolicy) ->
             raise ToolError("No pending action with this id (it may have expired). Start over.")
         if conv.turn <= action.created_turn:
             raise ToolError("The user has not confirmed yet. Ask them and wait for their answer.")
+        if ctx.reacted:
+            raise ToolError("A reaction never confirms this: ask the user to write their yes.")
         del conv.pending[action.id]
         return await _execute(action.domain, action.service, action.entity_ids, action.data)
 

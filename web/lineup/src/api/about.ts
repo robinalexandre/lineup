@@ -32,6 +32,8 @@ export const FEATURES = [
   'chat',
   // The door, the car and a transfer proved on their own card (§20.5): absent from a hub that predates it.
   'proof_cards',
+  // Emoji reactions in the chat, both ways (§20.9): absent from a hub that predates them.
+  'chat_reactions',
   'portrait',
   'dreams',
   'location',

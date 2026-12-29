@@ -207,7 +207,9 @@ final class AppModel {
         let signer: any ProofSigner = mode.isMock ? MemoryProofSigner() : SecureEnclaveProofSigner()
         proof = DeviceProof(client: client, keychain: stores.keychain, signer: signer)
         if case .mock(let options) = mode { capabilities.mocksProofCards = options.proof != nil }
-        chat = ChatStore(repository: repository, proof: proof, drawsProofCards: { capabilities.takesProofCards })
+        chat = ChatStore(
+            repository: repository, proof: proof, drawsProofCards: { capabilities.takesProofCards },
+            drawsReactions: { capabilities.takesChatReactions })
         assistantCard = AssistantCardStore(repository: repository)
         // The demo hub always has a release waiting: it is offered only when a UI test launches with `-UpdateOffer 1`.
         serverUpdates = ServerUpdatesStore(

@@ -1,6 +1,6 @@
 ---
 source: docs/chat.md
-source-sha256: 7d6ce1dae77d6bbef0e8245ea51f1efa31113df4cf6b647356905daabb67c8c8
+source-sha256: 133260da033ea137998a9ea99c7cb56af4ede63fc38fb67d9131f34f50d56c5b
 ---
 
 # Les messageries
@@ -138,6 +138,14 @@ est dans [hub-api.md §20](../hub-api.md#20-chat).
 - **Ses mots vont avec une carte** : la ligne sous la réponse vous demande de cocher ce que
   vous voulez faire faire, jamais de « choisir ci-dessous » ni de répondre « oui », et
   l'assistant n'y parle jamais de sondage. WhatsApp et Telegram gardent leurs propres mots.
+- **Les réactions**, dans les deux sens. Appuyez longuement sur un message de l'assistant
+  (ou survolez-le dans un navigateur) et choisissez un emoji : il s'affiche sous le message,
+  sur toutes les apps appairées, et vous pouvez le changer ou le retirer. Il a le même sens
+  que dans les messageries : 👍 est un oui à ce que le message demandait, 👎 un non, un merci
+  ou une émotion sur un message qui ne demandait rien ne reçoit pas de réponse. Il n'approuve
+  jamais une action en attente et n'ouvre pas la porte : une carte et une question ne prennent
+  pas de réaction, seuls leurs boutons comptent. L'assistant en met une sur un de vos messages
+  de temps en temps (un merci, une bonne nouvelle), avec sa réponse ou à sa place.
 - **Les dates** se lisent comme on les dit, dans votre langue et votre fuseau horaire
   (« tomorrow at 9:00 », « samedi 28 nov. à 9 h »), dans toutes les discussions : dans les
   réponses, dans ce qui attend votre accord et dans ce que le code écrit ; le JSON de l'API

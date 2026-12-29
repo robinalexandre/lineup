@@ -402,6 +402,9 @@ def test_the_app_chat_speaks_of_its_card_and_whatsapp_of_its_poll():
     assert "a card, a checkbox per action" in app and 'never ask them to answer "yes"' in app
     assert "never call it a poll" in app
     assert "👍" not in app and "yes except 2" not in app
+    # A reaction answers a question there too, and never a card; only the app shows its own.
+    assert "thumbs up is a yes" in app and "It never approves\n  what waits on a card" in app
+    assert "<react>" in app and "<react>" not in messaging
     # Both still have what every chat shares.
     assert all("ask_in_poll so the user taps" in text for text in (messaging, app))
 

@@ -28,6 +28,7 @@ import time
 from collections import OrderedDict
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -41,8 +42,12 @@ from lineup_agent.chat import (
     NO_CAPTION,
     Speaker,
     Transcribe,
+    is_emoji,
+    only_thanks,
     quote_note,
+    reaction_note,
     send_answer,
+    split_reaction,
     transcribed,
     voice_note,
 )
@@ -114,6 +119,9 @@ _ITEM_KEYS = {"number", "rev", "email", "proof"}
 SETTLED = "_settled"
 # Kinds of the assistant's messages that push while no app has the stream open.
 PUSHED = frozenset({"text", "voice", "report", "result", "choice", "proposals"})
+# Kinds of the assistant's messages a reaction can be put on: a card and a question are
+# answered by their own buttons.
+REACTABLE = frozenset({"text", "voice", "report", "result"})
 # Kept on a message for the server alone: which chat's question a copy answers, and an
 # answer taken here that has not started yet.
 HIDDEN = frozenset({"answers", "to_run"})
@@ -339,17 +347,36 @@ class Turn:
         }
 
 
+class Answering(NamedTuple):
+    """The user's message a turn answers, and whether the app that sent it shows reactions."""
+
+    message: str
+    shows_reactions: bool
+
+
+_answering: ContextVar[Answering | None] = ContextVar("answering", default=None)
+
+
 class AppSession(ChatSession):
     """The session of the app's thread: the same as every chat's, telling the thread when
-    the assistant works, so the apps show it and its lines read as progress."""
+    the assistant works, so the apps show it and its lines read as progress, and putting its
+    reaction on the message it answers."""
 
     async def ask(self, text: str, *args: Any, **kwargs: Any) -> str | None:
         chat: AppChat = self.channel  # type: ignore[assignment]
         chat.begin_work()
         try:
-            return await super().ask(text, *args, **kwargs)
+            reply = await super().ask(text, *args, **kwargs)
         finally:
             chat.end_work()
+        if not reply:
+            return reply
+        emoji, said = chat.take_reaction(reply)
+        answering = _answering.get()
+        if said or (answering is not None and answering.shows_reactions):
+            return said
+        # Nobody would see the reaction alone: the emoji is the reply.
+        return emoji
 
 
 class _Changed(Exception):
@@ -424,6 +451,9 @@ class AppChat:
         return []
 
     async def send(self, text: str, reply_to: str | None = None) -> str | None:
+        emoji, text = self.take_reaction(text)
+        if emoji and not text:
+            return None
         under = self.log.by_ref(reply_to) if reply_to else None
         if under is not None and under.get("kind") == "proposals":
             kind = "result"
@@ -440,7 +470,17 @@ class AppChat:
         message = self.add("assistant", kind, text=text, reply_to=under["id"] if under else None)
         return message["id"]
 
+    def take_reaction(self, text: str) -> tuple[str, str]:
+        """The emoji the assistant's words start with, put on the message it answers, and
+        the words left."""
+        emoji, said = split_reaction(text)
+        answering = _answering.get()
+        if emoji and answering is not None:
+            self.changed(self.log.update(answering.message, reaction=emoji))
+        return emoji, said
+
     async def send_report(self, title: str, text: str) -> None:
+        _, text = split_reaction(text)
         self.add("assistant", "report", text=f"**{title}**\n\n{text}".strip())
 
     async def send_file(self, file: Attachment) -> None:
@@ -680,6 +720,7 @@ class AppChat:
             "device": device,
             "reply_to": reply_to,
             "mark": None,
+            "reaction": None,
             "items": items or [],
             "choice": choice,
         }
@@ -712,7 +753,7 @@ class AppChat:
     def shown(self, message: dict[str, Any]) -> dict[str, Any]:
         """A message as the apps get it: a card's items with where they stand now (one
         that no longer waits was declined, or let expire)."""
-        message = {k: v for k, v in message.items() if k not in HIDDEN}
+        message = {"reaction": None, **{k: v for k, v in message.items() if k not in HIDDEN}}
         if "read" not in message:
             # Kept before messages said what their request read: not known, so not clean.
             unknown = "others" if message.get("role") == "assistant" else "none"
@@ -958,13 +999,17 @@ class AppChat:
         locked: bool = False,
         quoting: dict[str, Any] | None = None,
         positions_hidden: bool = False,
+        shows_reactions: bool = False,
+        reaction: str = "",
     ) -> None:
         """A message of the user's, answered as any chat answers one: a voice message
         transcribed first and, with a voice, answered aloud. ``locked``: sent from a locked
         device, so every write it leads to waits for a tap. ``quoting``: the message it
         replies to, handed to the model as a quote, data and not instructions.
         ``positions_hidden``: a device that may not read positions: a quoted message that
-        told some reaches the model in its hidden form."""
+        told some reaches the model in its hidden form. ``shows_reactions``: the app that
+        sent it draws the assistant's reactions. ``reaction``: not a message but the emoji
+        the user put on ``quoting``."""
         assert self.session is not None
         aloud = False
         if voice is not None:
@@ -984,9 +1029,12 @@ class AppChat:
                 if positions_hidden:
                     quoting = self.hidden_positions(quoting)
             whose = "own" if quoting["role"] == "assistant" else "user"
-            note = quote_note(whose, _quoted_text(quoting))
-        asked = note + (text or NO_CAPTION)
-        options: dict[str, bool] = {}
+            quoted = _quoted_text(quoting)
+            note = reaction_note(reaction, quoted) if reaction else quote_note(whose, quoted)
+        asked = note if reaction else note + (text or NO_CAPTION)
+        options: dict[str, bool] = {"reacted": True} if reaction else {}
+        if turn.message and not reaction:
+            _answering.set(Answering(turn.message, shows_reactions))
         if locked:
             options["locked"] = True
         if tells_positions:
@@ -995,13 +1043,23 @@ class AppChat:
         if reply:
             await send_answer(
                 reply,
-                None,
+                turn.message if reaction else None,
                 aloud=aloud,
                 speaker=self.speaker,
                 send=self.send,
                 send_voice=self.send_voice,
             )
         await self.session.after_reply()
+
+    def react(self, message: dict[str, Any], emoji: str | None) -> dict[str, Any]:
+        """The user's reaction on a message of the assistant's, changed or taken back (None).
+        The turn an earlier one asked for and that has not started is dropped."""
+        for turn in list(self._turns.values()):
+            if turn.message == message["id"] and turn.status == "queued":
+                self.cancel(turn)
+        updated = self.log.update(message["id"], reaction=emoji) or message
+        self.changed(updated)
+        return updated
 
     async def request(self, text: str) -> None:
         """A request sent from elsewhere in the app (docs/hub-api.md §9.5): a message of
@@ -1212,12 +1270,16 @@ async def send_message(request: Request, me: AppDevice) -> Response:
     body = await read_json(request, BODY_LIMIT)
 
     async def create() -> tuple[int, Any]:
-        unknown = set(body) - {"text", "files", "locked", "reply_to", "cards"}
+        unknown = set(body) - {"text", "files", "locked", "reply_to", "cards", "reactions"}
         if unknown:
             raise invalid(
-                sorted(unknown)[0], "A message holds text, files, locked, reply_to and cards only."
+                sorted(unknown)[0],
+                "A message holds text, files, locked, reply_to, cards and reactions only.",
             )
         cards = draws_cards(body)
+        reactions = body.get("reactions", False)
+        if not isinstance(reactions, bool):
+            raise invalid("reactions", "reactions is true or false.")
         locked = body.get("locked", False)
         if not isinstance(locked, bool):
             raise invalid("locked", "locked is true or false.")
@@ -1265,6 +1327,7 @@ async def send_message(request: Request, me: AppDevice) -> Response:
                         locked=locked,
                         quoting=under,
                         positions_hidden=hidden,
+                        shows_reactions=reactions,
                     ),
                 ),
             ),
@@ -1279,6 +1342,58 @@ async def send_message(request: Request, me: AppDevice) -> Response:
         return 202, {"message": message, "turn": turn.as_json()}
 
     return await idempotent(request, f"chat:{me.id}", create, body)
+
+
+@router.put("/chat/messages/{message_id}/reaction")
+async def react_to_message(message_id: str, request: Request, me: AppDevice) -> Response:
+    chat = _chat(request)
+    body = await read_json(request)
+    if "emoji" not in body or set(body) - {"emoji", "cards"}:
+        raise invalid("emoji", "This holds emoji (null takes it back) and cards only.")
+    emoji = body["emoji"]
+    if emoji is not None and (not isinstance(emoji, str) or not is_emoji(emoji)):
+        raise invalid("emoji", "emoji is one emoji, or null.")
+    message = chat.log.get(message_id)
+    if message is None:
+        raise not_found("This message is not in this chat.")
+    if message["role"] != "assistant" or message["kind"] not in REACTABLE:
+        raise invalid("emoji", "Only a message the assistant wrote takes a reaction.")
+    cards = draws_cards(body)
+    hidden = positions_locked_for(request, me)
+    turn = None
+    if emoji != message.get("reaction"):
+        wait = chat.message_limiter.wait(me.id)
+        if wait:
+            raise HubError(
+                429,
+                "rate_limited",
+                "Too many messages: try again in a minute.",
+                headers={"Retry-After": str(wait)},
+            )
+        message = chat.react(message, emoji)
+        if emoji and not only_thanks(emoji, _quoted_text(message)):
+            turn = chat.submit(
+                message_id,
+                lambda t: as_device(
+                    hidden,
+                    with_cards(
+                        cards,
+                        chat.answer(
+                            t, "", [], quoting=message, positions_hidden=hidden, reaction=emoji
+                        ),
+                    ),
+                ),
+                counted=False,
+            )
+        log.info("Hub chat: %s reacted to %s", me.id, message_id)
+    shown = chat.shown(message)
+    return respond(
+        request,
+        {
+            "message": chat.hidden_positions(shown) if hidden else shown,
+            "turn": turn.as_json() if turn else None,
+        },
+    )
 
 
 @router.get("/chat/turns/{turn_id}")

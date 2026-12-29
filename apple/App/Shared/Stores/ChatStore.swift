@@ -74,12 +74,20 @@ final class ChatStore {
     /// This device's Face ID / Touch ID key, for the cards that need the user's proof.
     @ObservationIgnored let proof: DeviceProof
     @ObservationIgnored private let drawsProofCards: @MainActor () -> Bool
+    @ObservationIgnored private let drawsReactions: @MainActor () -> Bool
 
-    init(repository: Repository, proof: DeviceProof? = nil, drawsProofCards: @escaping @MainActor () -> Bool = { false }) {
+    init(
+        repository: Repository, proof: DeviceProof? = nil, drawsProofCards: @escaping @MainActor () -> Bool = { false },
+        drawsReactions: @escaping @MainActor () -> Bool = { false }
+    ) {
         self.repository = repository
         self.proof = proof ?? DeviceProof(client: repository.client, keychain: repository.stores.keychain)
         self.drawsProofCards = drawsProofCards
+        self.drawsReactions = drawsReactions
     }
+
+    /// Whether the hub takes and keeps emoji reactions (API §20.9).
+    var takesReactions: Bool { drawsReactions() }
 
     /// The cards this app draws, named only to a hub that knows the field.
     private var cards: [String]? { drawsProofCards() ? ChatCards.proof : nil }
@@ -171,6 +179,8 @@ final class ChatStore {
                     }
                 } catch {}
                 if Task.isCancelled { return }
+                // The stream only replays new messages: what changed in place meanwhile is read.
+                await pollOnce()
             } catch {
                 if error == .streamUnsupported {
                     await poll()
@@ -284,7 +294,7 @@ final class ChatStore {
     private func deliver(_ entry: Outgoing) async -> Bool {
         let uploads = entry.attachments.map { ChatUpload(name: $0.name, mimetype: $0.mimetype, data: $0.data) }
         do {
-            let message = ChatMessageIn(text: entry.text, files: uploads, replyTo: entry.replyTo, cards: cards)
+            let message = ChatMessageIn(text: entry.text, files: uploads, replyTo: entry.replyTo, cards: cards, reactions: takesReactions)
             let sent = try await client.send(Routes.Chat.send(message, idempotencyKey: entry.key))
             outgoing.removeAll { $0.id == entry.id }
             for attachment in entry.attachments where attachment.isAudio {
@@ -502,6 +512,29 @@ final class ChatStore {
             return .changed
         }
         return .failed(error)
+    }
+
+    // MARK: Reactions
+
+    /// The user's emoji on a message of the assistant's, `nil` to take it back: shown at once,
+    /// put back with a toast when the hub refuses. Never queued: it answers what is asked now.
+    func react(_ emoji: String?, to message: ChatMessage) async {
+        guard message.canReact, let before = messages.first(where: { $0.id == message.id }), before.reaction != emoji else { return }
+        let outcome = await repository.mutate(
+            ChatCopy.string("chat.reaction"), Routes.Chat.react(to: message.id, emoji: emoji, cards: cards), queues: false,
+            apply: { setReaction(emoji, on: message.id) }, rollback: { setReaction(before.reaction, on: message.id) },
+            settle: { answer in
+                merge([answer.message])
+                if let turn = answer.turn {
+                    state = ChatState(working: true, turn: turn.id, since: turn.createdAt, progress: nil)
+                }
+            })
+        if case .sent = outcome { nudge() } else { failures += 1 }
+    }
+
+    private func setReaction(_ emoji: String?, on id: String) {
+        guard let index = messages.firstIndex(where: { $0.id == id }) else { return }
+        messages[index].reaction = emoji
     }
 
     // MARK: Files

@@ -17,10 +17,17 @@ struct ChatMessageRow: View {
                     QuoteBlock(message: quoted)
                 }
                 content.guardsLinks(of: message)
+                if let reaction = message.reaction {
+                    ReactionPill(message: message, emoji: reaction)
+                }
             }
             .frame(maxWidth: .infinity, alignment: message.isFromUser ? .trailing : .leading)
             .modifier(SwipeToReply(message: message))
             .contextMenu {
+                if store.takesReactions, message.canReact {
+                    ReactionChoices(message: message, store: store)
+                    Divider()
+                }
                 Button(ChatCopy.string("chat.reply"), systemImage: "arrowshape.turn.up.left") {
                     store.reply(to: message)
                 }
@@ -61,6 +68,60 @@ extension ChatMessage {
             .map { $0.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
             .first { !$0.isEmpty }
         return words ?? ChatCopy.string("chat.reply.file")
+    }
+}
+
+/// The emojis to put on a message of the assistant's; the one there is ticked, and picking it
+/// again takes it back.
+private struct ReactionChoices: View {
+    let message: ChatMessage
+    let store: ChatStore
+
+    var body: some View {
+        ForEach(ChatReactionIn.offered, id: \.self) { emoji in
+            Toggle(
+                isOn: Binding(
+                    get: { message.reaction == emoji },
+                    set: { isOn in Task { await store.react(isOn ? emoji : nil, to: message) } })
+            ) {
+                Text(verbatim: "\(emoji)  \(ChatCopy.reaction(emoji))")
+            }
+            .accessibilityLabel(ChatCopy.reaction(emoji))
+        }
+    }
+}
+
+/// The emoji under a message: the user's own opens the choices, the assistant's only shows.
+private struct ReactionPill: View {
+    let message: ChatMessage
+    let emoji: String
+    @Environment(ChatStore.self) private var store
+    @Environment(HubCapabilities.self) private var capabilities
+
+    var body: some View {
+        if store.takesReactions, message.canReact {
+            Menu {
+                ReactionChoices(message: message, store: store)
+            } label: {
+                pill.hubTouchTarget()
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .accessibilityLabel(ChatCopy.text("chat.reaction.yours \(ChatCopy.reaction(emoji))"))
+        } else {
+            pill.accessibilityLabel(
+                ChatCopy.text("chat.reaction.theirs \(capabilities.assistantName) \(ChatCopy.reaction(emoji))"))
+        }
+    }
+
+    private var pill: some View {
+        Text(verbatim: emoji)
+            .font(.hub.footnote)
+            .padding(.horizontal, Spacing.s)
+            .padding(.vertical, Spacing.xxs)
+            .background(.fill.quaternary, in: .capsule)
     }
 }
 
