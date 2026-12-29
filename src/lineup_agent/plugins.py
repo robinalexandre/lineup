@@ -366,8 +366,11 @@ def load_plugins(settings: Settings, http: httpx.AsyncClient) -> Plugins:
 
 
 def read_persona(settings: Settings) -> str:
-    """PERSONA_FILE's text, or "" when unset; a file that cannot be read is logged and
+    """The persona written in the app (ASSISTANT_PERSONA) when there is one, else
+    PERSONA_FILE's text, or "" when unset; a file that cannot be read is logged and
     skipped, never fatal."""
+    if settings.assistant_persona is not None:
+        return settings.assistant_persona.strip()[:PERSONA_LIMIT]
     if not settings.persona_file:
         return ""
     path = Path(settings.persona_file)

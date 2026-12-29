@@ -130,6 +130,50 @@ Keep it to what is true for long; what changes goes to the [memory](memory.md). 
 40 000 characters are read; a file that cannot be read is logged and skipped. A change is
 read at the next start.
 
+## The name, the persona and the face from the app
+
+The Lineup web app changes all three at any time, from the assistant's card (the chat's
+title, then **Name, character and face**); the routes are in
+[hub-api.md §44](hub-api.md#44-the-assistants-name-persona-and-face).
+
+- **Nothing changes by itself.** A server keeps `ASSISTANT_NAME` and `PERSONA_FILE` until
+  you save something there. What you save is kept with the other settings set in the app
+  (`HUB_DIR/server-settings.json`) and wins over `.env` from then on; "Back to the server's"
+  gives a field back to `.env`.
+- **The name** is up to 40 characters and three words of letters and digits (`Iris`,
+  `Jean-Luc`, `R2 D2`). The persona written in the app is up to 8 000 characters and
+  replaces `PERSONA_FILE`'s text, which is not edited.
+- **Applied at once** to the assistant's replies, the apps and the chat's notifications. The
+  reports the server writes by itself (dreams, coding jobs, the nightly review, ntfy's
+  titles) take a new name at the next start; the app says so.
+- **Nothing moves.** With the memory or the tasks in a repository, their folder is named
+  after the assistant: the first rename keeps that folder (`ASSISTANT_FOLDER`).
+- **No rule loosens.** The name is checked to be a name, the persona reaches the
+  instructions where `PERSONA_FILE`'s does, under the sentence that keeps the rules first,
+  and what waits for your yes is enforced by the code, not by the instructions.
+- **The face** is a picture you import (JPEG, PNG or WebP, 12 MB at most, cut square,
+  written again from its pixels so that no metadata of the file is kept) or one made from
+  a description by the image provider of the [Pictures](documents.md) feature, then changed
+  by small requests ("shorter hair", "as a watercolour"), each starting from the version you
+  pick. Every picture is a version, the last twelve are kept, and only the one you choose
+  becomes the face; without one the initial stays.
+- **A generated picture is billed** by its provider, on your account there: one leaves only
+  when you press the button, eight per device in ten minutes at most. Without a provider
+  the app says what is missing and importing still works. Your description and the version
+  you start from go to that provider.
+
+- **The face moves a little** in the chat's title with what the assistant does: a ring that
+  widens while you record a voice message, a slow breath while it thinks, a turning arc
+  while a tool runs, a nod when a reply arrives, a ring that fades when an action is done
+  and a short shake when one fails. The app draws it from what the chat already knows, around
+  any picture and around the initial alike: nothing is generated and nothing is billed. At
+  rest nothing moves, and with the system's "Reduce motion" setting nothing moves at all (a
+  still ring says the assistant is busy).
+
+Never run against a real image provider, and the screen and the moving face were only run
+in tests (no browser session against a real server). The native iOS and macOS app still
+shows the initial, still.
+
 ## What a plugin cannot do
 
 - Replace or remove a tool, a route or a rule of the agent's own: it only adds.

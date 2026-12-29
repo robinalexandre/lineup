@@ -22,6 +22,8 @@ from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
+from lineup_agent.short_line import short_line
+
 
 @dataclass
 class PendingAction:
@@ -80,6 +82,11 @@ class Proposal:
     proof: dict[str, str] | None = None
     ends_at: float = 0.0
     proved: bool = False
+
+    @property
+    def short(self) -> str:
+        """The line the apps show it by, the exact one (``summary``) folded under it."""
+        return short_line(self.summary, self.args)
 
     @property
     def expires_at(self) -> float:

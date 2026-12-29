@@ -734,6 +734,12 @@ class Settings(BaseSettings):
     # A text file the owner writes about the assistant, the home and how to answer, added
     # to the system prompt (docs/plugins.md).
     persona_file: str | None = None
+    # The persona as text, written in the Lineup app (hub_identity.py): set, even empty, it
+    # is used in place of PERSONA_FILE's.
+    assistant_persona: str | None = None
+    # The folder the memory, the tasks and the notes are kept under in a repository; empty:
+    # named after ASSISTANT_NAME. The app sets it at the first rename, so that nothing moves.
+    assistant_folder: str | None = None
     language: str = "en"
     timezone: str = "UTC"
     conversation_ttl_seconds: int = 300

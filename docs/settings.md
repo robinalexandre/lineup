@@ -73,6 +73,8 @@ Two kinds of settings share `.env`:
 | `ASSISTANT_NAME` | `Assistant` | What the assistant calls itself; also closes a conversation ("thanks, Assistant"). |
 | `USER_NAME` | unset | What the assistant calls you. |
 | `PERSONA_FILE` | unset | A text file you write about the assistant, your home and how to answer, added to its instructions ([plugins.md](plugins.md#a-persona-file)). |
+| `ASSISTANT_PERSONA` | unset | The persona as text, written in the Lineup app: set, even empty, it is used in place of `PERSONA_FILE`'s ([plugins.md](plugins.md#the-name-the-persona-and-the-face-from-the-app)). Leave it to the app. |
+| `ASSISTANT_FOLDER` | unset | The folder the memory, the tasks and the notes are kept under in a repository; unset: named after `ASSISTANT_NAME`. The app sets it at the first rename, so a new name moves nothing. |
 | `LANGUAGE` | `en` | `en`, `fr`, `es` (Spanish) or `zh` (Simplified Chinese): the replies and the words the code itself writes (buttons, errors, notifications, briefings). |
 | `TIMEZONE` | `UTC` | IANA time zone, e.g. `Europe/Paris`. |
 | `CONVERSATION_TTL_SECONDS` | `300` | How long a spoken conversation is remembered, with its files and what waits for your yes. |
