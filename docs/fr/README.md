@@ -1,6 +1,6 @@
 ---
 source: README.md
-source-sha256: 1bfa92058a0a3e10649549b6d8f6c66a186f7f52b93691ff3dfc6ab199a586c5
+source-sha256: 3726f10c34666877cb4dfd34432c6db3366dd329ceec4ffab1b18471944a21e4
 ---
 
 # Lineup
@@ -453,6 +453,9 @@ encore été essayé avec le vrai service**, repris des pages des fonctions :
   qu'utilisent les modèles) : l'adresse, un code refusé et la date de fin ont tourné avec le vrai
   Claude Code ; un code accepté, seulement face à un faux
   ([models.md](../models.md#when-a-sign-in-ends)).
+- **Les réactions dans la discussion de l'app** : testées avec un faux modèle seulement, donc on
+  ne sait pas encore à quelle fréquence l'assistant réagit ; l'écran web a été vu dans un
+  navigateur avec des données inventées, ceux de l'iPhone et du Mac pas encore.
 - **Les fichiers gardés avant chaque message** : testés sur de vrais dépôts git, sous Linux
   seulement ; jamais sur une vraie session, et rien dans les apps ne s'en sert encore.
 - **Les serveurs de dev d'une session** : testés face à un faux hub et à un faux `lsof` ;

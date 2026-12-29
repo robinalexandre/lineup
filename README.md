@@ -411,6 +411,9 @@ was **not run against the real service** yet, collected from the feature pages:
 - **Zip files**: a drive's folder ran through a real rclone on a local folder only, not from
   an online drive; no zip was opened on a Mac or on Windows yet
   ([documents.md](docs/documents.md#zip-files)).
+- **Reactions in the app's chat**: tested with a fake model only, so how often the assistant
+  reacts is unknown; the web screen was seen in a browser on made-up data, the iPhone and Mac
+  screens not yet.
 - **Files kept before each message**: tested against real git repositories on Linux only;
   never on a real session, and nothing in the apps uses them yet.
 - **A session's files**: tested against a fake hub and a temporary git folder; never run
