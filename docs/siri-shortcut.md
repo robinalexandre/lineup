@@ -6,7 +6,7 @@
 | **What you need** | The Lineup app paired with the hub, its chat on ([hub-api.md §20](hub-api.md#20-chat)). Without the app: the agent reachable from the phone ([setup.md, step 4](setup.md#4-reaching-the-agent)) and a Shortcut (below). |
 | **Settings** | None on the agent's side; `ASSISTANT_NAME` is the name the app says. Optional, in the app's build: `LINEUP_ASSISTANT_NAME`. |
 | **Check it works** | "Hey Siri, ask Lineup" → "What do you want to tell <name>?" → your request → a spoken reply, and the exchange in the app's chat. |
-| **Verified** | The app's intent is tested against the hub's mock (send, bounded wait, reply, long turn, no network) and builds for iOS and macOS; the phrases and the name synonym were not tried with Siri on a device. The Shortcut path below was not run against the real service: `scripts/build_shortcuts.py` needs macOS, which was not at hand. |
+| **Verified** | The app's intent is tested against the hub's mock (send, bounded wait, reply, long turn, no network) and builds for iOS and macOS; the phrases and the name synonym were not tried with Siri on a device. The Assistant widget was neither built nor run where it was written (no Xcode there). The Shortcut path below was not run against the real service: `scripts/build_shortcuts.py` needs macOS, which was not at hand. |
 
 Siri can't pass free text in its trigger phrase, so the exchange is two steps:
 "Hey Siri, ask Lineup" → "What do you want to tell <name>?" → your request → spoken reply.
@@ -28,6 +28,11 @@ the iPhone, the iPad and the Mac.
   write nothing without your tap in the app (`locked`, hub-api §20.3).
 - The control **Parler à <name>** (Control Center, the Lock Screen, the Action button)
   opens the chat with a voice message already recording.
+- The widget **Assistant** (Home Screen, Lock Screen, the Mac's desktop) shows the assistant's
+  name and two buttons: **Question** opens the chat with the keyboard up, **Vocal** (*Voice*)
+  opens it with a voice message already recording. Apple lets no widget take text or use the
+  microphone, so both open the app. On the Lock Screen the round widget asks a question, the
+  rectangular one has both buttons, and the phone unlocks first.
 
 **Saying the assistant's name.** Apple only lets an app's phrases name the app. Two ways
 around it:

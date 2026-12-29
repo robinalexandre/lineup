@@ -72,27 +72,6 @@ public enum HubLinks {
     }
 }
 
-/// "Parler à l’assistant" asked for a voice message: the chat opens recording. Kept apart from
-/// the link on purpose, so no link (a message, a web page) can turn the microphone on: only
-/// the control or the Action button, through this flag, within a few seconds.
-public enum VoiceRequest {
-    private static let key = "lineup.voice-request.at"
-    private static let lifetime: TimeInterval = 30
-
-    private static var defaults: UserDefaults? { UserDefaults(suiteName: StorageLocation.appGroup) }
-
-    public static func post(at now: Date = Date()) {
-        defaults?.set(now, forKey: key)
-    }
-
-    /// Whether a recording was asked for just now; answers once.
-    public static func take(at now: Date = Date()) -> Bool {
-        guard let defaults, let at = defaults.object(forKey: key) as? Date else { return false }
-        defaults.removeObject(forKey: key)
-        return now.timeIntervalSince(at) < lifetime && now >= at
-    }
-}
-
 /// How every opening intent hands its link to the app, from whichever process runs it.
 ///
 /// `OpenURLIntent` is documented for universal links, and a custom scheme returned from the

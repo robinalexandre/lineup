@@ -1,6 +1,6 @@
 ---
 source: docs/tasks.md
-source-sha256: 6a8e7a7fedc644612388954dd3c7733792bc8c17035c52139de1807cbcbfd218
+source-sha256: 7d33df93e3631eda3591089adc7f0b3d61c8dd4e53fb2033bd243c831a2f5558
 ---
 
 # Les tâches programmées et le dépôt de notes
@@ -115,7 +115,8 @@ Ce qui se passe quand elle tourne :
   Les actions qui attendaient déjà votre accord ne sont pas du nouveau : elles ne sont
   relistées que sous un message qui dit autre chose.
 - Une tâche qui échoue est notée dans le journal et on vous dit qu'elle a échoué ; elle
-  n'est jamais lancée deux fois.
+  n'est jamais lancée deux fois. Pour une tâche récurrente, le passage suivant repart du
+  dernier compte rendu qui en était un.
 - Une heure manquée pendant que l'agent était arrêté : une tâche unique tourne au
   démarrage suivant (jusqu'à `until`) ; une tâche récurrente tourne une fois si c'est
   encore le même jour.
