@@ -10,6 +10,7 @@ import asyncio
 import base64
 import json
 import logging
+import re
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
@@ -58,6 +59,7 @@ OUT_OF_ROUNDS = (
 # compacted to the question, the answer and the tools used.
 KEEP_FULL_TURNS = 2
 MAX_TRACE_CHARS = 1_500
+_TRACE = re.compile(r"\s*\[Tools used: \w[\w.-]*\([^\n]*\)\]\s*\Z")
 # Tool arguments worth remembering to find something again; never free text.
 TRACED_ARGS = frozenset({"id", "account", "path", "url", "name", "file_name", "repo"})
 CUT_OFF = (
@@ -122,6 +124,8 @@ class AgentReply:
     actions: list[dict[str, Any]] = field(default_factory=list)
     # A repeating task's run was refused a tool its clean runs would get.
     wants_clean_runs: bool = False
+    # The text only says that the request could not be answered.
+    failed: bool = False
 
 
 class Agent:
@@ -317,7 +321,10 @@ class Agent:
         ctx.leaks.add_messages(conv.messages[:start])
         ctx.leaks.allow(own)
         try:
-            reply = await self._run_turn(conv, ctx, display, progress) or self._fallback()
+            said = await self._run_turn(conv, ctx, display, progress) or ""
+            reply = without_trace(said) or self._fallback()
+            if said and reply != said:
+                conv.messages[-1] = _assistant(reply)
         except BaseException as exc:
             self._log_turn(
                 turn,
@@ -340,7 +347,9 @@ class Agent:
             reply,
             # Where the user is stays out of the journal the nightly review hands a coder.
             ctx.tainted or bool(ctx.position_words),
-            _outcome(conv.messages[start:], reply, self._fallback()),
+            f"error: {ctx.engine_error}"
+            if ctx.engine_error
+            else _outcome(conv.messages[start:], reply, self._fallback()),
             started,
             ctx.visits,
         )
@@ -360,7 +369,8 @@ class Agent:
             ]
         compact_old_turns(conv.messages)
         conv.trim(self._max_history)
-        return AgentReply(reply, ctx.actions, bool(ctx.wants_clean_runs))
+        failed = bool(ctx.engine_error) or reply == self._fallback()
+        return AgentReply(reply, ctx.actions, bool(ctx.wants_clean_runs), failed)
 
     async def _run_turn(
         self,
@@ -516,6 +526,7 @@ class Agent:
             # Nothing else can answer, or do the turn again: the user hears why.
             log.warning("Engine unavailable, and no API to take this turn: %s", exc)
             conv.messages.extend(ran)
+            ctx.engine_error = type(exc).__name__
             plan = getattr(engine, "plan", "Claude")
             if isinstance(exc, EngineNeedsLogin):
                 if exc.url:
@@ -739,6 +750,12 @@ def _tool_trace(messages: list[dict[str, Any]]) -> str:
     if not calls:
         return ""
     return f"\n\n[Tools used: {'; '.join(calls)}]"[:MAX_TRACE_CHARS]
+
+
+def without_trace(reply: str) -> str:
+    """The reply without a note of the tools used that the model wrote itself, after the
+    ones it sees under its earlier replies (_tool_trace): the user never reads those."""
+    return _TRACE.sub("", reply)
 
 
 def drop_thinking(messages: list[dict[str, Any]]) -> None:

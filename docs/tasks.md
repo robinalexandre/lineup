@@ -102,7 +102,8 @@ What happens when it runs:
   new. It gets its previous reports back so it only says what changed.
   Actions that already waited for your go are nothing new: they are listed again only
   under a message that says something else.
-- A task that fails is logged and you are told it failed; it is never run twice.
+- A task that fails is logged and you are told it failed; it is never run twice. For a
+  repeating one, the next run still goes by the last report that was one.
 - A time missed while the agent was off: a one-off task runs at the next start (until
   `until`); a repeating one runs once if it is still the same day.
 
