@@ -234,7 +234,8 @@ All *(Compose)*; [setup.md, step 4](setup.md#4-reaching-the-agent).
 | `CODE_EXECUTION_ENABLED`, `CODE_EXECUTION_MODEL` | `false`, `LLM_MODEL` | Calculations and charts in the provider's sandbox (Anthropic's API only). |
 | `GENERATION_GEMINI_API_KEY`, `GENERATION_GEMINI_IMAGE_MODEL`, `GENERATION_GEMINI_VIDEO_MODEL` | unset, `gemini-2.5-flash-image`, `veo-3.1-lite-generate-001` | Pictures and clips from Google's models, billed there. |
 | `GENERATION_OPENAI_API_KEY`, `GENERATION_OPENAI_BASE_URL`, `GENERATION_OPENAI_IMAGE_MODEL`, `GENERATION_OPENAI_VIDEO_MODEL` | unset, OpenAI's, `gpt-image-2`, `sora-2` | The same from OpenAI, or any server that speaks its images API. A model set to `off`: none of that kind. |
-| `GENERATION_DEFAULT_PROVIDER` | the first configured | `gemini` or `openai`, when both are set. |
+| `GENERATION_CHATGPT_ENABLED` | `false` | Pictures (no clips) made on your ChatGPT plan by Codex, with no API key, within the plan's limits ([chatgpt-subscription.md](chatgpt-subscription.md#pictures-on-the-plan)). |
+| `GENERATION_DEFAULT_PROVIDER` | the ChatGPT plan, then the first configured | `gemini`, `openai` or `chatgpt`, when several are set. |
 | `GENERATION_MAX_IMAGES`, `GENERATION_MAX_VIDEOS` | `6`, `2` | The most one request may make. |
 
 ### Lineup, the hub's web app

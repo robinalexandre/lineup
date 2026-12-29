@@ -411,6 +411,9 @@ was **not run against the real service** yet, collected from the feature pages:
 - **Zip files**: a drive's folder ran through a real rclone on a local folder only, not from
   an online drive; no zip was opened on a Mac or on Windows yet
   ([documents.md](docs/documents.md#zip-files)).
+- **Pictures on a ChatGPT plan**: read in Codex 0.174.0's source and in OpenAI's
+  documentation, then tested with a stand-in for Codex only; no picture was made on a real
+  plan yet ([chatgpt-subscription.md](docs/chatgpt-subscription.md#pictures-on-the-plan)).
 - **Files kept before each message**: tested against real git repositories on Linux only;
   never on a real session, and nothing in the apps uses them yet.
 - **A session's files**: tested against a fake hub and a temporary git folder; never run

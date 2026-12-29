@@ -1386,8 +1386,14 @@ class Settings(BaseSettings):
     generation_openai_base_url: str | None = None
     generation_openai_image_model: str = "gpt-image-2"
     generation_openai_video_model: str = "sora-2"
-    # The provider used when the model names none; the first one configured when empty.
-    generation_default_provider: Literal["", "gemini", "openai"] = ""
+    # The user's ChatGPT plan, with no API key: Codex makes the picture with its own image
+    # generation, within the plan's usage limits (docs/chatgpt-subscription.md). Pictures
+    # only. It uses the server's ChatGPT sign-in (DATA_DIR/codex), asked for with a code at
+    # the first picture when there is none, whatever model answers in the chat.
+    generation_chatgpt_enabled: bool = False
+    # The provider used when the model names none; when empty the ChatGPT plan, then the
+    # first one configured.
+    generation_default_provider: Literal["", "gemini", "openai", "chatgpt"] = ""
     # Most of each a single request may make.
     generation_max_images: int = Field(6, ge=0)
     generation_max_videos: int = Field(2, ge=0)

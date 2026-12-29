@@ -1,5 +1,6 @@
 import base64
 import json
+from datetime import UTC, datetime
 from io import BytesIO
 
 import httpx
@@ -8,9 +9,17 @@ import respx
 from PIL import Image
 
 from lineup_agent.conversations import Attachment
+from lineup_agent.engine import (
+    EngineNeedsLogin,
+    EngineNotReady,
+    PlanLimit,
+    SubscriptionUnavailable,
+)
 from lineup_agent.tools import (
+    ChatGPTPlan,
     Gemini,
     OpenAI,
+    ToolContext,
     ToolError,
     ToolRegistry,
     build_generation_tools,
@@ -288,3 +297,122 @@ async def test_a_request_makes_only_a_few(ctx):
         await image.handler({"prompt": "b"}, ctx)
         with pytest.raises(ToolError, match="limit"):
             await image.handler({"prompt": "c"}, ctx)
+
+
+class Plan:
+    """The ChatGPT plan's engine: a picture, or why there is none."""
+
+    def __init__(self, outcome=(PNG, "image/png")):
+        self.outcome = outcome
+        self.asked = []
+
+    async def picture(self, description, references=()):
+        self.asked.append((description, list(references)))
+        if isinstance(self.outcome, Exception):
+            raise self.outcome
+        return self.outcome
+
+
+def on_plan(plan, http=None, *others):
+    providers = [ChatGPTPlan(plan)]
+    providers += [OpenAI(http, "okey", "gpt-image-x", "sora-x", OPENAI, poll_seconds=0)] * bool(
+        others
+    )
+    return {t.name: t for t in build_generation_tools(providers)}
+
+
+async def test_a_chatgpt_plan_makes_pictures_with_no_key_and_no_video(ctx):
+    plan = Plan()
+    built = on_plan(plan)
+    assert list(built) == ["generate_image"]
+    image = built["generate_image"]
+    assert image.input_schema["properties"]["provider"]["enum"] == ["chatgpt"]
+    assert "ChatGPT plan" in image.description and "Billed per picture" not in image.description
+
+    result = await image.handler({"prompt": "A red fox at dawn", "aspect_ratio": "16:9"}, ctx)
+    assert result["created"] == "image.png" and result["by"] == "chatgpt"
+    assert ctx.conversation.files["image.png"].data == PNG
+    assert ctx.conversation.files["image.png"].origin == "agent"
+    # The run gets the prompt and its shape, nothing of the conversation.
+    assert plan.asked == [("A red fox at dawn\n\nAspect ratio: 16:9.", [])]
+
+
+async def test_a_portrait_is_retouched_step_by_step_from_its_last_version(ctx):
+    ctx.conversation.files["me.jpg"] = Attachment("me.jpg", "image/jpeg", photo(), "user")
+    plan = Plan((photo((120, 160)), "image/jpeg"))
+    image = on_plan(plan)["generate_image"]
+    first = await image.handler(
+        {"prompt": "Soften the light", "reference_images": ["me.jpg"], "file_name": "portrait"},
+        ctx,
+    )
+    plan.outcome = (PNG + b" v2", "image/png")
+    second = await image.handler(
+        {
+            "prompt": "Same portrait, shorter hair, nothing else changes",
+            "reference_images": [first["created"]],
+            "file_name": "portrait-2",
+        },
+        ctx,
+    )
+    assert (first["created"], second["created"]) == ("portrait.jpg", "portrait-2.png")
+    # Each step goes with the version it retouches, named by the code, and keeps its shape.
+    assert plan.asked == [
+        ("Soften the light", [("reference.jpg", photo())]),
+        (
+            "Same portrait, shorter hair, nothing else changes",
+            [("reference.jpg", photo((120, 160)))],
+        ),
+    ]
+    assert ctx.conversation.files["portrait-2.png"].data == PNG + b" v2"
+
+
+async def test_a_plan_not_signed_in_gives_the_user_the_address_and_the_code(ctx):
+    plan = Plan(EngineNeedsLogin("https://auth.example.com/device", "ABCD-1234"))
+    image = on_plan(plan)["generate_image"]
+    with pytest.raises(ToolError) as refusal:
+        await image.handler({"prompt": "A fox"}, ctx)
+    said = str(refusal.value)
+    assert "https://auth.example.com/device" in said and "ABCD-1234" in said
+    assert "not signed in" in said and ctx.conversation.files == {}
+    plan.outcome = EngineNeedsLogin(error="no network")
+    with pytest.raises(ToolError, match=r"sign-in could not start \(no network\)"):
+        await image.handler({"prompt": "A fox"}, ctx)
+
+
+@pytest.mark.parametrize(
+    ("outcome", "said"),
+    [
+        (PlanLimit("limit", datetime(2027, 1, 1, 9, 30, tzinfo=UTC)), "until 2027-01-01 09:30 UTC"),
+        (PlanLimit("limit"), "reached its usage limit: tell the user"),
+        (EngineNotReady("Codex", failed=False), "being installed"),
+        (EngineNotReady("Codex", failed=True, why="no network"), "could not be installed"),
+        (SubscriptionUnavailable("Codex made no picture: not allowed"), "not allowed"),
+    ],
+)
+async def test_a_plan_that_makes_no_picture_says_why(ctx, outcome, said):
+    image = on_plan(Plan(outcome))["generate_image"]
+    with pytest.raises(ToolError, match=said):
+        await image.handler({"prompt": "A fox"}, ctx)
+    assert ctx.conversation.files == {} and ctx.actions == []
+
+
+@respx.mock
+async def test_no_billed_provider_takes_the_plan_s_place_in_the_same_request(ctx):
+    paid = respx.post(f"{OPENAI}/images/generations").respond(
+        json={"data": [{"b64_json": base64.b64encode(PNG).decode()}]}
+    )
+    plan = Plan(PlanLimit("limit"))
+    async with httpx.AsyncClient() as http:
+        image = on_plan(plan, http, "openai")["generate_image"]
+        assert image.input_schema["properties"]["provider"]["enum"] == ["chatgpt", "openai"]
+        assert "openai are billed per picture" in image.description
+        # The plan is the one used when none is named, and its refusal names the price.
+        with pytest.raises(ToolError, match="Don't make it with openai instead"):
+            await image.handler({"prompt": "A fox"}, ctx)
+        with pytest.raises(ToolError, match="ask the user first"):
+            await image.handler({"prompt": "A fox", "provider": "openai"}, ctx)
+        assert not paid.called and ctx.conversation.files == {}
+        # With the user's yes, in their next message, the key makes it.
+        later = ToolContext(conversation=ctx.conversation)
+        result = await image.handler({"prompt": "A fox", "provider": "openai"}, later)
+    assert paid.called and result["by"] == "openai"

@@ -13,9 +13,12 @@ it must not have. The server's own runs get what Claude Code's do (engine.Builti
 where nothing runs on the server: a web search run gets Codex's hosted web search (OpenAI
 runs it, and the run sees only the query), a run that looks at a picture or a PDF gets the
 pictures, or the PDF's text and scanned pages, attached to its message, as a chat turn does
-with the files the user sent. It starts in an empty folder of its own, with an environment
-that holds nothing of the agent's (no key, no token), and only the ChatGPT sign-in is
-accepted: an API key login is refused and turns the engine off.
+with the files the user sent. A picture run (CodexEngine.picture, for generate_image) gets
+Codex's own image generation and nothing else: OpenAI makes the picture on the plan, and the
+run sees only the description and the reference pictures attached. It starts in an empty
+folder of its own, with an environment that holds nothing of the agent's (no key, no token),
+and only the ChatGPT sign-in is accepted: an API key login is refused and turns the engine
+off.
 
 The sign-in is Codex's device code: the first turn without one starts it and the user gets
 the address and the code in the reply; Codex keeps the login (auth.json, refreshed by
@@ -26,6 +29,8 @@ the history in its prompt; nothing is kept between turns (an ephemeral thread).
 from __future__ import annotations
 
 import asyncio
+import base64
+import binascii
 import contextlib
 import json
 import logging
@@ -35,6 +40,7 @@ import tempfile
 import time
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -47,6 +53,7 @@ from lineup_agent.engine import (
     EngineNotReady,
     EngineTurn,
     PlanEngineBase,
+    PlanLimit,
     Progress,
     SubscriptionUnavailable,
     ToolCall,
@@ -61,6 +68,7 @@ from lineup_agent.engine_cli import InstallError, Program, codex_catalog
 from lineup_agent.engine_plan import (
     LOGIN_SECONDS,
     OUT_OF_ROUNDS,
+    PICTURES,
     READ,
     TURN_SECONDS,
     Shown,
@@ -172,6 +180,32 @@ SEARCH_ONLY = (
     "for words inside one, unless the question itself gives its address: the run would be "
     "stopped."
 )
+# Codex's own image generation (its image_gen tool: gpt-image on the plan, which only the
+# ChatGPT sign-in gets, never an API key, and no Free plan), on in a picture run only: a run
+# without the agent's tools that sees the description and the reference pictures, as the web
+# search run sees only the query. Held by an ImageGuard.
+IMAGE_OFF = "features.image_generation=false"
+IMAGE_ON = "features.image_generation=true"
+IMAGE_ITEM = "imageGeneration"
+# Where Codex keeps a copy of each picture it makes, in its home.
+IMAGE_COPIES = "generated_images"
+# One picture is asked for; a second try after a refusal is let through, no more.
+MAX_IMAGE_TRIES = 2
+IMAGE_SIGNATURES = (
+    (b"\x89PNG\r\n\x1a\n", "image/png"),
+    (b"\xff\xd8\xff", "image/jpeg"),
+    (b"GIF87a", "image/gif"),
+    (b"GIF89a", "image/gif"),
+)
+IMAGE_SYSTEM = (
+    "You make one picture with your image generation tool, and do nothing else. Call it once, "
+    "with the description you are given as its prompt, word for word. Pictures attached to "
+    "the message are the references to edit or to follow: include every one of them with "
+    "num_last_images_to_include, never by a path. You have no other tool: never run a "
+    "command, read a file or search. When the picture is made, answer with the single word "
+    "done. If it cannot be made, say why in one short sentence."
+)
+NO_IMAGE_PLAN = "free"
 RPC_LIMIT = 64 * 1024 * 1024
 
 
@@ -212,6 +246,86 @@ class WebGuard:
             self.opened.add(key)
             if len(self.opened) > self.max_pages:
                 raise SubscriptionUnavailable("Codex's web search opened too many pages")
+
+
+@dataclass
+class ImageGuard:
+    """What Codex's image generation may do in a picture run: make the picture from the
+    description and the pictures the code attached, in at most max_tries tries. A picture
+    made from a file Codex picked by itself turns the engine off. The picture is taken from
+    the item, or from the copy Codex keeps in its home, and that copy is erased."""
+
+    home: Path
+    given: set[str] = field(default_factory=set)
+    max_tries: int = MAX_IMAGE_TRIES
+    tries: set[str] = field(default_factory=set)
+    picture: tuple[bytes, str] | None = None
+
+    def check(self, item: dict[str, Any], *, over: bool = True) -> None:
+        """over: the item is complete, with its picture or its failure."""
+        self.tries.add(str(item.get("id")))
+        if len(self.tries) > self.max_tries:
+            raise SubscriptionUnavailable("Codex tried to make too many pictures")
+        if not over:
+            return
+        for read in item.get("inputImages") or []:
+            path = str(read.get("path") or "") if isinstance(read, dict) else ""
+            if path not in self.given:
+                raise Violation("Codex's image generation read a file of its own")
+        try:
+            if item.get("status") == "failed":
+                failure = item.get("failure")
+                if isinstance(failure, dict) and failure.get("type") == "usageLimitExceeded":
+                    raise self._limit(failure)
+                return
+            data = self._data(item)
+        finally:
+            self._erase(item)
+        if not data:
+            return
+        mimetype = next(
+            (kind for start, kind in IMAGE_SIGNATURES if data.startswith(start)),
+            "image/webp" if data[:4] == b"RIFF" and data[8:12] == b"WEBP" else "",
+        )
+        if not mimetype:
+            raise SubscriptionUnavailable("Codex's picture is not one that can be read")
+        self.picture = (data, mimetype)
+
+    @staticmethod
+    def _limit(failure: dict[str, Any]) -> PlanLimit:
+        resets = failure.get("resetsAt")
+        ends = None
+        if isinstance(resets, int | float) and not isinstance(resets, bool) and resets > 0:
+            with contextlib.suppress(OverflowError, OSError, ValueError):
+                ends = datetime.fromtimestamp(resets, UTC)
+        return PlanLimit("the plan's image generation reached its usage limit", ends)
+
+    def _copy(self, item: dict[str, Any]) -> Path | None:
+        """Codex's copy of the picture, when it is where Codex keeps them and nowhere else."""
+        saved = item.get("savedPath")
+        if not isinstance(saved, str) or not saved:
+            return None
+        path, copies = Path(saved).resolve(), (self.home / IMAGE_COPIES).resolve()
+        return path if copies in path.parents and path.parent != copies else None
+
+    def _data(self, item: dict[str, Any]) -> bytes:
+        result = item.get("result")
+        if isinstance(result, str) and result.strip():
+            try:
+                return base64.b64decode(result.strip(), validate=True)
+            except (binascii.Error, ValueError):
+                raise SubscriptionUnavailable(
+                    "Codex's picture is not one that can be read"
+                ) from None
+        copy = self._copy(item)
+        try:
+            return copy.read_bytes() if copy is not None and copy.is_file() else b""
+        except OSError:
+            return b""
+
+    def _erase(self, item: dict[str, Any]) -> None:
+        if (copy := self._copy(item)) is not None:
+            shutil.rmtree(copy.parent, ignore_errors=True)
 
 
 class Codex:
@@ -390,6 +504,30 @@ class CodexEngine(PlanEngineBase):
             raise SubscriptionUnavailable("no answer")
         return turn.text
 
+    async def picture(
+        self, description: str, references: Sequence[tuple[str, bytes]] = ()
+    ) -> tuple[bytes, str]:
+        """A picture made by Codex's own image generation, on the plan: its bytes and its
+        type. The run sees the description and the reference pictures (name, bytes) and
+        nothing else, and has no tool but the image generation."""
+        if limit := self.limit:
+            raise limit
+        self._check((), None)
+        files = {
+            f"{n}{Path(name).suffix.lower()}": data
+            for n, (name, data) in enumerate(references, 1)
+            if Path(name).suffix.lower() in PICTURES
+        }
+        if len(files) != len(references):
+            raise SubscriptionUnavailable("Codex takes only pictures as references")
+        guard = ImageGuard(self._home)
+        turn = await self._run(
+            IMAGE_SYSTEM, description, [], None, 1, None, files=files, image=guard
+        )
+        if guard.picture is None:
+            raise SubscriptionUnavailable(f"Codex made no picture: {turn.text[:300]}")
+        return guard.picture
+
     def _check(self, builtin: Sequence[str], files: dict[str, bytes] | None) -> bool:
         """Whether the run searches the web; refused when it needs what Codex can't do here
         without running something."""
@@ -412,10 +550,12 @@ class CodexEngine(PlanEngineBase):
         except InstallError as exc:
             raise SubscriptionUnavailable(str(exc)) from exc
 
-    def _argv(self, web: bool = False, catalog: str = "") -> list[str]:
+    def _argv(self, web: bool = False, catalog: str = "", image: bool = False) -> list[str]:
         settings = [
             LIVE_SEARCH if web and item.startswith("web_search=") else item for item in CONFIG
         ]
+        if image:
+            settings[settings.index(IMAGE_OFF)] = IMAGE_ON
         if catalog:
             settings.append(catalog)
         flags = [arg for item in settings for arg in ("-c", item)]
@@ -448,11 +588,19 @@ class CodexEngine(PlanEngineBase):
                 raise SubscriptionUnavailable(why)
 
     @contextlib.asynccontextmanager
-    async def _codex(self, folder: Path, seconds: float, *, web: bool = False, catalog: str = ""):
+    async def _codex(
+        self,
+        folder: Path,
+        seconds: float,
+        *,
+        web: bool = False,
+        catalog: str = "",
+        image: bool = False,
+    ):
         self._home.mkdir(parents=True, exist_ok=True, mode=0o700)
         await asyncio.to_thread(self._no_code_mode)
         process = await asyncio.create_subprocess_exec(
-            *self._argv(web, catalog),
+            *self._argv(web, catalog, image),
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.DEVNULL,
@@ -496,6 +644,7 @@ class CodexEngine(PlanEngineBase):
         *,
         web: bool = False,
         files: dict[str, bytes] | None = None,
+        image: ImageGuard | None = None,
     ) -> EngineTurn:
         if not self.signed_in:
             raise await self.sign_in()
@@ -512,12 +661,19 @@ class CodexEngine(PlanEngineBase):
                 picture = folder / f"picture-{len(given)}{Path(name).suffix.lower()}"
                 picture.write_bytes(data)
                 given.append({"type": "localImage", "path": str(picture)})
+                if image is not None:
+                    image.given.add(str(picture))
             seconds = run_seconds(self._turn_seconds, max_turns)
             async with self._listing:
                 await asyncio.to_thread(self._no_code_mode)
                 catalog = await asyncio.to_thread(self._catalog)
-            async with self._codex(folder, seconds, web=web, catalog=catalog) as codex:
-                await self._account(codex)
+            made = image is not None
+            async with self._codex(folder, seconds, web=web, catalog=catalog, image=made) as codex:
+                account = await self._account(codex)
+                if made and str(account.get("planType") or "").lower() == NO_IMAGE_PLAN:
+                    raise SubscriptionUnavailable(
+                        "a Free ChatGPT plan has no image generation in Codex"
+                    )
                 started = await codex.call(
                     "thread/start",
                     {
@@ -545,8 +701,11 @@ class CodexEngine(PlanEngineBase):
                 outcome: dict[str, Any] = {}
 
                 async def on_message(message: dict[str, Any]) -> None:
-                    await self._take(codex, message, state, call, max_turns, thread, outcome, guard)
-                    if "turn" in outcome:
+                    await self._take(
+                        codex, message, state, call, max_turns, thread, outcome, guard, image
+                    )
+                    # The picture is all a picture run is for: it ends there.
+                    if "turn" in outcome or (image is not None and image.picture is not None):
                         done.set()
 
                 await codex.call("turn/start", {"threadId": thread, "input": given}, on_message)
@@ -554,7 +713,7 @@ class CodexEngine(PlanEngineBase):
                     message = await codex.read()
                     await on_message(message)
                 # Reached only when the turn ended and nothing was out of place.
-                codex.stop_now = False
+                codex.stop_now = "turn" not in outcome
         except SubscriptionUnavailable:
             raise
         except (OSError, ValueError) as exc:
@@ -562,10 +721,11 @@ class CodexEngine(PlanEngineBase):
             raise SubscriptionUnavailable(str(exc)) from exc
         finally:
             shutil.rmtree(folder, ignore_errors=True)
-        await self._ended(outcome["turn"])
+        if "turn" in outcome:
+            await self._ended(outcome["turn"])
         return state.finish()
 
-    async def _account(self, codex: Codex) -> None:
+    async def _account(self, codex: Codex) -> dict[str, Any]:
         """The ChatGPT sign-in, and nothing else: an API key would bill another account."""
         read = await codex.call("account/read", {"refreshToken": False})
         account = read.get("account")
@@ -578,6 +738,7 @@ class CodexEngine(PlanEngineBase):
             raise SubscriptionUnavailable(
                 f"Codex is signed in with {account.get('type')}, not a ChatGPT plan"
             )
+        return account
 
     async def _take(
         self,
@@ -589,6 +750,7 @@ class CodexEngine(PlanEngineBase):
         thread: str,
         outcome: dict[str, Any],
         web: WebGuard | None = None,
+        image: ImageGuard | None = None,
     ) -> None:
         allowed = ALLOWED_ITEMS | ({WEB_SEARCH_ITEM} if web is not None else set())
         method = str(message.get("method") or "")
@@ -620,6 +782,18 @@ class CodexEngine(PlanEngineBase):
                     if isinstance(exc, Violation):
                         self._broken = True
                     log.error("Codex's web search stopped: %s", exc)
+                    raise
+                return
+            if kind == IMAGE_ITEM and image is not None:
+                if method == "item/updated":
+                    return
+                try:
+                    image.check(item, over=method == "item/completed")
+                except SubscriptionUnavailable as exc:
+                    codex.stop_now = True
+                    if isinstance(exc, Violation):
+                        self._broken = True
+                    log.error("Codex's image generation stopped: %s", exc)
                     raise
                 return
             if method == "item/updated":

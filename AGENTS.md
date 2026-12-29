@@ -605,8 +605,11 @@ hands it the agent's tools as dynamic tools, which come back through the same
 `Agent._run_tool`. Codex asking to run a command or edit a file turns the engine off: never
 allow one. Claude Code's `builtin` map to what runs nothing on the server: `WebSearch` to
 Codex's hosted search (`web_search="live"` and `webSearch` items, in that run only), `Read`
-of pictures to `localImage` input; anything else raises `SubscriptionUnavailable`. Its tests
-run `tests/fake_codex.py` in place of the app-server.
+of pictures to `localImage` input; anything else raises `SubscriptionUnavailable`. One more
+run is Codex's own: `CodexEngine.picture`, for `generate_image` on the plan
+(`tools/generation.ChatGPTPlan`, `GENERATION_CHATGPT_ENABLED`, whatever `ENGINE` is), has
+`image_generation` on in that run only, held by `ImageGuard`; chat turns keep it off. Its
+tests run `tests/fake_codex.py` in place of the app-server.
 
 `ENGINE=copilot-subscription` is the same on a GitHub Copilot plan, with no API behind it:
 `engine_copilot.CopilotEngine` drives the Copilot CLI through GitHub's SDK in its "empty" mode,

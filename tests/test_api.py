@@ -487,7 +487,7 @@ def test_registry_only_has_configured_tools(monkeypatch, tmp_path):
     hub.close()
 
 
-def test_documents_pictures_and_the_sandbox_follow_their_settings(monkeypatch):
+def test_documents_pictures_and_the_sandbox_follow_their_settings(monkeypatch, tmp_path):
     class Sandboxed:
         files = object()
 
@@ -503,6 +503,18 @@ def test_documents_pictures_and_the_sandbox_follow_their_settings(monkeypatch):
     names = registry.names()
     assert {"find_exercise_photos", "save_exercise_photos", "generate_image", "run_code"} <= names
     assert "generate_video" not in names  # that server makes no video
+    # A ChatGPT plan alone, with no key: pictures, and the plan is used first.
+    monkeypatch.delenv("GENERATION_OPENAI_BASE_URL")
+    monkeypatch.setenv("GENERATION_CHATGPT_ENABLED", "true")
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    on_plan = main.build_registry(
+        main.Settings(_env_file=None), ha=None, http=object(), llm=Sandboxed()
+    )
+    assert "generate_image" in on_plan.names() and "generate_video" not in on_plan.names()
+    schema = next(d for d in on_plan.definitions() if d["name"] == "generate_image")
+    assert schema["input_schema"]["properties"]["provider"]["enum"] == ["chatgpt"]
+    monkeypatch.delenv("GENERATION_CHATGPT_ENABLED")
+    monkeypatch.setenv("GENERATION_OPENAI_BASE_URL", "http://192.168.1.50:8080/v1")
     described = {d["name"]: d["description"] for d in registry.definitions()}
     if can_write_pdfs():
         assert "US Letter paper" in described["create_pdf"]  # PAPER_SIZE=auto, the country

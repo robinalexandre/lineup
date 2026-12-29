@@ -719,8 +719,19 @@ async def _test_hosting(values: Values, network: Network) -> TestResult:
     return await _get(network, name, url, headers={"Authorization": f"Bearer {token}"})
 
 
+_ON_PLAN = _l(
+    "Nothing to test for the ChatGPT plan: its sign-in is asked for at the first picture.",
+    "Rien à tester pour l'abonnement ChatGPT : la connexion est demandée à la première image.",
+    "Nada que probar para el plan de ChatGPT: la conexión se pide con la primera imagen.",
+    "ChatGPT 订阅无需测试：生成第一张图片时会要求登录。",
+)
+
+
 async def _test_pictures(values: Values, network: Network) -> TestResult:
-    result = TestResult(False, _ERRORS["one_of"])
+    # The ChatGPT plan has nothing to test from here: its sign-in is asked for with a code
+    # at the first picture.
+    on_plan = values.get("generation_chatgpt_enabled") is True
+    result = TestResult(on_plan, _ON_PLAN if on_plan else _ERRORS["one_of"])
     if key := _plain(values.get("generation_gemini_api_key")):
         result = await _get(
             network,
@@ -1407,25 +1418,42 @@ CONFIGS: dict[str, Config] = {
                 _l("OpenAI key", "Clé OpenAI", "Clave de OpenAI", "OpenAI 密钥"),
             ),
             Field(
+                "GENERATION_CHATGPT_ENABLED",
+                "toggle",
+                _l(
+                    "My ChatGPT plan, no key (pictures only)",
+                    "Mon abonnement ChatGPT, sans clé (images seulement)",
+                    "Mi plan de ChatGPT, sin clave (solo imágenes)",
+                    "我的 ChatGPT 订阅，无需密钥（仅图片）",
+                ),
+            ),
+            Field(
                 "GENERATION_DEFAULT_PROVIDER",
                 "choice",
                 _l("Used first", "Utilisé en premier", "Se usa primero", "优先使用"),
-                choices=("", "gemini", "openai"),
+                choices=("", "gemini", "openai", "chatgpt"),
                 choice_labels={
                     "": _l("Either", "Peu importe", "Cualquiera", "任意"),
                     "gemini": _l("Google", "Google", "Google", "Google"),
                     "openai": _l("OpenAI", "OpenAI", "OpenAI", "OpenAI"),
+                    "chatgpt": _l(
+                        "ChatGPT plan", "Abonnement ChatGPT", "Plan de ChatGPT", "ChatGPT 订阅"
+                    ),
                 },
             ),
         ),
         _l(
-            "A Google AI Studio or an OpenAI API key.",
-            "Une clé d'API Google AI Studio ou OpenAI.",
-            "Una clave de API de Google AI Studio o de OpenAI.",
-            "一个 Google AI Studio 或 OpenAI 的 API 密钥。",
+            "A Google AI Studio or an OpenAI API key, or a ChatGPT plan.",
+            "Une clé d'API Google AI Studio ou OpenAI, ou un abonnement ChatGPT.",
+            "Una clave de API de Google AI Studio o de OpenAI, o un plan de ChatGPT.",
+            "一个 Google AI Studio 或 OpenAI 的 API 密钥，或 ChatGPT 订阅。",
         ),
         test=_test_pictures,
-        one_of=("GENERATION_GEMINI_API_KEY", "GENERATION_OPENAI_API_KEY"),
+        one_of=(
+            "GENERATION_GEMINI_API_KEY",
+            "GENERATION_OPENAI_API_KEY",
+            "GENERATION_CHATGPT_ENABLED",
+        ),
         applies="live",
     ),
     "home_devices": Config(

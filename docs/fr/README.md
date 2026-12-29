@@ -1,6 +1,6 @@
 ---
 source: README.md
-source-sha256: c738572b6d97a895c1069525af2fd0c6f777474200cb917670c7d69f970c1ce0
+source-sha256: 7c99fe801b7cd1a317ba9056f253dc1b3d0b723da87636b3d457c7fc780f7131
 ---
 
 # Lineup
@@ -453,6 +453,10 @@ encore été essayé avec le vrai service**, repris des pages des fonctions :
   qu'utilisent les modèles) : l'adresse, un code refusé et la date de fin ont tourné avec le vrai
   Claude Code ; un code accepté, seulement face à un faux
   ([models.md](../models.md#when-a-sign-in-ends)).
+- **Les images avec un abonnement ChatGPT** : lu dans le code source de Codex 0.174.0 et dans
+  la documentation d'OpenAI, puis testé seulement avec un remplaçant de Codex ; aucune image
+  n'a encore été faite avec un vrai abonnement
+  ([chatgpt-subscription.md](chatgpt-subscription.md#les-images-avec-labonnement)).
 - **Les fichiers gardés avant chaque message** : testés sur de vrais dépôts git, sous Linux
   seulement ; jamais sur une vraie session, et rien dans les apps ne s'en sert encore.
 - **Les serveurs de dev d'une session** : testés face à un faux hub et à un faux `lsof` ;

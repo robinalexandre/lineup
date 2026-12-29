@@ -1,6 +1,6 @@
 ---
 source: docs/chatgpt-subscription.md
-source-sha256: 445b9e2f20f7abc5a9ed857c06f928c5870f57ef49dcb5bd9bc27a43fee03463
+source-sha256: cf91d62c2a97bb1998ea89e26008454b07142d8cf3a7c9581c5ab90bb73b3ee1
 ---
 
 # ChatGPT avec votre abonnement ChatGPT
@@ -11,7 +11,7 @@ source-sha256: 445b9e2f20f7abc5a9ed857c06f928c5870f57ef49dcb5bd9bc27a43fee03463
 | **Ce qu'il vous faut** | `LLM_PROVIDER=openai`, un abonnement ChatGPT qui comprend Codex, la connexion par code d'appareil autorisée dans les réglages de sécurité de ChatGPT. L'agent télécharge Codex lui-même à son premier démarrage (environ 300 Mo de disque). Une clé d'API en plus est facultative. |
 | **Réglages** | `ENGINE=chatgpt-subscription`, `SUBSCRIPTION_MODEL`, `SUBSCRIPTION_DISPLAYS` ; le choix de modèle « chatgpt-subscription » de l'assistant d'installation, « Abonnement ChatGPT (Codex) » sur la page d'installation. |
 | **Vérifier que ça marche** | Le journal de démarrage dit qui répond à quoi, par exemple `engine: ChatGPT subscription (the plan's default) for every display, no API key for the rest` ; votre premier message reçoit en réponse une adresse et un code de connexion. |
-| **Vérifié** | L'installation du premier démarrage a été faite pour de vrai (Codex téléchargé depuis sa version GitHub, vérifié par rapport à son épinglage, `codex --version` depuis le volume de données, dans l'image sous Linux arm64 et sur macOS arm64), et un vrai Codex a été piloté par l'agent face à un remplaçant de l'API d'OpenAI : il n'a reçu que les outils de l'agent, en a lancé un par l'agent, et un appel au terminal venu du modèle a été refusé. La vraie connexion ChatGPT a été lancée depuis l'image, jusqu'au code que donne OpenAI. La terminer et répondre avec un vrai abonnement : pas encore essayé, seulement la suite de tests, avec un remplaçant de Codex. La recherche web hébergée de Codex et l'image jointe : seulement la suite de tests. |
+| **Vérifié** | L'installation du premier démarrage a été faite pour de vrai (Codex téléchargé depuis sa version GitHub, vérifié par rapport à son épinglage, `codex --version` depuis le volume de données, dans l'image sous Linux arm64 et sur macOS arm64), et un vrai Codex a été piloté par l'agent face à un remplaçant de l'API d'OpenAI : il n'a reçu que les outils de l'agent, en a lancé un par l'agent, et un appel au terminal venu du modèle a été refusé. La vraie connexion ChatGPT a été lancée depuis l'image, jusqu'au code que donne OpenAI. La terminer et répondre avec un vrai abonnement : pas encore essayé, seulement la suite de tests, avec un remplaçant de Codex. La recherche web hébergée de Codex et l'image jointe : seulement la suite de tests. Les images faites avec l'abonnement : lu dans le code source de Codex 0.174.0 et dans la documentation d'OpenAI, puis seulement la suite de tests, avec un remplaçant de Codex ; jamais essayé avec un vrai abonnement. |
 
 Avec `ENGINE=chatgpt-subscription`, les réponses sont écrites par
 [Codex](https://developers.openai.com/codex), qui tourne dans l'agent, connecté à votre
@@ -163,6 +163,37 @@ abonnement Claude et rien de plus (toute la comparaison, le codeur compris :
   l'agent.
 - Chaque échange est un serveur d'application Codex neuf, avec un fil éphémère qui reçoit la
   conversation sous forme de texte ; rien n'est gardé d'un échange à l'autre.
+
+## Les images avec l'abonnement
+
+`GENERATION_CHATGPT_ENABLED=true` fait fabriquer à l'abonnement les images de
+`generate_image` ([documents.md](documents.md#images-et-clips-générés)), sans clé d'API et
+quels que soient `ENGINE` et le modèle qui répond dans le chat : Claude peut répondre et
+ChatGPT dessiner. Les clips ne se font pas ainsi.
+
+- C'est un passage à part, comme celui de la recherche web : Codex démarre avec sa
+  génération d'images activée et tout le reste coupé comme ci-dessus, sans les outils de
+  l'assistant, et ne reçoit que la description de l'image (vérifiée comme une requête de
+  recherche) et les images de référence que vous avez désignées, jointes à son message. Les
+  tours de chat et les passages de recherche gardent la génération d'images coupée.
+- Le passage peut contenir les mots de Codex et sa génération d'images, deux essais au
+  plus. Tout le reste (une commande, un fichier, un appel web ou MCP) l'arrête et coupe
+  l'abonnement jusqu'au redémarrage de l'assistant, tout comme une image faite à partir d'un
+  fichier que Codex aurait choisi lui-même. Le passage s'arrête dès que l'image est là ; la
+  copie que Codex garde dans `DATA_DIR/codex` est effacée.
+- Il utilise la connexion ChatGPT du serveur (`DATA_DIR/codex`), celle dont le chat se sert
+  avec `ENGINE=chatgpt-subscription`. Sans connexion, la première image demandée vous donne
+  l'adresse et le code, comme ci-dessus. La connexion Codex du codeur en est une autre, dans
+  le conteneur du codeur : elle n'est jamais lue ni copiée.
+- Pas de connexion, un abonnement Free, la limite de l'abonnement atteinte : l'assistant le
+  dit et ne fabrique pas d'image. Il ne passe jamais de lui-même à une clé facturée : dans
+  la même demande le code la refuse, et une clé ne sert que si vous le demandez dans un
+  message à vous.
+- Ce qu'OpenAI documente : la génération d'images est intégrée à Codex avec une connexion
+  ChatGPT, pour les abonnements Plus, Pro, Business, Edu et Enterprise (pas Free), et compte
+  dans les mêmes limites d'usage que le reste de Codex, trois à cinq fois un tour sans image
+  en moyenne. Dans Codex 0.174.0, l'outil n'est proposé qu'avec la connexion ChatGPT, jamais
+  avec une clé d'API, et l'image revient dans l'élément `imageGeneration` de l'app-server.
 
 ## Quand il ne répond pas
 

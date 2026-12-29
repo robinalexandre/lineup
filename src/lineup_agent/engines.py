@@ -132,6 +132,21 @@ def program_for(settings: Settings, cli: Cli) -> Program:
     return _PROGRAMS[key]
 
 
+def picture_engine(settings: Settings) -> CodexEngine:
+    """Codex for the pictures made on the ChatGPT plan (tools/generation.py), whatever model
+    answers in the chat: the server's own ChatGPT sign-in, the one the chat uses with
+    ENGINE=chatgpt-subscription, and the same engine when the chat runs on it. Its program is
+    installed at the first picture when nothing else installed it."""
+    plan = SIGN_IN_PLANS[CHATGPT_ENGINE]
+    model = settings.llm_model if settings.chatgpt_enabled else ""
+    key = (CHATGPT_ENGINE, model, str(plan.home(settings)))
+    if key not in _ENGINES:
+        _ENGINES[key] = plan.build(settings, model)
+    engine = _ENGINES[key]
+    assert isinstance(engine, CodexEngine)
+    return engine
+
+
 def subscription_engine(settings: Settings, model: str) -> PlanEngine | None:
     program = engine_program(settings)
     if program is None:

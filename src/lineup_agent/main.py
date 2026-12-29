@@ -109,6 +109,7 @@ from lineup_agent.engines import (
     check_subscription,
     engine_program,
     erase_leftovers,
+    picture_engine,
     program_for,
     subscription_engine,
 )
@@ -471,6 +472,7 @@ from lineup_agent.tools.documents import (
 from lineup_agent.tools.foresight import build_foresight_tools
 from lineup_agent.tools.generation import (
     OPENAI_URL,
+    ChatGPTPlan,
     Gemini,
     OpenAI,
     Provider,
@@ -1727,8 +1729,10 @@ def build_document_side_tools(
 
 def picture_tools(settings: Settings, http: httpx.AsyncClient) -> list[Tool]:
     """The pictures and clips made for the user (docs/documents.md), with the keys set in
-    .env or the app's Configure sheet."""
+    .env or the app's Configure sheet, or on the user's ChatGPT plan with no key."""
     providers: list[Provider] = []
+    if settings.generation_chatgpt_enabled:
+        providers.append(ChatGPTPlan(picture_engine(settings)))
     if key := settings.generation_gemini_api_key:
         providers.append(
             Gemini(
