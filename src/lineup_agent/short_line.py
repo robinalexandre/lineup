@@ -36,12 +36,16 @@ WHOLE_WORDS = frozenset(
 TEXT_WORDS = frozenset("body content contents description message note notes text".split())
 
 _WORD = re.compile(r"[A-Z]?[a-z]+|[A-Z]+(?![a-z])")
-_COMMITMENTS = tuple(
+# A deletion, in the languages the assistant speaks.
+_DELETION = re.compile(
+    r"\b(?:delet|remov|eras|overwrit|wip(?:e|ing)|purg|supprim|effac|écras|élimin|elimin"
+    r"|borr(?:a|o|e)|sobrescrib)\w{0,12}|删除|清空|移除|覆盖",
+    re.IGNORECASE,
+)
+# Amounts, IBANs, addresses, files.
+_NAMED = tuple(
     re.compile(pattern, re.IGNORECASE)
     for pattern in (
-        # A deletion, in the languages the assistant speaks.
-        r"\b(?:delet|remov|eras|overwrit|wip(?:e|ing)|purg|supprim|effac|écras|élimin|elimin"
-        r"|borr(?:a|o|e)|sobrescrib)\w{0,12}|删除|清空|移除|覆盖",
         r"(?:[€$£¥]\s?\d[\d.,]{0,15}|\b\d[\d\s.,]{0,15}(?:[€$£¥]|(?:EUR|USD|GBP|CHF|euros?)\b|元))",
         r"\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){3,7}(?:\s?[A-Z0-9]{1,3})?\b",
         r"[\w.+-]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63}){1,4}",
@@ -85,20 +89,26 @@ def _span(line: str, text: str) -> tuple[int, int] | None:
     return best
 
 
-def _commitments(text: str, visible: str) -> str:
-    """What the part left out commits the user to, unless the line already shows it."""
-    seen = visible.casefold()
+def _named(text: str) -> dict[str, str]:
+    """The amounts, IBANs, addresses and files of a text, by their words in lower case."""
     found: dict[str, str] = {}
-    for number, pattern in enumerate(_COMMITMENTS):
+    for pattern in _NAMED:
         for match in pattern.finditer(text):
             word = " ".join(match.group().split())
-            if word.casefold() not in seen:
-                found.setdefault(word.casefold(), word)
-                if number == 0:
-                    break
-    if not found:
+            found.setdefault(word.casefold(), word)
+    return found
+
+
+def _commitments(text: str, head: str, visible: str) -> str:
+    """What the part of ``text`` after its ``head`` commits the user to: its first deletion,
+    even when the line shows another one, then what the line does not already show whole."""
+    left_out = len(head.removesuffix("…"))
+    deletion = next((m.group() for m in _DELETION.finditer(text) if m.end() > left_out), None)
+    shown = _named(visible)
+    found = [word for key, word in _named(text).items() if key not in shown]
+    named = [deletion, *found] if deletion else found
+    if not named:
         return ""
-    named = list(found.values())
     left = len(named) - MAX_COMMITMENTS
     return f" ({', '.join(named[:MAX_COMMITMENTS])}{f', +{left}' if left > 0 else ''})"
 
@@ -142,7 +152,7 @@ def short_line(summary: str, args: dict[str, Any]) -> str:
         visible = " ".join([marked, *heads.values()])
         line = marked
         for mark, head in heads.items():
-            line = line.replace(mark, head + _commitments(cuts[mark], visible), 1)
+            line = line.replace(mark, head + _commitments(cuts[mark], head, visible), 1)
         if len(line) <= GLANCE_CHARS:
             break
     return line if len(line) < len(summary) else summary

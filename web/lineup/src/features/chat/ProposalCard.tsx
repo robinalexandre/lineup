@@ -1,12 +1,11 @@
 /**
  * What waits for the user's go, as a poll: one checkbox per action with a short line of what
- * it will do, its exact line folded under it, then Accepter la sélection, Tout accepter, and Refuser: what is ticked,
- * or everything when nothing tells the actions apart
+ * it will do, its exact line folded under it, then Accepter la sélection, Tout accepter, and
+ * Refuser: what is ticked, or everything when nothing tells the actions apart
  * (docs/hub-api.md §20.5). Only these buttons approve; each action goes by its number and
  * rev, so what runs is exactly the line unfolded there. After a hostile read the exact lines
  * are open, nothing is ticked, there is no Accept all, and accepting the selection asks a
- * second click. An email to send has its
- * own buttons instead.
+ * second click. An email to send has its own buttons instead.
  */
 
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';

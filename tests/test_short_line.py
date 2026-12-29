@@ -65,6 +65,18 @@ def test_what_the_line_already_shows_is_not_named_again():
     assert short_line(f"Send to jo@example.com: {args['text']}", args).endswith("…")
 
 
+def test_a_hidden_commitment_close_to_a_visible_one_is_still_named():
+    args = {"note": f"Pay 15 € for data.pdf. {LONG} {LONG} Then 5 € for a.pdf."}
+    assert short_line(f"Note: {args['note']}", args).endswith("… (5 €, a.pdf)")
+
+
+def test_a_second_deletion_is_named_even_when_the_first_one_shows():
+    args = {"plan": f"Delete the draft. {LONG} {LONG} Then delete the folder Old."}
+    assert short_line(f"Plan: {args['plan']}", args).endswith("… (delete)")
+    alone = {"plan": f"Delete the draft. {LONG} {LONG}"}
+    assert short_line(f"Plan: {alone['plan']}", alone).endswith("…")
+
+
 async def test_recipients_files_and_commands_are_never_cut():
     people = [f"person.number.{n}@example.com" for n in range(12)]
     path = "Archive/" + "a-long-folder-name/" * 8 + "lease.pdf"
