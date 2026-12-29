@@ -16,7 +16,9 @@ import { portraitQuery } from '../../api/portrait';
 import { sentinelDevicesQuery, sentinelQuery } from '../../api/sentinel';
 import { paths } from '../../app/links';
 import { Icon, type IconName } from '../../design/Icon';
-import { assistantName, offers } from '../../shared/assistant';
+import { useHubImage } from '../../api/images';
+import { IDENTITY_LEVEL } from '../../api/identity';
+import { apiLevel, assistantFacePath, assistantName, offers } from '../../shared/assistant';
 import { ASSISTANT_SCREENS, cardLine, cardWaits, type AssistantScreen, type CardPages } from './cardLines';
 import { chatCopy } from './copy';
 import '../settings/settings.css';
@@ -70,11 +72,14 @@ function useCardPages(): CardPages {
   };
 }
 
-export function AssistantAvatar({ size = 28 }: { size?: number }) {
+/** The assistant's face: the picture the user chose, else its initial (the sparkles without a name). */
+export function AssistantAvatar({ size = 28, image }: { size?: number; image?: string | null }) {
+  const path = image === undefined ? assistantFacePath() : image;
+  const { url } = useHubImage(path);
   const initial = assistantName().trim().charAt(0).toUpperCase();
   return (
     <span className="assistant-avatar" style={{ width: size, height: size, fontSize: size * 0.45 }} aria-hidden="true">
-      {initial || <Icon name="sparkles" size={Math.round(size * 0.45)} />}
+      {url ? <img className="assistant-avatar__face" src={url} alt="" /> : initial || <Icon name="sparkles" size={Math.round(size * 0.45)} />}
     </span>
   );
 }
@@ -118,6 +123,17 @@ export function AssistantCardScreen() {
           {assistantName()}
         </h1>
       </header>
+      {apiLevel() >= IDENTITY_LEVEL ? (
+        <div className="form-card">
+          <Link className="assistant-row assistant-card__row" to={paths.assistantIdentity()} data-testid="card-identity">
+            <Icon name="portrait" size={17} />
+            <span className="assistant-row__text">
+              <span className="t-body">{copy.identity}</span>
+            </span>
+            <Icon name="chevronRight" size={14} />
+          </Link>
+        </div>
+      ) : null}
       {screens.length > 0 ? (
         <div className="form-card">
           {screens.map((screen) => {

@@ -44,6 +44,6 @@ export function AboutProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     document.documentElement.lang = lang;
   }, [lang]);
-  const key = `${lang}|${about.assistant_name}|${about.features?.join(',') ?? '*'}`;
+  const key = `${lang}|${about.assistant_name}|${about.assistant_face ?? ''}|${about.features?.join(',') ?? '*'}`;
   return <Fragment key={key}>{children}</Fragment>;
 }

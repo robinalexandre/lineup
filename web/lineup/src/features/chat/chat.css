@@ -74,6 +74,62 @@
   line-height: 1;
 }
 
+.assistant-avatar {
+  overflow: hidden;
+}
+
+.assistant-avatar__face {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Its name, character and face: the versions of the face as a row of round pictures. */
+.identity__versions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-s);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.identity__version {
+  padding: 2px;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+
+.identity__version[aria-pressed='true'] {
+  border-color: var(--tint);
+}
+
+.identity__picked {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-s);
+}
+
+.identity__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-s);
+}
+
+.identity__section {
+  display: grid;
+  gap: var(--space-s);
+  padding: var(--space-m);
+}
+
+.identity__persona {
+  min-height: 9em;
+  resize: vertical;
+  font: inherit;
+}
+
 .assistant-card__head {
   display: grid;
   justify-items: center;

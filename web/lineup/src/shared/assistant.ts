@@ -19,18 +19,29 @@ export function readAbout(raw: unknown): About | null {
   const level = about.api_level;
   const apiLevel = typeof level === 'number' && Number.isInteger(level) && level >= 0 ? level : undefined;
   const version = typeof about.version === 'string' && /^\d+\.\d+\.\d+$/.test(about.version) ? about.version : undefined;
+  const face = typeof about.assistant_face === 'string' && /^[0-9a-f]{64}\.jpg$/.test(about.assistant_face) ? about.assistant_face : undefined;
   return {
     assistant_name: about.assistant_name.trim().slice(0, 40),
     languages,
     ...(features ? { features } : {}),
     ...(apiLevel !== undefined ? { api_level: apiLevel } : {}),
     ...(version ? { version } : {}),
+    ...(face ? { assistant_face: face } : {}),
   };
 }
 
 export const aboutStore = localValue<About>('lineup.about.v1', DEFAULT_ABOUT, readAbout);
 
 export const assistantName = (): string => aboutStore.get().assistant_name;
+
+/** The API path of a picture of the assistant's face (docs/hub-api.md §44). */
+export const facePath = (image: string): string => `/assistant/faces/${image}`;
+
+/** The chosen face's path, or null without one: the name's initial is drawn instead. */
+export function assistantFacePath(): string | null {
+  const image = aboutStore.get().assistant_face;
+  return image ? facePath(image) : null;
+}
 
 /** A word French elides before: a vowel, accented or not, or an h (taken as mute). */
 const elides = (word: string) => /^[aeiouyhàâäéèêëîïôöùûüœæ]/i.test(word.trim());

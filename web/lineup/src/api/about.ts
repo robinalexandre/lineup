@@ -181,6 +181,8 @@ export interface About {
   api_level?: number;
   /** The server's release ("1.4.0"), told to a paired device only. */
   version?: string;
+  /** The picture the user chose for the assistant (`<sha256>.jpg`, §44); absent: its initial. */
+  assistant_face?: string;
 }
 
 export function getAbout(client: HubClient): Promise<About> {
