@@ -3599,7 +3599,8 @@ async def run_task(
         else:
             await delivery.deliver(title, reply)
         return False
-    reports = TaskReports(task_reports_file(app.state.settings))
+    settings: Settings = app.state.settings
+    reports = TaskReports(task_reports_file(settings), settings.timezone)
     wants_clean: list[bool] = []
     reply = await answer_task(
         app,
@@ -3639,7 +3640,7 @@ async def run_digest(
     so are the jobs they started (a third item, a task's ``jobs:`` line, allows them).
     Returns the titles of the gathered tasks refused a tool that clean runs would get."""
     settings: Settings = app.state.settings
-    reports = TaskReports(task_reports_file(settings))
+    reports = TaskReports(task_reports_file(settings), settings.timezone)
     held: list[dict] = []
     found: list[str] = []
     wants_clean: set[str] = set()

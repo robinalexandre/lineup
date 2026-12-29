@@ -194,10 +194,12 @@ def _save(file: Path, data: object) -> None:
 
 class TaskReports:
     """The last reports sent for each repeating task, so its next run says only what's new:
-    the last one, and under ``earlier`` the ones before it, newest first."""
+    the last one, and under ``earlier`` the ones before it, newest first. Dated in the
+    user's time zone, the one of every other time the model reads."""
 
-    def __init__(self, file: Path) -> None:
+    def __init__(self, file: Path, timezone: str) -> None:
         self._file = file
+        self._timezone = timezone
 
     def _all(self) -> dict[str, dict[str, str]]:
         try:
@@ -210,7 +212,7 @@ class TaskReports:
 
     def put(self, title: str, text: str, now: datetime | None = None) -> None:
         reports = self._all()
-        at = (now or datetime.now()).strftime("%Y-%m-%d %H:%M")
+        at = (now or datetime.now(ZoneInfo(self._timezone))).strftime("%Y-%m-%d %H:%M")
         report: dict = {"at": at, "text": text[:MAX_REPORT_CHARS]}
         if last := reports.get(title):
             earlier = [

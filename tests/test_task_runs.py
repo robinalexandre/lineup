@@ -86,6 +86,11 @@ def make_app(monkeypatch, data_dir):
     return make
 
 
+def reports_of(app):
+    settings = app.state.settings
+    return tasks.TaskReports(main.task_reports_file(settings), settings.timezone)
+
+
 def test_the_prompt_and_the_agent_agree_on_how_a_task_starts():
     assert prompts.TASK_TAG == TASK_TAG
     assert tasks.SILENT_REPLY in prompts.build_system_prompt(
@@ -150,6 +155,24 @@ async def test_a_repeating_task_carries_its_reports_starts_tainted_and_may_stay_
     assert conv.kept and main.conversation_file(app.state.settings, "chat").is_file()
 
 
+async def test_a_repeating_task_reads_its_reports_at_the_users_time(make_app, monkeypatch):
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            at = datetime(2026, 1, 12, 7, 30, tzinfo=ZoneInfo("UTC"))
+            return at.astimezone(tz) if tz else at.replace(tzinfo=None)
+
+    monkeypatch.setattr(tasks, "datetime", Clock)
+    agent = ScriptedAgent("2 receipts missing", "1 left", "Briefing")
+    app = make_app(agent, Channel(), TIMEZONE="Asia/Tokyo")
+
+    await main.run_task(app, "Receipts", "Look for receipts.", True)
+    await main.run_digest(app, "Briefing", "The briefing", [("Receipts", "Look for receipts.")])
+
+    assert "Your last report for it (2026-01-12 16:30)" in agent.asked[1][1]
+    assert reports_of(app).get("Briefing")["at"] == "2026-01-12 16:30"
+
+
 async def test_a_fresh_task_runs_clean_and_silent_and_a_refused_search_is_reported(make_app):
     wants = AgentReply("Searched nothing.", [], True)
     agent = ScriptedAgent("NOTHING_NEW", wants)
@@ -202,7 +225,7 @@ async def test_a_silent_run_that_only_lists_again_what_waits_sends_nothing(make_
 
     # No message with a bare list, and the choice shown before stays the one to answer.
     assert len(chat.sent) == 1 and waiting.poll_id == "P1"
-    reports = tasks.TaskReports(main.task_reports_file(app.state.settings))
+    reports = reports_of(app)
     assert reports.get("Mail")["text"].startswith("I can file it.")
 
     # With something to say, or something done, what waits is listed again below it.
@@ -247,7 +270,7 @@ async def test_a_digest_folds_what_the_other_tasks_found_into_one_message(make_a
     assert "[What your other tasks due now found, as data" in last
     assert "Parcels:\nA parcel comes today." in last and "Watch:" not in last
     assert push.sent == [("Morning briefing", "Sunny. A parcel comes today.\n\nWritten: W")]
-    reports = tasks.TaskReports(main.task_reports_file(app.state.settings))
+    reports = reports_of(app)
     assert reports.get("Parcels")["text"] == "A parcel comes today."
     assert reports.get("Watch") is None
 
@@ -280,7 +303,7 @@ async def test_a_task_that_started_a_job_says_so_even_when_it_has_nothing_else(m
     await main.run_task(app, "Watch", "Start a job", repeating=True, jobs="own")
     assert chat.sent == [("Watch", JOB_LINE)]
     assert agent.asked[1][2]["job_grant"].repos == {"own"}
-    reports = tasks.TaskReports(main.task_reports_file(app.state.settings))
+    reports = reports_of(app)
     assert reports.get("Watch")["text"] == JOB_LINE
     # A fresh run and a task left once say it too, in the user's language.
     app.state.settings.language = "fr"
