@@ -778,6 +778,28 @@ async def test_private_content_is_dropped_from_memory_after_the_reply():
     ]
 
 
+async def test_a_tools_note_the_model_copies_never_reaches_the_user():
+    copied = "Two emails.\n\n[Tools used: read_mail(account=Work, id=[Gmail] 12); act()]"
+    quoted = "The log says [Tools used: act()] twice."
+    fake = FakeLLM(
+        [
+            text_response(copied),
+            text_response("Nothing else."),
+            text_response("[Tools used: read_mail()]"),
+            text_response(quoted),
+        ]
+    )
+    agent = make_agent(fake, guarded_registry())
+    conv = Conversation(id="c")
+
+    assert (await agent.ask(conv, "My emails?")).text == "Two emails."
+    await agent.ask(conv, "And now?")
+    assert "Tools used" not in str(fake.requests[1]["messages"])
+    # Nothing but the note is no answer.
+    assert (await agent.ask(conv, "Sure?")).text == strings("en").fallback_reply
+    assert (await agent.ask(conv, "What does the log say?")).text == quoted
+
+
 class FailingLLM(FakeLLM):
     async def create(self, **kwargs):
         if len(self.requests) == 1:

@@ -10,6 +10,7 @@ import asyncio
 import base64
 import json
 import logging
+import re
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
@@ -58,6 +59,7 @@ OUT_OF_ROUNDS = (
 # compacted to the question, the answer and the tools used.
 KEEP_FULL_TURNS = 2
 MAX_TRACE_CHARS = 1_500
+_TRACE = re.compile(r"\s*\[Tools used: \w[\w.-]*\([^\n]*\)\]\s*\Z")
 # Tool arguments worth remembering to find something again; never free text.
 TRACED_ARGS = frozenset({"id", "account", "path", "url", "name", "file_name", "repo"})
 CUT_OFF = (
@@ -319,7 +321,10 @@ class Agent:
         ctx.leaks.add_messages(conv.messages[:start])
         ctx.leaks.allow(own)
         try:
-            reply = await self._run_turn(conv, ctx, display, progress) or self._fallback()
+            said = await self._run_turn(conv, ctx, display, progress) or ""
+            reply = without_trace(said) or self._fallback()
+            if said and reply != said:
+                conv.messages[-1] = _assistant(reply)
         except BaseException as exc:
             self._log_turn(
                 turn,
@@ -745,6 +750,12 @@ def _tool_trace(messages: list[dict[str, Any]]) -> str:
     if not calls:
         return ""
     return f"\n\n[Tools used: {'; '.join(calls)}]"[:MAX_TRACE_CHARS]
+
+
+def without_trace(reply: str) -> str:
+    """The reply without a note of the tools used that the model wrote itself, after the
+    ones it sees under its earlier replies (_tool_trace): the user never reads those."""
+    return _TRACE.sub("", reply)
 
 
 def drop_thinking(messages: list[dict[str, Any]]) -> None:
