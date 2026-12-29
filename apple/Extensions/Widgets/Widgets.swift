@@ -4,7 +4,7 @@ import HubIntents
 import SwiftUI
 import WidgetKit
 
-// The four widgets of DESIGN §11.3. Views and data live in `HubIntents`, so the snapshot tests
+// The five widgets of DESIGN §11.3. Views and data live in `HubIntents`, so the snapshot tests
 // draw exactly what the Home Screen shows.
 
 // MARK: À traiter
@@ -239,6 +239,60 @@ struct WorkoutEntryView: View {
 
     var body: some View {
         WorkoutWidgetView(model: entry.model, family: family)
+            .lineupWidgetBackground()
+    }
+}
+
+// MARK: Assistant
+
+struct AssistantEntry: TimelineEntry {
+    let date: Date
+    let model: AssistantWidgetModel
+}
+
+struct AssistantProvider: TimelineProvider {
+    func placeholder(in context: Context) -> AssistantEntry {
+        AssistantEntry(date: .now, model: WidgetSamples.assistant())
+    }
+
+    func getSnapshot(in context: Context, completion: @escaping @Sendable (AssistantEntry) -> Void) {
+        completion(context.isPreview ? AssistantEntry(date: .now, model: WidgetSamples.assistant()) : Self.entry())
+    }
+
+    /// Nothing here ages: the app reloads it when the pairing, the name or the features change.
+    func getTimeline(in context: Context, completion: @escaping @Sendable (Timeline<AssistantEntry>) -> Void) {
+        completion(Timeline(entries: [Self.entry()], policy: .never))
+    }
+
+    private static func entry() -> AssistantEntry {
+        AssistantEntry(date: .now, model: WidgetLoader(runtime: .current()).assistant())
+    }
+}
+
+struct AssistantWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: HubIntents.Kind.assistant, provider: AssistantProvider()) { entry in
+            AssistantEntryView(entry: entry)
+                .environment(\.locale, HubLanguage.locale)
+        }
+        .configurationDisplayName(WidgetCopy.string("widgets.gallery.assistant.name"))
+        .description(WidgetCopy.string("widgets.gallery.assistant.description"))
+        .supportedFamilies(Self.families)
+    }
+
+    #if os(iOS)
+    static let families: [WidgetFamily] = [.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular]
+    #else
+    static let families: [WidgetFamily] = [.systemSmall, .systemMedium]
+    #endif
+}
+
+struct AssistantEntryView: View {
+    let entry: AssistantEntry
+    @Environment(\.widgetFamily) private var family
+
+    var body: some View {
+        AssistantWidgetView(model: entry.model, family: family)
             .lineupWidgetBackground()
     }
 }

@@ -143,8 +143,8 @@ struct AskAssistantSnippet: View {
     }
 }
 
-/// The control "Parler à l’assistant" (Control Center, the Action button, the Lock Screen):
-/// opens the chat with a voice message already recording.
+/// The control "Parler à l’assistant" (Control Center, the Action button, the Lock Screen) and
+/// "Vocal" of the assistant widget: opens the chat with a voice message already recording.
 public struct TalkToAssistantIntent: AppIntent {
     public static let title: LocalizedStringResource = "Parler à l’assistant"
     public static let description = IntentDescription("Ouvre la discussion de Lineup, micro ouvert.")
@@ -154,7 +154,22 @@ public struct TalkToAssistantIntent: AppIntent {
     public init() {}
 
     public func perform() async throws -> some IntentResult {
-        VoiceRequest.post()
+        ChatRequest.post(.voice)
+        return PendingLink.open(HubLinks.chat)
+    }
+}
+
+/// "Question" of the assistant widget: opens the chat with the keyboard up.
+public struct WriteToAssistantIntent: AppIntent {
+    public static let title: LocalizedStringResource = "Écrire à l’assistant"
+    public static let description = IntentDescription("Ouvre la discussion de Lineup, clavier ouvert.")
+    public static let isDiscoverable = false
+    public static let supportedModes: IntentModes = .foreground(.immediate)
+
+    public init() {}
+
+    public func perform() async throws -> some IntentResult {
+        ChatRequest.post(.question)
         return PendingLink.open(HubLinks.chat)
     }
 }

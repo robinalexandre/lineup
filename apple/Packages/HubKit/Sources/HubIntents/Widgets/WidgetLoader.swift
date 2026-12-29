@@ -204,6 +204,14 @@ public struct WidgetLoader: Sendable {
         let last = latest.flatMap { log in guide.sessions?.firstIndex(of: log.session) }
         return (guide, latest?.guideID == guide.id ? last : nil)
     }
+
+    // MARK: Assistant
+
+    public func assistant(name: String? = AssistantName.given) -> AssistantWidgetModel {
+        guard runtime.isConnected else { return AssistantWidgetModel(availability: .unpaired) }
+        guard runtime.offers(.chat) else { return AssistantWidgetModel(availability: .turnedOff) }
+        return AssistantWidgetModel(name: name)
+    }
 }
 
 /// Reminders completed from a widget or an intent, hidden until the hub's answer arrives in
