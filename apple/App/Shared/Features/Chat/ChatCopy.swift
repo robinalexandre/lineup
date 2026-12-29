@@ -26,6 +26,19 @@ enum ChatCopy {
         }
     }
 
+    /// The name of an emoji put on a message, the emoji itself for one the apps do not offer.
+    static func reaction(_ emoji: String) -> String {
+        switch emoji {
+        case "👍": string("chat.reaction.thumbs_up")
+        case "👎": string("chat.reaction.thumbs_down")
+        case "❤️": string("chat.reaction.heart")
+        case "🙏": string("chat.reaction.thanks")
+        case "😂": string("chat.reaction.laugh")
+        case "🎉": string("chat.reaction.hooray")
+        default: emoji
+        }
+    }
+
     /// "Aujourd’hui · 14:32", "Hier · 09:12", "24 nov. · 18:40".
     static func moment(_ date: Date, now: Date = HubClock.now) -> String {
         let ages = RelativeAge()

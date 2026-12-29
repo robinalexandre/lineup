@@ -315,18 +315,22 @@ public struct ChatMessage: Codable, Hashable, Sendable, Identifiable {
     /// content (`LinkCheck`). An assistant message from a hub that does not say reads
     /// `others`.
     public var read: ChatRead
+    /// The other side's emoji on it (§20.9): the user's on the assistant's message, the
+    /// assistant's on the user's. `nil` from a hub that predates them.
+    public var reaction: String?
 
     public init(
         id: String, seq: Int, role: ChatRole, kind: ChatMessageKind = .text, text: String = "",
         files: [ChatFile] = [], transcript: String? = nil, createdAt: Date, turn: String? = nil, device: String? = nil,
         replyTo: String? = nil, mark: ChatMark? = nil, items: [ChatItem] = [], choice: ChatChoice? = nil,
-        read: ChatRead = .none
+        read: ChatRead = .none, reaction: String? = nil
     ) {
         self.id = id
         self.seq = seq
         self.role = role
         self.kind = kind
         self.read = read
+        self.reaction = reaction
         self.text = text
         self.files = files
         self.transcript = transcript
@@ -340,7 +344,7 @@ public struct ChatMessage: Codable, Hashable, Sendable, Identifiable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, seq, role, kind, text, files, transcript, turn, device, mark, items, choice, read
+        case id, seq, role, kind, text, files, transcript, turn, device, mark, items, choice, read, reaction
         case createdAt = "created_at"
         case replyTo = "reply_to"
     }
@@ -362,9 +366,14 @@ public struct ChatMessage: Codable, Hashable, Sendable, Identifiable {
         items = try c.decodeIfPresent([ChatItem].self, forKey: .items) ?? []
         choice = try c.decodeIfPresent(ChatChoice.self, forKey: .choice)
         read = try c.decodeIfPresent(ChatRead.self, forKey: .read) ?? (role == .user ? .none : .others)
+        reaction = try c.decodeIfPresent(String.self, forKey: .reaction)
     }
 
     public var isFromUser: Bool { role == .user }
+
+    /// Whether the user can put an emoji on it: something the assistant said. A card and a
+    /// question are answered by their own buttons, never by an emoji (§20.9).
+    public var canReact: Bool { role == .assistant && [.text, .voice, .report, .result].contains(kind) }
 
     /// The voice note of a voice message.
     public var audio: ChatFile? { kind == .voice ? files.first(where: \.isAudio) ?? files.first : nil }
@@ -509,20 +518,63 @@ public struct ChatMessageIn: Codable, Hashable, Sendable {
     public var replyTo: String?
     /// `ChatCards.proof` for a hub that lists `proof_cards`, else `nil`.
     public var cards: [String]?
+    /// This app shows the assistant's reaction on the message (§20.9): only for a hub that
+    /// lists `chat_reactions`. Left out of the body when false.
+    public var reactions: Bool?
 
     public init(
-        text: String, files: [ChatUpload]? = nil, locked: Bool = false, replyTo: String? = nil, cards: [String]? = nil
+        text: String, files: [ChatUpload]? = nil, locked: Bool = false, replyTo: String? = nil, cards: [String]? = nil,
+        reactions: Bool = false
     ) {
         self.text = text
         self.files = files?.isEmpty == true ? nil : files
         self.locked = locked ? true : nil
         self.replyTo = replyTo
         self.cards = cards
+        self.reactions = reactions ? true : nil
     }
 
     enum CodingKeys: String, CodingKey {
-        case text, files, locked, cards
+        case text, files, locked, cards, reactions
         case replyTo = "reply_to"
+    }
+}
+
+/// `PUT /chat/messages/{id}/reaction` (§20.9): the user's emoji on a message of the
+/// assistant's, `nil` to take it back.
+public struct ChatReactionIn: Codable, Hashable, Sendable {
+    /// The emojis the apps offer; the hub takes any other too.
+    public static let offered = ["👍", "👎", "❤️", "🙏", "😂", "🎉"]
+
+    public var emoji: String?
+    /// As on a message: only for a hub that lists `proof_cards`.
+    public var cards: [String]?
+
+    public init(emoji: String?, cards: [String]? = nil) {
+        self.emoji = emoji
+        self.cards = cards
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case emoji, cards
+    }
+
+    /// `emoji` is always in the body: `null` takes the reaction back.
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(emoji, forKey: .emoji)
+        try c.encodeIfPresent(cards, forKey: .cards)
+    }
+}
+
+/// The message with its reaction, and the turn it started when it answers something.
+public struct ChatReactionResponse: Codable, Hashable, Sendable {
+    public var message: ChatMessage
+    public var turn: ChatTurn?
+
+    public init(message: ChatMessage, turn: ChatTurn? = nil) {
+        self.message = message
+        self.turn = turn
     }
 }
 

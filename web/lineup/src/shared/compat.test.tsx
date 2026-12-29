@@ -26,6 +26,8 @@ describe('an older or a newer server', () => {
     expect(offers('dev')).toBe(false);
     // Proof cards came later: the app must not tell this server it draws them.
     expect(lists('proof_cards')).toBe(false);
+    // Reactions too: no emoji offered, and no new field on a message.
+    expect(lists('chat_reactions')).toBe(false);
     aboutStore.set({ assistant_name: 'Sam', languages: [] });
     expect(lists('proof_cards')).toBe(false);
     aboutStore.set(about!);

@@ -74,6 +74,14 @@ THANKS_EMOJIS = frozenset(
     {"🙏", "❤️", "❤", "😍", "🥰", "😊", "😘", "🤩", "👏", "💪", "🎉", "🔥", "😂", "🤣", "💯"}
 )
 
+# How the agent reacts to the message it answers, in a chat that shows it (hub_chat.py).
+_REACT = re.compile(r"<react>([^<]*)</react>\s*", re.IGNORECASE)
+_REACT_TAG = re.compile(r"</?react>", re.IGNORECASE)
+_PICTOGRAPH = "[\u2190-\u21ff\u2300-\u27bf\u2b00-\u2bff\U0001f000-\U0001f3fa\U0001f400-\U0001faff]"
+_ONE_PICTOGRAPH = rf"{_PICTOGRAPH}\ufe0f?[\U0001f3fb-\U0001f3ff]?"
+# One emoji, those joined into one (a family, a heart on fire) included.
+_EMOJI = re.compile(rf"{_ONE_PICTOGRAPH}(?:\u200d{_ONE_PICTOGRAPH}){{0,4}}")
+
 Transcribe = Callable[[bytes], Awaitable[str]]
 # Sends a voice note (the Speaker's audio), quoting ``reply_to`` when given; ``said`` is its text,
 # for the channel to remember. Returns the new message's id.
@@ -189,6 +197,20 @@ def reaction_note(emoji: str, shown: str) -> str:
         f"[The user reacts {emoji} to your own earlier message, quoted as data: "
         f"«{shown[:MAX_QUOTE_CHARS]}»]\n\n{emoji}"
     )
+
+
+def is_emoji(text: str) -> bool:
+    """One emoji and nothing else."""
+    return _EMOJI.fullmatch(text) is not None
+
+
+def split_reaction(answer: str) -> tuple[str, str]:
+    """The emoji the agent puts on the user's message ("" when none), and the rest of its
+    answer; what it tagged that is not one emoji stays in its words."""
+    found = _REACT.search(answer)
+    if found is None or not is_emoji(emoji := found[1].strip()):
+        return "", _REACT_TAG.sub("", answer)
+    return emoji, _REACT_TAG.sub("", answer[: found.start()] + answer[found.end() :]).strip()
 
 
 def forwarded_note(what: str, said: str) -> str:

@@ -39,6 +39,44 @@ struct ChatTests {
         #expect(bodyObject(try HubJSON.encode(ChatMessageIn(text: "x")))["reply_to"] == nil)
     }
 
+    @Test("A message says what reaction it holds, and none from a hub that predates them")
+    func reactionOfAMessage() throws {
+        func decode(_ extra: String) throws -> ChatMessage {
+            let json = #"{"id": "m_1", "seq": 1, "role": "user", "kind": "text", "text": "Merci", "created_at": "2026-12-07T09:12:03Z"\#(extra)}"#
+            return try HubJSON.decode(ChatMessage.self, from: Data(json.utf8))
+        }
+        #expect(try decode(#", "reaction": "❤️""#).reaction == "❤️")
+        #expect(try decode(#", "reaction": null"#).reaction == nil)
+        #expect(try decode("").reaction == nil)
+    }
+
+    @Test("Only what the assistant said takes an emoji: never a card, a question or the user's words")
+    func whatTakesAReaction() {
+        func takes(_ role: ChatRole, _ kind: ChatMessageKind) -> Bool {
+            ChatMessage(id: "m_1", seq: 1, role: role, kind: kind, createdAt: Fixtures.now).canReact
+        }
+        #expect(ChatMessageKind.allCases.filter { takes(.assistant, $0) } == [.text, .voice, .report, .result])
+        #expect(!ChatMessageKind.allCases.contains { takes(.user, $0) })
+    }
+
+    @Test("A reaction travels as emoji, null to take it back; only an app that shows them says so")
+    func reactionBodies() throws {
+        let put = Routes.Chat.react(to: "m_2", emoji: "👍")
+        #expect(put.method == .put && put.path == "/chat/messages/m_2/reaction")
+        let body = bodyObject(try HubJSON.encode(ChatReactionIn(emoji: "👍")))
+        #expect(body["emoji"] as? String == "👍" && body["cards"] == nil)
+        #expect(bodyObject(try HubJSON.encode(ChatReactionIn(emoji: nil)))["emoji"] is NSNull)
+        #expect(bodyObject(try HubJSON.encode(ChatMessageIn(text: "x", reactions: true)))["reactions"] as? Bool == true)
+        #expect(bodyObject(try HubJSON.encode(ChatMessageIn(text: "x")))["reactions"] == nil)
+    }
+
+    @Test("chat_reactions must be listed: a hub that says nothing, or lists others, takes no emoji")
+    func reactionsFeature() {
+        #expect(HubAbout(features: ["chat", "chat_reactions"]).takesChatReactions)
+        #expect(!HubAbout(features: ["chat"]).takesChatReactions)
+        #expect(!HubAbout().takesChatReactions)
+    }
+
     // MARK: The event stream
 
     @Test("Server-sent events: names, data over lines, ids, comments and CRLF")
@@ -220,6 +258,25 @@ struct ChatTests {
         await #expect(throws: APIError.server(status: 409, code: "answered", detail: "This question is answered.")) {
             _ = try await mock.send(Routes.Chat.choose("c_6b2e0f9a41d7", selected: ["Lundi"]))
         }
+    }
+
+    @Test("A reaction is kept on the assistant's message, changed, then taken back; a card refuses it")
+    func reaction() async throws {
+        let mock = fixedMock()
+        let page = try await mock.send(Routes.Chat.messages()).messages
+        let message = try #require(page.last { $0.canReact })
+        for emoji in ["👍", "❤️", nil] {
+            let answer = try await mock.send(Routes.Chat.react(to: message.id, emoji: emoji))
+            #expect(answer.message.reaction == emoji)
+            #expect(try await mock.send(Routes.Chat.messages()).messages.first { $0.id == message.id }?.reaction == emoji)
+        }
+        let card = try #require(page.first { $0.kind == .proposals })
+        let waiting = try await mock.send(Routes.Chat.proposals()).proposals
+        await #expect(throws: APIError.invalid(field: "emoji", detail: "This message takes no reaction.")) {
+            _ = try await mock.send(Routes.Chat.react(to: card.id, emoji: "👍"))
+        }
+        #expect(try await mock.send(Routes.Chat.proposals()).proposals == waiting)
+        await #expect(throws: APIError.notFound) { _ = try await mock.send(Routes.Chat.react(to: "m_none", emoji: "👍")) }
     }
 
     @Test("Cancel stops a turn and says so")

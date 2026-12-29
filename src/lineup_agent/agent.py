@@ -19,7 +19,7 @@ from html import escape
 from typing import Any, Protocol
 from uuid import uuid4
 
-from lineup_agent.chat import without_voice_note
+from lineup_agent.chat import split_reaction, without_voice_note
 from lineup_agent.conversations import Attachment, Conversation
 from lineup_agent.engine import (
     EngineNeedsLogin,
@@ -215,6 +215,7 @@ class Agent:
         locked: bool = False,
         taps_only: bool = False,
         tells_positions: bool = False,
+        reacted: bool = False,
     ) -> AgentReply:
         """Run one user turn to completion and return the reply.
 
@@ -250,6 +251,7 @@ class Agent:
         ``taps_only``: started by a tap in the app on a copy of this chat's question: only a
         card's tap approves what waits, never this turn's words (run_proposals).
         ``tells_positions``: the request quotes a message that told the user's positions.
+        ``reacted``: an emoji put on a message in the app: it confirms no action that waits.
         """
         conv.turn += 1
         kept = text if journal_text is None else journal_text
@@ -307,6 +309,7 @@ class Agent:
         ctx.job_grant = job_grant if scheduled else None
         ctx.locked = locked
         ctx.taps_only = taps_only
+        ctx.reacted = reacted
         ctx.tells_positions = tells_positions
         request_context.set(ctx)
         ctx.name_hosts(own)
@@ -358,7 +361,7 @@ class Agent:
             await asyncio.to_thread(self._pictures.sent, files, words, forwarded=forwarded)
 
         if not (ctx.tainted or ctx.quoted):
-            conv.note_clean_reply(reply)
+            conv.note_clean_reply(split_reaction(reply)[1])
         if ctx.tainted:
             # Emails and events stay out of memory once answered: only the question, the
             # reply and which tools were used are kept, so text injected in them can't

@@ -433,6 +433,9 @@ final class HubCapabilities {
     /// Sécurité (hub-api.md §2.12): only where the hub lists it, so never in the demo.
     var takesProofCards: Bool { mocksProofCards || (about?.takesProofCards ?? false) && offers(HubFeature.chat) }
 
+    /// Emoji reactions in the chat (hub-api.md §20.9): the hub lists them, or this is the demo.
+    var takesChatReactions: Bool { servesEverything || about?.takesChatReactions == true }
+
     /// `-HubMockProof` (`AppModel` sets it).
     @ObservationIgnored var mocksProofCards = false
 

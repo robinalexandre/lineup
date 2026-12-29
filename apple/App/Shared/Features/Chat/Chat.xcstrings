@@ -2358,6 +2358,90 @@
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "共享" } }
       }
     },
+    "chat.reaction" : {
+      "comment" : "The toast's title when an emoji could not be put on a message.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Reaction" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Reacción" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Réaction" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "回应" } }
+      }
+    },
+    "chat.reaction.heart" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Heart" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Corazón" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Cœur" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "爱心" } }
+      }
+    },
+    "chat.reaction.hooray" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Hooray" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Bravo" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Bravo" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "庆祝" } }
+      }
+    },
+    "chat.reaction.laugh" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Laugh" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Risa" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Rire" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "大笑" } }
+      }
+    },
+    "chat.reaction.thanks" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Thanks" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Gracias" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Merci" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "谢谢" } }
+      }
+    },
+    "chat.reaction.theirs %@ %@" : {
+      "comment" : "VoiceOver, the assistant's emoji on the user's message: its name, then the emoji's.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "%1$@ reacted: %2$@" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "%1$@ ha reaccionado: %2$@" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "%1$@ a réagi : %2$@" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "%1$@ 的回应：%2$@" } }
+      }
+    },
+    "chat.reaction.thumbs_down" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Thumbs down" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Pulgar abajo" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Pouce baissé" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "踩" } }
+      }
+    },
+    "chat.reaction.thumbs_up" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Thumbs up" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Pulgar arriba" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Pouce levé" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "赞" } }
+      }
+    },
+    "chat.reaction.yours %@" : {
+      "comment" : "VoiceOver, the user's emoji on the assistant's message; a tap opens the choices.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Your reaction: %@. Change or remove" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Tu reacción: %@. Cambiar o quitar" } },
+        "fr" : { "stringUnit" : { "state" : "translated", "value" : "Ta réaction : %@. Changer ou retirer" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "你的回应：%@。更改或撤回" } }
+      }
+    },
     "chat.reply" : {
       "comment" : "Swipe action and context-menu item on a message: reply to it.",
       "extractionState" : "manual",

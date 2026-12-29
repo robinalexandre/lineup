@@ -1,6 +1,6 @@
 ---
 source: README.md
-source-sha256: 49cc2fb8608696c18e54c0dce8c33631ed84466cbcf7e54c98797222047a0996
+source-sha256: ecf31e0e45f0e4907d193d8a352e6d1d274017806fe293aef9bbde7995a42e7b
 ---
 
 # Lineup
@@ -460,6 +460,9 @@ encore été essayé avec le vrai service**, repris des pages des fonctions :
   n'a encore été faite avec un vrai abonnement, et la connexion depuis la fiche des apps n'a
   jamais été essayée avec un vrai abonnement
   ([chatgpt-subscription.md](chatgpt-subscription.md#les-images-avec-labonnement)).
+- **Les réactions dans la discussion de l'app** : testées avec un faux modèle seulement, donc on
+  ne sait pas encore à quelle fréquence l'assistant réagit ; l'écran web a été vu dans un
+  navigateur avec des données inventées, ceux de l'iPhone et du Mac pas encore.
 - **Les fichiers gardés avant chaque message** : testés sur de vrais dépôts git, sous Linux
   seulement ; jamais sur une vraie session, et rien dans les apps ne s'en sert encore.
 - **Les serveurs de dev d'une session** : testés face à un faux hub et à un faux `lsof` ;

@@ -86,6 +86,14 @@ const fr = {
     cancelReply: 'Annuler la réponse',
     quotedOther: 'Fichier ou carte',
   },
+  /** An emoji on a message, the user's or the assistant's. */
+  reaction: {
+    title: 'Réaction',
+    add: 'Réagir',
+    yours: (name: string) => `Ta réaction : ${name}. Changer ou retirer`,
+    theirs: (name: string) => `Réaction ${before('de', assistantName())} : ${name}`,
+    names: { '👍': 'Pouce levé', '👎': 'Pouce baissé', '❤️': 'Cœur', '🙏': 'Merci', '😂': 'Rire', '🎉': 'Bravo' } as Record<string, string>,
+  },
   voice: {
     record: 'Message vocal',
     recordHint: 'Touche pour enregistrer, ou maintiens et relâche pour envoyer',
@@ -312,6 +320,13 @@ const en: typeof fr = {
     cancelReply: 'Cancel the reply',
     quotedOther: 'File or card',
   },
+  reaction: {
+    title: 'Reaction',
+    add: 'React',
+    yours: (name: string) => `Your reaction: ${name}. Change or remove`,
+    theirs: (name: string) => `${assistantPossessive()} reaction: ${name}`,
+    names: { '👍': 'Thumbs up', '👎': 'Thumbs down', '❤️': 'Heart', '🙏': 'Thanks', '😂': 'Laugh', '🎉': 'Hooray' },
+  },
   voice: {
     record: 'Voice message',
     recordHint: 'Tap to record, or hold and release to send',
@@ -536,6 +551,13 @@ const es: typeof fr = {
     cancelReply: 'Cancelar la respuesta',
     quotedOther: 'Archivo o tarjeta',
   },
+  reaction: {
+    title: 'Reacción',
+    add: 'Reaccionar',
+    yours: (name: string) => `Tu reacción: ${name}. Cambiar o quitar`,
+    theirs: (name: string) => `Reacción de ${assistantName()}: ${name}`,
+    names: { '👍': 'Pulgar arriba', '👎': 'Pulgar abajo', '❤️': 'Corazón', '🙏': 'Gracias', '😂': 'Risa', '🎉': 'Bravo' },
+  },
   voice: {
     record: 'Mensaje de voz',
     recordHint: 'Toca para grabar, o mantén pulsado y suelta para enviar',
@@ -759,6 +781,13 @@ const zh: typeof fr = {
     replyingTo: (who: string) => `回复 ${who}`,
     cancelReply: '取消回复',
     quotedOther: '文件或卡片',
+  },
+  reaction: {
+    title: '回应',
+    add: '回应',
+    yours: (name: string) => `你的回应：${name}。更改或撤回`,
+    theirs: (name: string) => `${assistantName()} 的回应：${name}`,
+    names: { '👍': '赞', '👎': '踩', '❤️': '爱心', '🙏': '谢谢', '😂': '大笑', '🎉': '庆祝' },
   },
   voice: {
     record: '语音消息',

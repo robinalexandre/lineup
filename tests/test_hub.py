@@ -1105,6 +1105,7 @@ def test_about_answers_without_a_token_and_with_one(client):
         "features": [
             "accounts",
             "chat",
+            "chat_reactions",
             "devices",
             "health_profile",
             "main_channels",
@@ -1149,6 +1150,7 @@ def test_about_names_the_server_language_first_and_push_when_it_is_on(env, monke
     assert about["features"] == [
         "accounts",
         "chat",
+        "chat_reactions",
         "devices",
         "health_profile",
         "main_channels",

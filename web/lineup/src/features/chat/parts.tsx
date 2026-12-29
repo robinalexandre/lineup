@@ -1,7 +1,7 @@
 /** One message of the thread, by kind (docs/hub-api.md §20.2), and what it carries. */
 
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
-import { chatFile, type ChatFile, type ChatMessage, type Chosen, type Decision } from '../../api/chat';
+import { canReact, chatFile, REACTIONS, type ChatFile, type ChatMessage, type Chosen, type Decision } from '../../api/chat';
 import { hub } from '../../api/hub';
 import { Icon } from '../../design/Icon';
 import { PendingButton } from '../../design/PendingButton';
@@ -250,10 +250,14 @@ export function whoSaid(message: ChatMessage): string {
   return message.role === 'user' ? chatCopy.you : chatCopy.assistant;
 }
 
-const HOLD_TO_REPLY_MS = 500;
+const HOLD_MS = 500;
 
-/** Reply to a message: a button shown on hover or focus, and a long press on a touch screen. */
-function useReply(message: ChatMessage, onReply: ((message: ChatMessage) => void) | undefined) {
+/**
+ * Reply to a message: a button shown on hover or focus, and a long press on a touch screen.
+ * Where the message takes a reaction, the long press opens the emojis (`onHold`), the reply
+ * beside them.
+ */
+function useReply(message: ChatMessage, onReply: ((message: ChatMessage) => void) | undefined, onHold?: () => void) {
   const timer = useRef<number | null>(null);
   const cancel = () => {
     if (timer.current !== null) window.clearTimeout(timer.current);
@@ -278,14 +282,119 @@ function useReply(message: ChatMessage, onReply: ((message: ChatMessage) => void
       cancel();
       timer.current = window.setTimeout(() => {
         timer.current = null;
-        onReply(message);
-      }, HOLD_TO_REPLY_MS);
+        if (onHold) onHold();
+        else onReply(message);
+      }, HOLD_MS);
     },
     onPointerUp: cancel,
     onPointerMove: cancel,
     onPointerCancel: cancel,
   };
   return { button, press };
+}
+
+type React = (message: ChatMessage, emoji: string | null) => Promise<void>;
+
+/** The user's emoji on a message of the assistant's: put, changed or taken back. */
+function useReaction(message: ChatMessage, onReact: React | undefined, onReply: ((message: ChatMessage) => void) | undefined) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLElement>(null);
+  const picker = useRef<HTMLDivElement>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    picker.current?.querySelector<HTMLElement>('button')?.focus();
+    const onDown = (event: MouseEvent) => {
+      if (!root.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [open]);
+  const mine = message.reaction ?? null;
+  const takes = onReact !== undefined && canReact(message);
+  const toggle = () => {
+    opener.current = document.activeElement as HTMLElement | null;
+    setOpen((value) => !value);
+  };
+  const close = () => {
+    setOpen(false);
+    opener.current?.focus();
+  };
+  const button = takes ? (
+    <button
+      type="button"
+      className="chat-message__react button button--icon"
+      onClick={toggle}
+      aria-expanded={open}
+      aria-label={chatCopy.reaction.add}
+      title={chatCopy.reaction.add}
+    >
+      <Icon name="smile" size={14} />
+    </button>
+  ) : null;
+  const shown = (
+    <>
+      {takes && open ? (
+        <div
+          ref={picker}
+          className="chat-reactions"
+          role="group"
+          aria-label={chatCopy.reaction.add}
+          onKeyDown={(event) => {
+            if (event.key !== 'Escape') return;
+            event.stopPropagation();
+            close();
+          }}
+        >
+          {REACTIONS.map((emoji) => (
+            <button
+              key={emoji}
+              type="button"
+              className="chat-reactions__emoji"
+              aria-label={chatCopy.reaction.names[emoji]}
+              aria-pressed={mine === emoji}
+              onClick={() => {
+                close();
+                void onReact(message, mine === emoji ? null : emoji);
+              }}
+            >
+              {emoji}
+            </button>
+          ))}
+          {onReply ? (
+            <button
+              type="button"
+              className="chat-reactions__reply button button--icon"
+              aria-label={chatCopy.composer.reply}
+              title={chatCopy.composer.reply}
+              onClick={() => {
+                setOpen(false);
+                onReply(message);
+              }}
+            >
+              <Icon name="reply" size={16} />
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+      {takes && mine ? (
+        <button
+          type="button"
+          className="chat-reaction chat-reaction--mine"
+          aria-expanded={open}
+          aria-label={chatCopy.reaction.yours(chatCopy.reaction.names[mine] ?? mine)}
+          onClick={toggle}
+        >
+          {mine}
+        </button>
+      ) : mine ? (
+        <span className="chat-reaction" role="img" aria-label={chatCopy.reaction.theirs(chatCopy.reaction.names[mine] ?? mine)}>
+          {mine}
+        </span>
+      ) : null}
+    </>
+  );
+  return { root, button, shown, hold: takes ? () => setOpen(true) : undefined };
 }
 
 function Quote({ message }: { message: ChatMessage }) {
@@ -302,14 +411,17 @@ export interface MessageProps {
   first: boolean;
   quoted?: ChatMessage;
   onReply?: (message: ChatMessage) => void;
+  /** Absent where the hub keeps no reactions. */
+  onReact?: React;
   onDecide: (decision: Decision, items: Chosen[]) => Promise<unknown>;
   onAnswer: (id: string, selected: string[]) => Promise<void>;
 }
 
-export function MessageView({ message, first, quoted, onReply, onDecide, onAnswer }: MessageProps) {
+export function MessageView({ message, first, quoted, onReply, onReact, onDecide, onAnswer }: MessageProps) {
   const time = parseInstant(message.created_at);
   const stamp = time ? <time dateTime={message.created_at}>{clock(time)}</time> : null;
-  const reply = useReply(message, onReply);
+  const reaction = useReaction(message, onReact, onReply);
+  const reply = useReply(message, onReply, reaction.hold);
   if (message.kind === 'notice') {
     return (
       <div className="chat-notice t-footnote" role="note">
@@ -334,6 +446,7 @@ export function MessageView({ message, first, quoted, onReply, onDecide, onAnswe
             {message.text ? <p className="chat-bubble__text">{message.text}</p> : null}
           </div>
         </div>
+        {reaction.shown}
         <span className="chat-message__meta t-caption">{stamp}</span>
       </article>
     );
@@ -357,11 +470,13 @@ export function MessageView({ message, first, quoted, onReply, onDecide, onAnswe
     );
   return (
     <article
+      ref={reaction.root}
       className={`chat-message chat-message--assistant chat-message--${message.kind}${message.reply_to ? ' is-reply' : ''}`}
       aria-label={chatCopy.assistant}
       {...reply.press}
     >
       {reply.button}
+      {reaction.button}
       {quoted ? <Quote message={quoted} /> : null}
       {first ? (
         <header className="chat-message__who t-footnote">
@@ -383,6 +498,7 @@ export function MessageView({ message, first, quoted, onReply, onDecide, onAnswe
       ) : (
         body
       )}
+      {reaction.shown}
     </article>
   );
 }

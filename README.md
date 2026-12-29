@@ -417,6 +417,9 @@ was **not run against the real service** yet, collected from the feature pages:
   documentation, then tested with a stand-in for Codex only; no picture was made on a real
   plan yet, and the sign-in from the apps' sheet was never run against a real plan
   ([chatgpt-subscription.md](docs/chatgpt-subscription.md#pictures-on-the-plan)).
+- **Reactions in the app's chat**: tested with a fake model only, so how often the assistant
+  reacts is unknown; the web screen was seen in a browser on made-up data, the iPhone and Mac
+  screens not yet.
 - **Files kept before each message**: tested against real git repositories on Linux only;
   never on a real session, and nothing in the apps uses them yet.
 - **A session's files**: tested against a fake hub and a temporary git folder; never run

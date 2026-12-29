@@ -6160,7 +6160,8 @@ route answers `404 not_found` while it is off.
 |---|---|---|
 | `GET /chat` | | `{"thread": Thread, "threads": [Thread]}`: `lineup`, then the other chats set up |
 | `GET /chat/messages?before=<seq>&after=<seq>&limit=1-100` | | `{"messages": [Message], "before": seq \| null}`, oldest first. No cursor: the latest `limit` (50). `before`: the page before that message; `before` in the answer is the cursor for the next older page, `null` at the start. `after`: what came after (catching up) |
-| `POST /chat/messages` | `{"text": string (0-4000), "files"?: [Upload], "locked"?: bool, "reply_to"?: string, "cards"?: ["proof"]}`, `Idempotency-Key` | `202 {"message": Message, "turn": Turn}` |
+| `POST /chat/messages` | `{"text": string (0-4000), "files"?: [Upload], "locked"?: bool, "reply_to"?: string, "cards"?: ["proof"], "reactions"?: bool}`, `Idempotency-Key` | `202 {"message": Message, "turn": Turn}` |
+| `PUT /chat/messages/{id}/reaction` | `{"emoji": "👍" \| null, "cards"?: ["proof"]}` | `200 {"message": Message, "turn": Turn \| null}`: the user's emoji on a message of the assistant's (§20.9) |
 | `GET /chat/turns/{id}` | | `{"turn": Turn}` |
 | `POST /chat/turns/{id}/cancel` | | `{"turn": Turn}`; `200` also when it ended already |
 | `GET /chat/events?after=<seq>` | `Accept: text/event-stream`, `Last-Event-ID` | The event stream (§20.4) |
@@ -6191,6 +6192,7 @@ Message = {
   "device": "d_…" | null,                // a user message: the device that sent it
   "reply_to": "m_…" | null,              // a result under a proposals card, an answer under a choice
   "mark": "waiting" | "done" | "failed" | null,
+  "reaction": "👍" | null,               // the other side's emoji on it (§20.9)
   "items": [Item],                       // kind "proposals": the card's actions
   "choice": Choice | null                // kind "choice": a question to tap
 }
@@ -6213,7 +6215,9 @@ Choice = {"id": "c_…", "question": "Which day?", "options": ["Monday", "Tuesda
           "multiple": false, "answered": [string] | null}
 
 Turn = {"id": "t_…", "status": "queued" | "running" | "done" | "failed" | "cancelled",
-        "message": "m_…", "reply": "m_…" | null, "created_at": instant,
+        "message": "m_…",                // what it answers: the user's message, or the one they reacted to
+        "reply": "m_…" | null,           // null too when the assistant only reacted (§20.9)
+        "created_at": instant,
         "started_at": instant | null, "finished_at": instant | null}
 
 Proposal = {
@@ -6275,6 +6279,9 @@ Outcome = {"thread": "lineup",
   Names the server does not know are ignored. Send it with every message, choice and
   approval, once `proof_cards` is in `GET /about`'s `features` (an older hub refuses the
   field with `422`).
+- **`reactions`** (optional, default `false`): this version of the app shows the assistant's
+  reaction on the user's message (§20.9). Send `true` once `chat_reactions` is in
+  `GET /about`'s `features` (an older hub refuses the field with `422`).
 - **Files**: 4 at most, 10 MiB each once decoded, 15 MiB together (`413`); images, PDF,
   text and office files as on WhatsApp. A file is content written by others, like an
   email: in that turn the assistant does no home control nor web search, and its writes
@@ -6324,7 +6331,7 @@ event: proposals
 data: {"thread": "lineup", "proposals": [Proposal]}
 
 event: message_changed
-data: {"id": "m_…", "seq": 40, …}       // a card's items changed state, a choice was answered
+data: {"id": "m_…", "seq": 40, …}       // a card's items changed state, a choice was answered, a reaction was put or removed
 
 : keep-alive
 ```
@@ -6332,6 +6339,8 @@ data: {"id": "m_…", "seq": 40, …}       // a card's items changed state, a c
 - On connect: the messages after `Last-Event-ID` (or `?after=`), then `state` and
   `proposals` as they are. Without either, no backlog: read `GET /chat/messages` first,
   then open the stream with `after` = the last `seq`.
+- A reconnect replays new messages, not what changed in place meanwhile (a card, a
+  reaction): read the latest page of `GET /chat/messages` again before opening it.
 - Only `message` events carry an `id` (their `seq`), so a reconnect resumes there. A
   comment every 15 seconds keeps proxies from closing it.
 - **Whole messages, not tokens.** The assistant's reply arrives once the turn ends,
@@ -6471,7 +6480,7 @@ has the stream open.
   `aps.category` names it. The app removes these from the Notification Center when the
   chat is open, and only these. Every new message also sends a
   silent refresh naming `chat`.
-- **Limits** per device: 20 messages a minute, 5 turns waiting, 30 approvals or declines
+- **Limits** per device: 20 messages and reactions a minute, 5 turns waiting, 30 approvals or declines
   a minute, 3 streams (`429` with `Retry-After`).
 - **Kept**: the thread's messages in `HUB_DIR/chat.sqlite` (mode 600), the latest 2000;
   their files in `HUB_DIR/chat-files/` by hash (mode 600), for `FILES_KEEP_DAYS`. The
@@ -6539,6 +6548,34 @@ no restart. Listed in `/about` as `main_channels` while the hub runs.
   the app lists what waits in each chat (§20.5). The user's own messages are answered in
   the chat they were written in only. A request from the app (§9.5) is answered in the
   first main chat and copied to the others.
+
+### 20.9 Reactions
+
+Feature `chat_reactions`, listed with `chat`. One emoji per message, from the other side:
+`reaction` on an assistant message is the user's, on a user message the assistant's. It is
+kept with the message and reaches every app as `message_changed`.
+
+**The user's.** `PUT /chat/messages/{id}/reaction` puts an emoji, replaces it, or takes it
+back with `null`. The apps offer 👍 👎 ❤️ 🙏 😂 🎉; any single emoji is taken. The same emoji
+again changes nothing.
+
+- Only on what the assistant said: `text`, `voice`, `report` and `result`. A proposals card
+  and a choice are answered by their buttons: `422 invalid` (`emoji`), as for a user message,
+  a progress line, a notice, or anything that is not one emoji. `404` for an unknown message.
+- It means what it does on WhatsApp and Telegram: 👍 is a yes to what the message asked. A
+  thanks or a feeling (🙏, ❤️, 👏…) on a message that asks nothing starts no turn (`turn` is
+  `null`). Any other starts one, whose `message` is the assistant message reacted to; its
+  reply carries that message as `reply_to`, and the assistant may say nothing (`reply`
+  stays `null`). Changing or removing the emoji cancels its turn while it is still queued.
+- **It never approves anything.** No waiting action runs from a reaction, whatever the emoji
+  and the message (§20.5), and the tools that ask for a yes in words (a lock, a gate) refuse
+  one. A reaction to a message that had read others' content keeps the turn's writes waiting
+  on a card, as a reply to it does.
+
+**The assistant's.** It puts one on the message it answers, now and then: a thanks, good
+news. It comes beside the reply, or alone when nothing needs saying: the turn is then `done`
+with `reply` `null`. To an app that did not send `"reactions": true` (§20.3), a reaction
+alone comes as a `text` message holding the emoji, so the user still gets an answer.
 
 ## 21. Portrait
 
