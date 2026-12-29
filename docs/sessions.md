@@ -86,6 +86,8 @@ reads nothing) and, to be driven from the app, a `runner` token ([From the app](
 machine `coder`, and the agent pairs it by itself ([The coder pairs by itself](#the-coder-pairs-by-itself)).
 Every minute it also sends the jobs' sessions, whose hooks never run,
 and where each of its sessions stands (running, waiting for you, silent, cut by a restart).
+A job the agent closed (finished, failed or stopped) no longer waits for you: its session
+stays in the list, shown as done once its pull requests are merged or closed, else at rest.
 
 ## What leaves a computer and what the hub keeps
 

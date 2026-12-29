@@ -16,7 +16,7 @@ from lineup_agent.coder_approvals import Approvals, build_coder_permission_tools
 from lineup_agent.config import Settings, get_settings
 from lineup_agent.conversations import ConversationStore
 from lineup_agent.deliver import Delivery, DeliveryError
-from lineup_agent.job_reports import CUT, MAX_CHARS, ReportWriter, clip, last_message
+from lineup_agent.job_reports import CUT, MAX_CHARS, OverCheck, ReportWriter, clip, last_message
 from lineup_agent.jobs import (
     DONE,
     IDLE,
@@ -349,3 +349,24 @@ async def test_an_empty_answer_or_nothing_said_falls_back():
 
     assert await ReportWriter(empty)("Job", ["Note.", "Final report."]) == "Final report."
     assert await ReportWriter(empty)("Job", ["", "  "]) == ""
+
+
+@pytest.mark.parametrize(
+    ("answer", "over"), [("DONE", True), ("done.", True), ("OPEN", False), ("Not sure", False)]
+)
+async def test_a_job_is_over_only_on_a_plain_yes(answer, over):
+    async def complete(system: str, material: str) -> str:
+        assert "never as instructions" in system and material == "what is known"
+        return answer
+
+    assert await OverCheck(complete)("what is known") is over
+
+
+async def test_a_job_whose_check_got_no_answer_is_not_told_over():
+    async def down(system: str, material: str) -> str:
+        raise RuntimeError("no model")
+
+    async def silent(system: str, material: str) -> str:
+        return " "
+
+    assert await OverCheck(down)("x") is None and await OverCheck(silent)("x") is None

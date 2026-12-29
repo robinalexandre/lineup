@@ -7,7 +7,7 @@ import respx
 
 from lineup_agent.github_limits import GitHubLimits
 from lineup_agent.tools import GitHub, ToolError, build_github_tools
-from lineup_agent.tools.github import API_URL, QUERIES
+from lineup_agent.tools.github import API_URL, QUERIES, PullState
 
 
 def item(repo, title, days_open):
@@ -111,3 +111,43 @@ async def test_a_search_limit_is_told_and_not_asked_again(ctx):
         with pytest.raises(ToolError):
             await tool.handler({}, ctx)
         assert route.call_count == 1
+
+
+@respx.mock
+async def test_where_a_pull_request_stands():
+    base = f"{API_URL}/repos/acme/api/pulls"
+    created = "2026-11-26T10:00:00Z"
+    answers = {
+        1: httpx.Response(200, json={"state": "open", "created_at": created}),
+        2: httpx.Response(
+            200, json={"state": "closed", "merged_at": created, "created_at": created}
+        ),
+        3: httpx.Response(200, json={"state": "closed", "merged_at": None, "created_at": created}),
+        4: httpx.Response(404),
+        5: httpx.Response(502),
+    }
+    for number, answer in answers.items():
+        respx.get(f"{base}/{number}").mock(return_value=answer)
+    async with httpx.AsyncClient() as http:
+        github = GitHub(http, "ghp_test")
+        link = "https://github.com/acme/api/pull"
+        assert await github.pull_state(f"{link}/1") == PullState("open", created)
+        assert await github.pull_state(f"{link}/2") == PullState("merged", created)
+        assert await github.pull_state(f"{link}/3") == PullState("closed", created)
+        assert await github.pull_state(f"{link}/4") is None
+        with pytest.raises(ToolError):
+            await github.pull_state(f"{link}/5")
+        assert await github.pull_state("https://github.com/../api/pull/1") is None
+
+
+@respx.mock
+async def test_a_pull_request_is_not_read_while_the_limit_holds():
+    route = respx.get(f"{API_URL}/repos/acme/api/pulls/1").mock(
+        return_value=httpx.Response(429, headers={"retry-after": "60"})
+    )
+    async with httpx.AsyncClient() as http:
+        github = GitHub(http, "ghp_test")
+        for _ in range(2):
+            with pytest.raises(ToolError):
+                await github.pull_state("https://github.com/acme/api/pull/1")
+    assert route.call_count == 1

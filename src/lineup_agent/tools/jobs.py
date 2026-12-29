@@ -187,7 +187,8 @@ def build_job_tools(runner: JobRunner | None, language: str = "en") -> list[Tool
                 "The jobs handed to the coding subagent, newest first: status (running; idle: "
                 "stopped and open to a follow-up, stopped_on says whether it asked the user "
                 "something, answered them or reported its work; done, failed, stopped), pull "
-                "request, last report."
+                "request, last report. An idle job closes by itself as done once its pull "
+                "requests are merged or closed and nothing more is expected of it."
             ),
             input_schema={"type": "object", "properties": {}},
             handler=list_jobs,
