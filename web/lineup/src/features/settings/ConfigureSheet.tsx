@@ -12,6 +12,8 @@ import {
   featureSettingsQuery,
   featuresQuery,
   saveFeatureSettings,
+  signInPlan,
+  signsInPlan,
   testFeatureSettings,
   type FeatureSheet,
   type FeatureState,
@@ -25,6 +27,8 @@ import { ConfirmDialog, Dialog, FieldProblem } from '../../design/Dialog';
 import { PendingButton } from '../../design/PendingButton';
 import { commonCopy } from '../../shared/copy';
 import { disconnectConnector, signedInOf } from '../../api/connectors';
+import { signInAccount } from '../../api/models';
+import { DeviceCodeDialog } from '../models/SignInDialog';
 import { useToast } from '../../shared/toast';
 import { assistantErrorText } from './AssistantParts';
 import { SignInForm, SignedInLine, useSignInNews } from './ConnectorSignIn';
@@ -75,7 +79,7 @@ export function localProblem(sheet: FeatureSheet, edits: Edits, removed: Set<str
         return { field: field.key, text: copy().range(minimum ?? number, maximum ?? number) };
       }
     }
-    if (!field.required || field.kind === 'sign_in' || field.kind === 'guide' || field.kind === 'toggle') continue;
+    if (!field.required || ['sign_in', 'guide', 'plan_sign_in', 'toggle'].includes(field.kind)) continue;
     const empty = value === undefined || value === null || value === '' || (Array.isArray(value) && value.length === 0);
     if (empty && (edited || removed.has(field.key))) return { field: field.key, text: copy().required };
   }
@@ -406,15 +410,55 @@ function itemsOf(field: SettingField): Item[] {
   return raw.map((item) => Object.fromEntries(Object.entries(item).filter(([, v]) => !(v && typeof v === 'object' && 'set' in v))));
 }
 
+/**
+ * Whether the server is signed in to a plan (ChatGPT), and the device code that signs it in,
+ * without leaving the sheet. Closing the code's dialog reads the sheet again.
+ */
+function PlanSignInRow({ field, sheet, account, onChanged }: { field: SettingField; sheet: string; account: string; onChanged: () => void }) {
+  const [signingIn, setSigningIn] = useState(false);
+  const helpId = useId();
+  return (
+    <div className="field configure-field" data-testid={`setting-${field.key}`}>
+      <span className="field__label">{field.label}</span>
+      <span className="t-footnote t-secondary" role="status">
+        {field.set ? copy().planSignedIn(account) : copy().planSignedOut(account)}
+      </span>
+      {field.set ? null : (
+        <button type="button" className="button" aria-describedby={field.help ? helpId : undefined} onClick={() => setSigningIn(true)}>
+          {copy().planSignIn(account)}
+        </button>
+      )}
+      <Help field={field} id={helpId} />
+      {signingIn ? (
+        <DeviceCodeDialog
+          id={sheet}
+          account={account}
+          start={() => signInPlan(hub, sheet)}
+          after={copy().planSignInAfter}
+          onClose={() => {
+            setSigningIn(false);
+            onChanged();
+          }}
+        />
+      ) : null}
+    </div>
+  );
+}
+
 function SettingRow({
   field,
+  sheet,
   edits,
   setEdit,
   problem,
   onDisconnect,
   disconnectingName,
+  onPlanSignIn,
 }: {
   field: SettingField;
+  /** The feature the sheet is of. */
+  sheet: string;
+  onPlanSignIn: () => void;
   edits: Edits;
   setEdit: (key: string, value: unknown) => void;
   problem: string | null;
@@ -437,6 +481,19 @@ function SettingRow({
           <Help field={field} id={helpId} />
         </div>
       );
+    case 'plan_sign_in': {
+      const account = signInAccount(field.target ?? '');
+      // A plan, or a sheet, this app cannot sign in from: said as a kind it does not know.
+      if (!account || !signsInPlan(sheet)) {
+        return (
+          <div className="field configure-field">
+            <span className="field__label">{field.label}</span>
+            <span className="t-footnote t-secondary">{copy().unsupported}</span>
+          </div>
+        );
+      }
+      return <PlanSignInRow field={field} sheet={sheet} account={account} onChanged={onPlanSignIn} />;
+    }
     case 'guide': {
       const to = GUIDE_SCREENS[field.target ?? ''];
       // A screen this app does not have: nothing, as for a kind it does not know.
@@ -707,6 +764,8 @@ export function ConfigureSheet({
               <SettingRow
                 key={field.key}
                 field={field}
+                sheet={feature.name}
+                onPlanSignIn={() => void queryClient.invalidateQueries({ queryKey: query.queryKey })}
                 edits={edits}
                 setEdit={setEdit}
                 problem={problem?.field === field.key ? problem.text : null}

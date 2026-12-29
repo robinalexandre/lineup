@@ -101,6 +101,12 @@ public enum Routes {
             .send(.put, "/features/\(segment(name))/settings", body: change, query: [QueryItem("lang", HubLanguage.code)])
         }
 
+        /// The server's ChatGPT sign-in for the pictures made on the plan (§2.8): a device code, as a
+        /// model's.
+        public static func signInForPictures() -> Endpoint<ModelSignInResponse> {
+            .send(.post, "/features/pictures/sign-in", body: [String: String](), timeout: .seconds(70))
+        }
+
         /// Tries the connection with what the sheet holds, not saved yet.
         public static func test(_ name: String, values: [String: JSONValue]) -> Endpoint<FeatureTestResult> {
             .send(

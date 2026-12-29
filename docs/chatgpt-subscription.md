@@ -163,8 +163,10 @@ made this way.
   restarts, and so does a picture made from a file Codex picked by itself. The run ends as
   soon as the picture is there; the copy Codex keeps in `DATA_DIR/codex` is erased.
 - It uses the server's own ChatGPT sign-in (`DATA_DIR/codex`), the one the chat uses with
-  `ENGINE=chatgpt-subscription`. Without one, the first picture asked for gives you the
-  address and the code, as above. The coder's Codex login is another one, in the coder's
+  `ENGINE=chatgpt-subscription`. The feature's sheet in the apps (Settings › Features) has
+  the switch, says whether the server is signed in and starts the sign-in with a code;
+  without one, the first picture asked for also gives you the address and the code, as
+  above. The coder's Codex login is another one, in the coder's
   container: it is never read or copied.
 - No sign-in, a Free plan, the plan's limit reached: the assistant says so and makes no
   picture. It never goes to a billed key by itself: in the same request the code refuses

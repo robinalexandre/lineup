@@ -14,6 +14,31 @@ import { modelsCopy as copy } from './copy';
 import { isInstalling, modelsErrorText } from './errors';
 
 export function SignInDialog({ model, onClose }: { model: Model; onClose: () => void }) {
+  return (
+    <DeviceCodeDialog
+      id={model.id}
+      account={signInAccount(model.engine) ?? model.provider_name}
+      start={() => signInModel(hub, model.id)}
+      onClose={onClose}
+    />
+  );
+}
+
+/** The same dialog for any device code the hub starts (a feature's plan, §2.8): `id` names the sign-in. */
+export function DeviceCodeDialog({
+  id,
+  account,
+  start,
+  after = copy.signInAfter,
+  onClose,
+}: {
+  id: string;
+  account: string;
+  start: () => Promise<SignIn>;
+  /** What to do once the code is typed. */
+  after?: string;
+  onClose: () => void;
+}) {
   const toast = useToast();
   const [found, setFound] = useState<SignIn | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -21,7 +46,7 @@ export function SignInDialog({ model, onClose }: { model: Model; onClose: () => 
 
   useEffect(() => {
     let stopped = false;
-    signInModel(hub, model.id).then(
+    start().then(
       (answer) => {
         if (!stopped) setFound(answer);
       },
@@ -35,10 +60,11 @@ export function SignInDialog({ model, onClose }: { model: Model; onClose: () => 
     return () => {
       stopped = true;
     };
-  }, [model.id]);
+    // The sign-in named by `id` is started once.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
 
   const page = safeUrl(found?.url);
-  const account = signInAccount(model.engine) ?? model.provider_name;
 
   return (
     <Dialog
@@ -88,7 +114,7 @@ export function SignInDialog({ model, onClose }: { model: Model; onClose: () => 
                 </a>
               ) : null}
             </div>
-            <p className="t-footnote t-secondary">{copy.signInAfter}</p>
+            <p className="t-footnote t-secondary">{after}</p>
           </>
         ) : null}
       </div>

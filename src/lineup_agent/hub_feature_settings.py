@@ -20,6 +20,7 @@ from typing import Any
 from fastapi import APIRouter, FastAPI, Request, Response
 
 from lineup_agent import feature_settings
+from lineup_agent.engines import picture_engine
 from lineup_agent.feature_settings import Config, SettingError
 from lineup_agent.hub import (
     ROUTE,
@@ -120,6 +121,25 @@ async def read_settings(name: str, request: Request, me: AppDevice) -> Response:
     held = _held(request)
     _, config = _feature(name)
     return respond(request, {"settings": _sheet(request, held, name, config)})
+
+
+@router.post("/features/pictures/sign-in")
+async def sign_in_for_pictures(request: Request, me: AppDevice) -> Response:
+    """The ChatGPT sign-in the pictures made on the plan use (the sheet's ``plan_sign_in``
+    field): the page to open and the code to type there, or that the server is signed in
+    already. Answered as a model's sign-in is (``POST /models/{id}/sign-in``)."""
+    held = _held(request)
+    _limited(WRITES, me.id)
+    engine = picture_engine(current_env(request.app) or held.env)
+    if engine.signed_in:
+        return respond(request, {"sign_in": {"signed_in": True}})
+    await engine.settle()
+    if why := engine.not_ready():
+        raise HubError(409, "installing", str(why))
+    login = await engine.sign_in()
+    if not login.url:
+        raise HubError(502, "upstream", f"The sign-in could not start: {login.error}")
+    return respond(request, {"sign_in": {"signed_in": False, "url": login.url, "code": login.code}})
 
 
 @router.put("/features/{name}/settings")

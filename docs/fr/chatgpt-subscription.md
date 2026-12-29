@@ -1,6 +1,6 @@
 ---
 source: docs/chatgpt-subscription.md
-source-sha256: cf91d62c2a97bb1998ea89e26008454b07142d8cf3a7c9581c5ab90bb73b3ee1
+source-sha256: 77e9c6ecdbd2e2505ef0b36ad500aea5a52b02e8e5ac6d8f19fc586b4b0388f0
 ---
 
 # ChatGPT avec votre abonnement ChatGPT
@@ -182,7 +182,9 @@ ChatGPT dessiner. Les clips ne se font pas ainsi.
   fichier que Codex aurait choisi lui-même. Le passage s'arrête dès que l'image est là ; la
   copie que Codex garde dans `DATA_DIR/codex` est effacée.
 - Il utilise la connexion ChatGPT du serveur (`DATA_DIR/codex`), celle dont le chat se sert
-  avec `ENGINE=chatgpt-subscription`. Sans connexion, la première image demandée vous donne
+  avec `ENGINE=chatgpt-subscription`. La fiche de la fonction dans les apps (Réglages ›
+  Fonctionnalités) porte l'interrupteur, dit si le serveur est connecté et lance la
+  connexion avec un code ; sans connexion, la première image demandée vous donne aussi
   l'adresse et le code, comme ci-dessus. La connexion Codex du codeur en est une autre, dans
   le conteneur du codeur : elle n'est jamais lue ni copiée.
 - Pas de connexion, un abonnement Free, la limite de l'abonnement atteinte : l'assistant le

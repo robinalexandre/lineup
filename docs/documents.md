@@ -157,9 +157,12 @@ video on that provider's account: check their price list.
 On a ChatGPT plan nothing is billed per picture: Codex, OpenAI's agent, makes it with the
 image generation the plan includes, and each picture counts in the plan's usage limits
 (OpenAI says three to five times a turn without a picture). It works whatever model answers
-in the chat, Claude included, and is used first when it is on. The first picture asked for
-gives you an address and a code to sign in to ChatGPT with, once; when the plan has reached
-its limit or is not signed in, the assistant tells you so and makes nothing: a key set
+in the chat, Claude included, and is used first when it is on. In the apps it is a switch
+of this feature's sheet (Settings › Features, on iPhone, iPad, Mac and the web), beside the
+keys and with no key to type: the sheet says whether the server is signed in to ChatGPT and
+signs it in with a code when it is not. Without the apps, the first picture asked for
+gives you the address and the code, once. When the plan has reached its limit or is not
+signed in, the assistant tells you so and makes nothing: a key set
 beside it is only used when you ask for it, in a message of yours. To retouch a portrait,
 send it and ask for one small change at a time: each step starts from the last version.
 [chatgpt-subscription.md](chatgpt-subscription.md#pictures-on-the-plan) says what Codex

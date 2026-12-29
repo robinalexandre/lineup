@@ -136,6 +136,10 @@ public actor MockServer: HubTransport {
         case "settings", "refresh", "notifications": return try miscRoute(request, parts: parts)
         case "features" where parts.count >= 3 && parts[1] == "connectors" && parts[2] == "sign-in":
             return try connectorSignInRoute(request, parts: parts)
+        case "features" where request.method == "POST" && parts == ["features", "pictures", "sign-in"]:
+            return .json(
+                ModelSignInResponse(
+                    signIn: ModelSignIn(signedIn: false, url: URL(string: "https://auth.openai.com/codex/device"), code: "K7QX-4MPA")))
         case "features" where parts.count >= 3 && parts[1] == "banking" && parts[2] == "setup":
             return try bankingSetupRoute(request, parts: parts)
         case "features": return try featuresRoute(request, parts: parts)

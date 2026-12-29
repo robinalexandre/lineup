@@ -1,6 +1,6 @@
 ---
 source: README.md
-source-sha256: 28747c5a1f3abd41b00b84d5c62af37e9a2d66fac440bfdade28c71468d0d113
+source-sha256: 6120559e13261a9f661b551202a90e007edf908d3ece1375fd52970130a5861e
 ---
 
 # Lineup
@@ -455,7 +455,8 @@ encore été essayé avec le vrai service**, repris des pages des fonctions :
   ([models.md](../models.md#when-a-sign-in-ends)).
 - **Les images avec un abonnement ChatGPT** : lu dans le code source de Codex 0.174.0 et dans
   la documentation d'OpenAI, puis testé seulement avec un remplaçant de Codex ; aucune image
-  n'a encore été faite avec un vrai abonnement
+  n'a encore été faite avec un vrai abonnement, et la connexion depuis la fiche des apps n'a
+  jamais été essayée avec un vrai abonnement
   ([chatgpt-subscription.md](chatgpt-subscription.md#les-images-avec-labonnement)).
 - **Les fichiers gardés avant chaque message** : testés sur de vrais dépôts git, sous Linux
   seulement ; jamais sur une vraie session, et rien dans les apps ne s'en sert encore.

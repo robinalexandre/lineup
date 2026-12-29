@@ -1,6 +1,6 @@
 ---
 source: docs/documents.md
-source-sha256: 4db7ac5dfd3043fe2212c602953d3c7091ea2258f329270d70eeb10352c123e3
+source-sha256: 5cd19f51d7497387bbc9818742d7c2f44d264b31a2732758ba5ed9097dafdb0b
 ---
 
 # Documents, PDF et images
@@ -176,9 +176,12 @@ Avec un abonnement ChatGPT, rien n'est facturé à l'image : Codex, l'agent d'Op
 fabrique avec la génération d'images comprise dans l'abonnement, et chaque image compte
 dans les limites d'usage de l'abonnement (d'après OpenAI, trois à cinq fois un tour sans
 image). Cela marche quel que soit le modèle qui répond dans le chat, Claude compris, et
-c'est lui qui sert en premier quand il est activé. La première image demandée vous donne
-une adresse et un code pour vous connecter à ChatGPT, une fois ; quand l'abonnement a
-atteint sa limite ou n'est pas connecté, l'assistant vous le dit et ne fabrique rien : une
+c'est lui qui sert en premier quand il est activé. Dans les apps, c'est un interrupteur de
+la fiche de cette fonction (Réglages › Fonctionnalités, sur iPhone, iPad, Mac et le web), à
+côté des clés et sans clé à saisir : la fiche dit si le serveur est connecté à ChatGPT et
+le connecte avec un code quand il ne l'est pas. Sans les apps, la première image demandée
+vous donne l'adresse et le code, une fois. Quand l'abonnement a atteint sa limite ou n'est
+pas connecté, l'assistant vous le dit et ne fabrique rien : une
 clé réglée à côté ne sert que si vous le demandez, dans un message à vous. Pour retoucher
 un portrait, envoyez-le et demandez un petit changement à la fois : chaque étape part de la
 dernière version. [chatgpt-subscription.md](chatgpt-subscription.md#les-images-avec-labonnement)

@@ -540,6 +540,7 @@ draws it without knowing any feature by itself.
 | `GET /features/{name}/settings` | | `{"settings": Sheet}`; `404` for a feature with no sheet |
 | `PUT /features/{name}/settings` | `{"values"?: {KEY: value}, "remove"?: [KEY]}` | `{"feature": FeatureState, "settings": Sheet}` |
 | `POST /features/{name}/test` | `{"values"?: {KEY: value}}` | `{"ok": bool, "message": string}`; `404` for a feature with no test |
+| `POST /features/pictures/sign-in` | `{}` | `{"sign_in": {"signed_in": bool, "url"?, "code"?}}`, as a model's sign-in (§36); `409 installing` while Codex is fetched, `502 upstream` when the sign-in could not start |
 | `POST /restart` | `{}` | `202 {"restarting": true}`; `409 not_available` where nothing starts the server again |
 
 ```json
@@ -569,8 +570,11 @@ Sheet = {
   value: a button to the app's screen `target`, `accounts`, where that sign-in is made;
   `set` says whether it is), `guide` (no value: a button to the app's screen `target`,
   `banking_setup`, that sets the sheet's other values step by step, §41.1; an app that
-  does not know the kind shows nothing for it). `url` and `host` say `lan`: on the home
-  network.
+  does not know the kind shows nothing for it), `plan_sign_in` (no value: `set` says
+  whether the server is signed in to the plan `target`, `chatgpt-subscription`, and the app
+  offers to sign it in with a device code, from the sheet: `POST /features/pictures/sign-in`
+  for the pictures made on a ChatGPT plan; an app that does not know the kind says so, as
+  for any kind it does not know). `url` and `host` say `lan`: on the home network.
 - **Values**: `value` is the setting as the server runs it, `.env` or the sheet; `from`
   says which (`app`, `server`, or `null` when unset). A `secret` never has a `value`, only
   `set`: no answer, log or error ever holds a secret. `label`, `help`, `what` and the
@@ -612,6 +616,11 @@ Sheet = {
   the AI providers' list of models, ElevenLabs' user, an MCP server's `initialize`, a
   GitHub repository, a test notification for ntfy). `message` is the server's own sentence
   in the caller's language, never the service's answer.
+- **Pictures on a ChatGPT plan**: the `pictures` sheet has the `GENERATION_CHATGPT_ENABLED`
+  toggle (one of its `one_of`, with the two keys: no key is needed) and the
+  `GENERATION_CHATGPT_SIGN_IN` state. The sign-in is the server's own ChatGPT login, the one
+  a model on that plan uses: the page is OpenAI's, the code lasts 15 minutes, and the app
+  reads the sheet again to see `set` turn true. It counts in the writes' limit.
 - **Restart**: stops the agent as `docker stop` would; Docker starts it again (`restart:
   unless-stopped`). `available` only where the agent runs in Docker.
 - **Limits**: an `app` token only, as for the switches and Accounts; 30 writes, 10 tests and
@@ -5514,7 +5523,7 @@ hub should never put a title or a body in a relayed push: the generic alert abov
 | `GET /whatsapp/link`, `POST /browser/door` | `app` | §2.5 |
 | `GET /browser/login-field`, `POST /browser/fill`, `POST /browser/vault-fill` | `app` | §2.11 |
 | `GET /to-connect` | `app` | §2.6 |
-| `GET`/`PUT /features/{name}/settings`, `POST /features/{name}/test`, `POST /restart` | `app` | §2.8 |
+| `GET`/`PUT /features/{name}/settings`, `POST /features/{name}/test`, `POST /features/pictures/sign-in`, `POST /restart` | `app` | §2.8 |
 | `GET`/`POST /server/bricks`, `POST /server/restart` (API level 6) | `app` | §2.9 |
 | `POST /features/connectors/sign-in`, `…/sign-in/complete`, `DELETE …/sign-in/{name}` (API level 7) | `app` | §2.10 |
 | `GET /handoff-trust`, `POST /handoff-trust/requests`, `DELETE /handoff-trust/requests/{id}` (API level 7) | `app` | §6.2 |

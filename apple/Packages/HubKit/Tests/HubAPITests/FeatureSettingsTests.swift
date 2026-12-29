@@ -108,6 +108,31 @@ struct FeatureSettingsTests {
         #expect(draft.problems["HA_TOKEN"] == .required)
     }
 
+    @Test("A plan's sign-in has no value: it says whether the server is signed in, and a switch counts among several only when on")
+    func planSignIn() throws {
+        let json = #"""
+            {"settings": {"name": "pictures", "what": "w", "one_of": ["GENERATION_CHATGPT_ENABLED", "GENERATION_OPENAI_API_KEY"], "fields": [
+              {"key": "GENERATION_CHATGPT_ENABLED", "kind": "toggle", "label": "ChatGPT plan", "required": false, "value": false},
+              {"key": "GENERATION_CHATGPT_SIGN_IN", "kind": "plan_sign_in", "label": "ChatGPT sign-in", "required": false,
+               "from": null, "set": false, "target": "chatgpt-subscription"},
+              {"key": "GENERATION_OPENAI_API_KEY", "kind": "secret", "label": "OpenAI key", "required": false, "set": false}
+            ]}}
+            """#
+        let sheet = try HubJSON.decode(FeatureSheetAnswer.self, from: Data(json.utf8)).settings
+        let field = sheet.fields[1]
+        #expect(field.kind == .planSignIn && field.set == false && field.value == nil)
+        #expect(ModelEngine(rawValue: field.target ?? "")?.signInAccount == "ChatGPT")
+        var draft = SheetDraft(sheet: sheet)
+        #expect(draft.problems["GENERATION_CHATGPT_ENABLED"] == .oneOf)
+        draft.set("GENERATION_CHATGPT_ENABLED", .bool(true))
+        #expect(draft.problems.isEmpty && draft.change.values == ["GENERATION_CHATGPT_ENABLED": .bool(true)])
+
+        var signedIn = sheet
+        signedIn.fields[1].set = true
+        draft.refreshPlanSignIns(from: signedIn)
+        #expect(draft.sheet.fields[1].set == true && draft.change.values == ["GENERATION_CHATGPT_ENABLED": .bool(true)])
+    }
+
     @Test("Required fields, numbers and one of several keys are checked before sending")
     func problems() throws {
         let telegram = try Fixtures.decode(FeatureSheetAnswer.self, from: "feature-settings-telegram").settings
@@ -156,6 +181,7 @@ struct FeatureSettingsTests {
         #expect((body["values"] as? [String: Any])?["TELEGRAM_BOT_TOKEN"] as? String == "t" && body["remove"] as? [String] == ["X"])
         #expect(Routes.Features.test("telegram", values: [:]).routeDescription == "POST /features/telegram/test")
         #expect(Routes.Features.restart().routeDescription == "POST /restart")
+        #expect(Routes.Features.signInForPictures().routeDescription == "POST /features/pictures/sign-in")
     }
 
     @Test("Every request says the app's language, so the server's errors come in it")
@@ -170,6 +196,12 @@ struct FeatureSettingsTests {
         }
         let request = try #require(await transport.last)
         #expect(request.value(forHTTPHeaderField: "Accept-Language") == HubLanguage.code)
+    }
+
+    @Test("The demo answers the pictures' ChatGPT sign-in with a page and a code")
+    func mockPlanSignIn() async throws {
+        let signIn = try await fixedMock().send(Routes.Features.signInForPictures()).signIn
+        #expect(!signIn.signedIn && signIn.code == "K7QX-4MPA" && signIn.url?.host == "auth.openai.com")
     }
 
     @Test("The demo's sheet keeps a secret as set, never serves it, and refuses the server's own address")

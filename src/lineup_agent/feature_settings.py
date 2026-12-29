@@ -44,7 +44,8 @@ from pydantic import BaseModel, SecretStr, ValidationError
 
 from lineup_agent import dev_providers
 from lineup_agent.activities import CATALOG
-from lineup_agent.config import Settings
+from lineup_agent.config import CHATGPT_ENGINE, Settings
+from lineup_agent.engines import SIGN_IN_PLANS
 
 log = logging.getLogger(__name__)
 
@@ -62,6 +63,7 @@ KINDS = (
     "objects",
     "sign_in",
     "guide",
+    "plan_sign_in",
 )
 TEXT_LIMIT = 500
 SECRET_LIMIT = 4096
@@ -91,7 +93,9 @@ class Field:
       forms (``fields``), each named by ``key_field``; ``sign_in`` no value, a button to the
       app's screen ``target`` (``accounts``) where that sign-in is made; ``guide`` no value
       either, a button to the app's screen ``target`` (``banking_setup``) that sets the
-      sheet's values step by step.
+      sheet's values step by step; ``plan_sign_in`` no value: whether the server is signed in
+      to the plan ``target`` (``chatgpt-subscription``, a key of engines.SIGN_IN_PLANS), and a
+      button that signs it in with a device code, from the sheet itself.
     - ``lan``: an address on the home network (Home Assistant, a Hue bridge): private
       addresses are allowed, and only those or public ones. Every other address the server
       will call must be public.
@@ -137,7 +141,7 @@ class Field:
 
     @property
     def stored(self) -> bool:
-        return self.kind not in ("sign_in", "guide")
+        return self.kind not in ("sign_in", "guide", "plan_sign_in")
 
 
 Values = dict[str, Any]
@@ -1428,6 +1432,31 @@ CONFIGS: dict[str, Config] = {
                 ),
             ),
             Field(
+                "GENERATION_CHATGPT_SIGN_IN",
+                "plan_sign_in",
+                _l(
+                    "ChatGPT sign-in",
+                    "Connexion ChatGPT",
+                    "Conexión con ChatGPT",
+                    "ChatGPT 登录",
+                ),
+                _l(
+                    "The server signs in to ChatGPT once, with a code you type on OpenAI's "
+                    "page. Pictures count in the plan's usage limits (not on a Free plan); "
+                    "a key set here is only used when you ask for it.",
+                    "Le serveur se connecte à ChatGPT une fois, avec un code que tu saisis "
+                    "sur la page d'OpenAI. Les images comptent dans les limites d'usage de "
+                    "l'abonnement (pas avec Free) ; une clé réglée ici ne sert que si tu le "
+                    "demandes.",
+                    "El servidor se conecta a ChatGPT una vez, con un código que escribes en "
+                    "la página de OpenAI. Las imágenes cuentan en los límites de uso del plan "
+                    "(no con Free); una clave puesta aquí solo se usa si lo pides.",
+                    "服务器使用你在 OpenAI 页面输入的代码登录 ChatGPT，只需一次。图片计入订阅的"
+                    "使用额度（Free 订阅不支持）；这里设置的密钥只在你要求时使用。",
+                ),
+                target=CHATGPT_ENGINE,
+            ),
+            Field(
                 "GENERATION_DEFAULT_PROVIDER",
                 "choice",
                 _l("Used first", "Utilisé en premier", "Se usa primero", "优先使用"),
@@ -2111,7 +2140,7 @@ def configured(
             if requires is not None and not requires(settings):
                 return False
             continue
-        if f.kind == "guide":
+        if f.kind in ("guide", "plan_sign_in"):
             continue
         if f.required and not is_set(getattr(settings, f.attr)):
             return False
@@ -2196,6 +2225,9 @@ def describe(
             item["set"] = requires(settings) if requires is not None else False
         elif f.kind == "guide":
             item["target"] = f.target
+        elif f.kind == "plan_sign_in":
+            item["target"] = f.target
+            item["set"] = SIGN_IN_PLANS[f.target or ""].signed_in(settings)
         else:
             item["value"] = _public(value, f)
         if f.placeholder:
