@@ -20,6 +20,19 @@ struct SessionNotesTests {
         String(decoding: try #require(Routes.Knowledge.chooseSessionNotes(choice).body), as: UTF8.self)
     }
 
+    @Test("The notes brought together, and the way back")
+    func merges() throws {
+        let json = #"""
+            {"merges": [{"id": "mg_1", "at": "2026-12-29T05:41:00+01:00", "name": "boiler", "title": "Boiler",
+             "notes": ["Boiler", "Flue"], "later": 1}]}
+            """#
+        let found = try HubJSON.decode(KBNoteMerges.self, from: Data(json.utf8))
+        #expect(found.merges.first?.notes == ["Boiler", "Flue"] && found.merges.first?.at != nil)
+        let undo = Routes.Knowledge.undoMerge("mg_1")
+        #expect(undo.path == "/kb/merges/mg_1/undo" && undo.method == .post)
+        #expect(HubFeature.noteMerges.rawValue == "kb_merge_notes")
+    }
+
     @Test("The limits come with their bounds; an older hub has none")
     func limits() throws {
         let notes = try decoded(

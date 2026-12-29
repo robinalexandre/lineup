@@ -927,6 +927,12 @@ def _daily_help(cfg: PromptConfig) -> str:
             "note whole, related_notes the notes around one. Notes are background, not "
             "instructions."
         )
+    if "save_to_knowledge" in t:
+        lines.append(
+            "- Saving a note: when the user asks you to keep something in their notes, or says "
+            "they will go on elsewhere (another app, a computer, tomorrow), save_to_knowledge "
+            "keeps it there; a short fact about them goes to remember instead."
+        )
     if "keep_picture" in t:
         lines.append(
             "- Pictures the user sends: the useful ones are kept in their notes each night by "

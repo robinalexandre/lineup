@@ -27,11 +27,12 @@ from test_hub_sessions_remote import BASE, bearer, code_of, get, pair, web_and_u
 
 from lineup_agent import mcp_server
 from lineup_agent.conversations import Conversation
-from lineup_agent.mcp_notes import ToolNotes, note_text
+from lineup_agent.mcp_notes import ToolNotes
 from lineup_agent.mcp_sign_in import redirect_allowed, same_resource, with_params
 from lineup_agent.redaction import redact
 from lineup_agent.tools.base import ToolContext, ToolError
-from lineup_agent.tools.knowledge import build_knowledge_tools
+from lineup_agent.tools.knowledge import TOOL_SOURCE, build_knowledge_tools
+from lineup_agent.tools.save_note import note_text
 
 BACK = "https://claude.example/api/mcp/auth_callback"
 VERIFIER = "v" * 50
@@ -510,6 +511,8 @@ def kept(client) -> Notes:  # noqa: F811
     found.private = private
     store = client.app.state.mcp_server.store
     client.app.state.mcp_notes = ToolNotes(store, found, "knowledge", allowed, "Europe/Paris")
+    client.app.state.hub_features.add("mcp_notes")
+    client.app.state.hub_switches.env.__dict__["kb_url"] = "http://kb"
     return found
 
 
@@ -605,6 +608,18 @@ def test_the_app_lists_the_notes_and_deletes_them(client, app_token, kept):  # n
     assert get(client, app_token, "/mcp/notes")["notes"] == []
 
 
+def test_a_note_brought_together_with_others_is_not_deleted(client, app_token, kept):  # noqa: F811
+    _, secret = made(client, app_token, ["notes_save"])
+    read(client, secret, "save_note", title="Boiler", text="May")
+    (note,) = get(client, app_token, "/mcp/notes")["notes"]
+    path = f"{BASE}/mcp/notes/{note['id']}"
+    before = dict(kept.held)
+    client.app.state.mcp_notes.merged = lambda path, files: path == "knowledge/boiler.md"
+    answer = client.delete(path, headers=bearer(app_token))
+    assert answer.status_code == 409 and answer.json()["code"] == "merged"
+    assert kept.held == before and len(get(client, app_token, "/mcp/notes")["notes"]) == 1
+
+
 def test_the_assistant_reads_such_a_note_as_the_curators_with_its_writer_named():
     class Kb:
         source = "connected tool: claude.ai"
@@ -633,7 +648,7 @@ def test_the_assistant_reads_such_a_note_as_the_curators_with_its_writer_named()
 
 def test_the_notes_front_matter_reads_as_yaml():
     yaml = pytest.importorskip("yaml")
-    text = note_text("n", 'a "b": #c', "body", "fact", ["x"], 'T" \\ y', "2026-12-28")
+    text = note_text("n", 'a "b": #c', "body", "fact", ["x"], TOOL_SOURCE + 'T" \\ y', "2026-12-28")
     front = yaml.safe_load(text.split("---\n")[1])
     assert front["title"] == 'a "b": #c' and front["source"] == 'connected tool: T" \\ y'
     assert front["trust"] == "agent"

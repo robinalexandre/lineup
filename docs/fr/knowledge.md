@@ -1,6 +1,6 @@
 ---
 source: docs/knowledge.md
-source-sha256: 5b1155d23a61f9a87786fac2cef07178e17812063f36871d7c0ebbe6344dab79
+source-sha256: 21a0c171a2a110d8c7ffe841ac0a9ecd89d285b2f7bd56b56052d60200365a7a
 ---
 
 # Base de connaissances
@@ -9,7 +9,7 @@ source-sha256: 5b1155d23a61f9a87786fac2cef07178e17812063f36871d7c0ebbe6344dab79
 |---|---|
 | **Ce que ça fait** | Cherche dans vos propres notes Markdown (par les mots, par le sens, par les liens) avant que l'assistant dise qu'il ne sait pas. Active par défaut. |
 | **Ce qu'il vous faut** | Docker et `compose/kb.yml`. Les notes sont gardées sur votre serveur ; un dépôt GitHub est facultatif. Environ 500 Mo de disque pour le modèle de recherche, environ 0,6 Go de mémoire au repos. |
-| **Réglages** | Aucun par défaut. `KB_REPO`, `KB_GITHUB_TOKEN` pour synchroniser avec un dépôt de notes ; `KB_SESSION_NOTES`, `KB_PICTURES` pour éteindre ce qu'elle écrit d'elle-même ; `KB_URL`, `KB_STORE_DIR` sont fixés par le fichier Compose ; l'élément `knowledge` de l'assistant d'installation. |
+| **Réglages** | Aucun par défaut. `KB_REPO`, `KB_GITHUB_TOKEN` pour synchroniser avec un dépôt de notes ; `KB_SESSION_NOTES`, `KB_CHAT_NOTES`, `KB_MERGE_NOTES`, `KB_PICTURES` pour éteindre ce qu'elle écrit d'elle-même, `KB_SAVE_NOTES` ce qu'elle écrit à votre demande ; `KB_URL`, `KB_STORE_DIR` sont fixés par le fichier Compose ; l'élément `knowledge` de l'assistant d'installation. |
 | **Vérifier que ça marche** | `scripts/dc logs -f kb` affiche `index ready` et `recall` figure parmi les outils du journal de démarrage ; demandez-lui ce qu'il sait d'une chose qu'il a retenue. |
 | **Vérifié** | Les notes sur le serveur : démarré avec `docker compose` sur un Mac (agent et kb construits sur place), un fait retenu retrouvé par la recherche de kb, la sauvegarde et l'export relus. Un dépôt de notes : bascule vers un dépôt, cloné. Pas essayé chez Hostinger, dont l'image arrive avec la prochaine version. |
 
@@ -160,6 +160,54 @@ connaissances arrivent quand même dans Lineup, utilisables partout.
    - **un dépôt git** les contient, et `KB_REPO` le nomme ([Installation](#installation)) ;
    - **à la main** : toute note Markdown mise dans le dossier `knowledge/` de l'un ou l'autre
      est lue.
+
+## Les notes que vous demandez à l'assistant
+
+Dites à votre assistant de garder quelque chose dans vos notes, ou que vous continuerez ailleurs :
+il écrit de quoi il s'agit, où vous en êtes, ce qui a été décidé et pourquoi, et la suite. Une
+autre conversation la retrouve, vos agents de code aussi et, si vous l'autorisez, claude.ai
+([mcp.md](../mcp.md#go-on-elsewhere-with-what-you-started)).
+
+- La note est marquée comme enregistrée par l'assistant, jamais comme votre parole. Il peut
+  continuer une note qu'il avait enregistrée, en y ajoutant une partie datée ; il ne change celle
+  de personne d'autre.
+- Après avoir lu un e-mail ou une page web, il vous montre le texte et attend votre accord.
+- `KB_SAVE_NOTES=false`, ou son interrupteur dans Réglages → Fonctionnalités, retire cela.
+
+## Des notes tirées de vos conversations avec l'assistant
+
+Chaque matin après 05:20 (`KB_CHAT_NOTES_AT`), ce que vous avez dit à l'assistant la veille passe
+par le même curateur que les sessions de code : une décision et sa raison, un fait durable, une
+règle que vous avez énoncée. Les petites phrases ne laissent rien, et un jour où presque rien n'est
+dit ne coûte aucun appel.
+
+- Il lit le journal de l'assistant (`JOURNAL_KEEP_DAYS`), qui ne contient jamais ce que
+  l'assistant a répondu après avoir lu un e-mail, une page ou un fichier. Un message qui cite
+  quelqu'un ne compte pas comme votre parole, et les tâches programmées de l'assistant ne sont pas
+  lues.
+- Ce qui nomme un travail confidentiel ou un sujet que vous laissez de côté (`DREAMS_LEAVE_OUT`)
+  n'est pas lu, et une note à ce sujet n'est pas gardée.
+- `KB_CHAT_NOTES=false`, ou son interrupteur dans Réglages → Fonctionnalités, l'éteint.
+
+## Les notes d'un même sujet regroupées
+
+Les notes viennent maintenant de plusieurs endroits, et deux peuvent dire la même chose. Chaque
+nuit après 05:40 (`KB_MERGE_NOTES_AT`), quand l'assistant ou un outil connecté a enregistré des
+notes depuis la nuit d'avant, le modèle de fond en cherche d'autres sur le même sujet précis et
+écrit une seule note avec tout ce qu'elles disaient. Rien d'enregistré, rien de demandé.
+
+- **Jamais les vôtres.** Seules les notes créées par un assistant changent, d'après leur `source`.
+  Une note que vous avez écrite, avec ou sans ligne `trust`, le reflet de la mémoire de
+  l'assistant, une note avec des images ou une note vers laquelle une autre renvoie n'est jamais
+  retirée. Les notes Pro et personnelles ne se mélangent jamais.
+- **Chaque regroupement s'annule** pendant 30 jours, dans l'écran Connaissances de l'app, tant que
+  la note n'a pas changé depuis. Les notes que vous séparez ne sont plus jamais regroupées entre
+  elles.
+- `KB_MERGE_NOTES=false`, ou son interrupteur dans Réglages → Fonctionnalités, l'éteint.
+
+Le modèle peut encore mal juger : un regroupement est sa lecture de vos notes. Les notes du
+matin et les regroupements de la nuit ont tourné une fois avec un vrai modèle (Claude Sonnet) sur
+des notes inventées ; aucune des trois n'a encore tourné sur un vrai serveur.
 
 ## Images et vidéos
 

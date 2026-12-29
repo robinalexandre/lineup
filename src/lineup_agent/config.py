@@ -551,6 +551,10 @@ class Settings(BaseSettings):
     # With the hub: other tools may be connected to Lineup over MCP (hub_mcp.py, docs/mcp.md),
     # each with a token made in the app. No tool is reached before the first token exists.
     connected_tools: bool = True
+    # What a tool given the right may do with the knowledge base: read the notes (mcp_server.py),
+    # save one (mcp_notes.py). Off, no tool can, whatever its rights.
+    connected_tools_read_notes: bool = True
+    connected_tools_save_notes: bool = True
 
     # --- Home Assistant (optional: without a token, the home tools are off) ------------
     ha_url: str = "http://homeassistant.local:8123"
@@ -1471,6 +1475,17 @@ class Settings(BaseSettings):
     # writes its own is left to it.
     kb_session_notes: bool = True
     kb_session_notes_at: time = time(5, 0)
+    # The assistant saves a note there when the user asks (tools/save_note.py).
+    kb_save_notes: bool = True
+    # Each finished day's conversations with the assistant, from its journal
+    # (JOURNAL_KEEP_DAYS), turned into notes after KB_CHAT_NOTES_AT (chat_notes.py).
+    kb_chat_notes: bool = True
+    kb_chat_notes_at: time = time(5, 20)
+    # The notes the assistant and the connected tools saved, brought together with those on
+    # the same subject after KB_MERGE_NOTES_AT, each merge undone from the app
+    # (note_merges.py).
+    kb_merge_notes: bool = True
+    kb_merge_notes_at: time = time(5, 40)
 
     # --- File drives through an rclone sidecar (compose/drive.yml, docs/drives.md) -----
     # Where the sidecar's API is (set by compose/drive.yml) and the password both share.

@@ -209,6 +209,33 @@ def session_notes_ready(settings: Settings) -> bool:
     return _kb_pictures_ready(settings) and settings.hub_enabled and settings.hub_sessions
 
 
+def _chat_notes_ready(settings: Settings) -> bool:
+    """The same notes, and the journal the conversations are read from."""
+    return _kb_pictures_ready(settings) and settings.journal_keep_days > 0
+
+
+_WRITABLE_NOTES = _wizard(
+    "Needs the knowledge base (compose/kb.yml), with notes the assistant can write to",
+    "Il faut la base de connaissances (compose/kb.yml), avec des notes que l'assistant peut écrire",
+    "Necesita la base de conocimiento (compose/kb.yml), con notas en las que el asistente "
+    "pueda escribir",
+    "需要知识库（compose/kb.yml），并且助手可以写入笔记",
+)
+
+
+def _tool_notes_ready(settings: Settings) -> bool:
+    return settings.connected_tools and bool(settings.kb_url)
+
+
+_NOTES_OF_TOOLS = _wizard(
+    "Needs the connected tools (CONNECTED_TOOLS) and the knowledge base (compose/kb.yml)",
+    "Il faut les outils connectés (CONNECTED_TOOLS) et la base de connaissances (compose/kb.yml)",
+    "Necesita las herramientas conectadas (CONNECTED_TOOLS) y la base de conocimiento "
+    "(compose/kb.yml)",
+    "需要已连接的工具（CONNECTED_TOOLS）和知识库（compose/kb.yml）",
+)
+
+
 FEATURES: tuple[Feature, ...] = (
     Feature(
         "push",
@@ -1029,6 +1056,44 @@ FEATURES: tuple[Feature, ...] = (
         paths=("/mcp",),
     ),
     Feature(
+        "mcp_notes_read",
+        "CONNECTED_TOOLS_READ_NOTES",
+        {
+            "en": "Connected tools read your notes",
+            "fr": "Les outils connectés lisent tes notes",
+            "es": "Las herramientas conectadas leen tus notas",
+            "zh": "已连接的工具读取你的笔记",
+        },
+        _NOTES_OF_TOOLS,
+        _about(
+            "A tool you allow, claude.ai for one, searches and opens your personal notes.",
+            "Un outil que tu autorises, comme claude.ai, cherche et ouvre tes notes perso.",
+            "Una herramienta que autorizas, como claude.ai, busca y abre tus notas personales.",
+            "经你允许的工具（例如 claude.ai）可搜索并打开你的个人笔记。",
+        ),
+        requires=_tool_notes_ready,
+        within="mcp_server",
+    ),
+    Feature(
+        "mcp_notes",
+        "CONNECTED_TOOLS_SAVE_NOTES",
+        {
+            "en": "Connected tools save notes",
+            "fr": "Les outils connectés enregistrent des notes",
+            "es": "Las herramientas conectadas guardan notas",
+            "zh": "已连接的工具保存笔记",
+        },
+        _NOTES_OF_TOOLS,
+        _about(
+            "A tool you allow adds what is worth keeping to your notes, at once.",
+            "Un outil que tu autorises ajoute à tes notes ce qui mérite d'être gardé.",
+            "Una herramienta que autorizas añade a tus notas lo que vale la pena, al momento.",
+            "经你允许的工具会把值得保留的内容立即存入你的笔记。",
+        ),
+        requires=_tool_notes_ready,
+        within="mcp_server",
+    ),
+    Feature(
         "sentinel",
         "SENTINEL",
         {
@@ -1228,6 +1293,64 @@ FEATURES: tuple[Feature, ...] = (
         ),
         requires=session_notes_ready,
         runs=lambda s: s.kb_session_notes and session_notes_ready(s),
+    ),
+    Feature(
+        "kb_save_notes",
+        "KB_SAVE_NOTES",
+        {
+            "en": "Notes you ask the assistant to save",
+            "fr": "Les notes que tu demandes à l'assistant",
+            "es": "Las notas que le pides al asistente",
+            "zh": "你让助手保存的笔记",
+        },
+        _WRITABLE_NOTES,
+        _about(
+            "Say you go on elsewhere: it notes where things stand and what comes next.",
+            "Dis que tu continues ailleurs : il note où vous en êtes et la suite.",
+            "Di que sigues en otro sitio: anota cómo va todo y lo que viene después.",
+            "说一声要换个地方继续：它会记下进展和下一步。",
+        ),
+        requires=_kb_pictures_ready,
+        runs=lambda s: s.kb_save_notes and _kb_pictures_ready(s),
+    ),
+    Feature(
+        "kb_chat_notes",
+        "KB_CHAT_NOTES",
+        {
+            "en": "Notes from your conversations with the assistant",
+            "fr": "Des notes tirées de tes conversations avec l'assistant",
+            "es": "Notas de tus conversaciones con el asistente",
+            "zh": "从你与助手的对话中整理笔记",
+        },
+        _WRITABLE_NOTES,
+        _about(
+            "Each morning it keeps what you decided or explained the day before.",
+            "Chaque matin, il garde ce que tu as décidé ou expliqué la veille.",
+            "Cada mañana guarda lo que decidiste o explicaste el día anterior.",
+            "每天早上保留你前一天决定或说明的事。",
+        ),
+        requires=_chat_notes_ready,
+        runs=lambda s: s.kb_chat_notes and _chat_notes_ready(s),
+    ),
+    Feature(
+        "kb_merge_notes",
+        "KB_MERGE_NOTES",
+        {
+            "en": "Notes on the same subject brought together",
+            "fr": "Les notes d'un même sujet regroupées",
+            "es": "Las notas del mismo tema, reunidas",
+            "zh": "合并同一主题的笔记",
+        },
+        _WRITABLE_NOTES,
+        _about(
+            "Each night, never yours: only the assistants' notes, and each merge can be undone.",
+            "Chaque nuit, jamais les tiennes : celles des assistants, et tout peut s'annuler.",
+            "Cada noche, nunca las tuyas: solo las de los asistentes, y todo se puede deshacer.",
+            "每晚进行，绝不动你自己的笔记：只合并助手写的，每次合并都可撤销。",
+        ),
+        paths=("/kb/merges",),
+        requires=_kb_pictures_ready,
+        runs=lambda s: s.kb_merge_notes and _kb_pictures_ready(s),
     ),
     Feature(
         "workouts",
