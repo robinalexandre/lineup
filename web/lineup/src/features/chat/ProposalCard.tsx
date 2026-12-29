@@ -1,11 +1,11 @@
 /**
- * What waits for the user's go, as a poll: one checkbox per action with the whole line of
- * what it will do, then Accepter la sélection, Tout accepter, and Refuser: what is ticked,
- * or everything when nothing tells the actions apart
+ * What waits for the user's go, as a poll: one checkbox per action with a short line of what
+ * it will do, its exact line folded under it, then Accepter la sélection, Tout accepter, and
+ * Refuser: what is ticked, or everything when nothing tells the actions apart
  * (docs/hub-api.md §20.5). Only these buttons approve; each action goes by its number and
- * rev, so what runs is exactly what is shown. After a hostile read nothing is ticked, there
- * is no Accept all, and accepting the selection asks a second click. An email to send has its
- * own buttons instead.
+ * rev, so what runs is exactly the line unfolded there. After a hostile read the exact lines
+ * are open, nothing is ticked, there is no Accept all, and accepting the selection asks a
+ * second click. An email to send has its own buttons instead.
  */
 
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
@@ -15,7 +15,7 @@ import { Icon, type IconName } from '../../design/Icon';
 import { PendingButton } from '../../design/PendingButton';
 import { errorMessage } from '../../shared/copy';
 import { assistantName } from '../../shared/assistant';
-import { cardRead, defaultSelection, expireProofs, pendingItems, statusWord } from './chatModel';
+import { cardRead, defaultSelection, expireProofs, foldedLine, pendingItems, statusWord } from './chatModel';
 import { chatCopy } from './copy';
 import { EmailProposal } from './EmailProposal';
 import { ProofProposal } from './ProofProposal';
@@ -199,6 +199,7 @@ export function ProposalCard({ items: sent, onDecide, note, title }: CardProps) 
           }
           const id = `${headingId}-${item.number}`;
           const open = item.status === 'pending';
+          const short = foldedLine(item);
           return (
             <li key={item.number} className={`proposal-item proposal-item--${item.status}`}>
               {open ? (
@@ -217,7 +218,7 @@ export function ProposalCard({ items: sent, onDecide, note, title }: CardProps) 
               )}
               <label htmlFor={open ? id : undefined} className="proposal-item__text">
                 <span className="proposal-item__number t-caption">{item.number}</span>
-                <span className="proposal-item__summary">{item.summary}</span>
+                <span className="proposal-item__summary">{short ?? item.summary}</span>
                 {open ? null : (
                   <span className="proposal-item__state t-footnote">
                     {statusWord(item.status)}
@@ -225,6 +226,7 @@ export function ProposalCard({ items: sent, onDecide, note, title }: CardProps) 
                   </span>
                 )}
               </label>
+              {short ? <ExactLine key={item.rev} line={item.summary} about={short} startsOpen={open && hostile} /> : null}
             </li>
           );
         })}
@@ -272,5 +274,30 @@ export function ProposalCard({ items: sent, onDecide, note, title }: CardProps) 
         </p>
       ) : null}
     </section>
+  );
+}
+
+/** The exact line of an action, folded: outside its label, so unfolding never ticks it. */
+function ExactLine({ line, about, startsOpen }: { line: string; about: string; startsOpen: boolean }) {
+  const [open, setOpen] = useState(startsOpen);
+  const id = useId();
+  const word = open ? chatCopy.card.hideDetail : chatCopy.card.detail;
+  return (
+    <div className="proposal-item__detail">
+      <button
+        type="button"
+        className="proposal-item__unfold t-footnote"
+        aria-expanded={open}
+        aria-controls={id}
+        aria-label={`${word}, ${about}`}
+        onClick={() => setOpen((v) => !v)}
+      >
+        <Icon name={open ? 'chevronDown' : 'chevronRight'} size={11} />
+        {word}
+      </button>
+      <p id={id} className="proposal-item__exact t-footnote" hidden={!open} data-hub-content>
+        {line}
+      </p>
+    </div>
   );
 }

@@ -161,6 +161,8 @@ export const FEATURES = [
   'banking',
   // The notes the server writes from the coding sessions, on the knowledge map's panel (§14.8).
   'session_notes',
+  // The notes on one subject brought together each night, and undone from there (§14.9).
+  'kb_merge_notes',
   // The Pro hub's Qonto part: each organisation's accounts, unpaid invoices and drafts (`GET /qonto`).
   'qonto',
 ] as const;

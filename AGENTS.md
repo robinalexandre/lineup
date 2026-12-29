@@ -66,6 +66,8 @@ src/lineup_agent/
   conversations.py  conversation state: messages, files (Attachment), writes waiting for
                     the user's go (Proposal), pending Home Assistant confirmations; what
                     of a chat is saved in DATA_DIR (ConversationStore.save, FileStore)
+  short_line.py     a waiting write's exact line in one short line, for the app's card and
+                    what is said after the go: what it cuts and what it never hides
   config_crypt.py   git-crypt as a codec, for a memory or notes kept in an encrypted
                     repository
   tasks.py          tasks the agent starts by itself: TaskRunner (a job of the app),
@@ -108,6 +110,9 @@ src/lineup_agent/
   session_notes.py  the coding sessions the computers sent, of any agent, turned into notes
                     each morning, or when the app asks, with kb's curator, a computer that
                     writes its own left to it; its limits and its routes for the app (docs/hub-api.md §14.8)
+  chat_notes.py     the days of the journal turned into notes the same way
+  note_merges.py    the notes on one subject brought together each night, and undone from the
+                    app (docs/hub-api.md §14.9)
   dreams.py         the night's dream over the last weeks of the journal and the memory
                     (its two calls: reflection.py), told by the morning briefing
                     (docs/dreams.md); foresight.py what the
@@ -395,7 +400,10 @@ returns `{"status": "waiting_for_the_user"}` to the model. `main.with_waiting` w
 numbered list under the reply and marks the proposals shown; only shown ones can run, and
 only through `run_proposals` in a later turn that read nothing. A handler can ask for the
 same by raising `ParkInstead` (a search after a private read), or park another tool's call
-with `park(tool, args, ctx)`.
+with `park(tool, args, ctx)`. `summary` is the exact line; the apps show `Proposal.short`,
+which `short_line.py` makes from it, and fold the exact one under it: never write a shorter
+`describe` for the screen, and name an argument that commits the user (`to`, `amount`,
+`file_name`, `path`) so it is never cut (`WHOLE_WORDS`).
 
 `ToolContext` (one per request) carries: `conversation` (with `files`, `proposals`,
 `long_results`), `actions` (what the client or `main` does after the reply: `reminder`,
@@ -495,7 +503,8 @@ Everything kept is under `Path(settings.data_dir)`: `journal/`, `conversations/`
 `task-outbox.json` (which tasks ran, their last reports, what was sent).
 `jobs.json`, `progress-durations.json` and `review-done.json` (coding jobs, how long
 they took, the last night reviewed), `kb-session-notes.json` (the coding sessions read into
-notes, who writes each computer's, the limits set in the app, the last mornings), `dreams.json` (the night dreams), `foresight.json`
+notes, who writes each computer's, the limits set in the app, the last mornings), `kb-chat-notes.json` (the days of conversations
+read into notes), `kb-merges.json` (the notes brought together, to undo it), `dreams.json` (the night dreams), `foresight.json`
 and `profile.json` (the guesses, ideas and the portrait).
 `coder-sessions.json` (what was already told of the coder's sessions).
 `startup-memos.json` (the latest memo of each startup reviewed, for compare_startups).

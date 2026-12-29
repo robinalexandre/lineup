@@ -45,7 +45,7 @@ from lineup_agent.hub_push import Event
 from lineup_agent.hub_sessions import clean_line
 from lineup_agent.hub_store import Device
 from lineup_agent.i18n import strings
-from lineup_agent.mcp_notes import NotesUnreachable, ToolNotes
+from lineup_agent.mcp_notes import NoteMerged, NotesUnreachable, ToolNotes
 from lineup_agent.mcp_sign_in import SignIns
 
 log = logging.getLogger(__name__)
@@ -358,6 +358,10 @@ async def delete_note(note_id: str, request: Request, me: AppDevice) -> Response
         known = await _notes(request).delete(note_id)
     except NotesUnreachable:
         raise HubError(502, "unavailable", "The notes can't be reached now.") from None
+    except NoteMerged:
+        raise HubError(
+            409, "merged", "This note was brought together with others: put them apart first."
+        ) from None
     if not known:
         raise not_found("No such note.")
     log.info("MCP note %s deleted by %s", note_id, me.id)

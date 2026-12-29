@@ -4,8 +4,8 @@ import HubDesign
 import SwiftUI
 
 /// The card of what waits for the user's go (API §20.5), as a native poll: one checkbox per
-/// action with the whole line of what it will do, then "Accepter la sélection", "Tout accepter"
-/// and "Refuser". Words typed in the chat never run anything: only these buttons do. An email to
+/// action with a short line of what it will do, its exact line folded under it, then "Accepter la
+/// sélection", "Tout accepter" and "Refuser". Words typed in the chat never run anything: only these buttons do. An email to
 /// send has its own Envoyer, never part of a selection; an action that needs the user's proof has
 /// a card of its own (`ProofCard`).
 struct ProposalCard: View {
@@ -88,7 +88,7 @@ struct ProposalPoll: View {
                             decline: { Task { await decline([item]) } },
                             cancel: cancel.map { cancel in { Task { await cancel(item) } } })
                     } else {
-                        ProposalRow(item: item, isOn: binding(for: item))
+                        ProposalRow(item: item, isOn: binding(for: item), startsOpen: item.status == .pending && read == .hostile)
                     }
                     if item.id != items.last?.id { Divider().padding(.leading, item.sendsEmail ? 0 : HubSize.touchTarget) }
                 }
@@ -204,12 +204,26 @@ struct ProposalPoll: View {
     }
 }
 
-/// One action: a checkbox while it waits, then its state with a symbol and a word.
+/// One action: a checkbox while it waits, then its state with a symbol and a word. Its exact line
+/// is under it, outside the checkbox, so unfolding never ticks it.
 private struct ProposalRow: View {
     let item: ChatItem
     @Binding var isOn: Bool
+    /// After words aimed at an assistant, the exact line is there without a tap.
+    let startsOpen: Bool
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            action
+            if let short = item.foldedLine {
+                ExactLine(line: item.summary, about: short, startsOpen: startsOpen)
+                    .padding(.leading, HubSize.touchTarget)
+                    .id(item.rev)
+            }
+        }
+    }
+
+    @ViewBuilder private var action: some View {
         if item.status == .pending {
             Toggle(isOn: $isOn) { label }
                 .toggleStyle(CheckboxRowStyle())
@@ -234,7 +248,7 @@ private struct ProposalRow: View {
 
     private var label: some View {
         VStack(alignment: .leading, spacing: Spacing.xxs) {
-            Text(item.summary)
+            Text(item.foldedLine ?? item.summary)
                 .font(.hub.body)
                 .foregroundStyle(item.status.isFinal && item.status != .done ? .secondary : .primary)
                 .strikethrough(item.status == .declined || item.status == .expired, color: .secondary)
@@ -265,6 +279,47 @@ private struct ProposalRow: View {
         case .failed: .hub.statusAttention
         default: .secondary
         }
+    }
+}
+
+/// The exact line of an action, folded behind "Voir le détail".
+private struct ExactLine: View {
+    let line: String
+    let about: String
+    @State private var isOpen: Bool
+
+    init(line: String, about: String, startsOpen: Bool) {
+        self.line = line
+        self.about = about
+        _isOpen = State(initialValue: startsOpen)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.xs) {
+            Button {
+                withAnimation(HubMotion.spring) { isOpen.toggle() }
+            } label: {
+                Label(
+                    ChatCopy.string(isOpen ? "chat.card.detail.hide" : "chat.card.detail"),
+                    systemImage: isOpen ? "chevron.down" : "chevron.right"
+                )
+                .font(.hub.footnote)
+                .frame(minHeight: HubSize.touchTarget)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .accessibilityHint(about)
+            .accessibilityIdentifier("ProposalDetail")
+            if isOpen {
+                Text(line)
+                    .font(.hub.footnote)
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.bottom, Spacing.s)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

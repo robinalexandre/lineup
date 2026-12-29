@@ -4,7 +4,7 @@
 |---|---|
 | **What it does** | Searches your own Markdown notes (by text, by meaning, by links) before the agent says it doesn't know. On by default. |
 | **What you need** | Docker and `compose/kb.yml`. The notes are kept on your server; a GitHub repository is optional. About 500 MB of disk for the search model, about 0.6 GB of memory at rest. |
-| **Settings** | None by default. `KB_REPO`, `KB_GITHUB_TOKEN` to sync with a notes repository; `KB_SESSION_NOTES`, `KB_PICTURES` to turn off what it writes by itself; `KB_URL`, `KB_STORE_DIR` are set by the Compose file; the wizard's `knowledge` item. |
+| **Settings** | None by default. `KB_REPO`, `KB_GITHUB_TOKEN` to sync with a notes repository; `KB_SESSION_NOTES`, `KB_CHAT_NOTES`, `KB_MERGE_NOTES`, `KB_PICTURES` to turn off what it writes by itself, `KB_SAVE_NOTES` what it writes when asked; `KB_URL`, `KB_STORE_DIR` are set by the Compose file; the wizard's `knowledge` item. |
 | **Check it works** | `scripts/dc logs -f kb` shows `index ready` and `recall` is in the startup log's tools; ask what it knows about something it remembered. |
 | **Verified** | The notes on the server: started with `docker compose` on a Mac (agent and kb built there), a remembered fact found by kb's search, the backup and the export read back. A notes repository: switched to one and cloned. Not run on Hostinger, whose image comes with the next release. |
 
@@ -138,6 +138,50 @@ still ends up in Lineup, usable everywhere.
      ([tasks.md](tasks.md#the-notes-folder));
    - **a git repository** holds them, and `KB_REPO` names it ([Setup](#setup));
    - **by hand**: any Markdown note put in the `knowledge/` folder of either is read.
+
+## Notes you ask the assistant to save
+
+Tell your assistant to keep something in your notes, or that you will go on elsewhere: it writes
+what it is about, where things stand, what was decided and why, and what comes next. Another
+conversation finds it, and so do your coding agents and, if you allow it, claude.ai
+([mcp.md](mcp.md#go-on-elsewhere-with-what-you-started)).
+
+- The note is marked as saved by the assistant, never as your word. It can go on with a note it
+  saved before, adding a dated part; it changes nobody else's.
+- After reading an email or a web page, it shows you the text and waits for your go.
+- `KB_SAVE_NOTES=false`, or its switch in Settings → Features, takes this away.
+
+## Notes from your conversations with the assistant
+
+Each morning after 05:20 (`KB_CHAT_NOTES_AT`), what you said to the assistant the day before goes
+through the same curator as the coding sessions: a decision and its reason, a lasting fact, a rule
+you stated. Small talk leaves nothing, and a day with next to nothing said costs no call.
+
+- It reads the assistant's journal (`JOURNAL_KEEP_DAYS`), which never holds what the assistant
+  answered after reading an email, a page or a file. A message that quotes somebody does not count
+  as your word, and the assistant's own scheduled tasks are not read.
+- What names confidential work or a topic you leave out (`DREAMS_LEAVE_OUT`) is not read, and a
+  note about it is not kept.
+- `KB_CHAT_NOTES=false`, or its switch in Settings → Features, turns it off.
+
+## Notes on the same subject brought together
+
+Notes now come from several places, and two may say the same thing. Each night after 05:40
+(`KB_MERGE_NOTES_AT`), when the assistant or a connected tool saved notes since the last night,
+the background model looks for others on the very same subject and writes one note with all that
+they said. Nothing saved, nothing asked.
+
+- **Never yours.** Only notes made by an assistant change, as their `source` says. A note you
+  wrote, with or without a `trust` line, the mirror of the assistant's memory, a note with
+  pictures or one that another note links to is never taken away. Pro and personal notes never
+  meet.
+- **Every merge can be undone** for 30 days, in the app's Knowledge screen, as long as the note
+  was not changed since. Notes you put apart are never merged with one another again.
+- `KB_MERGE_NOTES=false`, or its switch in Settings → Features, turns it off.
+
+The model may still judge badly: a merge is its reading of your notes. The morning's notes and the
+night's merges ran once with a real model (Claude Sonnet) on made-up notes; none of the three has
+run on a real server yet.
 
 ## Pictures and videos
 

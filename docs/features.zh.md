@@ -41,6 +41,9 @@ Lineup 能为你做的一切，每项一行，按类别排列。**内置** 的�
 - **它记住的事，按主题归档**: 每个事实、每个做法都成为地图上的一条笔记，放在一到三个主题下，与你自己的笔记并列。 _可选: 知识库，打开它时默认打开._ [了解更多](memory-notes.md) <!-- tools: memory_notes; hub: memory_notes -->
 - **保留有用的图片**: 你在聊天中发送、以后还用得上的图片，每晚会配上说明存入你的笔记，其余的不保留；你开口时也可以立即保存。 _可选: 知识库，打开它时默认打开._ [了解更多](knowledge.md#pictures-you-send-the-assistant) <!-- hub: kb_pictures -->
 - **从编程会话整理笔记**: 每天早上，服务器会读取你的电脑传来的会话（不限编程助手），把其中的决定、事实和经验存为笔记；已经自己写笔记的电脑会继续自己写。 _可选: 知识库和编程会话，打开它们时默认打开._ [了解更多](knowledge.md#notes-from-your-coding-sessions) <!-- hub: kb_session_notes -->
+- **换个地方继续**: 说一声你会在另一个应用或电脑上继续，助手就会把进展、已做的决定和下一步存成一条笔记。 _可选: 知识库，打开它时默认打开._ [了解更多](knowledge.md#notes-you-ask-the-assistant-to-save) <!-- tools: save_note; hub: kb_save_notes -->
+- **从对话整理笔记**: 每天早上，你前一天向助手决定或说明的事会成为一条笔记；闲聊不会留下任何内容。 _可选: 知识库，打开它时默认打开._ [了解更多](knowledge.md#notes-from-your-conversations-with-the-assistant) <!-- hub: kb_chat_notes -->
+- **一个主题一条笔记**: 每晚把助手们就同一主题保存的笔记合并起来，绝不动你自己的，每次合并 30 天内都可撤销。 _可选: 知识库，打开它时默认打开._ [了解更多](knowledge.md#notes-on-the-same-subject-brought-together) <!-- hub: kb_merge_notes -->
 - **工作和家庭分开**: 笔记按主题放进工作或个人空间，所以只要某一个空间的电脑，永远拿不到另一个空间的笔记。 _可选: 知识库和 App._ [了解更多](hub.md#pro-and-perso)
 - **经验写进你的笔记**: 夜间复盘学到的东西变成知识库里的笔记。 _可选: 夜间复盘和整理附加组件._ [了解更多](review.md#lessons-for-your-knowledge-base-optional)
 - **还有你的文档**: 你的网盘和你发给它的文件，都能按内容阅读和搜索（见「文件与网盘」）。 _可选: 一个网盘._ [了解更多](drives.md#search-inside-the-files)
@@ -405,7 +408,7 @@ Apple 备忘录和 iCloud 登录，任何提供 MCP 服务器的服务。
 - **Apple 备忘录**: 搜索和阅读。 _可选: 一个 iCloud 登录._ [了解更多](apple.md) <!-- tools: apple_notes; hub: icloud -->
 - **在聊天里重新登录 iCloud**: Apple 结束会话时，通过一个一次性页面重新登录，绝不在聊天里输入。 _可选: 一个 iCloud 登录._ [了解更多](apple.md#when-the-login-expires)
 - **连接器**: 任何为 AI 助手提供连接器的服务（云服务商、出租管理工具……），登录一次即可：随意读取，修改前总是先给你看，也可以设为只读。 _可选: 该服务的连接器（一个 MCP 服务器）和一次登录._ [了解更多](connectors.md) <!-- tools: connectors, mcp_client; hub: connectors -->
-- **其他工具读取 Lineup**: 编程助手或其他 AI 客户端通过 MCP 读取你勾选的日程、提醒、编程会话和拉取请求，各用自己的令牌，令牌会过期，你也可以随时断开；它想发给会话的消息，要等你读过原文并允许后才发送。工作、机密或你不想提及的内容绝不外传，也绝不会进入你的助手。Slack 中的 Claude 和 claude.ai 暂时还不能连接。仅在本地服务器上用虚构数据试过。 _可选: 在 App 中创建的令牌._ [了解更多](mcp.md) <!-- hub: mcp_server -->
+- **其他工具读取 Lineup**: 编程助手或其他 AI 客户端通过 MCP 读取你勾选的日程、提醒、编程会话和拉取请求，各用自己的令牌，令牌会过期，你也可以随时断开；它想发给会话的消息，要等你读过原文并允许后才发送。claude.ai 用你在 App 中输入的代码连接；另行授权后，它可以读取你的个人笔记并保存新的笔记，让你在那里接着做这里开始的事。工作、机密或你不想提及的内容绝不外传。 _可选: 在 App 中创建的令牌._ [了解更多](mcp.md) <!-- hub: mcp_server, mcp_notes_read, mcp_notes -->
 
 ## 安全
 

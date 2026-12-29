@@ -105,6 +105,7 @@ class Strings:
     remember_summary: str
     remember_until: str  # {summary} {until}
     forget_summary: str
+    save_note_summary: str  # {title} {text}
     procedure_summary: str
     remember_phrases: str
     # Mail and calendar writes, as the user reads them before giving their go.
@@ -921,6 +922,7 @@ LANGUAGES: dict[str, Strings] = {
         remember_summary="Remember “{fact}”",
         remember_until="{summary} until {until}",
         forget_summary="Forget what I remember about “{words}”",
+        save_note_summary="Save the note “{title}”: {text}",
         procedure_summary="Keep the steps",
         remember_phrases='"remember that", "keep in mind", "note that I"',
         mail_headline='"{subject}" from {sender}',
@@ -2222,6 +2224,7 @@ LANGUAGES: dict[str, Strings] = {
         remember_summary="Retenir « {fact} »",
         remember_until="{summary} jusqu'au {until}",
         forget_summary="Oublier ce que je retiens sur « {words} »",
+        save_note_summary="Enregistrer la note « {title} » : {text}",
         procedure_summary="Retenir la démarche",
         remember_phrases='"retiens que", "souviens-toi", "note que je"',
         mail_headline="« {subject} » de {sender}",
@@ -3597,6 +3600,7 @@ LANGUAGES: dict[str, Strings] = {
         remember_summary="Recordar «{fact}»",
         remember_until="{summary} hasta el {until}",
         forget_summary="Olvidar lo que recuerdo sobre «{words}»",
+        save_note_summary="Guardar la nota «{title}»: {text}",
         procedure_summary="Guardar los pasos",
         remember_phrases='"recuerda que", "ten en cuenta", "apunta que"',
         mail_headline="«{subject}» de {sender}",
@@ -4950,6 +4954,7 @@ LANGUAGES: dict[str, Strings] = {
         remember_summary="记住“{fact}”",
         remember_until="{summary}，直到 {until}",
         forget_summary="忘掉我记得的关于“{words}”的内容",
+        save_note_summary="保存笔记“{title}”：{text}",
         procedure_summary="保存这些步骤",
         remember_phrases="“记住”、“别忘了”、“记一下我”",
         mail_headline="{sender} 发来的“{subject}”",

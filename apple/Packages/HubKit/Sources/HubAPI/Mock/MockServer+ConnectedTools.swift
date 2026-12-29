@@ -7,7 +7,8 @@ import HubCore
 struct MockConnectedTools: Sendable {
     static let scopes = [
         ConnectedToolScope(name: "agenda"), ConnectedToolScope(name: "reminders"), ConnectedToolScope(name: "sessions"),
-        ConnectedToolScope(name: "pull_requests"), ConnectedToolScope(name: "sessions_send", writes: true),
+        ConnectedToolScope(name: "pull_requests"), ConnectedToolScope(name: "notes_read"),
+        ConnectedToolScope(name: "sessions_send", writes: true),
         ConnectedToolScope(name: "notes_save", writes: true),
     ]
 

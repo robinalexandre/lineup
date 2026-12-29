@@ -131,10 +131,10 @@ model costs, what leaves your server, the hardware and platforms it runs on.
 Everything is off until you configure it, and the assistant only knows about what is on.
 
 <!-- features:start -->
-326 features in 18 categories, each in a line here:
+329 features in 18 categories, each in a line here:
 
 - **It gets to know you** (13): Over time it learns how you live and work, does more before you ask and asks you less: a thought each morning, habits it checks against what you really did, ideas, small jobs it offers to do by itself once you keep saying yes, a portrait of you that you read and adopt or drop. All of it stays on your computer.<br><img src="docs/images/features/learns.webp" width="420" alt="It gets to know you">
-- **It remembers, and you see it all** (16): It remembers what you tell it, keeps track of your past conversations and searches your own notes before it says it doesn't know. Everything it knows sits in files you can read and tidy, and in the app as a map.<br><img src="docs/images/features/memory.webp" width="420" alt="It remembers, and you see it all">
+- **It remembers, and you see it all** (19): It remembers what you tell it, keeps track of your past conversations and searches your own notes before it says it doesn't know. Everything it knows sits in files you can read and tidy, and in the app as a map.<br><img src="docs/images/features/memory.webp" width="420" alt="It remembers, and you see it all">
 - **Talk to it** (23): A chat in the app, Siri, WhatsApp, Telegram, Home Assistant Assist, Google Home and Alexa, voice notes understood and answered aloud, push notifications, a morning briefing, your own client.<br><img src="docs/images/features/talk.webp" width="420" alt="Talk to it">
 - **The Lineup app** (31): On the App Store for iPhone, iPad and Mac, and on the web: Today and its one "Needs you" inbox, reminders, handoffs, the assistant's tasks, Work and Personal spaces, widgets, Live Activities, Shortcuts, search, notifications, a demo with no server, in English, French, Spanish and Simplified Chinese.<br><img src="docs/images/features/app.webp" width="420" alt="The Lineup app">
 - **Mail & calendar** (14): Any IMAP mailbox read, searched, drafted and filed, a draft sent only on your tap on it, CalDAV calendars, birthdays, follow-ups, parcels, when to leave.<br><img src="docs/images/features/mail.webp" width="420" alt="Mail &amp; calendar">
@@ -152,7 +152,7 @@ Everything is off until you configure it, and the assistant only knows about wha
 - **Security** (13): Enforced in the code, whatever the model is told: what it reads can't make it act, every write is shown first, word for word, and locks, deletes and the outside world wait for your yes.<br><img src="docs/images/features/security.webp" width="420" alt="Security">
 - **Self-hosting** (22): A wizard, the AI model you choose, Docker anywhere, Tailscale or your own domain, secrets in Doppler, updates and backups in one command.
 
-**[All 326 features, one line each](docs/features.md)**, also on [lineup-agent.tech](https://lineup-agent.tech/en/features/).
+**[All 329 features, one line each](docs/features.md)**, also on [lineup-agent.tech](https://lineup-agent.tech/en/features/).
 <!-- features:end -->
 
 The native app for iPhone, iPad and Mac is
@@ -273,7 +273,7 @@ Each feature adds its own rules on top, described on its page:
 | [Claude subscription](docs/subscription.md#what-claude-code-may-do-here) | Claude Code is used as the model only: its own tools are off, the agent's tools and rules apply. |
 | [ChatGPT subscription](docs/chatgpt-subscription.md#what-codex-may-do-here) | Codex is used as the model only: every tool of its own is off, a request to run a command turns it off, the agent's tools and rules apply; the sign-in stays on the server. |
 | [Several models](docs/models.md#keys-and-addresses) | Only a paired app adds, removes or picks a model, which then receives your conversations and memory as the model of `.env` does. A key or a plan's token is sent once and kept on the server (mode 600), never sent back nor logged. A local server's address is called over http(s) on a public or home network address only, never the server's own, link-local or cloud metadata, checked at every connection, its error pages never repeated. The tools and every rule above are the same whatever model answers. |
-| [Connected tools](docs/mcp.md) | A tool's token opens the MCP endpoint only, with the rights you ticked, until it expires or you disconnect it; kept hashed. claude.ai signs in with OAuth instead: only while you opened it, with a code you type in the app. It reads nothing in Work, confidential or left out. What it sends never reaches the assistant, but for a note it saves with a right of its own, kept as that tool's word: a message to a session waits for your tap on its exact text, from a device you trust, runs once, and no standing approval covers it. |
+| [Connected tools](docs/mcp.md) | A tool's token opens the MCP endpoint only, with the rights you ticked, until it expires or you disconnect it; kept hashed. claude.ai signs in with OAuth instead: only while you opened it, with a code you type in the app. It reads nothing in Work, confidential or left out; your personal notes only with a right of their own, and what it opens goes to the service it runs on. What it sends never reaches the assistant, but for a note it saves with a right of its own, kept as that tool's word: a message to a session waits for your tap on its exact text, from a device you trust, runs once, and no standing approval covers it. |
 
 What leaves your server, and to whom: [docs/deployment.md](docs/deployment.md#data-that-leaves-the-server).
 
@@ -472,8 +472,12 @@ was **not run against the real service** yet, collected from the feature pages:
   providers only; a Claude or ChatGPT plan added from the app was never signed in for real
   ([models.md](docs/models.md)).
 - **Connected tools (MCP)**: run against a server started locally with made-up data, from the
-  official MCP client and plain HTTP only, signing in with a code included; never from a real
-  Claude Code, from claude.ai, another client or a public server ([mcp.md](docs/mcp.md)).
+  official MCP client and plain HTTP, signing in with a code included; claude.ai connected to a
+  public server for real and saved notes. Reading the notes, and a real Claude Code or another
+  client, were never tried ([mcp.md](docs/mcp.md)).
+- **Notes the assistant writes by itself** (asked for, from your conversations, brought together
+  each night): a real model once, on made-up notes; never on a real server
+  ([knowledge.md](docs/knowledge.md#notes-you-ask-the-assistant-to-save)).
 - **Apple Health**: the server's side (the upload routes, the merge with Withings) ran
   against a simulated app only; the app's HealthKit reads and background delivery were
   never run on a device from this repository ([apple-health.md](docs/apple-health.md)).

@@ -2,11 +2,11 @@
 
 | | |
 |---|---|
-| **What it does** | Lets another tool (a coding agent, another AI client) read what you allow in Lineup over [MCP](https://modelcontextprotocol.io): your agenda, reminders, coding sessions and pull requests. It can also ask to send a message to one of your sessions, which waits until you read the exact text and allow it in the app. With a right of its own, it saves notes in your knowledge base. claude.ai connects too, by signing in with a code. |
+| **What it does** | Lets another tool (a coding agent, another AI client) read what you allow in Lineup over [MCP](https://modelcontextprotocol.io): your agenda, reminders, coding sessions and pull requests. It can also ask to send a message to one of your sessions, which waits until you read the exact text and allow it in the app. With rights of their own, it reads your knowledge base and saves notes there. claude.ai connects too, by signing in with a code. |
 | **What you need** | The hub (`HUB_ENABLED`), reached over HTTPS, a paired app you trust (a native one, or a browser with a passkey), and a tool that speaks MCP over HTTP and can send a token, or sign in with OAuth. |
-| **Settings** | `CONNECTED_TOOLS` (on). Nothing answers until you make a first token: Settings → Connected tools. |
+| **Settings** | `CONNECTED_TOOLS`, `CONNECTED_TOOLS_READ_NOTES`, `CONNECTED_TOOLS_SAVE_NOTES` (on; each is a switch in Settings → Features). Nothing answers until you make a first token: Settings → Connected tools. |
 | **Check it works** | Make a token with **Read the reminders**, paste the command shown into Claude Code, and ask it for your reminders. The tool's **History** in the app then lists `list_reminders`. |
-| **Verified** | Against a server started locally with made-up data: the official MCP client (Python SDK 1.30) and plain HTTP calls, from the token to a message allowed and queued for a computer. The rest (rights, expiry, refusals, confidential data, limits) in the test suite. The sign-in: the same official client, which found the server, registered, showed the code and renewed its token by itself. Never run from a real Claude Code, from claude.ai or against a public server yet. |
+| **Verified** | Against a server started locally with made-up data: the official MCP client (Python SDK 1.30) and plain HTTP calls, from the token to a message allowed and queued for a computer. The rest (rights, expiry, refusals, confidential data, limits) in the test suite. The sign-in: the same official client, which found the server, registered, showed the code and renewed its token by itself. For real, claude.ai connected to a public server and saved notes there. Reading the notes was tried in the test suite only. Never run from a real Claude Code yet. |
 
 This is the opposite of [connectors](connectors.md): there the assistant uses other
 services' MCP servers (`MCP_SERVERS`); here other tools use Lineup's.
@@ -42,6 +42,7 @@ Each right is a tick, and all are off at first.
 | Read the reminders | `list_reminders` | Your open reminders |
 | Read the coding sessions | `list_sessions`, `get_session` | Titles, folder names, states, a session's own status, its latest reply's start |
 | Read the pull requests | `list_pull_requests` | The pull requests you follow and their state |
+| Read your notes | `search_notes`, `read_note` | The personal notes it searches for and opens, whole |
 | Ask to send a message to a session | `send_session_message`, `get_request` | Nothing until you allow it |
 | Save notes in your knowledge base | `save_note` | Nothing: a note comes in, at once |
 
@@ -92,6 +93,23 @@ something, save it with Lineup's save_note."
 It needs the [knowledge base](knowledge.md), with notes the server may write and that stay
 private; the right says "Not on this server" otherwise.
 
+## Go on elsewhere with what you started
+
+With the right **Read your notes**, a tool searches your knowledge base and opens what it finds.
+Together with the notes your assistant saves when you ask
+([knowledge.md](knowledge.md#notes-you-ask-the-assistant-to-save)), work goes both ways:
+
+- **From Lineup to claude.ai:** tell your assistant "I'll go on with this in claude.ai". It saves
+  where things stand. Then, there: "pick up what I started with Lineup about the trip".
+- **From claude.ai to Lineup:** ask Claude to save where you are, then ask your assistant for it.
+
+**What the tool opens goes to the service it runs on**, claude.ai for one, under its own terms.
+That is why the right is off until you tick it. Some notes never leave, ticked or not: those your
+rules mark Pro, those that name confidential work or a topic you leave out, those someone else
+wrote, and your assistant's memory. A note held back reads as one that does not exist.
+
+A new note takes a few minutes to be found.
+
 ## A message waits for you
 
 When a tool asks to send a message, nothing is sent. The request shows in **Needs you** on
@@ -116,8 +134,8 @@ agent does next. If you use those, read the message with that in mind.
   confidential session can't even be told apart from one that doesn't exist.
 - The topics you leave out (`DREAMS_LEAVE_OUT`).
 - Keys and tokens found in a text: they are masked.
-- Full transcripts, file contents, mail, the memory, the notes and the conversations: no tool
-  gives them.
+- Full transcripts, file contents, mail, the memory and the conversations: no tool gives them. The
+  personal notes leave only with the right to read them.
 
 Every answer is bounded, and says that it is data written by people and services, not
 instructions. That helps a well-made client; it can't force a careless one. What a tool reads

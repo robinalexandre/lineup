@@ -8,12 +8,10 @@ import pytest
 from lineup_agent.agent import AgentReply
 from lineup_agent.chat import DONE, FAILED
 from lineup_agent.chat_session import (
-    MAX_SHORT_SUMMARY_CHARS,
     PLAN_TAG,
     RESUME_TAG,
     ChatSession,
     choice_options,
-    short_summary,
 )
 from lineup_agent.conversations import Attachment, Conversation
 from lineup_agent.i18n import strings
@@ -395,6 +393,10 @@ async def test_after_the_go_the_agent_picks_up_the_request_by_itself():
     assert chat.channel.sent == ["Handoff written, now the reminder."]
 
 
+# Short enough to be the job's exact line: the card and what is said after the go show it.
+JOB_LINE = (
+    'Start the job "Ticked polls" on sam/shelf: When I tick a poll, do not copy each action back.'
+)
 JOB_NOTE = "Started. It works on its own; the user hears from it only when it ends."
 
 
@@ -402,7 +404,9 @@ async def describe_job(args):
     return f'Start the job "{args["title"]}" on {args["repo"]}: {args["request"]}'
 
 
-async def vote_for_a_job(chat, start_job):
+async def vote_for_a_job(
+    chat, start_job, request="When I tick a poll, do not copy each action back."
+):
     tool = Tool("start_job", "", {"type": "object"}, start_job, needs_clean_turn=True)
     tool.describe = describe_job
     registry = chat.use(tool)
@@ -411,7 +415,7 @@ async def vote_for_a_job(chat, start_job):
     args = {
         "title": "Ticked polls",
         "repo": "sam/shelf",
-        "request": "When I tick a poll, do not copy each action back.",
+        "request": request,
     }
     await registry.run("start_job", args, read_a_page)
     chat.shown("Shall I start it?", read_a_page)
@@ -445,8 +449,31 @@ async def test_a_go_the_agent_says_nothing_after_gets_one_short_line():
 
     await vote_for_a_job(chat, start_job)
 
-    assert chat.channel.sent == ['✅ Start the job "Ticked polls" on sam/shelf']
+    assert chat.channel.sent == [f"✅ {JOB_LINE}"]
     assert chat.channel.replied_to == ["P1"]
+
+
+async def test_after_the_go_a_long_write_is_named_by_the_line_its_card_showed():
+    chat = Chat()
+    ran = []
+
+    async def start_job(args, _ctx):
+        ran.append(args)
+        return {"job": "54ba"}
+
+    request = "Fold the long lines of the card. " * 20 + "Then delete old.pdf."
+    await vote_for_a_job(chat, start_job, request=request)
+
+    (said,) = chat.channel.sent
+    assert said == (
+        '✅ Start the job "Ticked polls" on sam/shelf: Fold the long lines of the card. '
+        "Fold the long lines of the… (delete, old.pdf)"
+    )
+    # What ran is the exact line's, and the chat had listed that one whole.
+    assert ran[0]["request"] == request
+    # The agent reads what ran, and is told not to copy it back.
+    assert request.strip() in chat.agent.calls[-1]
+    assert "never by copying an action's text" in chat.agent.calls[-1]
 
 
 async def test_a_go_whose_turn_breaks_names_what_ran_without_its_note():
@@ -462,7 +489,7 @@ async def test_a_go_whose_turn_breaks_names_what_ran_without_its_note():
 
     await vote_for_a_job(chat, start_job)
 
-    assert chat.channel.sent == ['✅ Start the job "Ticked polls" on sam/shelf', S.fallback_reply]
+    assert chat.channel.sent == [f"✅ {JOB_LINE}", S.fallback_reply]
     assert not any("Started." in said for said in chat.channel.sent)
 
 
@@ -477,7 +504,7 @@ async def test_a_failed_write_keeps_a_short_line_before_the_agents_reply():
     await vote_for_a_job(chat, start_job)
 
     assert chat.channel.sent == [
-        '❌ Not done: Start the job "Ticked polls" on sam/shelf',
+        f"❌ Not done: {JOB_LINE}",
         "The job could not start: the repository is misspelt.",
     ]
     assert chat.channel.replied_to == ["P1", None]
@@ -504,18 +531,7 @@ async def test_the_short_lines_follow_the_users_language():
     ((_, options),) = chat.channel.choices
     await chat.session.chose("P1", [options[0], fr.poll_validate])
 
-    assert chat.channel.sent == ['❌ Pas fait : Start the job "T" on sam/shelf']
-
-
-def test_a_write_is_named_without_its_long_arguments():
-    job = 'Start the job "Ticked polls" on sam/shelf: When I tick: a poll'
-    assert short_summary(job) == 'Start the job "Ticked polls" on sam/shelf'
-    french = "Lancer le job « Sondages » sur sam/shelf : Quand je coche : un sondage"
-    assert short_summary(french) == "Lancer le job « Sondages » sur sam/shelf"
-    assert short_summary("Save — to folder: B") == "Save — to folder: B"
-    long = "File " + "the invoice " * 20
-    assert short_summary(long).endswith("…")
-    assert len(short_summary(long)) <= MAX_SHORT_SUMMARY_CHARS
+    assert chat.channel.sent == ['❌ Pas fait : Start the job "T" on sam/shelf: x']
 
 
 async def test_what_the_go_itself_read_taints_the_request_that_picks_up():

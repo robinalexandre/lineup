@@ -446,6 +446,10 @@ and the notes tools save (`mcp_notes`, §39.4) are new routes, a scope (`notes_s
 outcome (`saved`). An older app shows those two by their own name, and can tick the scope; it has no
 button to open the sign-in, so no tool can ask. On an older hub the routes answer `404` and the
 apps show neither.
+A tool that reads the notes (`mcp_notes_read`, §39.5) is a scope (`notes_read`), shown by its own
+name in an older app, which can tick it. Notes brought together (`kb_merge_notes`,
+[hub-api.md §14.9](hub-api.md#149-get-kbmerges-post-kbmergesidundo)) are new routes: an older app
+shows no list of them, and an older hub lists no such feature, so the apps show nothing.
 A session's files (`sessions_files`, [hub-api.md §8.21](hub-api.md#821-a-sessions-files)) adds
 three app routes, one runner route, two optional fields on the runner's poll (`files` and
 `files_upload`, its own switches) and one on the poll answer (`file_requests`). An app shows a
@@ -488,6 +492,13 @@ listed, and an older app never calls them. A session an automation starts is an 
 and an older app lists it in the Sessions screens as any other. A job it starts is an
 ordinary job. Turned off from the app, the routes answer `404` and nothing runs; turned on
 again, the automations come back as they were (paused or on).
+
+The short line of an action that waits (`short`, [hub-api.md
+§20.5](hub-api.md#205-what-waits-for-the-users-go)) is one optional field on a card's item and
+on a proposal; `summary` stays the exact line. An older app skips it and shows the exact line,
+as before; a newer app on an older hub finds none and does the same. It is made when it is
+read and never saved, so an older server started on the same folder reads what waits as
+before.
 
 The pictures and videos of notes ([hub-api.md §14.7](hub-api.md#147-get-kbnotesidmedian)) are
 one optional field, `media`, on a node of the graph, on a note and on a search hit, and one new

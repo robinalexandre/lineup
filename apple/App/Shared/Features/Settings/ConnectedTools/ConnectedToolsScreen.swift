@@ -15,7 +15,7 @@ enum ConnectedToolsCopy {
     /// What a right says; one a later hub adds shows its own name.
     static func scope(_ name: String) -> String {
         switch name {
-        case "agenda", "reminders", "sessions", "pull_requests", "sessions_send", "notes_save": named("connectedTools.scope.\(name)")
+        case "agenda", "reminders", "sessions", "pull_requests", "notes_read", "sessions_send", "notes_save": named("connectedTools.scope.\(name)")
         default: name
         }
     }
@@ -33,6 +33,7 @@ enum ConnectedToolsCopy {
         case "too_many": string("connectedTools.error.too_many")
         case "answered", "expired": string("connectedTools.error.over")
         case "canceled", "not_available": string("connectedTools.error.gone")
+        case "merged": string("connectedTools.notes.merged")
         default: ErrorCopy.message(for: error.settingsErrorCase())
         }
     }

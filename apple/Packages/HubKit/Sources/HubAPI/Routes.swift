@@ -1147,6 +1147,12 @@ public enum Routes {
             return .get("/kb/search", query: query)
         }
 
+        /// The notes on one subject the night brought together (§14.9, feature `kb_merge_notes`).
+        public static func merges() -> Endpoint<KBNoteMerges> { .get("/kb/merges") }
+
+        /// Puts the notes back as they were. `409 changed` when the merged one changed since.
+        public static func undoMerge(_ id: String) -> Endpoint<KBNoteMerges> { .send(.post, "/kb/merges/\(segment(id))/undo") }
+
         /// The notes the server writes from the coding sessions (§14.8, feature `session_notes`).
         public static func sessionNotes() -> Endpoint<KBSessionNotes> { .get("/kb/session-notes") }
 

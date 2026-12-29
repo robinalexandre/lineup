@@ -29,7 +29,15 @@ from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field, SecretStr, ValidationError, field_validator
 
-from lineup_agent import __version__, curation, dev_providers, hub_features, hub_repos, kb_store
+from lineup_agent import (
+    __version__,
+    curation,
+    dev_providers,
+    hub_features,
+    hub_repos,
+    kb_store,
+    leave_out,
+)
 from lineup_agent.accounts import (
     GOOGLE_CALLBACK_PATH,
     WEB_RETURN_PATH,
@@ -61,6 +69,8 @@ from lineup_agent.browser_exits import TRIES_FILE as EXIT_TRIES_FILE
 from lineup_agent.browser_exits import ExitFallback, Exits, ExitsStore, HomeControl
 from lineup_agent.browser_exits import seed as seed_exits
 from lineup_agent.chat import DONE, FAILED, ChatChannel, same_message
+from lineup_agent.chat_notes import STATE_FILE as CHAT_NOTES_FILE
+from lineup_agent.chat_notes import ChatNotes
 from lineup_agent.chat_session import (
     PLAN_TAG,
     ChatReports,
@@ -263,7 +273,7 @@ from lineup_agent.hub_sessions_remote import (
 )
 from lineup_agent.hub_sessions_remote import router as hub_sessions_remote_router
 from lineup_agent.hub_signing import load_key, note_signer
-from lineup_agent.hub_space import open_space_settings
+from lineup_agent.hub_space import confidential, open_space_settings
 from lineup_agent.hub_space import router as hub_space_router
 from lineup_agent.hub_store import HubStore
 from lineup_agent.hub_terminals import router as hub_terminals_router
@@ -321,6 +331,9 @@ from lineup_agent.main_channels import router as main_channels_router
 from lineup_agent.mcp_notes import ToolNotes
 from lineup_agent.meals import MealStore, llm_meal_adviser, llm_meal_estimator
 from lineup_agent.model_roles import Background, RoleClient, plan_for
+from lineup_agent.note_merges import STATE_FILE as NOTE_MERGES_FILE
+from lineup_agent.note_merges import NoteMerges, merged_in
+from lineup_agent.note_merges import router as note_merges_router
 from lineup_agent.notes_folder import FolderNotes, FolderReader
 from lineup_agent.notify import NotifyError, Ntfy
 from lineup_agent.password_fill import Filler
@@ -518,6 +531,7 @@ from lineup_agent.tools.qonto_transfers import (
 )
 from lineup_agent.tools.repos import Repositories, build_repository_tools
 from lineup_agent.tools.ridexp import RideXP
+from lineup_agent.tools.save_note import AssistantNotes, build_save_note_tools
 from lineup_agent.tools.scheduled_tasks import build_task_tools
 from lineup_agent.tools.server_update import build_server_update_tools
 from lineup_agent.tools.standing_approvals import build_standing_approval_tools
@@ -1184,6 +1198,12 @@ def build_registry(
         kb = KnowledgeBase(http, settings.kb_url, kb_token)
         registry.extend(build_knowledge_tools(kb))
         registry.knowledge = kb
+    # A note kept there when the user asks.
+    if settings.kb_save_notes and settings.kb_url and "recall" in registry.names():
+        target = private_notes(settings, http, "notes the user asks for", curated=False)
+        if target is not None:
+            asked = AssistantNotes(*target, settings.timezone)
+            registry.extend(build_save_note_tools(asked, settings.language))
     # The pictures the user sends, kept there when they will be useful again.
     registry.pictures = build_picture_keeper(settings, http, llm)
     if registry.pictures is not None:
@@ -3092,6 +3112,12 @@ def private_notes(
     return notes, folder, allowed
 
 
+def tool_notes_features(app: FastAPI) -> set[str]:
+    """What the connected tools can do with the notes on this server, their switches aside."""
+    found = {"mcp_notes"} if getattr(app.state, "mcp_notes", None) is not None else set()
+    return found | ({"mcp_notes_read"} if app.state.settings.kb_url else set())
+
+
 def start_tool_notes(app: FastAPI, http: httpx.AsyncClient) -> None:
     """The notes a connected tool may save (mcp_notes.py), beside the curator's, where the
     assistant finds them: with the knowledge base on only."""
@@ -3100,7 +3126,12 @@ def start_tool_notes(app: FastAPI, http: httpx.AsyncClient) -> None:
         return
     target = private_notes(settings, http, "notes from the connected tools", curated=False)
     if target is not None:
-        app.state.mcp_notes = ToolNotes(app.state.mcp_server.store, *target, settings.timezone)
+        app.state.mcp_notes = ToolNotes(
+            app.state.mcp_server.store,
+            *target,
+            settings.timezone,
+            merged_in(Path(settings.data_dir) / NOTE_MERGES_FILE),
+        )
 
 
 def start_session_notes(app: FastAPI, http: httpx.AsyncClient, background: list) -> None:
@@ -3147,6 +3178,76 @@ def start_session_notes(app: FastAPI, http: httpx.AsyncClient, background: list)
             "notes from the coding sessions: on, after %s",
             kept.at.strftime("%H:%M"),
         )
+
+
+def start_own_notes(app: FastAPI, http: httpx.AsyncClient, background: list) -> None:
+    """The notes from the conversations with the assistant (chat_notes.py), and those on one
+    subject brought together (note_merges.py), each with its own switch."""
+    settings: Settings = app.state.settings
+    app.state.note_merges = None
+    journal = build_journal(settings) if settings.kb_chat_notes else None
+    if not settings.kb_url or not (journal or settings.kb_merge_notes):
+        return
+    target = private_notes(settings, http, "notes from the conversations")
+    if target is None:
+        return
+    notes, folder, allowed = target
+    rules = getattr(app.state, "hub_space", None)
+    llm = SubscriptionFirst(
+        subscription_engine(settings, settings.subscription_model or settings.llm_model),
+        app.state.agent.tools.llm,
+    )
+
+    def runner() -> NotesRunner:
+        loop = asyncio.get_running_loop()
+        return NotesRunner(llm, settings.llm_model, loop, SESSION_NOTES_TOKENS)
+
+    def is_pro(note: Any) -> bool:
+        node = {
+            "name": note.name,
+            "topics": note.topics,
+            "root": curation.NOTES_FOLDER,
+            "extra": note.extra,
+        }
+        try:
+            return rules is not None and rules.space("note", node) != "perso"
+        except Exception as exc:  # noqa: BLE001 - a rule that cannot say counts as Pro
+            log.warning("A Pro/Perso rule failed, taken as Pro: %s", type(exc).__name__)
+            return True
+
+    def may_keep(text: str) -> bool:
+        if rules is not None and confidential({"text": text}, **rules.confidential()):
+            return False
+        return not leave_out.named(settings.dreams_leave_out, [text])
+
+    data = Path(settings.data_dir)
+    if journal is not None:
+        chats = ChatNotes(
+            data / CHAT_NOTES_FILE,
+            settings.timezone,
+            settings.kb_chat_notes_at,
+            journal=journal,
+            notes=notes,
+            runner=runner,
+            folder=folder,
+            allowed=allowed,
+            is_pro=is_pro,
+            may_keep=may_keep,
+        )
+        background.append(chats.run)
+    if settings.kb_merge_notes:
+        app.state.note_merges = NoteMerges(
+            data / NOTE_MERGES_FILE,
+            settings.timezone,
+            settings.kb_merge_notes_at,
+            notes=notes,
+            runner=runner,
+            folder=folder,
+            allowed=allowed,
+            is_pro=is_pro,
+        )
+        background.append(app.state.note_merges.run)
+        app.state.hub_features.add("kb_merge_notes")
 
 
 def build_picture_keeper(
@@ -4090,7 +4191,7 @@ def start_hub(
     if settings.connected_tools:
         features.add("mcp_server")
         features |= {"mcp_sign_in"} if app.state.mcp_sign_in is not None else set()
-        features |= {"mcp_notes"} if app.state.mcp_notes is not None else set()
+        features |= tool_notes_features(app)
     if app.state.usage is not None:
         features.add("usage_analytics")
     if app.state.folder_suggestions is not None:
@@ -4548,15 +4649,21 @@ def live_switches(
         """Off, its routes answer 404 at once (hub_features.gate); the tokens are kept."""
         if on:
             app.state.hub_features.add("mcp_server")
-            for name in ("mcp_sign_in", "mcp_notes"):
-                if getattr(app.state, name, None) is not None:
-                    app.state.hub_features.add(name)
+            if getattr(app.state, "mcp_sign_in", None) is not None:
+                app.state.hub_features.add("mcp_sign_in")
+            app.state.hub_features.update(tool_notes_features(app))
+        return True
+
+    def tool_notes(on: bool) -> bool:
+        """Nothing to start: the switch is read at each call (mcp_server.Readers)."""
         return True
 
     http = getattr(app.state, "http", None)
     return {
         "guides": guides,
         "mcp_server": mcp_server,
+        "mcp_notes_read": tool_notes,
+        "mcp_notes": tool_notes,
         "models": models,
         "meals": meals,
         "goals": goals,
@@ -5674,6 +5781,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.dreamer = start_dreams(app, http, background)
     # The notes from the coding sessions, each morning (docs/knowledge.md).
     start_session_notes(app, http, background)
+    start_own_notes(app, http, background)
     # The server's updates, on the user's say-so (docs/updates.md).
     app.state.self_update = start_self_update(app, http, background)
     # What the night learns of the user, told by the briefing too; it runs after the dream.
@@ -5861,6 +5969,7 @@ app.include_router(hub_assistant_router)
 app.include_router(hub_chat_router)
 app.include_router(hub_kb_router)
 app.include_router(session_notes_router)
+app.include_router(note_merges_router)
 app.include_router(hub_whatsapp_router)
 app.include_router(hub_browser_door_router)
 app.include_router(hub_password_fill_router)
