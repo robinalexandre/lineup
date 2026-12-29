@@ -135,6 +135,7 @@ struct ShareTests {
         #expect(ShareSend(runtime: demo).availability == nil)
         let paired = IntentRuntime(repository: demo.repository, connection: .paired, pendingWrites: demo.pendingWrites)
         if FeatureAvailability.missing == [.chat] {  // No App Group in this process otherwise.
+            #expect(WidgetLoader(runtime: paired).assistant(name: "Alma").availability == .turnedOff)
             #expect(ShareSend(runtime: paired).availability == .chatOff)
         }
         FeatureAvailability.missing = saved

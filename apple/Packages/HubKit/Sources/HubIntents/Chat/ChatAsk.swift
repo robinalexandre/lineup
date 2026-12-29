@@ -2,6 +2,7 @@ import Foundation
 import HubAPI
 import HubCore
 import HubStore
+import WidgetKit
 
 /// A message to the assistant from Siri, Shortcuts or the Action button (hub-api §20): sent to
 /// the app's chat, then its reply awaited for a bounded time so Siri can say it. A turn that
@@ -115,13 +116,20 @@ public enum AssistantName {
     private static let key = "lineup.assistant-name"
     private static var defaults: UserDefaults? { UserDefaults(suiteName: StorageLocation.appGroup) }
 
-    /// The last name the app saved, else "l’assistant".
+    /// The last name the app saved, nil when the hub gave none yet.
+    public static var given: String? {
+        let name = defaults?.string(forKey: key)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return name.isEmpty ? nil : name
+    }
+
+    /// The last name the app saved, else "l’assistant". A new name redraws the assistant widget.
     public static var saved: String {
-        get {
-            let name = defaults?.string(forKey: key)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            return name.isEmpty ? WidgetCopy.string("widgets.assistant.default") : name
+        get { given ?? WidgetCopy.string("widgets.assistant.default") }
+        set {
+            let before = given
+            defaults?.set(newValue, forKey: key)
+            if given != before { WidgetCenter.shared.reloadTimelines(ofKind: HubIntents.Kind.assistant) }
         }
-        set { defaults?.set(newValue, forKey: key) }
     }
 
     public static func forget() {

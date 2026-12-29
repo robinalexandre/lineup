@@ -2,6 +2,7 @@ import HubDesign
 #if DEBUG
 import HubDesignGallery
 #endif
+import HubIntents
 import SwiftUI
 
 /// The app's scenes: the tab view on iPhone, the split view on Mac, plus on Mac the Settings
@@ -128,9 +129,15 @@ struct ShellRoot: View {
             guard let url = activity.webpageURL else { return }
             Task { await model.open(url) }
         }
+        // An intent (a widget's button, a control, Siri) leaves its link in the App Group.
+        .onReceive(NotificationCenter.default.publisher(for: PendingLink.didPost)) { _ in
+            Task { @MainActor in await openPendingLink() }
+        }
         .task { await model.start() }
         .onChange(of: scenePhase, initial: true) { _, phase in
-            if phase == .active { model.session?.recoverMissedPairing() }
+            guard phase == .active else { return }
+            model.session?.recoverMissedPairing()
+            Task { await openPendingLink() }
         }
         .onChange(of: scenePhase) { _, phase in
             // What the local usage summary holds goes out before the app is suspended.
@@ -159,6 +166,11 @@ struct ShellRoot: View {
         #if os(iOS)
             .onChange(of: quickActions.pending, initial: true) { performQuickAction() }
         #endif
+    }
+
+    private func openPendingLink() async {
+        guard let url = PendingLink.take() else { return }
+        await model.open(url)
     }
 
     private var isOnboarding: Bool { model.router.cover?.isOnboarding == true }

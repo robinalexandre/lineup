@@ -15,6 +15,7 @@ struct ChatComposer: View {
     @Binding var dropped: [URL]
     @Environment(ChatStore.self) private var store
     @Environment(HubCapabilities.self) private var capabilities
+    @Environment(Router.self) private var router
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
     @State private var draft = ""
@@ -115,10 +116,11 @@ struct ChatComposer: View {
                 .ignoresSafeArea()
             }
         #endif
-        .onAppear(perform: recordIfAsked)
-        .onChange(of: scenePhase) { _, phase in if phase == .active { recordIfAsked() } }
+        .onAppear(perform: answerRequest)
+        .onChange(of: scenePhase) { answerRequest() }
+        .onChange(of: store.overview == nil) { answerRequest() }
         .onReceive(NotificationCenter.default.publisher(for: PendingLink.didPost)) { _ in
-            Task { @MainActor in recordIfAsked() }
+            Task { @MainActor in answerRequest() }
         }
         .alert(ChatCopy.string("chat.voice.record"), isPresented: $micDenied) {
             Button(ChatCopy.string("chat.voice.open_settings")) { openSettings() }
@@ -296,11 +298,26 @@ struct ChatComposer: View {
         Task { await store.send(text: text, attachments: files) }
     }
 
-    /// "Parler à l’assistant" (a control, the Action button) opened the chat: a hands-free
-    /// voice message starts at once.
-    private func recordIfAsked() {
-        guard offersVoice, !recorder.isActive, VoiceRequest.take() else { return }
-        beginRecording(locked: true)
+    /// The assistant widget, the control or the Action button opened the chat: the keyboard
+    /// comes up, or a hands-free voice message starts at once. Never under a cover (a workout, a
+    /// recipe), where nobody would see the microphone on.
+    private func answerRequest() {
+        guard scenePhase == .active, router.cover == nil, let request = ChatRequest.pending() else { return }
+        let answer = request.answer(hearsVoice: store.overview == nil ? nil : offersVoice)
+        guard answer != .wait else { return }
+        ChatRequest.clear()
+        guard !recorder.isActive else { return }
+        switch answer {
+        case .write:
+            focused = true
+        case .record:
+            beginRecording(locked: true)
+        case .voiceUnavailable:
+            notice = ChatCopy.string("chat.voice.unavailable")
+            focused = true
+        case .wait:
+            break
+        }
     }
 
     private func beginRecording(locked: Bool) {
@@ -315,9 +332,10 @@ struct ChatComposer: View {
             micDenied = true
         case .undetermined:
             Task {
-                // The first press only asks: the next one records.
-                _ = await VoiceRecorder.requestPermission()
+                // A held press only asks, the finger being gone by then: the next one records.
+                let granted = await VoiceRecorder.requestPermission()
                 pressing = false
+                if granted, locked, !recorder.isActive { startRecorder(locked: true) }
             }
         }
     }

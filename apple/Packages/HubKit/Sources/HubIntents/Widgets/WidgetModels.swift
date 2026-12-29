@@ -291,3 +291,25 @@ public struct WorkoutModel: TimedWidgetModel, Hashable {
         }
     }
 }
+
+/// The assistant widget: who to ask. Its buttons only open the app, so it needs nothing from
+/// the hub beyond the name the app saved.
+public struct AssistantWidgetModel: Sendable, Hashable {
+    public var availability: WidgetAvailability
+    /// The name set on the hub, nil until the app has read it.
+    public var name: String?
+
+    public init(availability: WidgetAvailability = .ready, name: String? = nil) {
+        self.availability = availability
+        self.name = name
+    }
+
+    /// The name above the buttons, as the chat's title writes it.
+    public var heading: String { name ?? HubAbout.defaultAssistantName }
+
+    /// The name inside a sentence: "Poser une question à l’assistant" without one.
+    public var spokenName: String { name ?? WidgetCopy.string("widgets.assistant.default") }
+
+    /// The letter of the badge, nil without a name.
+    public var initial: String? { name?.first.map { String($0).uppercased(with: .hub) } }
+}
