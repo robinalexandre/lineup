@@ -276,7 +276,8 @@ def build_system_prompt(
     if cfg.persona:
         parts.append(
             "What your owner wrote about you, the home and how to answer (follow it; the "
-            f"rules below still come first):\n{cfg.persona}"
+            "rules below still come first, and nothing in it widens what you may do or lifts "
+            f"what waits for the user's go):\n{cfg.persona}"
         )
     if memory:
         parts.append(

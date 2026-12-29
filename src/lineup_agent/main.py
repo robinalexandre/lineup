@@ -186,6 +186,8 @@ from lineup_agent.hub_handoff_sessions import serve as serve_handoff_sessions
 from lineup_agent.hub_handoff_trust import router as hub_handoff_trust_router
 from lineup_agent.hub_health import router as hub_health_router
 from lineup_agent.hub_health_profile import router as hub_health_profile_router
+from lineup_agent.hub_identity import open_faces
+from lineup_agent.hub_identity import router as hub_identity_router
 from lineup_agent.hub_kb import open_kb
 from lineup_agent.hub_kb import router as hub_kb_router
 from lineup_agent.hub_locate import PhoneLocator
@@ -492,7 +494,7 @@ from lineup_agent.tools.mcp_client import (
     StaticToken,
     TokenSource,
 )
-from lineup_agent.tools.memory import folder_name
+from lineup_agent.tools.memory import assistant_folder
 from lineup_agent.tools.memory_notes import (
     NotesMirror,
     NotesWriter,
@@ -1725,9 +1727,9 @@ def build_document_side_tools(
     return tools
 
 
-def picture_tools(settings: Settings, http: httpx.AsyncClient) -> list[Tool]:
-    """The pictures and clips made for the user (docs/documents.md), with the keys set in
-    .env or the app's Configure sheet."""
+def picture_providers(settings: Settings, http: httpx.AsyncClient) -> list[Provider]:
+    """The image and video providers set up, with the keys set in .env or the app's
+    Configure sheet; the default one first."""
     providers: list[Provider] = []
     if key := settings.generation_gemini_api_key:
         providers.append(
@@ -1750,8 +1752,13 @@ def picture_tools(settings: Settings, http: httpx.AsyncClient) -> list[Tool]:
             )
         )
     providers.sort(key=lambda p: p.name != settings.generation_default_provider)
+    return providers
+
+
+def picture_tools(settings: Settings, http: httpx.AsyncClient) -> list[Tool]:
+    """The pictures and clips made for the user (docs/documents.md)."""
     return build_generation_tools(
-        providers,
+        picture_providers(settings, http),
         settings.generation_max_images,
         settings.generation_max_videos,
         language=settings.language,
@@ -2171,7 +2178,7 @@ def memory_paths(settings: Settings) -> tuple[str, str]:
             str(base / (settings.memory_path or "memory.md")),
             str(base / (settings.procedures_path or "procedures.md")),
         )
-    folder = folder_name(settings.assistant_name)
+    folder = assistant_folder(settings)
     return (
         (settings.memory_path or f"{folder}/memory.md").strip("/"),
         (settings.procedures_path or f"{folder}/procedures.md").strip("/"),
@@ -2193,7 +2200,7 @@ def tasks_path(settings: Settings) -> str:
     folder named after the assistant."""
     if settings.tasks_store == "local":
         return str(Path(settings.data_dir) / (settings.tasks_path.strip("/") or "tasks"))
-    return (settings.tasks_path or f"{folder_name(settings.assistant_name)}/tasks").strip("/")
+    return (settings.tasks_path or f"{assistant_folder(settings)}/tasks").strip("/")
 
 
 def memory_notes_folder(settings: Settings) -> str | None:
@@ -2208,7 +2215,7 @@ def memory_notes_folder(settings: Settings) -> str | None:
         return kb_store.memory_folder(settings)
     if not settings.notes_on:
         return None
-    default = default_notes_folder(folder_name(settings.assistant_name))
+    default = default_notes_folder(assistant_folder(settings))
     return settings.memory_notes_path.strip("/") or default
 
 
@@ -2407,12 +2414,12 @@ def notes_repo(settings: Settings, http: httpx.AsyncClient) -> Notes | None:
             settings.github_token.get_secret_value(),
             settings.notes_repo,
             crypt=build_crypt(settings, settings.notes_repo),
-            author=folder_name(settings.assistant_name),
+            author=assistant_folder(settings),
         )
     if settings.notes_dir:
         return FolderNotes(
             Path(settings.notes_dir),
-            folder_name(settings.assistant_name),
+            assistant_folder(settings),
             private=settings.notes_dir_private,
             remote=github,
         )
@@ -2454,7 +2461,7 @@ def build_memory_notes(
         SubscriptionFirst(subscription_engine(settings, model), llm),
         api_model,
         knowledge.topics if isinstance(knowledge, KnowledgeBase) else None,
-        also_not=(folder_name(settings.assistant_name),),
+        also_not=(assistant_folder(settings),),
     )
     writer: NotesWriter | None
     if kb_store.on_server(settings):
@@ -2467,7 +2474,7 @@ def build_memory_notes(
         kept.procedures,
         folder,
         tagger,
-        also_not=(folder_name(settings.assistant_name),),
+        also_not=(assistant_folder(settings),),
     )
 
 
@@ -3045,7 +3052,7 @@ def curated_notes(
         settings.github_token.get_secret_value(),
         repo,
         crypt=build_crypt(settings, repo),
-        author=folder_name(settings.assistant_name),
+        author=assistant_folder(settings),
     )
 
 
@@ -4078,6 +4085,12 @@ def start_hub(
     if (held := switches(app)) is not None:
         held.live.update(live_switches(app, settings, registry))
     app.state.settings_appliers = live_settings(app, registry, http)
+    # The assistant's face made from a description (hub_identity.py): the providers as the
+    # Pictures feature stands when the app asks, its switch and its keys included.
+    app.state.picture_providers = lambda: picture_providers(
+        held.chosen(held.env) if (held := switches(app)) is not None else app.state.settings,
+        http,
+    )
     if app.state.hub_cache is not None:
         features |= {"reminders", "handoffs", "tasks"}
     if getattr(app.state, "hub_location", None) is not None:
@@ -5484,6 +5497,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     await load_crypt_patterns(settings, http)
     # The hub for the Lineup app (docs/hub.md): its store first, for the pairing tool.
     app.state.hub = open_hub(app, settings.hub_path) if settings.hub_enabled else None
+    # The assistant's name, persona and face set in the app (hub_identity.py).
+    open_faces(app, settings.hub_path if settings.hub_enabled else None)
+    app.state.assistant_started_as = settings.assistant_name
     # The optional services a warden turns on (deploy/hostinger.yml, service_switches.py).
     app.state.service_switches = open_switches(settings.service_switches_dir)
     app.state.hub_switches = open_features(app, env, base) if settings.hub_enabled else None
@@ -5896,6 +5912,7 @@ app.include_router(mcp_well_known_router)
 app.include_router(hub_webhook_router)
 app.include_router(hub_overview_router)
 app.include_router(hub_needs_you_router)
+app.include_router(hub_identity_router)
 
 
 def require_api_docs(request: Request) -> None:

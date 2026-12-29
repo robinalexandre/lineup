@@ -408,6 +408,8 @@ The test suite covers the code without the network, against simulated services. 
 was **not run against the real service** yet, collected from the feature pages:
 
 - **Pictures kept in the notes**: tested with simulated answers of the model only.
+- **The assistant's face**: generated and refined against a stand-in image provider only,
+  and its screen in the web app run in tests only.
 - **Zip files**: a drive's folder ran through a real rclone on a local folder only, not from
   an online drive; no zip was opened on a Mac or on Windows yet
   ([documents.md](docs/documents.md#zip-files)).
