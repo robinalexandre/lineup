@@ -489,6 +489,13 @@ and an older app lists it in the Sessions screens as any other. A job it starts 
 ordinary job. Turned off from the app, the routes answer `404` and nothing runs; turned on
 again, the automations come back as they were (paused or on).
 
+The short line of an action that waits (`short`, [hub-api.md
+§20.5](hub-api.md#205-what-waits-for-the-users-go)) is one optional field on a card's item and
+on a proposal; `summary` stays the exact line. An older app skips it and shows the exact line,
+as before; a newer app on an older hub finds none and does the same. It is made when it is
+read and never saved, so an older server started on the same folder reads what waits as
+before.
+
 The pictures and videos of notes ([hub-api.md §14.7](hub-api.md#147-get-kbnotesidmedian)) are
 one optional field, `media`, on a node of the graph, on a note and on a search hit, and one new
 route, called only for an entry a note lists. An older app skips the field and shows the note's

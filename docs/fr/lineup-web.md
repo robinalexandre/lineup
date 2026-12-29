@@ -1,6 +1,6 @@
 ---
 source: docs/lineup-web.md
-source-sha256: 6e012c58fd5675ca618f3d264e8e56c695c58516324c7c5175a84223649ccdc6
+source-sha256: 4c872eb4b63f7f5c6b25f84de99e5e2a1cac4d595a6e1576135aa03d7720db99
 ---
 
 # Lineup sur le web
@@ -123,8 +123,9 @@ le bouton appareil photo sur un téléphone) ; le micro enregistre sur un appui 
 la corbeille), ou tant qu'on le maintient, et envoie au relâchement, avec un chronomètre
 et une forme d'onde ; un micro refusé, un navigateur qui ne sait pas enregistrer ou un hub
 sans transcription ont chacun leur phrase. Ce qui attend l'accord de l'utilisateur est une
-carte : une case par action, cochée par défaut, sauf si la demande a lu une page qui
-s'adressait à un assistant (alors rien n'est coché, l'avertissement est en rouge, et Tout
+carte : une case par action avec une ligne courte, la ligne exacte derrière « Voir le
+détail », cochée par défaut, sauf si la demande a lu une page qui s'adressait à un assistant
+(alors les détails sont dépliés, rien n'est coché, l'avertissement est en rouge, et Tout
 accepter demande un second clic). Entrée envoie, Maj + Entrée passe à la ligne, Échap
 arrête l'assistant, Ctrl Entrée dans une carte accepte la sélection, `/` va à la zone de
 saisie. Un lien `hub://chat` n'a pas encore de chemin ici : les liens profonds de l'app

@@ -58,6 +58,12 @@ export function entries(messages: ChatMessage[], runningTurn: string | null): En
 
 export const pendingItems = (items: CardItem[]) => items.filter((i) => i.status === 'pending');
 
+/** The short line that stands for an action's exact one, folded under it; null when the exact line is all there is to show. */
+export function foldedLine(item: CardItem): string | null {
+  const short = typeof item.short === 'string' ? item.short.trim() : '';
+  return short && short !== item.summary ? short : null;
+}
+
 /** The strongest warning a card needs: what its pending actions' requests had read. */
 export function cardRead(items: CardItem[]): ReadKind {
   const reads = pendingItems(items).map((i) => i.read);
