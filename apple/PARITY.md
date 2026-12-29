@@ -132,6 +132,7 @@ Last compared: 2026-12-07, file by file, after renaming the earlier build's pers
 | Surface | State |
 |---|---|
 | Widgets: attention, reminders, meals, workout (Home and Lock Screen) | same; kinds are a build setting so placed widgets survive an install over (**ported** in #82) |
+| Widget: assistant (a question or a voice message in one tap, Home and Lock Screen, Mac desktop) | here only |
 | Controls: meal photo, new reminder, resume workout, timer | same; kinds are a build setting (**ported** in #82) |
 | Live Activities: workout, timers (Dynamic Island) | same (ActivityKit keys them by type, unchanged) |
 | App Intents and App Shortcuts (open / complete / snooze reminders, open a PR, a session, a guide, start a workout, log a meal, start a timer, search sessions, "what's waiting") | same type names, so saved Shortcuts keep working; refused with "turned off on your hub" when the feature is off |

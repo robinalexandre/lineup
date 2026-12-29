@@ -778,6 +778,28 @@ async def test_private_content_is_dropped_from_memory_after_the_reply():
     ]
 
 
+async def test_a_tools_note_the_model_copies_never_reaches_the_user():
+    copied = "Two emails.\n\n[Tools used: read_mail(account=Work, id=[Gmail] 12); act()]"
+    quoted = "The log says [Tools used: act()] twice."
+    fake = FakeLLM(
+        [
+            text_response(copied),
+            text_response("Nothing else."),
+            text_response("[Tools used: read_mail()]"),
+            text_response(quoted),
+        ]
+    )
+    agent = make_agent(fake, guarded_registry())
+    conv = Conversation(id="c")
+
+    assert (await agent.ask(conv, "My emails?")).text == "Two emails."
+    await agent.ask(conv, "And now?")
+    assert "Tools used" not in str(fake.requests[1]["messages"])
+    # Nothing but the note is no answer.
+    assert (await agent.ask(conv, "Sure?")).text == strings("en").fallback_reply
+    assert (await agent.ask(conv, "What does the log say?")).text == quoted
+
+
 class FailingLLM(FakeLLM):
     async def create(self, **kwargs):
         if len(self.requests) == 1:
@@ -1498,13 +1520,16 @@ async def test_the_engine_answers_only_where_its_start_up_time_is_fine():
     assert (await everywhere.ask(Conversation(id="v2"), "Hi")).text == "By the subscription."
 
 
-async def test_a_turn_the_engine_drops_after_a_tool_ran_is_not_done_twice():
+async def test_a_turn_the_engine_drops_after_a_tool_ran_is_not_done_twice(tmp_path):
     engine = FakeEngine([("act", {})], "", fail_after=1)
     fake = FakeLLM([text_response("never")])
-    agent = make_agent(fake, guarded_registry(), engine=engine)
+    journal = Journal(tmp_path, "UTC")
+    agent = make_agent(fake, guarded_registry(), engine=engine, journal=journal)
     conv = Conversation(id="c")
     reply = await agent.ask(conv, "Act", display="chat")
-    assert reply.text == strings("en").engine_cut.format(plan="Claude")
+    assert reply.text == strings("en").engine_cut.format(plan="Claude") and reply.failed
+    (entry,) = journal.day(journal.now().date())
+    assert entry["outcome"] == "error: SubscriptionUnavailable"
     assert fake.requests == []
     assert_kept(conv, engine.results)
 

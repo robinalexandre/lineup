@@ -1364,6 +1364,35 @@
         }
       }
     },
+    "Ouvre la discussion de Lineup, clavier ouvert." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opens Lineup’s chat with the keyboard up."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abre el chat de Lineup con el teclado abierto."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvre la discussion de Lineup, clavier ouvert."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开 Lineup 的聊天并弹出键盘。"
+          }
+        }
+      }
+    },
     "Ouvre la discussion de Lineup, micro ouvert." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2636,6 +2665,35 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "写一条提醒"
+          }
+        }
+      }
+    },
+    "Écrire à l’assistant" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Write to the assistant"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escribir al asistente"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Écrire à l’assistant"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "给助手写消息"
           }
         }
       }

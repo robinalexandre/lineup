@@ -13,6 +13,7 @@ public enum HubIntents {
         public static var reminders: String { LineupIdentity.scoped("reminders") }
         public static var meals: String { LineupIdentity.scoped("meals") }
         public static var workout: String { LineupIdentity.scoped("workout") }
+        public static var assistant: String { LineupIdentity.scoped("assistant") }
     }
 
     /// The control kinds of DESIGN §11.3, under the same prefix as the widgets.

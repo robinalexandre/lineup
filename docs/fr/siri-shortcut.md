@@ -1,6 +1,6 @@
 ---
 source: docs/siri-shortcut.md
-source-sha256: 4c892023aa3fa24659d0f4eb6050935dcd209b49f66d7fcda2d4c0810a457bf1
+source-sha256: 0f305f88aa7fda051391e8b995ab019bd233a771745a335de66647b87a89d89d
 ---
 
 # Siri
@@ -11,7 +11,7 @@ source-sha256: 4c892023aa3fa24659d0f4eb6050935dcd209b49f66d7fcda2d4c0810a457bf1
 | **Ce qu'il vous faut** | L'app Lineup appairée avec le hub, sa discussion allumée ([hub-api.md §20](../hub-api.md#20-chat)). Sans l'app : l'agent joignable depuis le téléphone ([setup.md, étape 4](setup.md#4-joindre-lagent)) et un Raccourci (plus bas). |
 | **Réglages** | Aucun du côté de l'agent ; `ASSISTANT_NAME` est le nom que dit l'app. En option, dans la compilation de l'app : `LINEUP_ASSISTANT_NAME`. |
 | **Vérifier que ça marche** | « Dis Siri, demande à Lineup » → « Que veux-tu dire à <nom> ? » → votre demande → une réponse dite à voix haute, et l'échange dans la discussion de l'app. |
-| **Vérifié** | L'action de l'app est testée contre l'imitation du hub (envoi, attente limitée, réponse, long échange, pas de réseau) et se compile pour iOS et macOS ; les phrases et le nom en synonyme n'ont pas été essayés avec Siri sur un appareil. Le chemin par Raccourci plus bas n'a pas été essayé avec le vrai service : `scripts/build_shortcuts.py` a besoin de macOS, qui n'était pas sous la main. |
+| **Vérifié** | L'action de l'app est testée contre l'imitation du hub (envoi, attente limitée, réponse, long échange, pas de réseau) et se compile pour iOS et macOS ; les phrases et le nom en synonyme n'ont pas été essayés avec Siri sur un appareil. Le widget Assistant n'a été ni compilé ni lancé là où il a été écrit (pas de Xcode). Le chemin par Raccourci plus bas n'a pas été essayé avec le vrai service : `scripts/build_shortcuts.py` a besoin de macOS, qui n'était pas sous la main. |
 
 Siri ne peut pas transmettre de texte libre dans sa phrase de déclenchement, alors
 l'échange se fait en deux temps :
@@ -38,6 +38,12 @@ Action, sur l'iPhone, l'iPad et le Mac.
   hub-api §20.3).
 - La commande **Parler à <nom>** (centre de contrôle, écran verrouillé, bouton Action)
   ouvre la discussion avec un message vocal déjà en cours d'enregistrement.
+- Le widget **Assistant** (écran d'accueil, écran verrouillé, bureau du Mac) montre le nom de
+  l'assistant et deux boutons : **Question** ouvre la discussion, clavier ouvert ; **Vocal**
+  l'ouvre avec un message vocal déjà en cours d'enregistrement. Apple ne laisse aucun widget
+  saisir du texte ni utiliser le micro : les deux ouvrent donc l'app. Sur l'écran verrouillé,
+  le widget rond pose une question, le rectangulaire a les deux boutons, et le téléphone se
+  déverrouille d'abord.
 
 **Dire le nom de l'assistant.** Apple ne laisse les phrases d'une app nommer que l'app
 elle-même. Deux façons de contourner cela :

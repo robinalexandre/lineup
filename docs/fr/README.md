@@ -1,6 +1,6 @@
 ---
 source: README.md
-source-sha256: 28c5135c1273159bf0963fe10b57cbf09a8d3c7468924bacc098e10aa2499d41
+source-sha256: f437599ae95173d693bee3a4c66e53509a618d8a3dc266c56cb9e9ea2f438d7d
 ---
 
 # Lineup
@@ -555,6 +555,10 @@ encore été essayé avec le vrai service**, repris des pages des fonctions :
   simulés des apps et à un faux service de push ; pas encore entre de vrais appareils, avec
   le service de push d'Apple ou le relais, ni avec la demande d'un vrai exécuteur ou un vrai
   déploiement GitHub.
+- **Le widget Assistant** (une question ou un vocal en un toucher, iPhone et Mac) : seule la
+  syntaxe de ses fichiers Swift a été vérifiée là où il a été écrit, sans Xcode ; la
+  compilation, les tests, le clavier, le micro et l'écran verrouillé restent à essayer sur un
+  appareil.
 - **Liens universels** : le fichier `apple-app-site-association` et les liens
   `/lineup/...` ont été vérifiés seulement par les tests ; ouvrir un lien dans l'app de
   l'App Store sur un appareil, par votre propre domaine ou par lineup-agent.tech

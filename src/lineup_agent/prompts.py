@@ -1280,7 +1280,10 @@ def _drives(t: set[str]) -> str:
         "one when there are several): search_drive_files finds files by name or folder;"
         f"{by_content} if no search can, browse with list_drive_folder. read_drive_file "
         "reads one. recent_drive_files lists what changed lately; drive_folder_size says "
-        "how much a folder holds."
+        "how much a folder holds. What the user signed or agreed on (a contract, a lease, an "
+        "agreement between people, a policy) is likely a document there: asked what they "
+        "should pay, are owed or may do under it, look for it before working the answer out "
+        "from anything else (bank movements, past conversations)."
     )
     if "create_drive_folder" not in t:
         return text + " The drives are read-only: nothing can be written or deleted there."

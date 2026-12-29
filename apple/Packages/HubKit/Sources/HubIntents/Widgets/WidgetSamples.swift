@@ -37,4 +37,8 @@ public enum WidgetSamples {
             week: [true, false, true, false, false, false, false], todayIndex: 3, sessions: 2, programme: "Programme",
             next: .start(guideID: "sample", session: 1, name: "Séance B"), now: now)
     }
+
+    public static func assistant() -> AssistantWidgetModel {
+        AssistantWidgetModel(name: AssistantName.given)
+    }
 }
