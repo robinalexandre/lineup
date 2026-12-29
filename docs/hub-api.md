@@ -202,6 +202,9 @@ Device = {
   Absent on a server of 1.3.0 or before: read it as 0.
 - `version`: the server's release, only when the call carries an `app` token: a stranger
   cannot tell which release runs there. Absent on 1.3.0 and before.
+- `assistant_face`: the picture the user chose for the assistant (§44), read at
+  `GET /assistant/faces/{assistant_face}`; only when the call carries an `app` token, and
+  absent without a face (the apps then draw the name's initial) and before level 8.
 - `languages`: the server's `LANGUAGE` first, then the others it speaks.
 - `features`: the resources this hub serves, so the app offers only those screens. A
   route of a feature not listed answers `404 not_found`. `devices`, `settings` and
@@ -8232,3 +8235,55 @@ Profile = {
 `suggested` is never applied by itself: the app sends the figures the user accepts. `held` is
 `minor` when nothing is suggested under 18, `underweight` when losing weight was asked and the
 figures keep the weight instead. Weights and heights are metric: the app converts.
+
+## 44. The assistant's name, persona and face
+
+Who the assistant is, changed from the app at any time (`hub_identity.py`;
+[plugins.md](plugins.md#the-name-the-persona-and-the-face-from-the-app)). The name and the
+persona are kept with the settings set in the app (§2.8) and win over `ASSISTANT_NAME` and
+`PERSONA_FILE`; a server where nothing was saved answers what `.env` says.
+
+- **Feature detection.** `api_level` 8 in `GET /about`. An older server answers `404`: the
+  app keeps the name as text and the initial as the face.
+- **Who.** An `app` device only, as for every setting.
+
+| Method + path | Request | Response |
+|---|---|---|
+| `GET /assistant/identity` | | `{identity: Identity}` |
+| `PUT /assistant/identity` | `{name?, persona?}`: `null` gives a field back to `.env`, one not sent stays | `{identity}`. `422 invalid` with `field` `name` or `persona`, and nothing is kept |
+| `POST /assistant/face/versions` | `{image}`: a JPEG, PNG or WebP as a data URL, 12 MB at most | `201 {version: Version, identity}`. `422 invalid` (`image`), `413 too_large` |
+| `POST /assistant/face/generate` | `{description, from?}`: 1 to 500 characters; `from` a version's `id` to change that picture | `201 {version, identity}`. `409 not_available` without an image provider (its `detail` says what to set up), `422 invalid` (`description`, `from`), `429 rate_limited`, `502 upstream` with the provider's reason |
+| `PUT /assistant/face` | `{version}`: a version's `id`, or `null` for no face | `{identity}`. `404 not_found` |
+| `DELETE /assistant/face/versions/{id}` | | `{identity}`. `409 conflict` for the face itself |
+| `GET /assistant/faces/{image}` | | the JPEG, immutable (its name is its hash) |
+
+```json
+{"identity": {
+  "name": "Nova", "name_set_here": true, "name_limit": 40,
+  "persona": "Warm and brief.", "persona_source": "app", "persona_limit": 8000,
+  "face": "3f9a1c0b2d4e5f60",
+  "versions": [
+    {"id": "3f9a1c0b2d4e5f60", "image": "<sha256>.jpg", "source": "generated", "from": null,
+     "description": "a calm fox, watercolour", "created_at": "2026-12-29T10:00:00Z"}
+  ],
+  "generation": {"available": true, "provider": "gemini", "description_limit": 500},
+  "restart_needed": false
+}}
+```
+
+- `name`: one line, 40 characters and three words at most, letters and digits and the marks
+  names carry (`'`, `’`, `-`, `.`). `name_set_here`: it was saved in the app.
+- `persona_source`: `app` once written here (even empty), else `file` (`PERSONA_FILE`'s text,
+  or none). The file itself is never written.
+- `restart_needed`: the name differs from the one the server started with. The replies,
+  `GET /about` and the chat's notifications already follow; the reports the server writes by
+  itself take it at the next start (`POST /restart`, §2.8).
+- `versions`, oldest first, twelve at most (the oldest leave first, never the face):
+  `source` is `upload`, `generated` or `refined`, `from` the version a refined one started
+  from. **A new version is never the face**: only `PUT /assistant/face` changes it.
+- `generation.available`: an image provider of the Pictures feature is set up and on.
+  A generation is billed by that provider, so the server makes one only on this request,
+  eight per device in ten minutes at most; what leaves is the description, the assistant's
+  name and, with `from`, that picture.
+- A picture, imported or made, is decoded, cut square (768 pixels) and written again as a
+  JPEG: no metadata of the file sent is kept or served.

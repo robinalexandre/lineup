@@ -31,6 +31,7 @@ const fr = {
       return `Fiche ${before('de', assistantName())}`;
     },
     waits: 'quelque chose t’attend',
+    identity: 'Nom, caractère et visage',
     back: 'Discussion',
     rows: {
       portrait: 'Ce qu’il sait de toi',
@@ -246,6 +247,7 @@ const en: typeof fr = {
       return `${assistantPossessive()} profile`;
     },
     waits: 'something is waiting for you',
+    identity: 'Name, character and face',
     back: 'Chat',
     rows: {
       get portrait() {
@@ -467,6 +469,7 @@ const es: typeof fr = {
       return `Ficha de ${assistantName()}`;
     },
     waits: 'algo te está esperando',
+    identity: 'Nombre, carácter y rostro',
     back: 'Chat',
     rows: {
       get portrait() {
@@ -688,6 +691,7 @@ const zh: typeof fr = {
       return `${assistantName()}的资料卡`;
     },
     waits: '有事在等你',
+    identity: '名字、性格和头像',
     back: '聊天',
     rows: {
       get portrait() {

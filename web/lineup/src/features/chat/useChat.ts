@@ -20,6 +20,7 @@ import {
   type Proposal,
   type Thread,
   type ThreadState,
+  type TurnStatus,
   type Upload,
 } from '../../api/chat';
 import { hub } from '../../api/hub';
@@ -43,6 +44,8 @@ export interface ChatState {
   threads: Thread[];
   proposals: Proposal[];
   mode: 'connecting' | 'live' | 'polling';
+  /** How the last turn seen live ended: the face in the title shows a failure once (activity.ts). */
+  ended: { turn: string; status: TurnStatus } | null;
 }
 
 export function useChat() {
@@ -56,6 +59,7 @@ export function useChat() {
     threads: [],
     proposals: [],
     mode: 'connecting',
+    ended: null,
   });
   const seq = useRef<number | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -100,7 +104,10 @@ export function useChat() {
             }));
           break;
         case 'turn':
-          if (['done', 'failed', 'cancelled'].includes(event.data.status)) void refreshThreads().catch(() => undefined);
+          if (['done', 'failed', 'cancelled'].includes(event.data.status)) {
+            setChat((current) => ({ ...current, ended: { turn: event.data.id, status: event.data.status } }));
+            void refreshThreads().catch(() => undefined);
+          }
           break;
       }
     },

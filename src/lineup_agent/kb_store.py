@@ -59,7 +59,7 @@ from pydantic import ValidationError
 from lineup_agent.config import Settings
 from lineup_agent.tools.assistant_notes import AUTHOR, refuse_secrets
 from lineup_agent.tools.base import ToolError
-from lineup_agent.tools.memory import folder_name
+from lineup_agent.tools.memory import assistant_folder
 from lineup_agent.tools.memory_notes import PREFIX as MIRROR_PREFIX
 from lineup_agent.tools.memory_notes import SOURCE as MIRROR_SOURCE
 
@@ -550,7 +550,7 @@ def server_store(settings: Settings) -> NotesStore | None:
     """The notes on this server, made at the first call; None when they are elsewhere."""
     if not on_server(settings):
         return None
-    return _opened(settings.kb_store_dir, folder_name(settings.assistant_name))
+    return _opened(settings.kb_store_dir, assistant_folder(settings))
 
 
 def kb_token(settings: Settings) -> str | None:
