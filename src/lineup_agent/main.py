@@ -294,7 +294,7 @@ from lineup_agent.icloud_web import (
     session_dir,
 )
 from lineup_agent.icloud_web import available as icloud_available
-from lineup_agent.job_reports import ReportWriter
+from lineup_agent.job_reports import OverCheck, ReportWriter
 from lineup_agent.jobs import DONE as JOB_DONE
 from lineup_agent.jobs import FAILED as JOB_FAILED
 from lineup_agent.jobs import IDLE as JOB_IDLE
@@ -2947,9 +2947,9 @@ def start_startup_reviews(app: FastAPI, background: list) -> StartupReviews | No
 REPORT_TOKENS = 4000
 
 
-def job_report_writer(app: FastAPI) -> ReportWriter:
-    """What a coder said, rewritten for the user in their language (job_reports.py), on
-    the Claude subscription first when the agent runs on it."""
+def job_completer(app: FastAPI) -> Callable[[str, str], Awaitable[str]]:
+    """The model call about the coding jobs (job_reports.py), on the Claude subscription
+    first when the agent runs on it."""
     settings: Settings = app.state.settings
     model = settings.subscription_model or settings.llm_model
     llm = SubscriptionFirst(subscription_engine(settings, model), app.state.agent.tools.llm)
@@ -2963,8 +2963,14 @@ def job_report_writer(app: FastAPI) -> ReportWriter:
         )
         return "".join(b.get("text", "") for b in response.content if b.get("type") == "text")
 
+    return complete
+
+
+def job_report_writer(app: FastAPI) -> ReportWriter:
+    """What a coder said, rewritten for the user in their language (job_reports.py)."""
+    settings: Settings = app.state.settings
     return ReportWriter(
-        complete,
+        job_completer(app),
         user=settings.user_name or "the user",
         language=strings(settings.language).name,
     )
@@ -3371,6 +3377,12 @@ def start_jobs(app: FastAPI, http: httpx.AsyncClient, background: list) -> JobRu
         writer=job_report_writer(app),
     )
     background.append(runner.resume)
+    if token := settings.jobs_github_token or settings.github_token:
+        same = token is settings.github_token
+        limits = getattr(registry, "github_limits", None) if same else None
+        github = GitHub(http, token.get_secret_value(), limits=limits)
+        runner.attach(pulls=github.pull_state, is_over=OverCheck(job_completer(app)))
+        background.append(runner.watch)
     if settings.jobs_runner == "claude_code":
         approvals = Approvals(
             lambda request_id, question, summary: ask_coder_permission(

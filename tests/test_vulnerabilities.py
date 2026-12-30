@@ -344,6 +344,23 @@ async def test_no_second_job_for_flaws_already_being_upgraded(ctx, tmp_path):
 
 
 @respx.mock
+async def test_an_upgrade_the_user_turned_down_is_not_started_again(ctx, tmp_path):
+    store = JobStore(tmp_path / "jobs.json")
+    closed = {"repo": "me/shop", "status": DONE}
+    store.put(Job("ab12", "Security: fastapi", "GHSA-f", "s", **closed, declined=True))
+    store.put(Job("cd34", "Security: lodash", "GHSA-a GHSA-b", "s", **closed))
+    serve_shop_repo()
+    backend = FakeBackend()
+    async with httpx.AsyncClient() as http:
+        tools, runner = await bump_tools(http, tmp_path, backend)
+        result = await tools.run("start_security_bump", {"repo": "me/shop"}, watch_run(ctx))
+        await runner.aclose()
+
+    assert [h["package"] for h in result["already_handled"]] == ["fastapi"]
+    assert [s["package"] for s in result["started"]] == ["lodash"]
+
+
+@respx.mock
 async def test_a_strangers_pull_request_never_hides_a_flaw(ctx, tmp_path):
     # A job that read hostile text reported a fork's pull request as its own.
     fork_pr = "https://github.com/me/shop/pull/9"

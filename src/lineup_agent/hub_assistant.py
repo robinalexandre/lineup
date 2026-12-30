@@ -74,6 +74,7 @@ from lineup_agent.hub_notes import (
 from lineup_agent.hub_passkeys import as_device, positions_locked_for
 from lineup_agent.i18n import strings
 from lineup_agent.jobs import (
+    DONE,
     FAILED,
     IDLE,
     NORMAL,
@@ -633,7 +634,8 @@ async def job_stopped(app: Any, job: Job) -> None:
         status = "needs-you"
     else:
         status = None
-    entry = f"- {now:{STAMP}} · {cache.writer.author}: {_job_said(job, settings.language)}"
+    said = _job_said(job, settings.language)
+    entry = f"- {now:{STAMP}} · {cache.writer.author}: {said}"
     done = f"{cache.handoffs}/done"
     for path in paths:
         for _ in range(WRITE_ATTEMPTS):
@@ -641,7 +643,9 @@ async def job_stopped(app: Any, job: Job) -> None:
                 current = await cache.writer.get(path)
                 if current is None:
                     break
-                note = with_reply(current.text, entry)
+                # A job closed once its pull requests are merged says nothing new.
+                repeat = job.status == DONE and said in current.text
+                note = current.text if repeat else with_reply(current.text, entry)
                 if status and not review_posted(job, parse(current.text)[0]):
                     note = with_field(note, "status", status)
                     await cache.writer.replace(current, note, "job on")

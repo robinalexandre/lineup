@@ -497,3 +497,11 @@ async def test_the_disk_tool_gives_what_the_coder_holds_in_gb():
     assert data["idle_hours"] == 48 and data["jobs"]["count"] == 1
     # Its folder names are others' words, as the sessions' titles are.
     assert tools["coder_disk_usage"].taints
+
+
+async def test_finished_jobs_are_looked_for_only_with_a_github_token(monkeypatch, tmp_path):
+    for env, watched in (({}, False), ({"JOBS_GITHUB_TOKEN": "ghp_test"}, True)):
+        app = app_with(monkeypatch, tmp_path, Channel("chat"), **env)
+        background: list = []
+        runner = main.start_jobs(app, None, background)
+        assert (runner.watch in background) is watched

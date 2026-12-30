@@ -114,6 +114,8 @@ CACHES = (
     WORK / ".pnpm-store",
 )
 CLEANED = ".cleaned"
+# Touched when the agent closes a job, apart from its file, which an older coder still reads.
+CLOSED = ".closed"
 # A job's temporary folders, removed with its artifacts.
 JOB_TEMP = frozenset({"tmp", ".tmp", "temp"})
 
@@ -378,6 +380,24 @@ def clean_job(job_id: str, now: float | None = None) -> int:
     if freed:
         log.info("Job %s: %.1f MB of artifacts removed", job_id, freed / 1024**2)
     return freed
+
+
+def mark_closed(job_id: str) -> None:
+    try:
+        (WORK / "jobs" / f"{job_id}{CLOSED}").touch()
+    except OSError:
+        # A full disk: its cleanup, which comes next, matters more.
+        log.warning("Job %s: closed, but not marked so", job_id, exc_info=True)
+
+
+def closed_sessions() -> dict[str, float]:
+    """When the agent closed the job of each session, by session id."""
+    found: dict[str, float] = {}
+    for marker in (WORK / "jobs").glob(f"*{CLOSED}"):
+        session = _job(marker.with_suffix(".json")).get("session_id")
+        if session:
+            found[str(session)] = marker.stat().st_mtime
+    return found
 
 
 def running_jobs() -> set[str]:

@@ -422,6 +422,18 @@ async def test_a_job_that_waits_leaves_its_handoff_waiting_and_the_reply_answers
     assert answer.json()["handoff"]["waits_for_you"] is False
 
 
+async def test_a_job_closed_once_its_pull_request_is_merged_closes_its_handoff(assist):
+    await _sent(assist)
+    await job_stopped(assist.app, _stopped_job(status="idle", report="Ready to merge."))
+    assert parse(assist.github.text(PLAIN))[0]["status"] == "needs-you"
+    await job_stopped(assist.app, _stopped_job(report="Ready to merge."))
+    assert PLAIN not in assist.github.files
+    meta, body = parse(assist.github.text(PLAIN_DONE))
+    assert meta["closed"] == "2026-11-26 10:00" and "status" not in meta
+    # Its report was there already: not said twice.
+    assert body.count("Ready to merge.") == 1
+
+
 REVIEW_URL = "https://github.com/acme/widgets/pull/3#pullrequestreview-42"
 
 

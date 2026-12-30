@@ -560,6 +560,7 @@ def test_a_closed_job_is_removed_and_a_follow_up_refused(client, monkeypatch, tm
 
     done = client.post("/jobs/ab12/cleanup", headers=AUTH).json()
     assert done["cleaned"] and done["freed_bytes"] > 0
+    assert (tmp_path / "jobs" / "ab12.closed").exists()
     # Nothing there but a clone: it goes whole.
     assert not (tmp_path / "ab12").exists()
     assert client.post("/jobs/nope/cleanup", headers=AUTH).status_code == 404

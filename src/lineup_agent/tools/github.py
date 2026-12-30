@@ -3,22 +3,34 @@
 from __future__ import annotations
 
 import asyncio
+import re
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
 import httpx
 
-from lineup_agent.github_limits import SEARCH, GitHubLimits, reached
+from lineup_agent.github_limits import CORE, SEARCH, GitHubLimits, reached
 from lineup_agent.tools.base import Tool, ToolContext, ToolError
 
 API_URL = "https://api.github.com"
 MAX_PER_GROUP = 10
+_PULL = re.compile(r"https://github\.com/([\w.-]+)/([\w.-]+)/pull/(\d+)")
 
 QUERIES = {
     "review_requested": "is:pr is:open archived:false review-requested:@me",
     "changes_requested_on_mine": "is:pr is:open archived:false author:@me review:changes_requested",
     "approved_mine": "is:pr is:open archived:false author:@me review:approved",
 }
+
+
+@dataclass(frozen=True)
+class PullState:
+    # "open", "merged", or "closed" without a merge.
+    state: str
+    created_at: str
+    # When it was merged or closed, "" while it is open.
+    closed_at: str = ""
 
 
 class GitHub:
@@ -67,6 +79,37 @@ class GitHub:
         except httpx.HTTPError as exc:
             raise ToolError(f"GitHub unavailable: {exc}") from exc
         return resp.json()
+
+    async def pull_state(self, url: str) -> PullState | None:
+        """Where the pull request at ``url`` stands; None when the token sees none there
+        or may not read it."""
+        match = _PULL.fullmatch(url)
+        # No "." or ".." segment: the API's address stays the repository's.
+        if match is None or not all(part.strip(".") for part in match.groups()):
+            return None
+        if (until := self.limits.blocked(CORE)) is not None:
+            raise ToolError(reached(CORE, until))
+        owner, repo, number = match.groups()
+        path = f"repos/{owner}/{repo}/pulls/{number}"
+        try:
+            resp = await self._http.get(
+                f"{self._api_url}/{path}",
+                headers={
+                    "Authorization": f"Bearer {self._token}",
+                    "Accept": "application/vnd.github+json",
+                    "X-GitHub-Api-Version": "2022-11-28",
+                },
+                follow_redirects=True,  # a renamed repository
+            )
+            limited = self.limits.note(resp, path).refused
+            if resp.status_code in (403, 404, 410, 451) and not limited:
+                return None
+            resp.raise_for_status()
+            pull = resp.json()
+        except (httpx.HTTPError, ValueError) as exc:
+            raise ToolError(f"GitHub unavailable: {exc}") from exc
+        state = "merged" if pull.get("merged_at") else str(pull.get("state") or "open")
+        return PullState(state, str(pull.get("created_at") or ""), str(pull.get("closed_at") or ""))
 
 
 def _summary(item: dict[str, Any], now: datetime) -> dict[str, Any]:
