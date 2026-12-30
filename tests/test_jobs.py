@@ -1067,6 +1067,72 @@ async def test_jobs_start_only_on_the_users_own_clean_message(tmp_path, ctx):
     assert listed["jobs"][0]["status"] == RUNNING and tools.taints("list_jobs")
 
 
+def stored(jobs: JobRunner, job_id: str, repo: str, number: int, status: str = IDLE) -> None:
+    url = f"https://github.com/{repo}/pull/{number}"
+    jobs._store.put(Job(job_id, "Shelf", "", f"s-{job_id}", repo, status=status, pr_url=url))
+
+
+async def test_a_message_goes_to_the_job_of_the_pull_request_named(tmp_path, ctx):
+    backend = FakeBackend()
+    jobs = runner(tmp_path, backend, Reports())
+    tools = tool_set(jobs)
+    stored(jobs, "aa11", "sam/shelf", 12)
+    stored(jobs, "bb22", "sam/shelf", 112)
+    stored(jobs, "cc33", "sam/shelf", 13)
+    message = "There is a conflict."
+
+    by_number = await tools.run("ask_job", {"pull_request": "#12", "message": message}, ctx)
+    address = "https://github.com/sam/shelf/pull/13"
+    by_address = await tools.run("ask_job", {"pull_request": address, "message": message}, ctx)
+    by_job = await tools.run("ask_job", {"job": "bb22", "message": message}, ctx)
+    await jobs.aclose()
+
+    assert [r["job"] for r in (by_number, by_address, by_job)] == ["aa11", "cc33", "bb22"]
+    assert by_job["pull_request"] == "https://github.com/sam/shelf/pull/112"
+    assert [session for session, _ in backend.sent] == ["s-aa11", "s-cc33", "s-bb22"]
+
+
+async def test_the_job_of_a_pull_request_is_never_guessed(tmp_path, ctx):
+    backend = FakeBackend()
+    jobs = runner(tmp_path, backend, Reports())
+    tools = tool_set(jobs)
+    stored(jobs, "aa11", "sam/shelf", 12)
+    stored(jobs, "bb22", "sam/desk", 12)
+    stored(jobs, "cc33", "sam/shelf", 9, STOPPED)
+    # A closed job that had the same one does not count.
+    stored(jobs, "dd44", "sam/desk", 12, DONE)
+
+    # The same refusals once others' content was read: no card for what could never run.
+    tainted = ToolContext(conversation=ctx.conversation, tainted=True)
+    for asked, refusal in (
+        ({"pull_request": "12"}, "Several open jobs"),
+        ({"pull_request": "#9"}, "cc33.* is stopped"),
+        ({"pull_request": "#2"}, "No job has pull request #2"),
+        ({"pull_request": "the last one"}, "number or its GitHub address"),
+        (
+            {"pull_request": "https://github.com/sam/desk/pull/12", "job": "aa11"},
+            "is job bb22's, not job aa11's",
+        ),
+        ({}, "job is required"),
+    ):
+        for request in (ctx, tainted):
+            with pytest.raises(ToolError, match=refusal):
+                await tools.run("ask_job", {**asked, "message": "Go on."}, request)
+    assert backend.sent == [] and not ctx.conversation.proposals
+
+
+async def test_a_waiting_message_names_the_pull_request_it_goes_to(tmp_path, ctx):
+    jobs = runner(tmp_path, FakeBackend(), Reports())
+    stored(jobs, "aa11", "sam/shelf", 12)
+    tainted = ToolContext(conversation=ctx.conversation, tainted=True)
+    args = {"pull_request": "#12", "message": "There is a conflict."}
+    parked = await tool_set(jobs).run("ask_job", args, tainted)
+    assert parked["status"] == "waiting_for_the_user"
+    assert ctx.conversation.proposals[0].summary == (
+        "Tell the job of pull request #12: There is a conflict."
+    )
+
+
 async def test_job_arguments_are_checked(tmp_path, ctx):
     tools = tool_set(runner(tmp_path, FakeBackend(), Reports()))
     with pytest.raises(ToolError, match="owner/name"):

@@ -350,3 +350,31 @@ async def test_alerts_read_the_same_source_as_the_tools(clients):
     windows = await conditions.windows(ActivityAlert(id=1, activity="wingfoil"))
 
     assert windows and windows[0].values["knots"] == 20
+
+
+@respx.mock
+async def test_open_meteo_carries_on_a_ridexp_forecast_that_stops(clients, ctx):
+    meteo, ridexp = clients
+    respx.get(f"{API_URL}/spot/{SPOT_ID}").respond(json=ridexp_spot([16] * 24))
+    days = [DAY, "2026-10-15"]
+    longer = {
+        "hourly": {
+            "time": [f"{day}T{h:02d}:00" for day in days for h in range(24)],
+            "wind_speed_10m": [20] * 48,
+            "wind_gusts_10m": [25] * 48,
+            "wind_direction_10m": [225] * 48,
+        },
+        "daily": {
+            "sunrise": [f"{day}T08:10" for day in days],
+            "sunset": [f"{day}T19:05" for day in days],
+        },
+    }
+    respx.get(FORECAST_URL).respond(json=longer)
+    spot = wind_spot(ridexp_id=SPOT_ID)
+    (tool,) = build_wind_tools(meteo, [spot], model="best_match", ridexp=ridexp)
+
+    (found,) = (await tool.handler({"days": 7}, ctx))["spots"]
+
+    assert found["source"]["name"] == "RideXP"
+    assert [d["max_knots"] for d in found["days"]] == [16, 20]
+    assert found["later_hours"]["from"] == "2026-10-15T00:00"

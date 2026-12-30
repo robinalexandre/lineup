@@ -92,6 +92,7 @@ READ_ONLY = {
     "list_repositories",
     "browse_repository",
     "search_repository",
+    "list_repository_pull_requests",
     "list_home_network_devices",
     "who_is_home",
     "list_scheduled_tasks",

@@ -83,6 +83,7 @@ ALL_TOOLS = {
     "list_repositories",
     "browse_repository",
     "search_repository",
+    "list_repository_pull_requests",
     "check_dependencies",
     "start_security_bump",
     "list_servers",
@@ -636,6 +637,16 @@ def test_servers_are_explained_with_what_the_provider_can_do():
     )
     assert "Docker" not in plain.split("hosting provider")[1].split("\n- ")[0]
     assert "Actions (restart, snapshot) only" in plain
+
+
+def test_where_pull_requests_stand_is_read_from_the_tool_not_the_web_page():
+    rule = "list_repository_pull_requests, never the repository's web page"
+    assert rule in prompt(tools=set(ALL_TOOLS))
+    assert rule not in prompt(tools=ALL_TOOLS - {"list_repository_pull_requests"})
+
+
+def test_a_pull_request_the_user_names_goes_to_its_own_job():
+    assert "give it as pull_request, never a job from memory" in prompt(tools=set(ALL_TOOLS))
 
 
 def test_tasks_and_notes_are_only_explained_when_their_tools_are_there():

@@ -26,6 +26,9 @@ NEXT_HOURS = 12
 AWAY_KM = 30
 # A saved spot this close to the user stands for the place they are in.
 NEAR_SPOT_KM = 15
+MAX_WIND_DAYS = 7
+# Regional models, and RideXP's series, may stop any time after these days.
+REGIONAL_DAYS = 3
 
 
 @dataclass(frozen=True)
@@ -347,6 +350,26 @@ def spots_now(spots: list[Any], today: date, name: str | None = None) -> list[An
     return [s for s in spots if in_season(s, today)] or spots
 
 
+def with_later_hours(
+    hourly: dict[str, list[Any]], other: dict[str, list[Any]]
+) -> tuple[dict[str, list[Any]], str | None]:
+    """The forecast carried on, past its last hour, by another one; and the first hour taken
+    from it, None when it adds nothing."""
+
+    def known(series: dict[str, list[Any]]) -> list[int]:
+        rows = zip(series["wind_speed_10m"], series["wind_direction_10m"], strict=True)
+        return [i for i, row in enumerate(rows) if None not in row]
+
+    end = max((hourly["time"][i] for i in known(hourly)), default="")
+    later = [i for i in known(other) if other["time"][i] > end]
+    if not later:
+        return hourly, None
+    kept = [i for i, hour in enumerate(hourly["time"]) if hour <= end]
+    keys = ("time", "wind_speed_10m", "wind_gusts_10m", "wind_direction_10m")
+    joined = {k: [hourly[k][i] for i in kept] + [other[k][i] for i in later] for k in keys}
+    return joined, other["time"][later[0]]
+
+
 async def wind_report(
     meteo: OpenMeteo,
     spots: list[WindSpot],
@@ -357,31 +380,46 @@ async def wind_report(
 ) -> list[dict[str, Any]]:
     """Each spot's daylight wind and rideable windows, for get_wind_forecast and the
     activity alerts (activity_alerts.py). With RideXP, each spot says its source: RideXP
-    where it serves the spot, Open-Meteo where it doesn't."""
-    # Open-Meteo always answers too: sunrise and sunset, and the wind where RideXP can't.
-    data, rides = await asyncio.gather(
-        meteo.forecast(
+    where it serves the spot, Open-Meteo where it doesn't. Past REGIONAL_DAYS, best_match
+    carries on a forecast that stops before the last day asked."""
+
+    async def forecast(by: str) -> list[dict[str, Any]]:
+        data = await meteo.forecast(
             latitude=",".join(str(s.latitude) for s in spots),
             longitude=",".join(str(s.longitude) for s in spots),
             forecast_days=days,
             hourly="wind_speed_10m,wind_gusts_10m,wind_direction_10m",
             daily="sunrise,sunset",
             wind_speed_unit="kn",
-            models=model,
-        ),
-        gather_spots(ridexp, spots),
-    )
-    # Open-Meteo returns a list for several coordinates, a single object for one.
-    locations = data if isinstance(data, list) else [data]
+            models=by,
+        )
+        # Open-Meteo returns a list for several coordinates, a single object for one.
+        return data if isinstance(data, list) else [data]
+
+    far = days > REGIONAL_DAYS
+    # Open-Meteo always answers too: sunrise and sunset, and the wind where RideXP can't.
+    asked = [forecast(model)]
+    if far and model != "best_match":
+        asked.append(forecast("best_match"))
+    forecasts, rides = await asyncio.gather(asyncio.gather(*asked), gather_spots(ridexp, spots))
+    locations, everywhere = forecasts[0], forecasts[-1]
     now = meteo.now_hour()
 
-    def report(spot: WindSpot, location: dict[str, Any], ride: dict[str, Any] | None) -> dict:
+    def report(
+        spot: WindSpot,
+        location: dict[str, Any],
+        world: dict[str, Any],
+        ride: dict[str, Any] | None,
+    ) -> dict[str, Any]:
         hourly = location["hourly"]
         source: dict[str, Any] = {"name": "Open-Meteo", "models": [model]}
         if ride is not None and ridexp is not None:
             ride_hourly = ridexp.hourly(ride)
             if covers(ride_hourly, now, "wind_speed_10m", "wind_direction_10m"):
                 hourly, source = ride_hourly, ridexp.source(ride, "MODEL")
+        later = None
+        if far:
+            hourly, later = with_later_hours(hourly, world["hourly"])
         found: dict[str, Any] = {
             "name": spot.name,
             "min_knots": spot.min_knots,
@@ -393,12 +431,11 @@ async def wind_report(
         }
         if ridexp is not None:
             found["source"] = source
+        if later is not None:
+            found["later_hours"] = {"from": later, "source": "Open-Meteo, best_match"}
         return found
 
-    return [
-        report(spot, location, ride)
-        for spot, location, ride in zip(spots, locations, rides, strict=True)
-    ]
+    return [report(*row) for row in zip(spots, locations, everywhere, rides, strict=True)]
 
 
 async def away_wind(
@@ -445,7 +482,7 @@ def build_wind_tools(
         return []
 
     async def get_wind_forecast(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
-        days = min(max(int(args.get("days", 2)), 1), 3)
+        days = min(max(int(args.get("days", 2)), 1), MAX_WIND_DAYS)
         today = date.fromisoformat(meteo.now_hour()[:10])
         # The spots in season (near where the user is now), unless they name another one.
         selected = spots_now(spots, today, args.get("spot"))
@@ -495,7 +532,15 @@ def build_wind_tools(
                 "type": "object",
                 "properties": {
                     "spot": {"type": "string", "description": "One spot name; omit for all."},
-                    "days": {"type": "integer", "minimum": 1, "maximum": 3},
+                    "days": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": MAX_WIND_DAYS,
+                        "description": (
+                            'From today on; 2 by default, 7 for "the coming days" or "this '
+                            'week". Past the third day it is a trend: say so.'
+                        ),
+                    },
                 },
             },
             handler=get_wind_forecast,
