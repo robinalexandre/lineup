@@ -189,8 +189,9 @@ GITHUB_REPOSITORIES=true
 ```
 
 Read-only tools over what the token can see: `list_repositories`, `browse_repository`
-(a folder or a text file), `search_repository`, and `check_dependencies`, which reads a
-repository's lockfiles (npm, pnpm, Composer, Poetry, uv, Pipfile, pinned requirements)
+(a folder or a text file), `search_repository`, `list_repository_pull_requests` (the open
+ones, with whether each can be merged or has conflicts, and the last ones merged or closed),
+and `check_dependencies`, which reads a repository's lockfiles (npm, pnpm, Composer, Poetry, uv, Pipfile, pinned requirements)
 and asks [OSV.dev](https://osv.dev) which exact versions have a known flaw or are
 malicious. Only your own repositories are checked. The names and versions of the packages
 are sent to OSV.dev; nothing else leaves. With a notes repository, it is where the

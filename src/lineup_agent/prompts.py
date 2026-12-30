@@ -216,6 +216,7 @@ _PRIVATE_SOURCES = {
     "list_repositories": "your repositories",
     "browse_repository": "your repositories",
     "search_repository": "your repositories",
+    "list_repository_pull_requests": "your repositories",
     "check_dependencies": "your repositories",
     "start_security_bump": "your repositories",
     "list_servers": "your servers",
@@ -1380,6 +1381,12 @@ def _notes_and_tasks(t: set[str] | frozenset[str]) -> list[str]:
             "one, is the default: look there first for anything about their work, projects, "
             "servers, tools or plans before saying you don't know. Start from a folder "
             "listing and open only the files you need."
+        )
+    if "list_repository_pull_requests" in t:
+        lines.append(
+            "- Where a repository's pull requests stand (one to review or merge, a conflict, "
+            '"is everything merged?"): list_repository_pull_requests, never the repository\'s '
+            "web page. Name each by its number and title."
         )
     if "list_servers" in t:
         projects = (

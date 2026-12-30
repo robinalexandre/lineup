@@ -173,3 +173,19 @@ async def test_the_pull_requests_tool_lists_only_followed_ones(tmp_path):
     for group in found.values():
         assert group["count"] == 1
         assert [pr["repo"] for pr in group["pull_requests"]] == ["acme/widgets"]
+
+
+async def test_a_repositorys_pull_requests_are_read_only_when_it_is_followed_for_them(tmp_path):
+    class Repos:
+        default_repo = None
+
+        async def pulls(self, repo):
+            return {"repo": repo}
+
+    repos = Repos()
+    repos.followed = followed(tmp_path, "acme/widgets", follow=["prs"])
+    repos.followed.follow("github-github.com", "acme/gears", "", follow=["security"])
+    tool = {t.name: t for t in build_repository_tools(repos)}["list_repository_pull_requests"]
+    assert await tool.handler({"repo": "acme/widgets"}, None) == {"repo": "acme/widgets"}
+    with pytest.raises(ToolError, match="not followed for its pull requests"):
+        await tool.handler({"repo": "acme/gears"}, None)

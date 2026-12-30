@@ -5,6 +5,7 @@ few repositories limits it to those. Nothing is ever written here."""
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import re
 from typing import Any
@@ -22,6 +23,20 @@ MAX_ENTRIES = 200
 MAX_REPOS = 50
 MAX_REACHABLE = 100
 MAX_SEARCH_RESULTS = 10
+# Pull requests listed for one repository. Each open one costs a request of its own.
+MAX_OPEN_PULLS = 10
+MAX_ENDED_PULLS = 20
+# GitHub's mergeable_state in words; one it adds later is given as it is.
+MERGE_STATES = {
+    "clean": "ready to merge",
+    "has_hooks": "ready to merge",
+    "unstable": "can be merged, but a check failed or is still running",
+    "blocked": "blocked: a required review or check is missing",
+    "behind": "must be brought up to date with its base branch first",
+    "dirty": "has conflicts",
+    "draft": "a draft",
+    "unknown": "not known yet: GitHub is working it out, ask again in a moment",
+}
 _REPO = re.compile(r"[\w.-]+/[\w.-]+")
 
 
@@ -138,6 +153,40 @@ class Repositories:
             for p in pulls
         ]
 
+    async def pulls(self, repo: str) -> dict[str, Any]:
+        """The repository's open pull requests, with whether each can be merged, and the last
+        ones merged or closed."""
+        path = f"/repos/{repo}/pulls"
+        latest = {"sort": "updated", "direction": "desc"}
+        opened, ended = await asyncio.gather(
+            self._get(path, {"state": "open", "per_page": MAX_OPEN_PULLS + 1, **latest}),
+            self._get(path, {"state": "closed", "per_page": MAX_ENDED_PULLS, **latest}),
+        )
+        # Only a pull request read by itself says whether it can be merged.
+        whole = await asyncio.gather(
+            *(self._get(f"{path}/{p['number']}") for p in opened[:MAX_OPEN_PULLS])
+        )
+        return {
+            "repo": repo,
+            "open": [
+                {
+                    **_pull(p),
+                    "draft": bool(p.get("draft")),
+                    "merge": _merge_state(p),
+                }
+                for p in whole
+            ],
+            "more_open": len(opened) > MAX_OPEN_PULLS,
+            "last_ended": [
+                {
+                    **_pull(p),
+                    "state": "merged" if p.get("merged_at") else "closed without a merge",
+                    "ended_at": p.get("merged_at") or p.get("closed_at"),
+                }
+                for p in ended
+            ],
+        }
+
     async def tree(self, repo: str) -> list[str]:
         """Every file path of the default branch."""
         data = await self._get(f"/repos/{repo}/git/trees/HEAD", {"recursive": "1"})
@@ -184,6 +233,22 @@ class Repositories:
         ]
 
 
+def _pull(pull: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "number": pull["number"],
+        "title": pull.get("title") or "",
+        "author": (pull.get("user") or {}).get("login"),
+        "url": pull.get("html_url"),
+    }
+
+
+def _merge_state(pull: dict[str, Any]) -> str:
+    if pull.get("mergeable") is False:
+        return MERGE_STATES["dirty"]
+    state = str(pull.get("mergeable_state") or "unknown")
+    return MERGE_STATES.get(state, state)
+
+
 def build_repository_tools(repos: Repositories | None) -> list[Tool]:
     if repos is None:
         return []
@@ -210,6 +275,15 @@ def build_repository_tools(repos: Repositories | None) -> list[Tool]:
             raise ToolError("query is required.")
         repo = repo_of(args)
         return {"repo": repo, "results": await repos.search(query, repo)}
+
+    async def list_repository_pull_requests(args: dict[str, Any], _: ToolContext) -> dict[str, Any]:
+        repo = repo_of(args)
+        if repos.followed is not None and not repos.followed.allows_github(repo, "prs"):
+            raise ToolError(
+                f"{repo} is not followed for its pull requests: the user chooses it in "
+                "Lineup, Settings > Followed repositories."
+            )
+        return await repos.pulls(repo)
 
     default = (
         f"defaults to the user's notes repository {repos.default_repo}"
@@ -266,6 +340,20 @@ def build_repository_tools(repos: Repositories | None) -> list[Tool]:
                 "required": ["query"] if repos.default_repo else ["query", "repo"],
             },
             handler=search_repository,
+            taints=True,
+        ),
+        Tool(
+            name="list_repository_pull_requests",
+            description=(
+                "One repository's pull requests as they are now: the open ones, with whether "
+                "each can be merged or has conflicts, and the last ones merged or closed."
+            ),
+            input_schema={
+                "type": "object",
+                "properties": {"repo": repo_property},
+                "required": [] if repos.default_repo else ["repo"],
+            },
+            handler=list_repository_pull_requests,
             taints=True,
         ),
     ]

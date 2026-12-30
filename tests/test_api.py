@@ -364,6 +364,7 @@ def test_registry_only_has_configured_tools(monkeypatch, tmp_path):
         "close_assistant_reminder",
         "list_repositories",
         "browse_repository",
+        "list_repository_pull_requests",
         "check_dependencies",
         "start_security_bump",
         "list_servers",

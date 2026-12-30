@@ -1,6 +1,6 @@
 ---
 source: docs/tasks.md
-source-sha256: 7d33df93e3631eda3591089adc7f0b3d61c8dd4e53fb2033bd243c831a2f5558
+source-sha256: 87cad61b975733a9362368df0f54d541ebdeccd1e7b7c404b7e11ff81cc5b6d9
 ---
 
 # Les tâches programmées et le dépôt de notes
@@ -210,7 +210,9 @@ GITHUB_REPOSITORIES=true
 ```
 
 Des outils en lecture seule sur ce que le jeton peut voir : `list_repositories`,
-`browse_repository` (un dossier ou un fichier texte), `search_repository`, et
+`browse_repository` (un dossier ou un fichier texte), `search_repository`,
+`list_repository_pull_requests` (celles qui sont ouvertes, avec pour chacune si elle peut
+être fusionnée ou si elle a des conflits, et les dernières fusionnées ou fermées), et
 `check_dependencies`, qui lit les fichiers de verrouillage d'un dépôt (npm, pnpm,
 Composer, Poetry, uv, Pipfile, requirements épinglés) et demande à
 [OSV.dev](https://osv.dev) quelles versions exactes ont une faille connue ou sont

@@ -94,7 +94,7 @@ Without them the app asks for a token, which works everywhere.
   is pushed ([hub-api.md](hub-api.md#113-what-triggers-a-push)). An acknowledgement that
   ends with its day brings the PR back at midnight.
 - **The rest of the assistant** reads the same list: the pull requests the briefing and
-  the chat list, the security watch, and the repositories a coding job may run on.
+  the chat list (all of them, or one repository's), the security watch, and the repositories a coding job may run on.
 
 ## Webhooks
 

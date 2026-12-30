@@ -7,6 +7,7 @@ import respx
 from lineup_agent.config_crypt import ConfigCrypt
 from lineup_agent.tools import Repositories, ToolError, build_repository_tools
 from lineup_agent.tools.github import API_URL
+from lineup_agent.tools.repos import MAX_OPEN_PULLS
 
 CONFIG = f"{API_URL}/repos/me/config/contents"
 
@@ -160,3 +161,104 @@ async def test_an_encrypted_file_is_read_with_the_key_and_refused_without(ctx):
             await tools(http)["browse_repository"].handler({"path": "notes/note.md"}, ctx)
 
     assert file["content"] == PLAIN.decode()
+
+
+PULLS = f"{API_URL}/repos/sam/shelf/pulls"
+
+
+def pull(number, **extra):
+    return {
+        "number": number,
+        "title": f"Change {number}",
+        "user": {"login": "sam"},
+        "html_url": f"https://github.com/sam/shelf/pull/{number}",
+        **extra,
+    }
+
+
+def row(number, **extra):
+    return {
+        "number": number,
+        "title": f"Change {number}",
+        "author": "sam",
+        "url": f"https://github.com/sam/shelf/pull/{number}",
+        **extra,
+    }
+
+
+def mock_pulls(opened, ended=()):
+    """The two lists, and each open pull request read by itself."""
+
+    def listed(request):
+        params = request.url.params
+        kept = opened if params["state"] == "open" else list(ended)
+        return httpx.Response(200, json=kept[: int(params["per_page"])])
+
+    respx.get(PULLS).mock(side_effect=listed)
+    return [respx.get(f"{PULLS}/{p['number']}").respond(json=p) for p in opened]
+
+
+@respx.mock
+async def test_a_repositorys_pull_requests_say_what_can_be_merged(ctx):
+    mock_pulls(
+        [
+            pull(7, mergeable=True, mergeable_state="clean"),
+            pull(6, mergeable=False, mergeable_state="dirty", draft=True),
+        ],
+        [
+            pull(5, merged_at="2026-10-02T09:00:00Z", closed_at="2026-10-02T09:00:00Z"),
+            pull(4, merged_at=None, closed_at="2026-10-01T09:00:00Z"),
+        ],
+    )
+    async with httpx.AsyncClient() as http:
+        tool = tools(http)["list_repository_pull_requests"]
+        result = await tool.handler({"repo": "sam/shelf"}, ctx)
+
+    assert result == {
+        "repo": "sam/shelf",
+        "open": [
+            row(7, draft=False, merge="ready to merge"),
+            row(6, draft=True, merge="has conflicts"),
+        ],
+        "more_open": False,
+        "last_ended": [
+            row(5, state="merged", ended_at="2026-10-02T09:00:00Z"),
+            row(4, state="closed without a merge", ended_at="2026-10-01T09:00:00Z"),
+        ],
+    }
+    assert tool.taints
+
+
+@pytest.mark.parametrize(
+    ("answer", "said"),
+    [
+        ({"mergeable": None, "mergeable_state": "unknown"}, "not known yet"),
+        ({}, "not known yet"),
+        ({"mergeable": True, "mergeable_state": "blocked"}, "blocked"),
+        ({"mergeable": True, "mergeable_state": "unstable"}, "a check failed"),
+        # Conflicts are said even when the state names something else.
+        ({"mergeable": False, "mergeable_state": "draft"}, "has conflicts"),
+        ({"mergeable": True, "mergeable_state": "queued"}, "queued"),
+    ],
+)
+@respx.mock
+async def test_what_keeps_a_pull_request_from_merging(ctx, answer, said):
+    mock_pulls([pull(7, **answer)])
+    async with httpx.AsyncClient() as http:
+        result = await tools(http)["list_repository_pull_requests"].handler(
+            {"repo": "sam/shelf"}, ctx
+        )
+    assert said in result["open"][0]["merge"]
+
+
+@respx.mock
+async def test_only_the_latest_open_pull_requests_are_read_one_by_one(ctx):
+    numbers = range(50, 50 - MAX_OPEN_PULLS - 3, -1)
+    routes = mock_pulls([pull(n, mergeable_state="clean") for n in numbers])
+    async with httpx.AsyncClient() as http:
+        result = await tools(http)["list_repository_pull_requests"].handler(
+            {"repo": "sam/shelf"}, ctx
+        )
+    assert [p["number"] for p in result["open"]] == list(numbers)[:MAX_OPEN_PULLS]
+    assert result["more_open"] is True
+    assert [r.called for r in routes] == [True] * MAX_OPEN_PULLS + [False] * 3
