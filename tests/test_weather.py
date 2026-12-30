@@ -110,6 +110,67 @@ async def test_wind_tool_queries_all_spots_at_once(meteo, ctx):
     }
 
 
+def week(knots, known_hours=24 * 7):
+    """Seven days of steady wind, unknown (null) after the first hours."""
+    days = [f"2026-10-{d}" for d in range(14, 21)]
+    hours = [f"{day}T{h:02d}:00" for day in days for h in range(24)]
+
+    def series(value):
+        return [value if i < known_hours else None for i in range(len(hours))]
+
+    return {
+        "hourly": {
+            "time": hours,
+            "wind_speed_10m": series(knots),
+            "wind_gusts_10m": series(knots + 5),
+            "wind_direction_10m": series(225),
+        },
+        "daily": {
+            "sunrise": [f"{day}T08:10" for day in days],
+            "sunset": [f"{day}T19:05" for day in days],
+        },
+    }
+
+
+@respx.mock
+async def test_the_wind_of_the_week_goes_on_past_a_regional_model(meteo, ctx):
+    regional, world = week(15, known_hours=24 * 3 + 12), week(20)
+    respx.get(FORECAST_URL, params={"models": "meteofrance_seamless"}).respond(json=regional)
+    respx.get(FORECAST_URL, params={"models": "best_match"}).respond(json=world)
+    (tool,) = build_wind_tools(meteo, [SPOT], model="meteofrance_seamless")
+
+    (spot,) = (await tool.handler({"days": 7}, ctx))["spots"]
+
+    # The regional model as long as it knows, the other one from the next hour on.
+    assert [d["max_knots"] for d in spot["days"]] == [15, 15, 15, 20, 20, 20, 20]
+    assert spot["days"][3]["rideable_windows"][0]["avg_knots"] == 18
+    assert spot["later_hours"] == {
+        "from": "2026-10-17T12:00",
+        "source": "Open-Meteo, best_match",
+    }
+
+
+@respx.mock
+@pytest.mark.parametrize(("model", "days"), [("meteofrance_seamless", 3), ("best_match", 7)])
+async def test_one_forecast_is_asked_when_its_model_is_enough(meteo, ctx, model, days):
+    route = respx.get(FORECAST_URL).respond(json=week(15))
+    (tool,) = build_wind_tools(meteo, [SPOT], model=model)
+    (spot,) = (await tool.handler({"days": days}, ctx))["spots"]
+    assert route.call_count == 1
+    assert route.calls.last.request.url.params["forecast_days"] == str(days)
+    assert "later_hours" not in spot
+
+
+@respx.mock
+async def test_the_wind_is_asked_for_a_week_at_most(meteo, ctx):
+    route = respx.get(FORECAST_URL).respond(json=week(15))
+    (tool,) = build_wind_tools(meteo, [SPOT], model="best_match")
+    await tool.handler({"days": 12}, ctx)
+    assert route.calls.last.request.url.params["forecast_days"] == "7"
+    asked = tool.input_schema["properties"]["days"]
+    assert asked["maximum"] == 7 and "a trend" in asked["description"]
+
+
 @respx.mock
 async def test_weather_for_a_named_place(meteo, ctx):
     respx.get(GEOCODING_URL).respond(

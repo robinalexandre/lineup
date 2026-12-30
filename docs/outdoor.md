@@ -25,7 +25,8 @@ account or a key.
 | wingfoil, kitesurf, windsurf, sailing | per spot (a wind spot) | wind at least the spot's minimum, from one of its directions; gusts given | `get_wind_forecast` |
 | cycling, running, hiking, skiing, climbing, golf, outdoors | at home or in a named place | the activity's own limits on rain, wind, temperature and visibility; UV and snowfall when they matter | `get_outdoor_forecast` |
 
-Only daylight hours count. A wind sport without a spot falls back to the general weather.
+`get_wind_forecast` goes up to 7 days ahead; past the third, the agent is told to give it as
+a trend. Only daylight hours count. A wind sport without a spot falls back to the general weather.
 The limits of each activity are in `activities.py`; adding one is a few lines there (see
 [AGENTS.md](../AGENTS.md)).
 
@@ -56,7 +57,8 @@ the only ones: they can no longer be changed.
 
 `WIND_MODEL` picks the Open-Meteo model for the wind: `best_match` works everywhere, a
 regional model can be sharper near a coast (`icon_seamless`, `gfs_seamless`,
-`meteofrance_seamless`...).
+`meteofrance_seamless`...). Such a model stops after a few days: asked for more than three,
+`best_match` carries the forecast on from there, and the answer says from which hour.
 
 **Tides** are an estimate from Open-Meteo's sea-level model, good to about half an hour:
 enough to know whether the tide is rising for a session, not a harbour's tide table. No
