@@ -131,7 +131,9 @@ src/lineup_agent/
   office.py         Word, Excel, PowerPoint, OpenDocument and iWork files as text or preview
   icloud_web.py     the iCloud session behind Reminders, Notes and Find My, and its
                     login by hand (python -m lineup_agent.icloud_web) or from
-                    the chat (ICloudLogin, icloud_login and the page main serves)
+                    the chat (ICloudLogin, icloud_login and the page main serves);
+                    drive_login.py redoes an iCloud Drive's on the same page, through rclone's
+                    API (DriveLogin, icloud_drive_login)
   notify.py         ntfy push
   shared_links.py   short-lived public links to a picture (reverse image search)
   home_devices.py   devices driven without Home Assistant (Hue, Devialet, Android TV,

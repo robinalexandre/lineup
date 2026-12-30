@@ -266,7 +266,7 @@ All *(Compose)*; [setup.md, step 4](setup.md#4-reaching-the-agent).
 | `WEB_TRUSTED_DOMAINS` | empty | Sites added to your country's public services, the only ones opened after private content. |
 | `DATA_GOUV_ENABLED` | `true` | France's public open data (data.gouv.fr), offered only with `HOME_COUNTRY=FR`. |
 | `INVESTIGATIONS_ENABLED` | `false` | The investigation tools. |
-| `PUBLIC_URL` | unset | The agent's own public address, for reverse image search, the Lineup app's pairing link and the iCloud login from the chat. |
+| `PUBLIC_URL` | unset | The agent's own public address, for reverse image search, the Lineup app's pairing link and the iCloud logins from the chat (Reminders, Notes and Find My; iCloud Drive). |
 | `SERVICE_SWITCHES_DIR` | unset | Set by `deploy/hostinger.yml`: the folder where the agent asks the warden to turn WhatsApp or the remote browser on or off, from the app's features; the agent starts again when the warden changes its settings ([install.md](install.md#in-one-click-at-hostinger)). |
 
 ### Updates of the server

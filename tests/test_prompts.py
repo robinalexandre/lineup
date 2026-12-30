@@ -108,6 +108,7 @@ ALL_TOOLS = {
     "search_apple_notes",
     "find_my_devices",
     "icloud_login",
+    "icloud_drive_login",
     "browser_open",
     "browser_upload",
     "browser_fetch",
@@ -590,6 +591,11 @@ def test_reminders_come_from_icloud_when_it_is_set_up_else_from_the_phone():
     assert "reminders from phone_context" in phone
     assert "get_reminders" not in phone and "Find My" not in phone
     assert "icloud_login" not in phone
+
+
+def test_the_icloud_drive_login_is_only_explained_when_it_is_there():
+    assert "icloud_drive_login gives a one-time link" in prompt()
+    assert "icloud_drive_login" not in prompt(tools=ALL_TOOLS - {"icloud_drive_login"})
 
 
 def test_the_tv_navigator_is_only_explained_when_it_is_there():

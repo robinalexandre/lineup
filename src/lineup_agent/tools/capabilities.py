@@ -51,7 +51,7 @@ DOMAINS: dict[str, tuple[str, ...]] = {
     # The iCloud login redone from the chat comes with Reminders, which iCloud always brings.
     "reminders": ("tools.reminders", "icloud_web"),
     "notes": ("tools.apple_notes",),
-    "drives": ("tools.drives", "drive_content"),
+    "drives": ("tools.drives", "drive_content", "drive_login"),
     "documents": ("tools.documents", "tools.pdf_forms", "tools.pdf_pages", "tools.archives"),
     "mail": ("tools.mail", "tools.mail_send"),
     "follow_ups": ("followups",),

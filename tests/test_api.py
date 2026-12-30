@@ -416,6 +416,7 @@ def test_registry_only_has_configured_tools(monkeypatch, tmp_path):
         "find_my_devices",
         "play_sound_on_device",
         "icloud_login",
+        "icloud_drive_login",
         "request_login",
         "browser_open",
         "browser_click",

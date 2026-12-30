@@ -422,8 +422,9 @@ class Drive(BaseModel):
     # "nas:Documents", or a view made with rclone's combine or alias.
     remote: str = Field(pattern=r"^[\w][\w .+@-]*:[^\x00-\x1f]*$")
     # rclone's type of the storage behind it (drive, iclouddrive, onedrive, dropbox,
-    # webdav, sftp, s3...): only used to say what to do when its login fails, and where
-    # the service keeps what is deleted. Empty: general advice.
+    # webdav, sftp, s3...): only used to say what to do when its login fails (iclouddrive:
+    # redone from the chat, with PUBLIC_URL), and where the service keeps what is deleted.
+    # Empty: general advice.
     backend: str = ""
     # The agent only lists, searches and reads there.
     read_only: bool = False

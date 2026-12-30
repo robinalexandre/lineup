@@ -148,7 +148,7 @@ Any IMAP mailbox read, searched, drafted and filed, a draft sent only on your ta
 Google Drive, iCloud Drive, OneDrive, Dropbox, your NAS, S3 and many more through rclone, searched by name and content; PDFs written, forms filled, drawings and generated pictures.
 
 - **Google Drive and Google Photos**: your Drive browsed, searched, read and filed; Google Photos for what you add. _Optional: a browser login once._ [More](drives.md#which-services) <!-- tools: drives; hub: drives -->
-- **iCloud Drive**: the same on Apple's drive, its login renewed in one command when Apple asks. _Optional: your Apple account's password and code once._ [More](drives.md#password-and-code-icloud-drive) <!-- tools: drives -->
+- **iCloud Drive**: the same on Apple's drive, its login renewed from the chat, or in one command, when Apple asks. _Optional: your Apple account's password and code once._ [More](drives.md#password-and-code-icloud-drive) <!-- tools: drives -->
 - **OneDrive and SharePoint**: personal, business and SharePoint libraries. _Optional: a browser login once._ [More](drives.md#which-services) <!-- tools: drives -->
 - **Dropbox, Box, MEGA, pCloud, Proton Drive and more**: Yandex Disk, Jottacloud, HiDrive, Koofr, Zoho WorkDrive, put.io and the other services rclone speaks. _Optional: a login to the service._ [More](drives.md#which-services) <!-- tools: drives -->
 - **Your NAS or your own server**: the shared folders of a NAS at home, Nextcloud, ownCloud, Seafile. _Optional: its address and a password or key (WebDAV, SMB, SFTP or FTP)._ [More](drives.md#password-or-key) <!-- tools: drives -->

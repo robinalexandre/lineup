@@ -67,6 +67,8 @@ INDEX_START_DELAY_SECONDS = 60
 INDEX_RETRY_SECONDS = 600
 # A whole drive in one answer: generous, as it replaces thousands of calls.
 RECURSIVE_LIST_SECONDS = 1800
+# A login step: rclone answers once Apple did, after a few requests of its own.
+CONFIG_SECONDS = 120
 # A folder with one of these in it is a code project.
 CODE_MARKERS = frozenset(
     {
@@ -201,6 +203,14 @@ _LOGIN_HINTS = {
         "says what to do for each kind of login."
     ),
 }
+# The same for iCloud Drive once its login can be redone from the chat (drive_login.py).
+_CHAT_LOGIN_HINT = (
+    "Its login lasts 30 days: if it expired, offer to renew it from the chat, with no "
+    "computer. icloud_drive_login gives a one-time link where the user types the Apple ID "
+    "password themselves (never in the chat), then the 6-digit code shown on their devices "
+    "goes back to icloud_drive_login. Or by hand on the server: see docs/drives.md, "
+    "password and code."
+)
 # What a refused or expired login looks like in rclone's errors, whatever the service
 # (421 is what iCloud answers once its session is over).
 _LOGIN_FAILED = re.compile(
@@ -310,6 +320,10 @@ class NotFound(ToolError):
     pass
 
 
+class RcloneRefused(Exception):
+    """rclone's own error to a call about its config: for the code to read, never logged."""
+
+
 class RcloneDrive:
     """One remote of the rclone sidecar."""
 
@@ -346,6 +360,8 @@ class RcloneDrive:
         self._index_max_age = index_max_age
         self._clock = clock
         self.trash = trash
+        # Set once the chat can redo the login (drive_login.DriveLogin): the errors say so.
+        self.chat_login = False
         self._index: list[dict[str, Any]] | None = None
         self._indexed_at = 0.0
         # How the last index was made: "recursive" (one listing) or "folders" (the walk).
@@ -365,6 +381,8 @@ class RcloneDrive:
 
     @property
     def login_hint(self) -> str:
+        if self.chat_login:
+            return _CHAT_LOGIN_HINT
         return _LOGIN_HINTS[self.backend.login if self.backend else ""]
 
     def _fs(self, path: str) -> str:
@@ -414,15 +432,8 @@ class RcloneDrive:
                     f"{self._url}/{command}", json=params, auth=self._auth, timeout=timeout
                 )
         except httpx.HTTPError as exc:
-            raise ToolError(
-                f"{self.label}: the rclone sidecar can't be reached ({type(exc).__name__}). "
-                "Is it running (docs/drives.md)?"
-            ) from exc
-        if resp.status_code in (401, 403):
-            raise ToolError(
-                "The rclone sidecar refused the agent: DRIVE_PASSWORD must be the same for "
-                "both (docs/drives.md)."
-            )
+            raise self._unreachable(exc) from exc
+        self._check_sidecar_login(resp)
         if resp.is_error and _NO_REMOTE.search(resp.text):
             raise self._failure(resp.status_code, resp.text)
         if resp.is_error and (resp.status_code == 404 or "not found" in resp.text.lower()):
@@ -430,6 +441,43 @@ class RcloneDrive:
         if resp.is_error:
             raise self._failure(resp.status_code, resp.text)
         return resp.json()
+
+    def _unreachable(self, exc: httpx.HTTPError) -> ToolError:
+        return ToolError(
+            f"{self.label}: the rclone sidecar can't be reached ({type(exc).__name__}). "
+            "Is it running (docs/drives.md)?"
+        )
+
+    @staticmethod
+    def _check_sidecar_login(resp: httpx.Response) -> None:
+        if resp.status_code in (401, 403):
+            raise ToolError(
+                "The rclone sidecar refused the agent: DRIVE_PASSWORD must be the same for "
+                "both (docs/drives.md)."
+            )
+
+    async def configure(self, command: str, params: dict[str, Any]) -> dict[str, Any]:
+        """A call about rclone's config, which holds the logins. rclone sends a refused
+        request back whole, its password included, so nothing of the answer is logged here
+        and only its ``error`` goes up, in RcloneRefused."""
+        try:
+            resp = await self._http.post(
+                f"{self._url}/{command}",
+                json=params,
+                auth=self._auth,
+                timeout=CONFIG_SECONDS,
+            )
+        except httpx.HTTPError as exc:
+            raise self._unreachable(exc) from None
+        self._check_sidecar_login(resp)
+        try:
+            data = resp.json()
+        except ValueError:
+            data = None
+        data = data if isinstance(data, dict) else {}
+        if resp.is_error:
+            raise RcloneRefused(str(data.get("error") or f"HTTP {resp.status_code}"))
+        return data
 
     async def folder(self, path: str) -> list[dict[str, Any]]:
         path = _clean_path(path)
