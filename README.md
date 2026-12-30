@@ -607,7 +607,8 @@ was **not run against the real service** yet, collected from the feature pages:
   SDK; never against real Chrome, a Bitwarden or Vaultwarden server or a 1Password account.
 - **Hetzner Cloud**: written from its documentation. Hostinger was used for real.
 - **File drives**: only iCloud Drive was run for real; every other service, several
-  drives at once and copies between drives ran against a simulated rclone.
+  drives at once and copies between drives ran against a simulated rclone. iCloud Drive's
+  login renewed from the chat ran with the real rclone against a simulated Apple.
 - **Mail and calendar**: written against iCloud and Gmail; Fastmail, Nextcloud and other
   servers were not tried live. New mail as it arrives (IMAP IDLE) ran against a fake
   IMAP server only.

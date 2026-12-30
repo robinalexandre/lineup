@@ -1,6 +1,6 @@
 ---
 source: docs/drives.md
-source-sha256: 207a2bec82e1b2edbe1b0ff66220f49ae7ce2054fd2f6042a676e7c90e3d95c4
+source-sha256: 42c78a913e65d75caf75afcad472123ef12862fe2ce3d83e34de371032326679
 ---
 
 # Espaces de stockage
@@ -11,7 +11,7 @@ source-sha256: 207a2bec82e1b2edbe1b0ff66220f49ae7ce2054fd2f6042a676e7c90e3d95c4
 | **Ce qu'il vous faut** | Docker, le conteneur annexe rclone (`compose/drive.yml`), et une connexion par espace : Google Drive, iCloud Drive, OneDrive, Dropbox, un NAS, S3 et tout ce que rclone sait joindre. |
 | **Réglages** | `DRIVES`, `DRIVE_PASSWORD` (`DRIVE_URL` est fixé par le fichier Compose) ; la rubrique `drives` de l'assistant d'installation. Tous les réglages : [plus bas](#réglages). |
 | **Vérifier que ça marche** | `scripts/dc ps` montre `drive` en marche et le journal de démarrage liste les outils de stockage ; demandez « qu'y a-t-il dans mon dossier Documents ? ». |
-| **Vérifié** | Essayé sur le vrai service : iCloud Drive seulement. Pas essayé : tous les autres services, plusieurs espaces à la fois et les copies d'un espace à l'autre (un rclone simulé seulement) ([plus bas](#ce-qui-a-été-testé)). |
+| **Vérifié** | Essayé sur le vrai service : iCloud Drive seulement, sauf sa connexion renouvelée depuis la discussion (le vrai rclone, un Apple simulé). Pas essayé : tous les autres services, plusieurs espaces à la fois et les copies d'un espace à l'autre (un rclone simulé seulement) ([plus bas](#ce-qui-a-été-testé)). |
 
 L'assistant peut travailler avec les fichiers que vous gardez dans un espace de stockage :
 Google Drive, iCloud Drive, OneDrive, Dropbox, un NAS, un bucket. Il passe par
@@ -88,7 +88,7 @@ une connexion échoue.
 | Service | `backend` | Connexion | Remarques |
 |---|---|---|---|
 | Google Drive | `drive` | [navigateur](#connexion-dans-le-navigateur-oauth) | Les Google Docs, Sheets et Slides sont lus comme des fichiers Office exportés ; ils n'ont pas de taille, l'assistant ne peut donc pas en garder une copie avant d'en supprimer un. |
-| iCloud Drive | `iclouddrive` | [mot de passe et code](#mot-de-passe-et-code-icloud-drive) | Connexion à renouveler à la main tous les 30 jours. Liste un dossier à la fois. |
+| iCloud Drive | `iclouddrive` | [mot de passe et code](#mot-de-passe-et-code-icloud-drive) | Connexion à renouveler tous les 30 jours, depuis la discussion ou à la main. Liste un dossier à la fois. |
 | OneDrive (personnel, professionnel, SharePoint) | `onedrive` | [navigateur](#connexion-dans-le-navigateur-oauth) | |
 | Dropbox | `dropbox` | [navigateur](#connexion-dans-le-navigateur-oauth) | |
 | Google Photos | `google photos` | [navigateur](#connexion-dans-le-navigateur-oauth) | L'API de Google ne montre que les photos et vidéos que rclone a lui-même envoyées, pas votre photothèque : bien pour y envoyer des images, pas pour les retrouver. Rien ne peut être supprimé. Mettez-le en `read_only`, ou attendez-vous à ne pouvoir qu'ajouter. |
@@ -127,7 +127,8 @@ Sachez ce que « ça marche » veut dire ici.
 - **Essayé sur le vrai service : iCloud Drive seulement.** Une version antérieure de ce
   code a tourné chaque jour sur iCloud Drive (parcours des dossiers, recherche, lecture,
   création de dossiers, copies, déplacements, suppressions avec la copie locale,
-  renouvellement tous les 30 jours).
+  renouvellement à la main tous les 30 jours). Le renouvellement depuis la discussion a tourné
+  avec le vrai rclone 1.75.1, face à un Apple simulé seulement.
 - **Tout le reste devrait marcher, et n'a pas été essayé sur le vrai service.** Pourquoi
   ça devrait marcher : l'assistant appelle la même API rclone quel que soit le service, et
   jamais un service directement. Pourquoi ça pourrait ne pas marcher : un service qui
@@ -244,7 +245,8 @@ mot de passe même du compte Apple et un code de double authentification.
   votre serveur.
 - **La protection avancée des données doit être désactivée**, et « Accéder aux données
   iCloud sur le web » activé (iPhone : Réglages > votre nom > iCloud).
-- **La connexion dure 30 jours**, puis doit être renouvelée à la main.
+- **La connexion dure 30 jours**, puis doit être renouvelée :
+  [depuis la discussion](#la-renouveler-depuis-la-discussion), ou à la main.
 
 ```bash
 scripts/dc run --rm -it --entrypoint rclone drive config
@@ -254,8 +256,9 @@ Choisissez `n`, le nom indiqué dans `DRIVES` (`icloud`), le type `iclouddrive`,
 identifiant Apple et votre mot de passe. Un code arrive sur vos appareils Apple : tapez-le.
 Quittez, puis `scripts/dc restart drive`.
 
-Tous les 30 jours (l'assistant vous prévient quand la connexion a été refusée), en une
-commande sur le serveur, ou depuis votre propre ordinateur par SSH pour y taper le code :
+Tous les 30 jours (l'assistant vous prévient quand la connexion a été refusée),
+renouvelez-la depuis la discussion (plus bas), ou en une commande sur le serveur, ou depuis votre
+propre ordinateur par SSH pour y taper le code :
 
 ```bash
 scripts/drive-renew.sh icloud
@@ -266,6 +269,40 @@ Elle reconnecte `icloud:` (tapez le code qui arrive sur vos appareils Apple), v�
 l'espace répond, puis redémarre le conteneur annexe `drive` ; si l'espace refuse encore,
 rien n'est redémarré. La connexion reste dans le volume `drive_config` : aucun fichier
 n'est copié ailleurs.
+
+#### La renouveler depuis la discussion
+
+Avec `PUBLIC_URL` (l'adresse de l'agent que votre téléphone peut joindre) et
+`"backend": "iclouddrive"` sur l'espace dans `DRIVES`, pas besoin d'ordinateur : dites
+« reconnecte iCloud Drive » quand l'assistant annonce que la connexion a été refusée. Cela
+marche comme la connexion de Rappels, Notes et Localiser
+([apple.md](apple.md#se-reconnecter-depuis-la-discussion)), sur la même page, mais c'est une
+connexion à part : l'une ne renouvelle pas l'autre.
+
+1. L'assistant envoie un lien vers une page à lui (`PUBLIC_URL/v1/icloud/login`), valable dix
+   minutes et une seule fois. Ouvrez-la, vérifiez l'identifiant Apple affiché et tapez-y son
+   mot de passe. Il va de votre navigateur à l'agent, à rclone, puis à Apple ; il ne passe
+   jamais par la discussion ni par le modèle, et l'agent ne l'écrit pas dans son journal et ne le
+   garde pas.
+2. Apple affiche un code à six chiffres sur vos appareils. Donnez-le à l'assistant dans la
+   discussion ; après trois codes faux, ou dix minutes, la connexion est à recommencer. Le code est
+   masqué dans le journal de l'agent.
+3. L'assistant vérifie qu'iCloud Drive s'ouvre, et l'espace remarche aussitôt : rien n'est
+   redémarré.
+
+- **rclone garde le mot de passe**, masqué, dans le volume `drive_config`, exactement comme
+  après une connexion à la main : il en a besoin pour se reconnecter tout seul pendant les
+  30 jours.
+- La première connexion se fait à la main (plus haut) : la discussion ne renouvelle que celle que
+  la configuration de rclone contient déjà. Un espace qui enveloppe iCloud Drive (`combine`,
+  `alias`…) est renouvelé aussi.
+- Une fois le mot de passe accepté, allez jusqu'au code : d'ici là, la connexion précédente
+  peut ne plus marcher.
+- Un compte Apple sans appareil de confiance et avec plusieurs numéros de téléphone doit en
+  choisir un dans un terminal : utilisez la commande ci-dessus.
+- Si vous lancez rclone vous-même, ne le démarrez pas avec `-vv` : à ce niveau, il écrit
+  chaque requête dans son journal, ce mot de passe compris. Le conteneur annexe de
+  `compose/drive.yml` ne le fait pas.
 
 ### Mot de passe ou clé
 
@@ -393,7 +430,7 @@ conteneur annexe.
 | Ce que dit l'assistant | Quoi faire |
 |---|---|
 | « la connexion a été refusée », services à connexion dans le navigateur | `rclone config reconnect <remote>:` comme dans [connexion dans le navigateur](#connexion-dans-le-navigateur-oauth). |
-| « la connexion a été refusée », iCloud Drive | Les 30 jours sont passés : [renouvelez-la](#mot-de-passe-et-code-icloud-drive). |
+| « la connexion a été refusée », iCloud Drive | Les 30 jours sont passés : renouvelez-la [depuis la discussion](#la-renouveler-depuis-la-discussion) ou [à la main](#mot-de-passe-et-code-icloud-drive). |
 | « sa connexion n'expire jamais : vérifiez… » | Le serveur est arrêté ou a changé d'adresse, ou le mot de passe ou la clé a changé : corrigez le remote avec `rclone config`. |
 | « la configuration de rclone n'a pas de remote pour … » | Le nom avant les deux-points dans `DRIVES` n'est pas un remote de la configuration : créez-le, ou corrigez le nom. |
 | « le conteneur annexe rclone a refusé l'agent » | `DRIVE_PASSWORD` n'est pas le même pour l'agent et le conteneur annexe : redémarrez les deux. |

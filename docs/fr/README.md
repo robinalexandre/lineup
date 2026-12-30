@@ -1,6 +1,6 @@
 ---
 source: README.md
-source-sha256: ecf31e0e45f0e4907d193d8a352e6d1d274017806fe293aef9bbde7995a42e7b
+source-sha256: 8a581f1b7b53992fe4af15a67107783bfcdb5d480de674d687a0858df6fc8041
 ---
 
 # Lineup
@@ -664,7 +664,8 @@ encore été essayé avec le vrai service**, repris des pages des fonctions :
 - **Hetzner Cloud** : écrit d'après sa documentation. Hostinger a été utilisé pour de vrai.
 - **Espaces de stockage** : seul iCloud Drive a été essayé pour de vrai ; tous les autres
   services, plusieurs espaces à la fois et les copies entre espaces ont tourné face à un
-  rclone simulé.
+  rclone simulé. La connexion d'iCloud Drive renouvelée depuis la discussion a tourné avec le vrai
+  rclone face à un Apple simulé.
 - **Mails et agenda** : écrits face à iCloud et Gmail ; Fastmail, Nextcloud et les autres
   serveurs n'ont pas été essayés en vrai. Les nouveaux mails dès leur arrivée (IMAP IDLE)
   ont tourné seulement face à un faux serveur IMAP.

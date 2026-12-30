@@ -506,6 +506,15 @@ def _daily_help(cfg: PromptConfig) -> str:
             "chat. When they give the 6-digit code their devices show, call icloud_login with "
             "it; it says when all three work again."
         )
+    if "icloud_drive_login" in t:
+        lines.append(
+            "- iCloud Drive login: Apple ends it every 30 days. When a drive tool says it was "
+            "refused, tell the user in one sentence and offer to renew it from here. "
+            "icloud_drive_login gives a one-time link where they type their Apple ID password "
+            "themselves: send it as is, in writing, and never ask for the password in the "
+            "chat. When they give the 6-digit code their devices show, call icloud_drive_login "
+            "with it."
+        )
     if "get_my_location" in t:
         lines.append(
             "- Where the user is: get_my_location says, from Lineup on their phone, where they "
