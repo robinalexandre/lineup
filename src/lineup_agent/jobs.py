@@ -382,6 +382,33 @@ class JobRunner:
             raise ToolError(f"No job {job_id}: list_jobs gives the ones there are.")
         return job
 
+    def on_pull_request(self, pull: str) -> Job:
+        """The open job whose pull request this is, from its number ("#12") or its address;
+        never a guess between two."""
+        pull = pull.strip()
+        number = pull.lstrip("#")
+        if number.isdecimal():
+            found = [j for j in self.list() if j.pr_url.endswith(f"/pull/{number}")]
+        elif PR_URL.fullmatch(pull):
+            found = [j for j in self.list() if j.pr_url == pull]
+        else:
+            raise ToolError("pull_request is a pull request's number or its GitHub address.")
+        still_open = [j for j in found if j.status in OPEN]
+        if len(still_open) == 1:
+            return still_open[0]
+        if still_open:
+            ids = ", ".join(j.id for j in still_open)
+            raise ToolError(
+                f"Several open jobs have pull request {pull} ({ids}): give its whole address, "
+                "or the job's number."
+            )
+        if found:
+            raise ToolError(
+                f"Job {found[0].id}, which has pull request {pull}, is {found[0].status}: "
+                "start a new one."
+            )
+        raise ToolError(f"No job has pull request {pull}: start a new one to work on it.")
+
     def brief(self, job_id: str, request: str, repo: str, branch: str) -> str:
         repo_lines = ""
         if repo:

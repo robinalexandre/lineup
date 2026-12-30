@@ -88,7 +88,9 @@ coder into the coder's volume. Claude Code for the coder ships in its image.
   with the reason, and the wakeup, monitor and cron tools are off; it waits in the
   foreground, in a command with a time limit.
 - You answer through the agent, from any client: `ask_job` queues your message in the
-  session, the coder takes it into account and its reply comes back the same way.
+  session, the coder takes it into account and its reply comes back the same way. Name the
+  job or its pull request ("there is a conflict on #12"): the code finds the job from the
+  number, and refuses rather than guess when two open jobs have it.
   `list_jobs` says where each job stands, with its last report; `stop_job` interrupts a
   running job and closes it. A session left idle costs nothing; it stays open for
   follow-ups until you stop it.

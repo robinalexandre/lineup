@@ -448,6 +448,7 @@ class Strings:
     job_on_repo: str
     job_start_summary: str
     job_ask_summary: str
+    job_ask_pull_summary: str
     job_stop_summary: str
     job_label: str
     job_news_title: str
@@ -1349,6 +1350,7 @@ LANGUAGES: dict[str, Strings] = {
         job_on_repo=" on {repo}",
         job_start_summary='Start the job "{title}"{where}: {request}',
         job_ask_summary="Tell job {job}: {message}",
+        job_ask_pull_summary="Tell the job of pull request {pull}: {message}",
         job_stop_summary="Stop job {job}",
         job_label="Job {id}",
         job_news_title="Coding jobs",
@@ -2682,6 +2684,7 @@ LANGUAGES: dict[str, Strings] = {
         job_on_repo=" sur {repo}",
         job_start_summary="Lancer le job « {title} »{where} : {request}",
         job_ask_summary="Dire au job {job} : {message}",
+        job_ask_pull_summary="Dire au job de la pull request {pull} : {message}",
         job_stop_summary="Arrêter le job {job}",
         job_label="Job {id}",
         job_news_title="Jobs de code",
@@ -4059,6 +4062,7 @@ LANGUAGES: dict[str, Strings] = {
         job_on_repo=" en {repo}",
         job_start_summary="Lanzar el job «{title}»{where}: {request}",
         job_ask_summary="Decir al job {job}: {message}",
+        job_ask_pull_summary="Decir al job de la pull request {pull}: {message}",
         job_stop_summary="Detener el job {job}",
         job_label="Job {id}",
         job_news_title="Jobs de código",
@@ -5343,6 +5347,7 @@ LANGUAGES: dict[str, Strings] = {
         job_on_repo="，在 {repo} 上",
         job_start_summary="启动作业“{title}”{where}：{request}",
         job_ask_summary="告诉作业 {job}：{message}",
+        job_ask_pull_summary="告诉拉取请求 {pull} 的作业：{message}",
         job_stop_summary="停止作业 {job}",
         job_label="作业 {id}",
         job_news_title="代码作业",

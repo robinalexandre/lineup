@@ -645,6 +645,10 @@ def test_where_pull_requests_stand_is_read_from_the_tool_not_the_web_page():
     assert rule not in prompt(tools=ALL_TOOLS - {"list_repository_pull_requests"})
 
 
+def test_a_pull_request_the_user_names_goes_to_its_own_job():
+    assert "give it as pull_request, never a job from memory" in prompt(tools=set(ALL_TOOLS))
+
+
 def test_tasks_and_notes_are_only_explained_when_their_tools_are_there():
     without = prompt(
         tools=ALL_TOOLS
