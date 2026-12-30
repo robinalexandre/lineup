@@ -514,7 +514,13 @@ def test_the_notes_repository_tools_follow_the_settings(monkeypatch):
         "delete_handoff",
         "delete_assistant_reminder",
     }
-    repos = {"list_repositories", "browse_repository", "search_repository", "check_dependencies"}
+    repos = {
+        "list_repositories",
+        "browse_repository",
+        "search_repository",
+        "list_repository_pull_requests",
+        "check_dependencies",
+    }
 
     def names(**env):
         settings = settings_with(monkeypatch, **base, **env)

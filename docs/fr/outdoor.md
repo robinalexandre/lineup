@@ -1,6 +1,6 @@
 ---
 source: docs/outdoor.md
-source-sha256: 52bc252d9cf7c8faccfeb987ff9d9ad8b82df56e277c467107cb28503a3f3784
+source-sha256: f1fee951f1de3dc4e35d88d2e3efdc8522092847ffb8ac3d31298c00742c3d9b
 ---
 
 # Activités de plein air
@@ -31,7 +31,8 @@ remplit à partir de texte libre (« je fais du vélo et je sors beaucoup » don
 | wingfoil (`wingfoil`), kitesurf (`kitesurf`), planche à voile (`windsurf`), voile (`sailing`) | par spot (un spot de vent) | un vent au moins égal au minimum du spot, venant d'une de ses directions ; les rafales données | `get_wind_forecast` |
 | vélo (`cycling`), course à pied (`running`), randonnée (`hiking`), ski (`skiing`), escalade (`climbing`), golf (`golf`), sorties en plein air (`outdoors`) | à la maison ou dans un lieu nommé | les limites propres à l'activité pour la pluie, le vent, la température et la visibilité ; les UV et les chutes de neige quand elles comptent | `get_outdoor_forecast` |
 
-Seules les heures de jour comptent. Un sport de vent sans spot se rabat sur la météo
+`get_wind_forecast` va jusqu'à 7 jours ; passé le troisième, l'agent a pour consigne de la
+donner comme une tendance. Seules les heures de jour comptent. Un sport de vent sans spot se rabat sur la météo
 générale. Les limites de chaque activité sont dans `activities.py` ; en ajouter une tient en
 quelques lignes là-dedans (voir [AGENTS.md](../../AGENTS.md)).
 
@@ -65,7 +66,9 @@ copiés ainsi sont les seuls : ils ne peuvent plus être modifiés.
 
 `WIND_MODEL` choisit le modèle d'Open-Meteo pour le vent : `best_match` marche partout, un
 modèle régional peut être plus fin près d'une côte (`icon_seamless`, `gfs_seamless`,
-`meteofrance_seamless`...).
+`meteofrance_seamless`...). Un tel modèle s'arrête au bout de quelques jours : quand on en
+demande plus de trois, `best_match` prolonge la prévision à partir de là, et la réponse dit
+depuis quelle heure.
 
 **Les marées** sont une estimation tirée du modèle de niveau de la mer d'Open-Meteo, juste à
 une demi-heure près environ : assez pour savoir si la marée monte pour une session, pas un

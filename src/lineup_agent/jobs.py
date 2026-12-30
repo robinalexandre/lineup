@@ -24,6 +24,10 @@ question ("I'll wait for the CI"), is not reported: the coder is sent back to wo
 bounded number of times, as its session lives only while a turn runs and nothing else would
 wake it. While a job runs the user hears nothing of its steps, unless ``progress_updates``.
 
+A job that reported stays open for a follow-up, until its pull requests are all merged or
+closed, whoever did it, and nothing more is expected of it: ``watch`` then closes it as
+done, without a word (``close_finished``).
+
 Jobs are kept on the data volume, so a restart picks up the sessions still open. Nobody
 watches a run: a runner that pauses for an approval refuses it and tells the coder to
 explain what it needs instead.
@@ -43,15 +47,18 @@ import os
 import re
 import secrets
 from collections.abc import AsyncIterator, Awaitable, Callable
-from dataclasses import asdict, dataclass, fields
+from dataclasses import asdict, dataclass, field, fields
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 from lineup_agent.job_reports import MAX_CHARS as MAX_REPORT_CHARS
 from lineup_agent.job_reports import ReportWriter, clip, last_message
 from lineup_agent.progress import Run, Tracker
 from lineup_agent.tools.base import ToolError
+
+if TYPE_CHECKING:
+    from lineup_agent.tools.github import PullState
 
 log = logging.getLogger(__name__)
 
@@ -71,6 +78,10 @@ QUESTION, REPLY, REPORT, UNFINISHED, SILENT = "question", "reply", "report", "un
 NUDGED = frozenset({UNFINISHED, SILENT})
 MAX_NUDGES = 2
 RECONNECT_SECONDS = 15
+# How often the pull requests of the jobs left open are read.
+WATCH_SECONDS = 5 * 60
+# A job that named more pull requests is left open rather than read them all each time.
+MAX_PULLS = 20
 # What the user gets when the runner no longer knows the session (its state was lost, or
 # the job was started by the other runner): the job is closed rather than polled forever.
 # main passes it in the user's language (i18n.job_gone).
@@ -224,6 +235,29 @@ class Job:
     asked: bool = False
     # How many times it was sent back to work since its last stop worth reporting.
     nudges: int = 0
+    # Every pull request its coder named, the oldest first; ``pr_url`` is the last one.
+    pr_urls: list[str] = field(default_factory=list)
+    # What the user wrote to it since it started, the latest last; None when an older version
+    # started it and did not keep them.
+    follow_ups: list[str] | None = None
+    # It was closed with its pull requests, none of them merged: the user turned them down.
+    declined: bool = False
+    # The state of its pull requests when it was last found to be still expected to do
+    # something: not asked again until one changes or the job stops again.
+    kept_open_on: str = ""
+
+    @property
+    def pull_requests(self) -> list[str]:
+        """Its pull requests, the last one first; a job kept by an older version only has
+        ``pr_url``."""
+        urls = [self.pr_url, *reversed(self.pr_urls)]
+        return list(dict.fromkeys(url for url in urls if url))
+
+    @property
+    def follow_ups_known(self) -> bool:
+        """Every message of the user to it is known: a job that stopped on its first report,
+        not on a reply, got none."""
+        return self.follow_ups is not None or self.stop == REPORT
 
     def summary(self) -> dict[str, Any]:
         return {
@@ -294,6 +328,10 @@ class JobStore:
 
 Reporter = Callable[[Job, str], Awaitable[None]]
 StopListener = Callable[[Job], Awaitable[None]]
+# A pull request's state from its address, None when there is none to read there.
+PullReader = Callable[[str], Awaitable["PullState | None"]]
+# Whether nothing more is expected of a job, from what is known of it; None when unanswered.
+OverCheck = Callable[[str], Awaitable[bool | None]]
 
 
 class JobRunner:
@@ -348,9 +386,16 @@ class JobRunner:
         # The jobs being followed: one object each, shared by the follower and the tools.
         self._live: dict[str, Job] = {}
         self._stop_listeners: list[StopListener] = []
+        # The jobs a message of the user is on its way to.
+        self._asking: set[str] = set()
+        # The jobs whose stop is on its way to the user.
+        self._reporting: set[str] = set()
+        self._pulls: PullReader | None = None
+        self._is_over: OverCheck | None = None
 
     def on_stop(self, listener: StopListener) -> None:
-        """``listener`` hears each stop reported, after the report went out."""
+        """``listener`` hears each stop reported, after the report went out, and each job
+        closed because its pull requests are."""
         self._stop_listeners.append(listener)
 
     def attach(
@@ -358,15 +403,22 @@ class JobRunner:
         report: Reporter | None = None,
         tracker: Tracker | None = None,
         writer: ReportWriter | None = None,
+        pulls: PullReader | None = None,
+        is_over: OverCheck | None = None,
     ) -> None:
-        """Where the reports go, who tells the news on the way and who rewrites the reports,
-        once the app is up: the tools are built before it."""
+        """Where the reports go, who tells the news on the way, who rewrites the reports, and
+        what tells a finished job (``watch``), once the app is up: the tools are built
+        before it."""
         if report is not None:
             self._report = report
         if tracker is not None:
             self._tracker = tracker
         if writer is not None:
             self._writer = writer
+        if pulls is not None:
+            self._pulls = pulls
+        if is_over is not None:
+            self._is_over = is_over
 
     def console_url(self, job: Job) -> str:
         return self._backend.console_url(job.session_id)
@@ -381,6 +433,33 @@ class JobRunner:
         if job is None:
             raise ToolError(f"No job {job_id}: list_jobs gives the ones there are.")
         return job
+
+    def on_pull_request(self, pull: str) -> Job:
+        """The open job whose pull request this is, from its number ("#12") or its address;
+        never a guess between two."""
+        pull = pull.strip()
+        number = pull.lstrip("#")
+        if number.isdecimal():
+            found = [j for j in self.list() if j.pr_url.endswith(f"/pull/{number}")]
+        elif PR_URL.fullmatch(pull):
+            found = [j for j in self.list() if j.pr_url == pull]
+        else:
+            raise ToolError("pull_request is a pull request's number or its GitHub address.")
+        still_open = [j for j in found if j.status in OPEN]
+        if len(still_open) == 1:
+            return still_open[0]
+        if still_open:
+            ids = ", ".join(j.id for j in still_open)
+            raise ToolError(
+                f"Several open jobs have pull request {pull} ({ids}): give its whole address, "
+                "or the job's number."
+            )
+        if found:
+            raise ToolError(
+                f"Job {found[0].id}, which has pull request {pull}, is {found[0].status}: "
+                "start a new one."
+            )
+        raise ToolError(f"No job has pull request {pull}: start a new one to work on it.")
 
     def brief(self, job_id: str, request: str, repo: str, branch: str) -> str:
         repo_lines = ""
@@ -441,6 +520,7 @@ class JobRunner:
         if used := getattr(self._backend, "model_used", None):
             model = used(session, model)
         job = Job(job_id, title, request, session, repo, model=model, created_at=now(), quiet=quiet)
+        job.follow_ups = []
         self._store.put(job)
         if announce and not quiet:
             self._track(job, f"job_{complexity or NORMAL}", JOB_SECONDS[complexity or NORMAL])
@@ -473,7 +553,13 @@ class JobRunner:
         job = self.get(job_id)
         if job.status not in OPEN:
             raise ToolError(f"Job {job.id} is {job.status}: start a new one.")
-        await self._backend.send(job.session_id, text)
+        self._asking.add(job.id)
+        try:
+            await self._backend.send(job.session_id, text)
+        finally:
+            self._asking.discard(job.id)
+        if job.follow_ups_known:
+            job.follow_ups = [*(job.follow_ups or []), text]
         job.status = RUNNING
         job.asked = True
         job.nudges = 0
@@ -501,6 +587,75 @@ class JobRunner:
         for job in self._store.all():
             if job.status in OPEN:
                 self._follow_in_background(job)
+
+    async def watch(self) -> None:
+        """Closes the finished jobs, every ``WATCH_SECONDS``."""
+        while True:
+            await asyncio.sleep(WATCH_SECONDS)
+            await self.close_finished()
+
+    async def close_finished(self) -> None:
+        """Closes as done, without a report, every idle job whose pull requests are all
+        merged or closed and of which nothing more is expected."""
+        for job in self.list():
+            if not (self._waits(job) and job.follow_ups_known):
+                continue
+            if not 0 < len(job.pull_requests) <= MAX_PULLS:
+                continue
+            try:
+                await self._close_if_over(job)
+            except Exception as exc:
+                log.warning("Job %s: could not tell whether it is over: %s", job.id, exc)
+
+    def _waits(self, job: Job) -> bool:
+        """It stopped, the user heard why, and no message is on its way to it."""
+        return job.status == IDLE and job.id not in self._asking | self._reporting
+
+    async def _close_if_over(self, job: Job) -> None:
+        if self._pulls is None or self._is_over is None:
+            return
+        stop = job.reported_at
+        pulls = {url: await self._pulls(url) for url in job.pull_requests}
+        found = {url: pull for url, pull in pulls.items() if pull is not None}
+        # The ones opened since the job started are its own; it may name others. A job that
+        # opened none may work on one that was there, but not on one that had ended.
+        opened = [url for url, pull in found.items() if pull.created_at >= job.created_at]
+        waited = opened or [
+            url
+            for url, pull in found.items()
+            if pull.state == "open" or pull.closed_at >= job.created_at
+        ]
+        if not waited or any(found[url].state == "open" for url in waited):
+            return
+        states = "\n".join(
+            f"- {url}: {pull.state if pull else 'could not be read'}"
+            f"{'' if url in opened else ' (not opened by this job)'}"
+            for url, pull in pulls.items()
+        )
+        if states == job.kept_open_on:
+            return
+        over = await self._is_over(self._what_is_known(job, states))
+        if over is None or not self._waits(job) or job.reported_at != stop:
+            return
+        if not over:
+            job.kept_open_on = states
+            self._store.put(job)
+            return
+        log.info("Job %s: its pull requests are merged or closed, closing", job.id)
+        job.declined = all(found[url].state == "closed" for url in waited)
+        self._close(job, DONE)
+        await self._tell_listeners(job)
+
+    @staticmethod
+    def _what_is_known(job: Job, states: str) -> str:
+        follow_ups = "\n\n".join(job.follow_ups or []) or "(none)"
+        return (
+            f"--- The user's request ---\n{job.request}\n\n"
+            f"--- The user's later messages, oldest first ---\n{follow_ups}\n\n"
+            f"--- Its last words; it stopped on: {STOP_MEANINGS.get(job.stop, 'unknown')} ---\n"
+            f"{job.report or '(nothing)'}\n\n"
+            f"--- The pull requests it named, as they are now ---\n{states}"
+        )
 
     async def aclose(self) -> None:
         for task in list(self._tasks.values()):
@@ -573,9 +728,18 @@ class JobRunner:
             await self._stopped(job, status, said, event.at)
 
     async def _stopped(self, job: Job, status: str, said: list[str], at: str) -> None:
+        self._reporting.add(job.id)
+        try:
+            await self._report_stop(job, status, said, at)
+        finally:
+            self._reporting.discard(job.id)
+
+    async def _report_stop(self, job: Job, status: str, said: list[str], at: str) -> None:
         text = "\n".join(said).strip()
         for url in PR_URL.findall(text):
             job.pr_url = url
+            if url not in job.pr_urls:
+                job.pr_urls.append(url)
         if at and at <= job.reported_at:
             # Replayed by a reconnection or a restart: handled already, and the job may have
             # moved on since.
@@ -596,7 +760,7 @@ class JobRunner:
         messages = list(said)
         said.clear()
         self._last_said.pop(job.id, None)
-        job.stop, job.asked, job.nudges = kind, False, 0
+        job.stop, job.asked, job.nudges, job.kept_open_on = kind, False, 0, ""
         reviews = REVIEW_URL.findall(last_message(messages))
         job.review_url = reviews[-1] if reviews else ""
         # It stopped to report or to wait for the user: what they waited for is over.
@@ -622,6 +786,9 @@ class JobRunner:
                 await self._report(job, text)
             except Exception:
                 log.exception("Job %s: could not report", job.id)
+        await self._tell_listeners(job)
+
+    async def _tell_listeners(self, job: Job) -> None:
         for listener in self._stop_listeners:
             try:
                 await listener(job)

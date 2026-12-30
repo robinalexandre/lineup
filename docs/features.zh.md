@@ -146,7 +146,7 @@ iPhone、iPad 和 Mac 版已上架 App Store，网页版也可以用：「今天
 通过 rclone 连接 Google Drive、iCloud Drive、OneDrive、Dropbox、你的 NAS、S3 等众多服务，可按名称和内容搜索；生成 PDF、填写表格、绘图和生成图片。
 
 - **Google Drive 和 Google 相册**: 浏览、搜索、阅读和整理你的 Drive；Google 相册用于你添加的内容。 _可选: 在浏览器里登录一次._ [了解更多](drives.md#which-services) <!-- tools: drives; hub: drives -->
-- **iCloud Drive**: 在 Apple 的网盘上做同样的事，Apple 要求时一条命令就能续期登录。 _可选: 你的 Apple 账号密码和一次验证码._ [了解更多](drives.md#password-and-code-icloud-drive) <!-- tools: drives -->
+- **iCloud Drive**: 在 Apple 的网盘上做同样的事，Apple 要求时可在聊天中续期登录，或用一条命令完成。 _可选: 你的 Apple 账号密码和一次验证码._ [了解更多](drives.md#password-and-code-icloud-drive) <!-- tools: drives -->
 - **OneDrive 和 SharePoint**: 个人版、企业版和 SharePoint 文档库。 _可选: 在浏览器里登录一次._ [了解更多](drives.md#which-services) <!-- tools: drives -->
 - **Dropbox、Box、MEGA、pCloud、Proton Drive 等**: Yandex Disk、Jottacloud、HiDrive、Koofr、Zoho WorkDrive、put.io 以及 rclone 支持的其他服务。 _可选: 登录该服务._ [了解更多](drives.md#which-services) <!-- tools: drives -->
 - **你的 NAS 或你自己的服务器**: 家中 NAS 的共享文件夹、Nextcloud、ownCloud、Seafile。 _可选: 它的地址，以及密码或密钥（WebDAV、SMB、SFTP 或 FTP）._ [了解更多](drives.md#password-or-key) <!-- tools: drives -->

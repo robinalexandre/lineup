@@ -113,6 +113,7 @@ from lineup_agent.drive_content import (
     build_drive_contents,
     model_ocr,
 )
+from lineup_agent.drive_login import build_drive_login_tools, build_drive_logins
 from lineup_agent.engine import NoApi, SubscriptionFirst
 from lineup_agent.engine_cli import CLAUDE_CODE
 from lineup_agent.engines import (
@@ -288,13 +289,14 @@ from lineup_agent.hub_worktree_manage import WorktreeRequests
 from lineup_agent.hub_worktree_manage import router as hub_worktree_manage_router
 from lineup_agent.i18n import Strings, strings
 from lineup_agent.icloud_web import (
+    AppleLogin,
     ICloudLogin,
     ICloudWeb,
     build_icloud_login_tools,
     session_dir,
 )
 from lineup_agent.icloud_web import available as icloud_available
-from lineup_agent.job_reports import ReportWriter
+from lineup_agent.job_reports import OverCheck, ReportWriter
 from lineup_agent.jobs import DONE as JOB_DONE
 from lineup_agent.jobs import FAILED as JOB_FAILED
 from lineup_agent.jobs import IDLE as JOB_IDLE
@@ -605,7 +607,7 @@ Notes = NotesRepo | FolderNotes
 
 class _NoLoginQuery(logging.Filter):
     """The access log keeps the login pages' paths, never their query string: it holds the
-    iCloud one-time link's state, the Withings login's code and state, a connector's code
+    iCloud one-time links' state, the Withings login's code and state, a connector's code
     and state on the web app's callback page."""
 
     PATHS = (
@@ -1852,6 +1854,10 @@ def add_drives(
         index_max_age=settings.drive_index_hours * 3600,
     )
     registry.extend(build_drive_tools(drives, language=settings.language))
+    if settings.public_url:
+        # An iCloud Drive's login redone from the chat, on the same page as the iCloud apps'.
+        registry.drive_logins = build_drive_logins(drives, settings.public_url)
+        registry.extend(build_drive_login_tools(registry.drive_logins))
     registry.jobs += [drive.keep_index_fresh for drive in drives]
     if not settings.drive_content:
         return drives
@@ -2947,9 +2953,9 @@ def start_startup_reviews(app: FastAPI, background: list) -> StartupReviews | No
 REPORT_TOKENS = 4000
 
 
-def job_report_writer(app: FastAPI) -> ReportWriter:
-    """What a coder said, rewritten for the user in their language (job_reports.py), on
-    the Claude subscription first when the agent runs on it."""
+def job_completer(app: FastAPI) -> Callable[[str, str], Awaitable[str]]:
+    """The model call about the coding jobs (job_reports.py), on the Claude subscription
+    first when the agent runs on it."""
     settings: Settings = app.state.settings
     model = settings.subscription_model or settings.llm_model
     llm = SubscriptionFirst(subscription_engine(settings, model), app.state.agent.tools.llm)
@@ -2963,8 +2969,14 @@ def job_report_writer(app: FastAPI) -> ReportWriter:
         )
         return "".join(b.get("text", "") for b in response.content if b.get("type") == "text")
 
+    return complete
+
+
+def job_report_writer(app: FastAPI) -> ReportWriter:
+    """What a coder said, rewritten for the user in their language (job_reports.py)."""
+    settings: Settings = app.state.settings
     return ReportWriter(
-        complete,
+        job_completer(app),
         user=settings.user_name or "the user",
         language=strings(settings.language).name,
     )
@@ -3371,6 +3383,12 @@ def start_jobs(app: FastAPI, http: httpx.AsyncClient, background: list) -> JobRu
         writer=job_report_writer(app),
     )
     background.append(runner.resume)
+    if token := settings.jobs_github_token or settings.github_token:
+        same = token is settings.github_token
+        limits = getattr(registry, "github_limits", None) if same else None
+        github = GitHub(http, token.get_secret_value(), limits=limits)
+        runner.attach(pulls=github.pull_state, is_over=OverCheck(job_completer(app)))
+        background.append(runner.watch)
     if settings.jobs_runner == "claude_code":
         approvals = Approvals(
             lambda request_id, question, summary: ask_coder_permission(
@@ -6163,11 +6181,15 @@ ICLOUD_PAGE_HEADERS = {
 }
 
 
-def _icloud_login_of(request: Request) -> ICloudLogin:
-    login = getattr(getattr(request.app.state.agent, "tools", None), "icloud_login", None)
-    if not isinstance(login, ICloudLogin):
+def _icloud_login_of(request: Request, state: str) -> AppleLogin:
+    """The login this link redoes: the iCloud apps' or an iCloud Drive's. Any of them for a
+    link none knows: the page then says it is expired."""
+    tools = getattr(request.app.state.agent, "tools", None)
+    found = [getattr(tools, "icloud_login", None), *getattr(tools, "drive_logins", [])]
+    logins = [login for login in found if isinstance(login, AppleLogin)]
+    if not logins:
         raise HTTPException(status.HTTP_404_NOT_FOUND)
-    return login
+    return next((login for login in logins if login.link_valid(state)), logins[0])
 
 
 async def body_within(request: Request, cap: int) -> bytes | None:
@@ -6199,16 +6221,17 @@ def _icloud_answer(request: Request, text: str, code: int = 200) -> Response:
 
 @app.get(ICloudLogin.PAGE_PATH, include_in_schema=False)
 async def icloud_login_page(request: Request, state: str = "") -> Response:
-    """The page of icloud_login's link, where the user types the Apple ID password. No
-    bearer token: the one-time link is the secret, and the page only reaches Apple."""
-    login = _icloud_login_of(request)
+    """The page of icloud_login's and icloud_drive_login's links, where the user types the
+    Apple ID password. No bearer token: the one-time link is the secret, and the page only
+    reaches Apple."""
+    login = _icloud_login_of(request, state)
     s = strings(request.app.state.settings.language)
     if not login.link_valid(state):
         return _icloud_answer(request, s.icloud_link_expired, status.HTTP_400_BAD_REQUEST)
     page = ICLOUD_PAGE.format(
         lang=html.escape(request.app.state.settings.language),
         title=html.escape(s.icloud_page_title),
-        intro=s.icloud_page_intro.format(apple_id=html.escape(login.apple_id)),
+        intro=getattr(s, login.PAGE_INTRO).format(apple_id=html.escape(login.apple_id)),
         button=html.escape(s.icloud_page_button),
         action=html.escape(ICloudLogin.PAGE_PATH),
         state=html.escape(state),
@@ -6218,9 +6241,10 @@ async def icloud_login_page(request: Request, state: str = "") -> Response:
 
 @app.post(ICloudLogin.PAGE_PATH, include_in_schema=False)
 async def icloud_login_submit(request: Request) -> Response:
-    """The password, posted from the page: it goes to Apple, and is neither kept nor
-    logged. The link is spent whatever Apple answers."""
-    login = _icloud_login_of(request)
+    """The password, posted from the page: it goes to Apple (through rclone for an iCloud
+    Drive), and the agent neither keeps nor logs it. The link is spent whatever Apple
+    answers."""
+    _icloud_login_of(request, "")
     s = strings(request.app.state.settings.language)
     body = await body_within(request, ICLOUD_PAGE_MAX_BYTES)
     if body is None:
@@ -6229,7 +6253,7 @@ async def icloud_login_submit(request: Request) -> Response:
     state = (form.get("state") or [""])[0]
     password = (form.get("password") or [""])[0]
     try:
-        outcome = await login.submit_password(state, password)
+        outcome = await _icloud_login_of(request, state).submit_password(state, password)
     except ToolError as exc:
         log.warning("iCloud login page refused: %s", exc)
         return _icloud_answer(request, s.icloud_login_failed, status.HTTP_400_BAD_REQUEST)

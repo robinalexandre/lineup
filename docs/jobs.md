@@ -88,10 +88,22 @@ coder into the coder's volume. Claude Code for the coder ships in its image.
   with the reason, and the wakeup, monitor and cron tools are off; it waits in the
   foreground, in a command with a time limit.
 - You answer through the agent, from any client: `ask_job` queues your message in the
-  session, the coder takes it into account and its reply comes back the same way.
+  session, the coder takes it into account and its reply comes back the same way. Name the
+  job or its pull request ("there is a conflict on #12"): the code finds the job from the
+  number, and refuses rather than guess when two open jobs have it.
   `list_jobs` says where each job stands, with its last report; `stop_job` interrupts a
   running job and closes it. A session left idle costs nothing; it stays open for
-  follow-ups until you stop it.
+  follow-ups until you stop it or it closes by itself.
+- **A finished job closes by itself**, as done and without a message: every five minutes
+  the agent reads on GitHub (`JOBS_GITHUB_TOKEN`, else `GITHUB_TOKEN`) the pull requests of
+  the jobs left idle. Once those a job opened are all merged or closed, by you or by
+  another job, one model call reads your request, your follow-ups and the job's last words,
+  and says whether something is still expected: work you gave it for after the merge (a
+  release), or a question whose answer still matters ("shall I merge?" no longer does). If
+  so, or in doubt, the job stays open, and is looked at again only when it stops again or a
+  pull request changes. A job at work, or without a pull request, is never closed this way,
+  nor one an older version started and you wrote to since: stop it yourself.
+  `list_jobs` keeps it, as `done`; a handoff note it worked on moves to `done/`.
 - Jobs are kept in `DATA_DIR/jobs.json`: after a restart, the agent follows every open
   session again, reads its history first and reports only the stops it had not reported.
   A session the runner no longer knows is closed as stopped, with a ⚠️ line, rather than

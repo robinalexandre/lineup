@@ -23,6 +23,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any
 
+from coder import cleanup
 from coder import sessions as claude_sessions
 
 log = logging.getLogger("coder.hub_report")
@@ -56,8 +57,12 @@ def uploader() -> ModuleType:
 
 
 def states(now: float, config: Path | None = None) -> dict[str, str]:
+    """Where each session stands. One whose job the agent closed waits for nobody: it has no
+    state, unless it was written to since."""
     found = claude_sessions.sessions(BOOTED, now, within_seconds=WITHIN_SECONDS, config=config)
-    return {s["id"]: s["status"] for s in found[:MAX_STATES]}
+    closed = {sid: claude_sessions.iso(at) for sid, at in cleanup.closed_sessions().items()}
+    shown = [s for s in found if s["last_activity"] > closed.get(s["id"], "")]
+    return {s["id"]: s["status"] for s in shown[:MAX_STATES]}
 
 
 def report(su: ModuleType, paths: Any, now: float | None = None) -> dict[str, Any]:

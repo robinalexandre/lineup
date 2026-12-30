@@ -416,7 +416,8 @@ def build_security_bump_tools(
     s = strings(language)
 
     async def handled_elsewhere(repo: str) -> str:
-        """What the trusted open pull requests and the jobs still at work on repo say.
+        """What the trusted open pull requests say, and the jobs still at work on repo or
+        whose pull request the user closed without merging it.
         Anyone may open a pull request naming a flaw to keep it from being fixed: only the
         user's own (the repository is theirs, and the agent's jobs push as them),
         Dependabot's and Renovate's count, by the author GitHub gives, never by a job's
@@ -430,7 +431,7 @@ def build_security_bump_tools(
             job.request
             for job in runner.list()
             if job.repo.casefold() == repo.casefold()
-            and (job.status in OPEN or job.pr_url in open_urls)
+            and (job.status in OPEN or job.pr_url in open_urls or job.declined)
         ]
         return "\n".join(texts)
 

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import importlib.util
+import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -35,6 +36,7 @@ from lineup_agent.jobs import (
 from lineup_agent.jobs_managed import ManagedAgentsBackend
 from lineup_agent.tools import ToolContext, ToolError, ToolRegistry, build_job_tools
 from lineup_agent.tools.base import MAX_TASK_JOBS, JobGrant
+from lineup_agent.tools.github import PullState
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -522,6 +524,279 @@ async def test_after_a_restart_a_silent_stop_already_seen_is_not_nudged_again(tm
     assert reports.items == [("ab12", IDLE, "https://github.com/me/shop/pull/3: done.")]
 
 
+PULL = "https://github.com/me/shop/pull/12"
+OTHER = "https://github.com/me/shop/pull/13"
+BEFORE, LATER = "2020-01-01T00:00:00Z", "2100-01-01T00:00:00Z"
+
+
+class Finished:
+    """GitHub's answers and the check of what is still expected, for ``close_finished``."""
+
+    def __init__(self, over: bool | None = True) -> None:
+        self.pulls: dict[str, PullState | None] = {}
+        self.over = over
+        self.asked: list[str] = []
+        self.meanwhile: Any = None
+
+    async def read(self, url: str) -> PullState | None:
+        return self.pulls.get(url)
+
+    async def is_over(self, known: str) -> bool | None:
+        self.asked.append(known)
+        if self.meanwhile is not None:
+            await self.meanwhile()
+        return self.over
+
+
+async def reported_job(
+    tmp_path: Path, finished: Finished, said: str = f"Done: {PULL}", request: str = "Add a cache."
+) -> tuple[JobRunner, FakeBackend, Reports, Job]:
+    backend, reports = FakeBackend(), Reports()
+    jobs = runner(tmp_path, backend, reports)
+    jobs.attach(pulls=finished.read, is_over=finished.is_over)
+    job = await jobs.start("Price cache", request, "me/shop")
+    backend.feed(job.session_id, Event("said", said), stopped())
+    await reports.wait()
+    return jobs, backend, reports, job
+
+
+@pytest.mark.parametrize("state", ["merged", "closed"])
+async def test_a_reported_job_closes_quietly_once_its_pull_request_is_over(tmp_path, state):
+    finished = Finished()
+    jobs, backend, reports, job = await reported_job(tmp_path, finished)
+    heard: list[str] = []
+
+    async def listener(stopped_job: Job) -> None:
+        heard.append(stopped_job.status)
+
+    jobs.on_stop(listener)
+    finished.pulls[PULL] = PullState("open", LATER)
+    await jobs.close_finished()
+    assert jobs.get(job.id).status == IDLE and finished.asked == []
+
+    finished.pulls[PULL] = PullState(state, LATER)
+    await jobs.close_finished()
+    await jobs.aclose()
+    assert JobStore(tmp_path / "jobs.json").get(job.id).status == DONE
+    # Nothing more in the chat; its handoff note hears it, and the coder cleans up.
+    assert len(reports.items) == 1 and heard == [DONE]
+    assert backend.cleaned == [job.session_id]
+    assert [j.id for j in jobs.list()] == [job.id]
+
+
+async def test_a_job_waits_for_every_pull_request_it_opened(tmp_path):
+    finished = Finished()
+    jobs, _, _, job = await reported_job(tmp_path, finished, f"Done: {PULL} and {OTHER}")
+    assert job.pr_urls == [PULL, OTHER] and job.pr_url == OTHER
+    finished.pulls = {PULL: PullState("open", LATER), OTHER: PullState("merged", LATER)}
+    await jobs.close_finished()
+    assert job.status == IDLE and finished.asked == []
+    finished.pulls[PULL] = PullState("closed", LATER)
+    await jobs.close_finished()
+    assert job.status == DONE
+    await jobs.aclose()
+
+
+async def test_an_older_pull_request_it_only_names_does_not_hold_a_job(tmp_path):
+    finished = Finished()
+    jobs, _, _, job = await reported_job(tmp_path, finished, f"Done: {PULL}, after {OTHER}")
+    finished.pulls = {PULL: PullState("merged", LATER), OTHER: PullState("open", BEFORE)}
+    await jobs.close_finished()
+    assert job.status == DONE
+    assert f"- {OTHER}: open (not opened by this job)" in finished.asked[0]
+    await jobs.aclose()
+
+
+async def test_a_job_on_a_pull_request_that_was_there_waits_for_it(tmp_path):
+    finished = Finished()
+    jobs, _, _, job = await reported_job(tmp_path, finished, f"Fixed {PULL}")
+    finished.pulls[PULL] = PullState("open", BEFORE)
+    await jobs.close_finished()
+    assert job.status == IDLE
+    finished.pulls[PULL] = PullState("merged", BEFORE, LATER)
+    await jobs.close_finished()
+    assert job.status == DONE
+    await jobs.aclose()
+
+
+async def test_a_job_that_only_names_a_pull_request_already_over_is_left_open(tmp_path):
+    finished = Finished()
+    jobs, _, _, job = await reported_job(tmp_path, finished, f"The bug came with {PULL}.")
+    finished.pulls[PULL] = PullState("merged", BEFORE, BEFORE)
+    await jobs.close_finished()
+    assert job.status == IDLE and finished.asked == []
+    await jobs.aclose()
+
+
+async def test_a_job_is_not_closed_while_its_report_is_on_its_way(tmp_path):
+    finished = Finished()
+    finished.pulls[PULL] = PullState("merged", LATER, LATER)
+    backend, arriving, release = FakeBackend(), asyncio.Event(), asyncio.Event()
+    delivered: list[str] = []
+
+    async def slow_report(job: Job, text: str) -> None:
+        arriving.set()
+        await release.wait()
+        delivered.append(text)
+
+    jobs = runner(tmp_path, backend, slow_report)
+    jobs.attach(pulls=finished.read, is_over=finished.is_over)
+    job = await jobs.start("Price cache", "Add a cache.", "me/shop")
+    backend.feed(job.session_id, Event("said", f"Done: {PULL}"), stopped())
+    await asyncio.wait_for(arriving.wait(), 2)
+    await jobs.close_finished()
+    assert job.status == IDLE and finished.asked == []
+    release.set()
+    await asyncio.sleep(0.05)
+    await jobs.close_finished()
+    assert delivered == [f"Done: {PULL}"] and job.status == DONE
+    await jobs.aclose()
+
+
+@pytest.mark.parametrize(
+    ("states", "declined"), [(("closed", "closed"), True), (("closed", "merged"), False)]
+)
+async def test_a_job_keeps_that_its_pull_requests_were_turned_down(tmp_path, states, declined):
+    finished = Finished()
+    jobs, _, _, job = await reported_job(tmp_path, finished, f"Done: {PULL} and {OTHER}")
+    finished.pulls = {
+        url: PullState(state, LATER, LATER)
+        for url, state in zip((PULL, OTHER), states, strict=True)
+    }
+    await jobs.close_finished()
+    await jobs.aclose()
+    kept = JobStore(tmp_path / "jobs.json").get(job.id)
+    assert (kept.status, kept.declined) == (DONE, declined)
+
+
+async def test_a_job_something_is_still_expected_of_stays_open(tmp_path):
+    finished = Finished(over=False)
+    jobs, _, reports, job = await reported_job(
+        tmp_path,
+        finished,
+        f"{PULL} is ready.\n\nWhich version number do you want?",
+        request="Add a cache, then prepare the release once it is merged.",
+    )
+    finished.pulls[PULL] = PullState("merged", LATER)
+    await jobs.close_finished()
+    assert job.status == IDLE and job.stop == QUESTION
+    known = finished.asked[0]
+    assert "prepare the release once it is merged" in known
+    assert "stopped on: a question for the user" in known and "Which version number" in known
+    assert f"- {PULL}: merged" in known
+    # Not asked again while nothing changed, a restart included.
+    await jobs.close_finished()
+    assert len(finished.asked) == 1
+    assert JobStore(tmp_path / "jobs.json").get(job.id).kept_open_on
+    await jobs.aclose()
+
+
+async def test_a_follow_up_given_to_a_job_counts_in_what_is_expected_of_it(tmp_path):
+    finished = Finished(over=False)
+    jobs, backend, reports, job = await reported_job(tmp_path, finished)
+    finished.pulls[PULL] = PullState("merged", LATER)
+    await jobs.close_finished()
+    await jobs.ask(job.id, "Publish 2.0 now.")
+    # At work: never looked at.
+    finished.over = True
+    await jobs.close_finished()
+    assert job.status == RUNNING and len(finished.asked) == 1
+
+    backend.feed(job.session_id, Event("said", "Published."), stopped("2026-10-23T11:00:00Z"))
+    await reports.wait(2)
+    await jobs.close_finished()
+    assert "Publish 2.0 now." in finished.asked[1] and job.status == DONE
+    with pytest.raises(ToolError, match="is done"):
+        await jobs.ask(job.id, "One more thing.")
+    await jobs.aclose()
+
+
+async def test_a_message_sent_while_a_job_is_checked_keeps_it_open(tmp_path):
+    finished = Finished()
+    jobs, backend, _, job = await reported_job(tmp_path, finished)
+    finished.pulls[PULL] = PullState("merged", LATER)
+    sending, release = asyncio.Event(), asyncio.Event()
+
+    async def slow_send(session: str, text: str) -> None:
+        sending.set()
+        await release.wait()
+
+    backend.send = slow_send
+    asks: list[asyncio.Task] = []
+
+    async def write() -> None:
+        asks.append(asyncio.create_task(jobs.ask(job.id, "Wait, one more fix.")))
+        await sending.wait()
+
+    finished.meanwhile = write
+    await jobs.close_finished()
+    assert job.status == IDLE
+    release.set()
+    await asks[0]
+    assert job.status == RUNNING and backend.cleaned == []
+    await jobs.aclose()
+
+
+async def test_a_job_stays_open_when_nothing_can_be_told(tmp_path):
+    finished = Finished(over=None)
+    jobs, _, _, job = await reported_job(tmp_path, finished)
+    await jobs.close_finished()  # the token sees no such pull request
+    assert job.status == IDLE and finished.asked == []
+
+    finished.pulls[PULL] = PullState("merged", LATER)
+    await jobs.close_finished()  # the model did not answer: asked again next time
+    await jobs.close_finished()
+    assert job.status == IDLE and len(finished.asked) == 2
+
+    async def down(url: str) -> None:
+        raise ToolError("GitHub unavailable")
+
+    jobs.attach(pulls=down)
+    await jobs.close_finished()
+    assert job.status == IDLE
+    await jobs.aclose()
+
+
+async def test_a_job_without_a_pull_request_is_left_open(tmp_path):
+    finished = Finished()
+    jobs, _, _, job = await reported_job(tmp_path, finished, "Which branch?")
+    await jobs.close_finished()
+    assert job.status == IDLE and finished.asked == []
+    await jobs.aclose()
+
+
+@pytest.mark.parametrize(("stop", "status"), [(REPORT, DONE), (REPLY, IDLE), (QUESTION, IDLE)])
+async def test_a_job_an_older_version_started_closes_unless_it_was_written_to(
+    tmp_path, stop, status
+):
+    # That version did not keep the user's messages: one may give it work for later.
+    (tmp_path / "jobs.json").write_text(
+        json.dumps(
+            [
+                {
+                    "id": "ab12",
+                    "title": "Fix",
+                    "request": "Fix it.",
+                    "session_id": "s-ab12",
+                    "status": IDLE,
+                    "stop": stop,
+                    "created_at": "2026-10-23T09:00:00Z",
+                    "reported_at": "2026-10-23T10:00:00Z",
+                    "pr_url": PULL,
+                }
+            ]
+        )
+    )
+    finished = Finished()
+    finished.pulls[PULL] = PullState("merged", LATER)
+    jobs = runner(tmp_path, FakeBackend(), Reports())
+    jobs.attach(pulls=finished.read, is_over=finished.is_over)
+    await jobs.resume()
+    await jobs.close_finished()
+    await jobs.aclose()
+    assert JobStore(tmp_path / "jobs.json").get("ab12").status == status
+
+
 def test_a_question_is_one_in_the_coders_last_paragraph():
     assert asks_user("Done.\n\nShould the cache be cleared too?")
     assert asks_user("Which one? ")
@@ -790,6 +1065,72 @@ async def test_jobs_start_only_on_the_users_own_clean_message(tmp_path, ctx):
 
     listed = await tools.run("list_jobs", {}, ctx)
     assert listed["jobs"][0]["status"] == RUNNING and tools.taints("list_jobs")
+
+
+def stored(jobs: JobRunner, job_id: str, repo: str, number: int, status: str = IDLE) -> None:
+    url = f"https://github.com/{repo}/pull/{number}"
+    jobs._store.put(Job(job_id, "Shelf", "", f"s-{job_id}", repo, status=status, pr_url=url))
+
+
+async def test_a_message_goes_to_the_job_of_the_pull_request_named(tmp_path, ctx):
+    backend = FakeBackend()
+    jobs = runner(tmp_path, backend, Reports())
+    tools = tool_set(jobs)
+    stored(jobs, "aa11", "sam/shelf", 12)
+    stored(jobs, "bb22", "sam/shelf", 112)
+    stored(jobs, "cc33", "sam/shelf", 13)
+    message = "There is a conflict."
+
+    by_number = await tools.run("ask_job", {"pull_request": "#12", "message": message}, ctx)
+    address = "https://github.com/sam/shelf/pull/13"
+    by_address = await tools.run("ask_job", {"pull_request": address, "message": message}, ctx)
+    by_job = await tools.run("ask_job", {"job": "bb22", "message": message}, ctx)
+    await jobs.aclose()
+
+    assert [r["job"] for r in (by_number, by_address, by_job)] == ["aa11", "cc33", "bb22"]
+    assert by_job["pull_request"] == "https://github.com/sam/shelf/pull/112"
+    assert [session for session, _ in backend.sent] == ["s-aa11", "s-cc33", "s-bb22"]
+
+
+async def test_the_job_of_a_pull_request_is_never_guessed(tmp_path, ctx):
+    backend = FakeBackend()
+    jobs = runner(tmp_path, backend, Reports())
+    tools = tool_set(jobs)
+    stored(jobs, "aa11", "sam/shelf", 12)
+    stored(jobs, "bb22", "sam/desk", 12)
+    stored(jobs, "cc33", "sam/shelf", 9, STOPPED)
+    # A closed job that had the same one does not count.
+    stored(jobs, "dd44", "sam/desk", 12, DONE)
+
+    # The same refusals once others' content was read: no card for what could never run.
+    tainted = ToolContext(conversation=ctx.conversation, tainted=True)
+    for asked, refusal in (
+        ({"pull_request": "12"}, "Several open jobs"),
+        ({"pull_request": "#9"}, "cc33.* is stopped"),
+        ({"pull_request": "#2"}, "No job has pull request #2"),
+        ({"pull_request": "the last one"}, "number or its GitHub address"),
+        (
+            {"pull_request": "https://github.com/sam/desk/pull/12", "job": "aa11"},
+            "is job bb22's, not job aa11's",
+        ),
+        ({}, "job is required"),
+    ):
+        for request in (ctx, tainted):
+            with pytest.raises(ToolError, match=refusal):
+                await tools.run("ask_job", {**asked, "message": "Go on."}, request)
+    assert backend.sent == [] and not ctx.conversation.proposals
+
+
+async def test_a_waiting_message_names_the_pull_request_it_goes_to(tmp_path, ctx):
+    jobs = runner(tmp_path, FakeBackend(), Reports())
+    stored(jobs, "aa11", "sam/shelf", 12)
+    tainted = ToolContext(conversation=ctx.conversation, tainted=True)
+    args = {"pull_request": "#12", "message": "There is a conflict."}
+    parked = await tool_set(jobs).run("ask_job", args, tainted)
+    assert parked["status"] == "waiting_for_the_user"
+    assert ctx.conversation.proposals[0].summary == (
+        "Tell the job of pull request #12: There is a conflict."
+    )
 
 
 async def test_job_arguments_are_checked(tmp_path, ctx):

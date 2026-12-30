@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from coder import hub_report, setup
+from coder import cleanup, hub_report, setup
 
 JOB = "11111111-2222-4333-8444-555555555555"
 CUT = "66666666-7777-4888-8999-000000000000"
@@ -128,6 +128,25 @@ def test_a_job_s_transcript_and_every_state_reach_the_hub(su, paths, hub, monkey
     [opened] = hub.opened
     assert opened["machine"] == "coder"
     assert opened["states"] == {JOB: "waiting", CUT: "cut"}
+
+
+def test_a_closed_job_no_longer_waits_unless_it_is_written_to_again(paths, tmp_path, monkeypatch):
+    monkeypatch.setattr(cleanup, "WORK", tmp_path)
+    (tmp_path / "jobs").mkdir()
+    (tmp_path / "jobs" / "ab12.json").write_text(json.dumps({"id": "ab12", "session_id": JOB}))
+    now = time.time()
+    monkeypatch.setattr(hub_report, "BOOTED", now - 7200)
+    transcript(paths.claude, JOB, ended=True, mtime=now - 600)
+    transcript(paths.claude, CUT, ended=True, mtime=now - 600)
+    assert hub_report.states(now, paths.claude) == {JOB: "waiting", CUT: "waiting"}
+    cleanup.mark_closed("ab12")
+    assert hub_report.states(now, paths.claude) == {CUT: "waiting"}
+    # A mark that cannot be written does not stop the cleanup that follows.
+    monkeypatch.setattr(cleanup, "WORK", tmp_path / "gone")
+    cleanup.mark_closed("ab12")
+    monkeypatch.setattr(cleanup, "WORK", tmp_path)
+    transcript(paths.claude, JOB, ended=False, mtime=now + 60)
+    assert hub_report.states(now + 61, paths.claude) == {JOB: "running", CUT: "waiting"}
 
 
 def test_setup_names_the_machine_coder_for_the_uploader(tmp_path, monkeypatch, su):

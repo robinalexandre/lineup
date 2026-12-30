@@ -74,12 +74,22 @@ def build_job_tools(runner: JobRunner | None, language: str = "en") -> list[Tool
             result["estimate_minutes"] = minutes
         return result
 
+    def asked_job(args: dict[str, Any]) -> str:
+        """The job a message goes to: the one named, or the one of the pull request named."""
+        if not args.get("pull_request"):
+            return text_arg(args, "job", 20)
+        found = runner.on_pull_request(text_arg(args, "pull_request", 200)).id
+        if args.get("job") and runner.get(text_arg(args, "job", 20)).id != found:
+            raise ToolError(f"That pull request is job {found}'s, not job {args['job']}'s.")
+        return found
+
     async def ask_job(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
         job = await runner.ask(
-            text_arg(args, "job", 20), text_arg(args, "message", 4000), announce=ctx.user_waits
+            asked_job(args), text_arg(args, "message", 4000), announce=ctx.user_waits
         )
         return {
             "job": job.id,
+            "pull_request": job.pr_url or None,
             "status": job.status,
             "note": "Sent; its answer reaches the user by itself.",
         }
@@ -101,9 +111,13 @@ def build_job_tools(runner: JobRunner | None, language: str = "en") -> list[Tool
         )
 
     async def describe_ask(args: dict[str, Any]) -> str:
-        return s.job_ask_summary.format(
-            job=args.get("job", ""), message=one_line(args.get("message"))
-        )
+        message = one_line(args.get("message"))
+        if pull := args.get("pull_request"):
+            return s.job_ask_pull_summary.format(pull=pull, message=message)
+        return s.job_ask_summary.format(job=args.get("job", ""), message=message)
+
+    def vet_ask(args: dict[str, Any], _: ToolContext) -> None:
+        asked_job(args)
 
     async def describe_stop(args: dict[str, Any]) -> str:
         return s.job_stop_summary.format(job=args.get("job", ""))
@@ -164,21 +178,30 @@ def build_job_tools(runner: JobRunner | None, language: str = "en") -> list[Tool
             description=(
                 "Pass the user's answer or follow-up to a running or waiting job: a decision "
                 "it asked for, a change of plan, a question about where it stands. Its reply "
-                "reaches the user by itself."
+                "reaches the user by itself. Give the job, or the pull request the user named: "
+                "its job is found from it, with no need of list_jobs."
             ),
             input_schema={
                 "type": "object",
                 "properties": {
                     "job": {"type": "string", "description": "The job's number."},
+                    "pull_request": {
+                        "type": "string",
+                        "description": (
+                            'Instead of job: its pull request, "#12" or its address, as the '
+                            "user named it."
+                        ),
+                    },
                     "message": {"type": "string", "description": "What to tell it."},
                 },
-                "required": ["job", "message"],
+                "required": ["message"],
             },
             handler=ask_job,
             proposable=True,
             needs_clean_turn=True,
             needs_user_request=True,
             describe=describe_ask,
+            vet=vet_ask,
             multiline_args=MULTILINE,
         ),
         Tool(
@@ -187,7 +210,8 @@ def build_job_tools(runner: JobRunner | None, language: str = "en") -> list[Tool
                 "The jobs handed to the coding subagent, newest first: status (running; idle: "
                 "stopped and open to a follow-up, stopped_on says whether it asked the user "
                 "something, answered them or reported its work; done, failed, stopped), pull "
-                "request, last report."
+                "request, last report. An idle job closes by itself as done once its pull "
+                "requests are merged or closed and nothing more is expected of it."
             ),
             input_schema={"type": "object", "properties": {}},
             handler=list_jobs,

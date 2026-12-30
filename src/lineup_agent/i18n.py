@@ -215,6 +215,7 @@ class Strings:
     # where the Apple ID password is typed, and its answers. {assistant} is ASSISTANT_NAME.
     icloud_page_title: str
     icloud_page_intro: str  # {apple_id}, already escaped
+    icloud_drive_page_intro: str  # the same for iCloud Drive (drive_login.DriveLogin)
     icloud_page_button: str
     icloud_link_expired: str
     icloud_page_too_long: str
@@ -448,6 +449,7 @@ class Strings:
     job_on_repo: str
     job_start_summary: str
     job_ask_summary: str
+    job_ask_pull_summary: str
     job_stop_summary: str
     job_label: str
     job_news_title: str
@@ -1038,6 +1040,11 @@ LANGUAGES: dict[str, Strings] = {
             "The password of the Apple ID <b>{apple_id}</b> (not an app-specific one). It "
             "goes to Apple and is not kept."
         ),
+        icloud_drive_page_intro=(
+            "For iCloud Drive: the password of the Apple ID <b>{apple_id}</b> (not an "
+            "app-specific one). It goes to Apple, and rclone, which opens the drive, keeps it "
+            "on your server; never in the chat."
+        ),
         icloud_page_button="Log in",
         icloud_link_expired=(
             "This iCloud link is unknown or expired: ask {assistant} for a new one."
@@ -1349,6 +1356,7 @@ LANGUAGES: dict[str, Strings] = {
         job_on_repo=" on {repo}",
         job_start_summary='Start the job "{title}"{where}: {request}',
         job_ask_summary="Tell job {job}: {message}",
+        job_ask_pull_summary="Tell the job of pull request {pull}: {message}",
         job_stop_summary="Stop job {job}",
         job_label="Job {id}",
         job_news_title="Coding jobs",
@@ -2348,6 +2356,11 @@ LANGUAGES: dict[str, Strings] = {
             "Mot de passe de l'identifiant Apple <b>{apple_id}</b> (pas un mot de passe "
             "d'application). Il va à Apple et n'est pas gardé."
         ),
+        icloud_drive_page_intro=(
+            "Pour iCloud Drive : mot de passe de l'identifiant Apple <b>{apple_id}</b> (pas un "
+            "mot de passe d'application). Il va à Apple, et rclone, qui ouvre l'espace, le "
+            "garde sur ton serveur ; jamais dans le chat."
+        ),
         icloud_page_button="Se connecter",
         icloud_link_expired=(
             "Ce lien iCloud est inconnu ou expiré : redemandes-en un à {assistant}."
@@ -2682,6 +2695,7 @@ LANGUAGES: dict[str, Strings] = {
         job_on_repo=" sur {repo}",
         job_start_summary="Lancer le job « {title} »{where} : {request}",
         job_ask_summary="Dire au job {job} : {message}",
+        job_ask_pull_summary="Dire au job de la pull request {pull} : {message}",
         job_stop_summary="Arrêter le job {job}",
         job_label="Job {id}",
         job_news_title="Jobs de code",
@@ -3722,6 +3736,11 @@ LANGUAGES: dict[str, Strings] = {
             "La contraseña del Apple ID <b>{apple_id}</b> (no una contraseña de app). Va a "
             "Apple y no se guarda."
         ),
+        icloud_drive_page_intro=(
+            "Para iCloud Drive: la contraseña del Apple ID <b>{apple_id}</b> (no una contraseña "
+            "de app). Va a Apple, y rclone, que abre la unidad, la guarda en tu servidor; nunca "
+            "en el chat."
+        ),
         icloud_page_button="Iniciar sesión",
         icloud_link_expired=(
             "Este enlace de iCloud es desconocido o ha caducado: pide uno nuevo a {assistant}."
@@ -4059,6 +4078,7 @@ LANGUAGES: dict[str, Strings] = {
         job_on_repo=" en {repo}",
         job_start_summary="Lanzar el job «{title}»{where}: {request}",
         job_ask_summary="Decir al job {job}: {message}",
+        job_ask_pull_summary="Decir al job de la pull request {pull}: {message}",
         job_stop_summary="Detener el job {job}",
         job_label="Job {id}",
         job_news_title="Jobs de código",
@@ -5053,6 +5073,10 @@ LANGUAGES: dict[str, Strings] = {
         icloud_page_intro=(
             "Apple ID <b>{apple_id}</b> 的密码（不是 App 专用密码）。它会发送给 Apple，不会被保存。"
         ),
+        icloud_drive_page_intro=(
+            "用于 iCloud Drive：Apple ID <b>{apple_id}</b> 的密码（不是 App 专用密码）。"
+            "它会发送给 Apple，并由打开网盘的 rclone 保存在你的服务器上，绝不会出现在聊天中。"
+        ),
         icloud_page_button="登录",
         icloud_link_expired="这个 iCloud 链接无效或已过期：请向 {assistant} 要一个新的。",
         icloud_page_too_long="请求过长。",
@@ -5343,6 +5367,7 @@ LANGUAGES: dict[str, Strings] = {
         job_on_repo="，在 {repo} 上",
         job_start_summary="启动作业“{title}”{where}：{request}",
         job_ask_summary="告诉作业 {job}：{message}",
+        job_ask_pull_summary="告诉拉取请求 {pull} 的作业：{message}",
         job_stop_summary="停止作业 {job}",
         job_label="作业 {id}",
         job_news_title="代码作业",

@@ -6,7 +6,7 @@
 | **What you need** | Docker, the rclone sidecar (`compose/drive.yml`), and a login per drive: Google Drive, iCloud Drive, OneDrive, Dropbox, a NAS, S3 and whatever else rclone reaches. |
 | **Settings** | `DRIVES`, `DRIVE_PASSWORD` (`DRIVE_URL` is set by the Compose file); the wizard's `drives` item. All of them: [below](#settings). |
 | **Check it works** | `scripts/dc ps` shows `drive` running and the startup log lists the drive tools; ask "what is in my Documents folder?". |
-| **Verified** | Run against the real service: iCloud Drive only. Not run: every other service, several drives at once and copies between drives (a simulated rclone only) ([below](#what-was-tested)). |
+| **Verified** | Run against the real service: iCloud Drive only, except its login renewed from the chat (the real rclone, a simulated Apple). Not run: every other service, several drives at once and copies between drives (a simulated rclone only) ([below](#what-was-tested)). |
 
 The agent can work with the files you keep in a drive: Google Drive, iCloud Drive,
 OneDrive, Dropbox, a NAS, a bucket. It goes through [rclone](https://rclone.org), which
@@ -75,7 +75,7 @@ when a login fails.
 | Service | `backend` | Login | Notes |
 |---|---|---|---|
 | Google Drive | `drive` | [browser](#browser-login-oauth) | Google Docs, Sheets and Slides are read as exported Office files; they have no size, so the agent can't keep a copy before deleting one. |
-| iCloud Drive | `iclouddrive` | [password and code](#password-and-code-icloud-drive) | Login renewed by hand every 30 days. Lists one folder at a time. |
+| iCloud Drive | `iclouddrive` | [password and code](#password-and-code-icloud-drive) | Login renewed every 30 days, from the chat or by hand. Lists one folder at a time. |
 | OneDrive (personal, business, SharePoint) | `onedrive` | [browser](#browser-login-oauth) | |
 | Dropbox | `dropbox` | [browser](#browser-login-oauth) | |
 | Google Photos | `google photos` | [browser](#browser-login-oauth) | Google's API only shows the photos and videos rclone itself uploaded, not your library: good for sending pictures there, not for finding them. Nothing can be deleted. Set it `read_only`, or expect to only add. |
@@ -113,7 +113,8 @@ Be aware of what "works" means here.
 
 - **Run against the real service: iCloud Drive only.** An earlier form of this code ran
   daily against iCloud Drive (folder walk, search, reading, creating folders, copies,
-  moves, deletions with the local copy, renewal every 30 days).
+  moves, deletions with the local copy, renewal every 30 days by hand). Renewing the login
+  from the chat ran with the real rclone 1.75.1, against a simulated Apple only.
 - **Everything else should work, and has not been run against the real service.** The
   reason to expect it to work: the agent calls the same rclone API whatever the backend,
   and never a service directly. The reasons it might not: a backend that answers a call
@@ -224,7 +225,8 @@ password and a two-factor code.
   config stores it obscured, not encrypted, in the `drive_config` volume of your server.
 - **Advanced Data Protection must be off**, and "Access iCloud Data on the Web" on
   (iPhone: Settings > your name > iCloud).
-- **The login lasts 30 days**, then must be renewed by hand.
+- **The login lasts 30 days**, then must be renewed: [from the chat](#renewing-it-from-the-chat),
+  or by hand.
 
 ```bash
 scripts/dc run --rm -it --entrypoint rclone drive config
@@ -234,8 +236,9 @@ Choose `n`, the name from `DRIVES` (`icloud`), the type `iclouddrive`, then your
 and password. A code arrives on your Apple devices: type it. Quit, then
 `scripts/dc restart drive`.
 
-Every 30 days (the agent says when the login was refused), in one command on the server,
-or from your own computer through SSH so the code is typed there:
+Every 30 days (the agent says when the login was refused), renew it from the chat (below),
+or in one command on the server, or from your own computer through SSH so the code is typed
+there:
 
 ```bash
 scripts/drive-renew.sh icloud
@@ -245,6 +248,35 @@ ssh -t <user>@<server> 'cd <repository folder> && scripts/drive-renew.sh icloud'
 It logs `icloud:` in again (type the code that arrives on your Apple devices), checks the
 drive answers, then restarts the `drive` sidecar; when the drive still refuses, nothing is
 restarted. The login stays in the `drive_config` volume: no file is copied anywhere.
+
+#### Renewing it from the chat
+
+With `PUBLIC_URL` set (the agent's address that your phone reaches) and
+`"backend": "iclouddrive"` on the drive in `DRIVES`, no computer is needed: say "reconnect
+iCloud Drive" when the agent says the login was refused. It works like the login of
+Reminders, Notes and Find My ([apple.md](apple.md#logging-in-again-from-the-chat)), on the
+same page, but it is a login of its own: one does not renew the other.
+
+1. The agent sends a link to a page of its own (`PUBLIC_URL/v1/icloud/login`), valid ten
+   minutes and once. Open it, check the Apple ID it names, and type its password there. It
+   goes from your browser to the agent, to rclone and on to Apple; it never passes through
+   the chat or the model, and the agent neither logs nor keeps it.
+2. Apple shows a six-digit code on your devices. Give it to the agent in the chat; three
+   wrong codes, or ten minutes, and the login starts again. The code is hidden in the
+   agent's log.
+3. The agent checks that iCloud Drive opens, and the drive works again at once: nothing is
+   restarted.
+
+- **rclone keeps the password**, obscured, in the `drive_config` volume, exactly as after a
+  login by hand: it needs it to log in again by itself during the 30 days.
+- The first login is made by hand (above): the chat only renews one that rclone's config
+  has. A drive that wraps iCloud Drive (`combine`, `alias`...) is renewed too.
+- Once the password is accepted, finish with the code: until then the previous login may
+  no longer work.
+- An Apple ID with no trusted device and several phone numbers has to choose one in a
+  terminal: use the command above.
+- If you run rclone yourself, don't start it with `-vv`: at that level it writes every
+  request to its log, this password included. The sidecar of `compose/drive.yml` doesn't.
 
 ### Password or key
 
@@ -365,7 +397,7 @@ rclone's own error is in the agent's log (`scripts/dc logs agent | grep Drive`),
 | What the agent says | What to do |
 |---|---|
 | "the login was refused", browser-login services | `rclone config reconnect <remote>:` as in [browser login](#browser-login-oauth). |
-| "the login was refused", iCloud Drive | The 30 days are over: [renew it](#password-and-code-icloud-drive). |
+| "the login was refused", iCloud Drive | The 30 days are over: renew it [from the chat](#renewing-it-from-the-chat) or [by hand](#password-and-code-icloud-drive). |
 | "its login never expires: check..." | The server is down or moved, or the password or key changed: fix the remote with `rclone config`. |
 | "rclone's config has no remote for ..." | The name before the colon in `DRIVES` is not a remote of the config: create it, or fix the name. |
 | "the rclone sidecar refused the agent" | `DRIVE_PASSWORD` is not the same for the agent and the sidecar: restart both. |

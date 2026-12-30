@@ -230,41 +230,45 @@ class ICloudWeb:
         return await asyncio.to_thread(self._call, fn, find_my)
 
 
-class ICloudLogin:
-    """The iCloud login redone from the chat, with no computer. icloud_login gives a link to
-    a page of the agent's own (PAGE_PATH), valid once for a few minutes, where the user
-    types the Apple ID password: it goes from their browser to Apple, never through the
-    chat or the model, and is forgotten once Apple has answered. Apple then shows a code on
-    their devices, which they give in the chat, and icloud_login finishes with it. The
-    trusted session lands in the session folder, and the running Reminders, Notes and Find
-    My serve from it at once."""
+class AppleLogin:
+    """An Apple login redone from the chat, with no computer: a link to a page of the agent's
+    own (PAGE_PATH), valid once for a few minutes, where the user types the Apple ID password:
+    it goes from their browser to Apple, never through the chat or the model. Apple then shows
+    a code on their devices, which they give in the chat. What opens the session is the
+    subclass's: ICloudLogin here, DriveLogin (drive_login.py) for iCloud Drive."""
 
     PAGE_PATH = "/v1/icloud/login"
+    # The field of i18n.Strings that says on the page what becomes of the password.
+    PAGE_INTRO = "icloud_page_intro"
+    # The tool that gives the link and takes the code.
+    TOOL = "icloud_login"
     VALID_SECONDS = 600
     CODE_TRIES = 3
 
-    def __init__(
-        self,
-        icloud: ICloudWeb,
-        public_url: str,
-        opener: Callable[..., Any] = open_session,
-        clock: Callable[[], float] = time.monotonic,
-    ) -> None:
-        self._icloud = icloud
-        self._opener = opener
+    def __init__(self, public_url: str, clock: Callable[[], float] = time.monotonic) -> None:
         self._clock = clock
         self.page_url = public_url.rstrip("/") + self.PAGE_PATH
         self._links: dict[str, float] = {}
-        # The login waiting for its code: pyicloud's service, the password already dropped.
+        # The login waiting for its code, as the subclass knows it: never the password.
         self._waiting: Any = None
         self._waiting_until = 0.0
         self._tries = 0
         self._lock = asyncio.Lock()
-        icloud.chat_login = True
 
     @property
     def apple_id(self) -> str:
-        return self._icloud.apple_id
+        raise NotImplementedError
+
+    async def _sign_in(self, password: str) -> tuple[Any, bool]:
+        """The login opened with the password, and whether Apple wants a code."""
+        raise NotImplementedError
+
+    async def _take_code(self, waiting: Any, code: str) -> bool:
+        """Whether Apple took the code; ToolError when the login must start again."""
+        raise NotImplementedError
+
+    async def _connected(self, waiting: Any) -> None:
+        raise NotImplementedError
 
     def link(self) -> str:
         now = self._clock()
@@ -289,16 +293,68 @@ class ICloudLogin:
         if not password:
             raise ToolError("No password typed.")
         async with self._lock:
-            api, needs_code = await asyncio.to_thread(self._sign_in, password)
+            waiting, needs_code = await self._sign_in(password)
             if not needs_code:
-                await self._connected(api)
+                await self._connected(waiting)
                 return "connected"
-            self._waiting = api
+            self._waiting = waiting
             self._waiting_until = self._clock() + self.VALID_SECONDS
             self._tries = 0
             return "code_needed"
 
-    def _sign_in(self, password: str) -> tuple[Any, bool]:
+    async def finish(self, code: str) -> dict[str, Any]:
+        """The code the user's devices showed: the session is trusted, saved and in use."""
+        code = "".join(code.split())
+        async with self._lock:
+            if not self.code_waiting:
+                self._waiting = None
+                raise ToolError(
+                    "No iCloud login is waiting for a code: give the user a new link "
+                    f"({self.TOOL} without code) and let them type the password first."
+                )
+            waiting = self._waiting
+            try:
+                accepted = await self._take_code(waiting, code)
+            except ToolError:
+                self._waiting = None
+                raise
+            if not accepted:
+                self._tries += 1
+                if self._tries >= self.CODE_TRIES:
+                    self._waiting = None
+                    raise ToolError("Code refused too many times: the login must start again.")
+                raise ToolError("Apple refused this code: ask the user for the one shown now.")
+            self._waiting = None
+            await self._connected(waiting)
+        return {"status": "connected"}
+
+
+class ICloudLogin(AppleLogin):
+    """The login of Reminders, Notes and Find My. The password is forgotten once Apple has
+    answered; the trusted session lands in the session folder, and the running Reminders,
+    Notes and Find My serve from it at once. What waits for the code is pyicloud's service,
+    the password already dropped."""
+
+    def __init__(
+        self,
+        icloud: ICloudWeb,
+        public_url: str,
+        opener: Callable[..., Any] = open_session,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        super().__init__(public_url, clock)
+        self._icloud = icloud
+        self._opener = opener
+        icloud.chat_login = True
+
+    @property
+    def apple_id(self) -> str:
+        return self._icloud.apple_id
+
+    async def _sign_in(self, password: str) -> tuple[Any, bool]:
+        return await asyncio.to_thread(self._open, password)
+
+    def _open(self, password: str) -> tuple[Any, bool]:
         from pyicloud.exceptions import PyiCloudException
 
         try:
@@ -318,33 +374,6 @@ class ICloudLogin:
             raise ToolError("Apple did not trust this session: try again.")
         return api, False
 
-    async def finish(self, code: str) -> dict[str, Any]:
-        """The code the user's devices showed: the session is trusted, saved and in use."""
-        code = "".join(code.split())
-        async with self._lock:
-            if not self.code_waiting:
-                self._waiting = None
-                raise ToolError(
-                    "No iCloud login is waiting for a code: give the user a new link "
-                    "(icloud_login without code) and let them type the password first."
-                )
-            api = self._waiting
-            try:
-                accepted = await asyncio.to_thread(self._validate, api, code)
-            except ToolError:
-                self._waiting = None
-                raise
-            if not accepted:
-                self._tries += 1
-                if self._tries >= self.CODE_TRIES:
-                    self._waiting = None
-                    raise ToolError("Code refused too many times: the login must start again.")
-                raise ToolError("Apple refused this code: ask the user for the one shown now.")
-            self._waiting = None
-            await self._connected(api)
-        lists = await self._icloud.run(lambda service: len(list(service.reminders.lists())))
-        return {"status": "connected", "reminders_lists": lists}
-
     @staticmethod
     def _validate(api: Any, code: str) -> bool:
         from pyicloud.exceptions import PyiCloudException
@@ -358,6 +387,14 @@ class ICloudLogin:
             log.warning("iCloud code check failed: %s", type(exc).__name__)
             raise ToolError("Apple did not take the code: the login must start again.") from None
         return True
+
+    async def _take_code(self, api: Any, code: str) -> bool:
+        return await asyncio.to_thread(self._validate, api, code)
+
+    async def finish(self, code: str) -> dict[str, Any]:
+        done = await super().finish(code)
+        lists = await self._icloud.run(lambda service: len(list(service.reminders.lists())))
+        return {**done, "reminders_lists": lists}
 
     async def _connected(self, api: Any) -> None:
         await asyncio.to_thread(self._icloud.adopt, api)

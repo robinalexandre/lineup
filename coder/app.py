@@ -734,6 +734,7 @@ async def cleanup_job(job_id: str, request: Request) -> dict[str, Any]:
     them; the idle sweep comes back later."""
     jobs = jobs_of(request)
     job = jobs.get(job_id)
+    await asyncio.to_thread(cleanup.mark_closed, job.id)
     if jobs.running(job):
         return {"cleaned": False, "freed_bytes": 0}
     freed = await asyncio.to_thread(cleanup.clean_job, job.id)
