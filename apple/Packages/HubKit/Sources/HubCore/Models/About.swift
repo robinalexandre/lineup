@@ -16,6 +16,9 @@ public struct HubAbout: Codable, Hashable, Sendable {
     public var apiLevel: Int?
     /// The hub's release ("1.4.0"), told to a paired app only.
     public var version: String?
+    /// The picture chosen for the assistant (`FaceVersion.image`, hub-api.md §44), told to a
+    /// paired app only; `nil` for its initial.
+    public var assistantFace: String?
 
     public init(
         assistantName: String? = nil,
@@ -23,7 +26,8 @@ public struct HubAbout: Codable, Hashable, Sendable {
         features: [String]? = nil,
         relayHub: String? = nil,
         apiLevel: Int? = nil,
-        version: String? = nil
+        version: String? = nil,
+        assistantFace: String? = nil
     ) {
         self.assistantName = assistantName
         self.languages = languages
@@ -31,6 +35,7 @@ public struct HubAbout: Codable, Hashable, Sendable {
         self.relayHub = relayHub
         self.apiLevel = apiLevel
         self.version = version
+        self.assistantFace = assistantFace
     }
 
     enum CodingKeys: String, CodingKey {
@@ -39,6 +44,7 @@ public struct HubAbout: Codable, Hashable, Sendable {
         case relayHub = "relay_hub"
         case apiLevel = "api_level"
         case version
+        case assistantFace = "assistant_face"
     }
 
     /// A field of a shape this app does not know is left out, never a failure: an older app
@@ -51,6 +57,7 @@ public struct HubAbout: Codable, Hashable, Sendable {
         relayHub = try? values.decodeIfPresent(String.self, forKey: .relayHub)
         apiLevel = try? values.decodeIfPresent(Int.self, forKey: .apiLevel)
         version = try? values.decodeIfPresent(String.self, forKey: .version)
+        assistantFace = (try? values.decodeIfPresent(String.self, forKey: .assistantFace)).flatMap { FaceVersion.isImageName($0) ? $0 : nil }
     }
 
     public static let defaultAssistantName = "Assistant"

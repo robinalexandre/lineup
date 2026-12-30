@@ -1,6 +1,6 @@
 ---
 source: README.md
-source-sha256: 8a581f1b7b53992fe4af15a67107783bfcdb5d480de674d687a0858df6fc8041
+source-sha256: 85ab72c6b6354049aa885e57516850f19c15171943251ae67d05a68af97c6b6a
 ---
 
 # Lineup
@@ -446,7 +446,10 @@ encore été essayé avec le vrai service**, repris des pages des fonctions :
 
 - **Les images gardées dans les notes** : testées avec des réponses simulées du modèle seulement.
 - **Le visage de l'assistant** : généré et retouché avec un faux fournisseur d'images
-  seulement, et son écran dans l'app web lancé dans les tests seulement.
+  seulement, et son écran dans l'app web lancé dans les tests seulement. Le même écran dans
+  l'app iOS et macOS a été écrit sans Xcode : son store et ses routes ont tourné dans des
+  tests sous Linux, ses vues n'ont encore jamais été compilées pour un appareil ni vues sur
+  un appareil.
 - **Les fichiers zip** : un dossier de stockage essayé à travers un vrai rclone sur un dossier
   local seulement, pas depuis un espace en ligne ; aucun zip n'a encore été ouvert sur un Mac ou
   sous Windows

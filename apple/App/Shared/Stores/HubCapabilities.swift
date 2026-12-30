@@ -35,6 +35,13 @@ final class HubCapabilities {
     /// The assistant's name as the hub gives it, else "Assistant".
     var assistantName: String { (about ?? HubAbout()).displayName }
 
+    /// The picture chosen for the assistant (`AssistantAvatar`); `nil` for its initial.
+    var assistantFace: String? { about?.assistantFace }
+
+    /// "Nom, caractère et visage" on the assistant's card (hub-api.md §44): the hub is at API
+    /// level 8, or this is the demo.
+    var changesIdentity: Bool { servesEverything || about?.changesIdentity == true }
+
     /// Called when the features served change: the notification buttons and the widgets follow.
     @ObservationIgnored var onChange: (@MainActor () -> Void)?
 
@@ -443,9 +450,10 @@ final class HubCapabilities {
     var servesUsageAnalytics: Bool { servesEverything || listsUsageAnalytics }
 
     /// Asks the hub for `/about`: at launch, back in the foreground, after a switch and on a
-    /// push naming `features` (hub-api.md §2.5). A hub without the route keeps the defaults.
+    /// push naming `features` (hub-api.md §2.5) or `about` (§44). A hub without the route keeps
+    /// the defaults. Sent with the device's token: the assistant's face is told to a paired app only.
     func refresh(using client: any HubClientProtocol) async {
-        guard let about = try? await client.send(Routes.Hub.about()) else { return }
+        guard let about = try? await client.send(Routes.Hub.aboutAsDevice()) else { return }
         update(about)
     }
 

@@ -556,8 +556,8 @@ State/
   copy for each lives in `HubDesign` (`ErrorCopy`), not in views.
 - A `401` flips `AppModel.pairing` to `.revoked`, which shows the banner and stops
   background work.
-- Images: `ImageStore` fetches `/images/<name>` and `/meal-photos/<name>` with the
-  bearer token and stores them by name; `HubImage` is the view. `AsyncImage` is not
+- Images: `ImageStore` fetches `/images/<name>`, `/meal-photos/<name>` and
+  `/assistant/faces/<name>` with the bearer token and stores them by name; `HubImage` is the view. `AsyncImage` is not
   used because it cannot send the header.
 - `HubClientProtocol` has two implementations: the real one and `MockHubClient`, which
   serves `Tests/Fixtures`. The app starts on the mock with the launch argument
@@ -623,7 +623,8 @@ State/
 - **Features turned off on the hub** (hub-api.md §2.5). The user turns an optional feature
   off and on again in Réglages › Fonctionnalités (`FeaturesSettings`, `GET /features`,
   `PUT /features/{name}`); `/about` then leaves it out. `/about` is read again at launch, back
-  in the foreground, after a switch and on a silent push naming `features`. A missing feature
+  in the foreground, after a switch and on a silent push naming `features` or `about`, with the
+  device's token: the hub tells `assistant_face` to a paired app only. A missing feature
   hides everything of it: `Route.features` sends any screen of it (tab, link, notification,
   intent) to `FeatureOffView` ("turned off on your hub", with "Rallumer" when switchable);
   Aujourd'hui filters the overview (`Overview.offered`) and the hero; the compose menu, the
@@ -803,6 +804,15 @@ State/
   are shown with `Text(String)`, never as Markdown. `AssistantErrorRow` says « off on the hub »
   for a `404` or `503 disabled`, and words `409 closed`, `409 too_many`, `503 storage` and
   a `422` in French. `-SettingsOpen followups|sentinel|approvals|mailsend` opens one in mock mode.
+- **The assistant's name, character and face** (hub-api.md §44, `HubCapabilities.changesIdentity`:
+  API level 8). `Features/Chat/IdentityScreen` opens from the assistant's card; `IdentityStore`
+  holds what the hub keeps, the drafts and the one write that runs at a time, and has
+  `/about` read again when the name or the face changes. A patch carries only what changed.
+  A PNG or a WebP under 12 MB is sent as it is, any other photo is drawn again as a JPEG
+  first (`FacePicture`). `AssistantAvatar` draws the face over the initial, which stays until
+  the picture is there. Models in `HubCore/Models/AssistantIdentity.swift`, routes in
+  `Routes.Identity`, the mock in `MockServer+Identity.swift`; `-SettingsOpen identity` opens it
+  in mock mode.
 - **Audio**: `AVAudioSession` category `.playback` with `.duckOthers` while a workout
   runs; `AVSpeechSynthesizer` for cues; Core Haptics for patterns.
 

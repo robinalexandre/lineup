@@ -1,13 +1,15 @@
 import XCTest
 
 /// The assistant's tab opens on the chat; the chat's title opens the assistant's card, as a
-/// contact's in a messaging app, and the card lists its screens (Portrait, Rêves, Relances,
-/// Sentinelle, Autorisations). The card opens on top of the chat and each screen on top of the
-/// card, one Back leading to the card then to the chat, whether the tab is reached from the tab
-/// bar, after another tab or at launch, and held upright or on its side.
+/// contact's in a messaging app, and the card lists its screens (Nom, caractère et visage,
+/// Portrait, Rêves, Relances, Sentinelle, Autorisations). The card opens on top of the chat and
+/// each screen on top of the card, one Back leading to the card then to the chat, whether the
+/// tab is reached from the tab bar, after another tab or at launch, and held upright or on its
+/// side.
 final class AssistantCardTests: XCTestCase {
     /// Each row's identifier on the card, and the title of the screen it opens.
     private let screens = [
+        ("identity", "Nom, caractère et visage"),
         ("portrait", "Portrait"), ("dreams", "Rêves"), ("followUps", "Relances"), ("sentinel", "Sentinelle"),
         ("approvals", "Autorisations"), ("mailSend", "Envoi des mails"),
     ]

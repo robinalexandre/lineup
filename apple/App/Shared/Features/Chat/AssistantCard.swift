@@ -150,10 +150,16 @@ struct AssistantDigest {
     }
 }
 
-/// The assistant's face: its initial on the app's tint, the sparkles without a name.
+/// The assistant's face: the picture chosen for it, else its initial on the app's tint, the
+/// sparkles without a name. The initial stays under the picture until it is there.
 struct AssistantAvatar: View {
+    @Environment(AppModel.self) private var model
     let name: String
+    /// `FaceVersion.image`, or `HubAbout.assistantFace`.
+    var image: String?
     var size: CGFloat = 28
+    /// One decode serves every size, so looking at another version never flashes the initial.
+    static let pixels: CGFloat = 384
 
     var body: some View {
         Circle()
@@ -170,6 +176,15 @@ struct AssistantAvatar: View {
                         .foregroundStyle(.white)
                 }
             }
+            .overlay {
+                if let image {
+                    HubImage(image, cornerRadius: 0, maxPixelSize: Self.pixels, showsState: false)
+                        .environment(\.hubImageLoader, HubImageLoader { [images = model.images] name in
+                            try await images.data(for: name, kind: .assistantFace)
+                        })
+                }
+            }
+            .clipShape(.circle)
             .accessibilityHidden(true)
     }
 }
@@ -189,7 +204,7 @@ struct AssistantCardTitle: View {
             AssistantCard.open(.settings(.assistantCard), in: pane, router: router)
         } label: {
             HStack(spacing: Spacing.s) {
-                AssistantAvatar(name: name, size: 26)
+                AssistantAvatar(name: name, image: capabilities.assistantFace, size: 26)
                     .overlay(alignment: .topTrailing) {
                         if waits {
                             Circle()
@@ -228,8 +243,8 @@ enum AssistantCard {
     }
 }
 
-/// The assistant's card: its face and name, then its screens, each with what is there now,
-/// and how to talk to it with Siri. Each screen opens above the card, Back leading to it.
+/// The assistant's card: its face and name, the screen that changes them, then its screens, each
+/// with what is there now, and how to talk to it with Siri. Each screen opens above the card, Back leading to it.
 struct AssistantCardScreen: View {
     @Environment(HubCapabilities.self) private var capabilities
     @Environment(AssistantCardStore.self) private var card
@@ -244,7 +259,7 @@ struct AssistantCardScreen: View {
         Form {
             Section {
                 VStack(spacing: Spacing.s) {
-                    AssistantAvatar(name: name, size: 88)
+                    AssistantAvatar(name: name, image: capabilities.assistantFace, size: 88)
                     Text(name)
                         .font(.title2.weight(.semibold))
                 }
@@ -253,6 +268,17 @@ struct AssistantCardScreen: View {
                 .listRowBackground(Color.clear)
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.isHeader)
+            }
+            if capabilities.changesIdentity {
+                Section {
+                    Button {
+                        AssistantCard.open(.settings(.assistantIdentity), in: pane, router: router)
+                    } label: {
+                        row(IdentityCopy.string("identity.title"), symbol: "person.crop.circle", line: nil)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("AssistantCard.identity")
+                }
             }
             if !screens.isEmpty {
                 Section {

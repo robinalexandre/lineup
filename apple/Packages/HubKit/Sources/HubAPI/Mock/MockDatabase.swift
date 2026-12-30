@@ -106,6 +106,8 @@ struct MockDatabase: Sendable {
     var plans: [ProjectPlan] = []
     /// Sending emails: the mailboxes' switches, the sends, the sends held after their tap.
     var mailSend = MockMailSend()
+    /// The assistant's name, character and face (§44).
+    var identity = MockIdentity()
     /// The Accounts screen (§28): the providers this hub signs in to, the accounts, and the
     /// sign-ins it follows (each read counted: a Microsoft code is typed by the second read).
     var accounts = AccountsPage()

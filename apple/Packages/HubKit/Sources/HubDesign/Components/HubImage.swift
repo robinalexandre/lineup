@@ -24,6 +24,7 @@ public struct HubImage: View {
     let cornerRadius: CGFloat
     let maxPixelSize: CGFloat
     let label: String?
+    let showsState: Bool
     @Environment(\.hubImageLoader) private var loader
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var phase: Phase = .loading
@@ -35,19 +36,22 @@ public struct HubImage: View {
     }
 
     /// `accessibilityLabel` names a picture that carries content ("Photo du repas"); without it
-    /// the loaded image is decorative and hidden from VoiceOver.
+    /// the loaded image is decorative and hidden from VoiceOver. Without `showsState` nothing is
+    /// drawn before the picture is there, nor when it fails: what stands behind it stays seen.
     public init(
         _ name: String?,
         contentMode: ContentMode = .fill,
         cornerRadius: CGFloat = Radius.card,
         maxPixelSize: CGFloat = 1600,
-        accessibilityLabel: String? = nil
+        accessibilityLabel: String? = nil,
+        showsState: Bool = true
     ) {
         self.name = name
         self.contentMode = contentMode
         self.cornerRadius = cornerRadius
         self.maxPixelSize = maxPixelSize
         label = accessibilityLabel
+        self.showsState = showsState
         // A picture already decoded shows at once, without the placeholder or its fade.
         let cached = name.flatMap { HubImageCache.shared.image(for: $0, maxPixelSize: maxPixelSize) }
         _phase = State(initialValue: cached.map(Phase.loaded) ?? .loading)
@@ -70,9 +74,11 @@ public struct HubImage: View {
         // The picture is an overlay of a flexible base, so the caller's frame sets the size and
         // an aspect-filled image never pushes it wider.
         Rectangle()
-            .fill(.fill.quaternary)
+            .fill(showsState ? AnyShapeStyle(.fill.quaternary) : AnyShapeStyle(.clear))
             .overlay {
                 switch phase {
+                case .loading where !showsState, .failed where !showsState:
+                    EmptyView()
                 case .loading:
                     Rectangle().fill(.fill.tertiary).shimmering()
                 case .failed:

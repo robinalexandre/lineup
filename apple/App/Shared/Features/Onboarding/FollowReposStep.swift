@@ -19,7 +19,7 @@ enum ReposOnboarding {
     static func isOffered(model: AppModel) async -> Bool {
         guard !wasAsked, !model.pairing.needsPairing else { return false }
         let client = model.repository.client
-        guard let about = try? await client.send(Routes.Hub.about()) else { return false }
+        guard let about = try? await client.send(Routes.Hub.aboutAsDevice()) else { return false }
         model.capabilities.update(about)
         guard about.level >= 4 else { return false }
         if about.followsRepositories { return true }

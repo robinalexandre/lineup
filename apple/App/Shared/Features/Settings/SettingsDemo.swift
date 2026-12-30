@@ -49,6 +49,7 @@ enum SettingsDemo {
         case "mailsend": return .mailSend
         case "portrait": return .portrait
         case "dreams": return .dreams
+        case "identity": return .assistantIdentity
         default: return SettingsRoute.Section(rawValue: raw).map { .section($0) }
         }
     }
