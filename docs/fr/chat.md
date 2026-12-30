@@ -1,6 +1,6 @@
 ---
 source: docs/chat.md
-source-sha256: 133260da033ea137998a9ea99c7cb56af4ede63fc38fb67d9131f34f50d56c5b
+source-sha256: c808961a802e3e05d6f44af86fe7ac5dc7dce652e3d9cbc428a817853cf34319
 ---
 
 # Les messageries
@@ -180,10 +180,12 @@ est dans [hub-api.md §20](../hub-api.md#20-chat).
   d'un contact dans une messagerie : ce qu'il sait de vous (Portrait), ses nuits (Rêves),
   les relances, ce qu'il surveille (la sentinelle) et ce qu'il fait seul (les autorisations
   permanentes), chacun avec une ligne sur ce qu'il y a maintenant, et lui parler avec Siri
-  sur Apple. Seul ce que le hub propose est listé ; un point sur le nom dit que quelque
-  chose vous attend (un portrait à relire, les pensées de la nuit dernière, une relance à
-  décider, un nouvel appareil). La fiche lit les pages que ces écrans chargent déjà : rien
-  de nouveau n'est demandé au hub.
+  sur Apple. Son nom, son caractère et son visage se changent là aussi
+  ([plugins.md](../plugins.md#the-name-the-persona-and-the-face-from-the-app)). Seul ce que
+  le hub propose est listé ; un point sur le nom dit que quelque chose vous attend (un
+  portrait à relire, les pensées de la nuit dernière, une relance à décider, un nouvel
+  appareil). La fiche lit les pages que ces écrans chargent déjà : rien de nouveau n'est
+  demandé au hub.
 
 Essayé avec le vrai service : rien encore ; les routes, les échanges et la validation de
 bout en bout ont été testés avec un faux modèle (`tests/test_hub_chat.py`).

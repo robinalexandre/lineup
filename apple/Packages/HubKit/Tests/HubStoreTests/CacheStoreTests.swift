@@ -125,6 +125,18 @@ struct CacheStoreTests {
         #expect(ImageStore.cacheName(for: media, note: "rest-days") != name)
     }
 
+    @Test("The assistant's face is read once, then served from the cache")
+    func assistantFace() async throws {
+        let cache = CacheStore(location: location)
+        let client = MockHubClient(options: .preview)
+        let images = ImageStore(cache: cache, client: client)
+        let made = try #require(try await client.send(Routes.Identity.generateFace("a calm fox")).version)
+        let data = try await images.data(for: made.image, kind: .assistantFace)
+        #expect(await cache.image(made.image) == data)
+        await client.setOffline(true)
+        #expect(try await images.data(for: made.image, kind: .assistantFace) == data)
+    }
+
     @Test("Image names are content hashes only")
     func imageNames() async {
         let cache = CacheStore(location: location)

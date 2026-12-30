@@ -151,10 +151,12 @@ iPhone shows on the Mac. Its contract is [hub-api.md §20](hub-api.md#20-chat).
 - **The assistant's card**: its name at the top of the chat opens it, as a contact's in a
   messaging app: what it knows of you (Portrait), its nights (Dreams), the follow-ups,
   what it watches (the sentinel) and what it does by itself (standing approvals), each with
-  one line on what is there now, and talking to it with Siri on Apple. Only what the hub
-  serves is listed; a dot on the name says something waits for you (a portrait to read,
-  last night's thoughts, a follow-up to decide, a new device). The card reads the pages
-  those screens already load; nothing new is asked of the hub.
+  one line on what is there now, and talking to it with Siri on Apple. Its name, its
+  character and its face are changed there too
+  ([plugins.md](plugins.md#the-name-the-persona-and-the-face-from-the-app)). Only what the
+  hub serves is listed; a dot on the name says something waits for you (a portrait to
+  read, last night's thoughts, a follow-up to decide, a new device). The card reads the
+  pages those screens already load; nothing new is asked of the hub.
 
 Run against the real service: nothing yet; the routes, the turns and the end-to-end go
 were tested with a fake model (`tests/test_hub_chat.py`).

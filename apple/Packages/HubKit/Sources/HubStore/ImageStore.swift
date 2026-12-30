@@ -3,9 +3,9 @@ import Foundation
 import HubAPI
 import HubCore
 
-/// Guide images, meal photos and the pictures of fiches (ARCHITECTURE §6): fetched once with
-/// the bearer token, kept in the cache by their content-hash name, served from there
-/// afterwards. `AsyncImage` cannot send the header, so `HubImage` asks this store.
+/// Guide images, meal photos, the assistant's face and the pictures of fiches (ARCHITECTURE §6):
+/// fetched once with the bearer token, kept in the cache by their content-hash name, served from
+/// there afterwards. `AsyncImage` cannot send the header, so `HubImage` asks this store.
 public actor ImageStore {
     public enum Kind: Sendable, Hashable {
         case guide
@@ -13,6 +13,8 @@ public actor ImageStore {
         /// A picture of the chat, `<sha256>.<ext>` (`ChatFile.imageCacheName`), read from
         /// `/chat/files/<sha256>`.
         case chatFile
+        /// A picture of the assistant's face, `<sha256>.jpg` (`FaceVersion.image`).
+        case assistantFace
     }
 
     private let cache: CacheStore
@@ -33,6 +35,7 @@ public actor ImageStore {
             case .guide: Routes.Images.guide(file)
             case .mealPhoto: Routes.Images.mealPhoto(file)
             case .chatFile: Routes.Chat.file(String(file.prefix { $0 != "." }))
+            case .assistantFace: Routes.Identity.face(file)
             }
         return try await stored(file, from: endpoint)
     }

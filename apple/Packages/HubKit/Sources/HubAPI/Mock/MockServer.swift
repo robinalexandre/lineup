@@ -74,11 +74,13 @@ public actor MockServer: HubTransport {
     }
 
     /// What `GET /about` answers in mock mode: every feature (none listed to hide), at the API
-    /// level of the connectors signed in from the app and the computers asked (docs/compat.md).
-    public static let about = HubAbout(assistantName: HubAbout.defaultAssistantName, languages: ["fr", "en"], apiLevel: 7)
+    /// level of the assistant's name, character and face (docs/compat.md).
+    public static let about = HubAbout(assistantName: HubAbout.defaultAssistantName, languages: ["fr", "en"], apiLevel: 8)
 
     private func respond(to request: MockRequest, headers: [String: String]) -> MockResponse {
-        if request.method == "GET", request.path == "/about" { return .json(Self.about) }
+        if request.method == "GET", request.path == "/about" {
+            return .json(about(paired: headers["Authorization"] == "Bearer \(Self.token)"))
+        }
         if request.path != "/devices/pair" {
             if unpaired || headers["Authorization"] != "Bearer \(Self.token)" { return .error(.unauthorized) }
         }
@@ -113,7 +115,8 @@ public actor MockServer: HubTransport {
 
     private func route(_ request: MockRequest, ifMatch: String?) throws(APIError) -> MockResponse {
         let parts = request.segments
-        if !Self.fileRoutes.contains(parts.first ?? ""), (request.body?.count ?? 0) > Self.bodyLimit { throw .tooLarge }
+        let carriesFile = Self.fileRoutes.contains(parts.first ?? "") || request.path == "/assistant/face/versions"
+        if !carriesFile, (request.body?.count ?? 0) > Self.bodyLimit { throw .tooLarge }
         switch parts.first {
         case "overview": return try overviewRoute(request)
         case "needs-you": return try needsYouRoute(request, parts: parts)
@@ -127,6 +130,8 @@ public actor MockServer: HubTransport {
         case "sessions": return try sessionsRoute(request, parts: Array(parts.dropFirst()))
         case "guides", "logs", "exercises": return try guidesRoute(request, parts: parts, ifMatch: ifMatch)
         case "workouts": return try workoutScheduleRoute(request, parts: parts)
+        case "assistant" where ["identity", "face", "faces"].contains(parts.dropFirst().first):
+            return try identityRoute(request, parts: Array(parts.dropFirst()))
         case "assistant": return try assistantRoute(request, parts: Array(parts.dropFirst()))
         case "meals": return try mealsRoute(request, parts: Array(parts.dropFirst()))
         case "images", "meal-photos": return try imagesRoute(request, parts: parts)

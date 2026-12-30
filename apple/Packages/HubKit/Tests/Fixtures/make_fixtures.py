@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import hashlib
 import io
 import json
 import random
@@ -707,6 +708,30 @@ def picture(size: tuple[int, int], background: str, blobs: list[tuple[str, tuple
     out = io.BytesIO()
     image.save(out, "JPEG", quality=82)
     return out.getvalue()
+
+
+def faces() -> list[bytes]:
+    """The two pictures the mock's image provider makes for the assistant's face: a round
+    fictional character, then the same one in other colours."""
+    return [
+        picture(
+            (768, 768),
+            background,
+            [
+                (body, (134, 170, 634, 670)),
+                (cheek, (204, 330, 564, 650)),
+                ("#FFFFFF", (264, 330, 364, 430)),
+                ("#FFFFFF", (404, 330, 504, 430)),
+                ("#2B2D42", (296, 356, 346, 406)),
+                ("#2B2D42", (422, 356, 472, 406)),
+                ("#2B2D42", (354, 460, 414, 500)),
+            ],
+        )
+        for background, body, cheek in (
+            ("#DCE6F5", "#E07A3F", "#F4B27E"),
+            ("#F3E3EC", "#5B7FBF", "#A9C1E8"),
+        )
+    ]
 
 
 def plank_png() -> bytes:
@@ -2172,6 +2197,8 @@ async def generate(
     images.mkdir(exist_ok=True)
     for path in tools.guides.images_dir.glob("*"):
         shutil.copy(path, images / path.name)
+    for face in faces():
+        (images / f"{hashlib.sha256(face).hexdigest()}.jpg").write_bytes(face)
     photos = out / "meal-photos"
     photos.mkdir(exist_ok=True)
     for path in tools.meals.photos_dir.glob("*"):

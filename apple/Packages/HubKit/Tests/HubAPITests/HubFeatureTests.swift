@@ -51,6 +51,20 @@ struct HubFeatureTests {
         #expect(read.displayName == "Sam")
     }
 
+    @Test("The assistant's face is read from /about, unless it is not a picture's name")
+    func assistantFace() throws {
+        let image = String(repeating: "a", count: 64) + ".jpg"
+        let body = Data(#"{"assistant_name": "Sam", "api_level": 8, "assistant_face": "\#(image)"}"#.utf8)
+        let about = try HubJSON.decoder().decode(HubAbout.self, from: body)
+        #expect(about.assistantFace == image && about.changesIdentity)
+        // What the app keeps between launches holds it too.
+        #expect(try HubJSON.decode(HubAbout.self, from: HubJSON.encode(about)) == about)
+        for odd in [#""../secret.jpg""#, "7", "null"] {
+            let read = try HubJSON.decoder().decode(HubAbout.self, from: Data(#"{"api_level": 7, "assistant_face": \#(odd)}"#.utf8))
+            #expect(read.assistantFace == nil && !read.changesIdentity)
+        }
+    }
+
     @Test("/about needs no token; a hub's 404 not_found marks a feature as not served")
     func watching() async throws {
         let mock = MockHubClient(options: MockOptions(failures: [MockFailure("GET /dev", .notFound)]))

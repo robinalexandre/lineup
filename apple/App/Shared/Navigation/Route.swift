@@ -427,6 +427,8 @@ enum SettingsRoute: Hashable, Sendable {
     case portraitGuesses
     /// The assistant's card, opened from the chat's title: its screens, each with what is there now.
     case assistantCard
+    /// The assistant's name, character and face, opened from its card (hub-api.md §44).
+    case assistantIdentity
     /// `hub://dreams`: what the assistant thought about at night.
     case dreams
     /// The assistant's tab (iPhone) and sidebar item (Mac): Portrait, Rêves, Relances, Sentinelle

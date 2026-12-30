@@ -49,6 +49,8 @@ struct SettingsRootView: View {
             DreamsScreen()
         case .assistantCard:
             AssistantCardScreen()
+        case .assistantIdentity:
+            IdentityScreen()
         case .assistantHome:
             AssistantHome()
         case .placesHome:
@@ -316,8 +318,8 @@ struct SettingsWindow: View {
         case .places, .placesHome: .devices
         case .computer, .addComputer: .devices
         case .repos, .tools: .features
-        case .followUps, .sentinel, .approvals, .portrait, .portraitFacts, .portraitGuesses, .dreams, .assistantCard, .assistantHome,
-            .mailsHome, .mailSend:
+        case .followUps, .sentinel, .approvals, .portrait, .portraitFacts, .portraitGuesses, .dreams, .assistantCard, .assistantIdentity,
+            .assistantHome, .mailsHome, .mailSend:
             .assistant
         case .root: nil
         }
