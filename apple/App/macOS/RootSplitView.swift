@@ -331,7 +331,7 @@ struct ShellSidebar: View {
         let name = model.capabilities.assistantName
         switch place {
         case .chat: return name
-        case .assistant: return model.capabilities.offers(Place.chat) ? ShellCopy.string("shell.place.assistant.pages \(name)") : name
+        case .assistant: return model.capabilities.offers(Place.chat) ? ShellCopy.text("shell.place.assistant.pages \(name)") : name
         default: return place.title
         }
     }
