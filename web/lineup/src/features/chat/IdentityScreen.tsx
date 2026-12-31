@@ -2,7 +2,8 @@
  * The assistant's name, character and face (docs/hub-api.md §44), opened from its card. The
  * name and the character are saved together; a picture imported or generated is a version,
  * shown as a preview, and only "Use as the face" changes the face. Generating is billed by
- * the image provider: it leaves on the button's press only, and the screen says so.
+ * the image provider: it leaves on the button's press only, and the screen says so. So are
+ * the expressions of a version, one picture each, made one after the other on one press.
  */
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -12,11 +13,13 @@ import { isHubError } from '../../api/errors';
 import { hub } from '../../api/hub';
 import {
   chooseFace,
+  dropExpressions,
   dropFaceVersion,
   generateFace,
   identityKey,
   identityQuery,
   importFace,
+  makeExpression,
   putIdentity,
   type FaceVersion,
   type Identity,
@@ -36,7 +39,7 @@ import './chat.css';
 const TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const MAX_BYTES = 12 * 1024 * 1024;
 
-type Busy = 'save' | 'import' | 'generate' | 'refine' | 'choose' | 'drop' | null;
+type Busy = 'save' | 'import' | 'generate' | 'refine' | 'choose' | 'drop' | 'expressions' | 'dropExpressions' | null;
 
 function readAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -102,6 +105,7 @@ function IdentityForm({ identity }: { identity: Identity }) {
   const [description, setDescription] = useState('');
   const [picked, setPicked] = useState<string | null>(identity.face);
   const [busy, setBusy] = useState<Busy>(null);
+  const [progress, setProgress] = useState('');
   const [problem, setProblem] = useState<{ where: 'identity' | 'face'; text: string } | null>(null);
 
   const versions = identity.versions;
@@ -161,7 +165,30 @@ function IdentityForm({ identity }: { identity: Identity }) {
     if (answer) setDescription('');
   }
 
+  /** One picture per press of the provider's: made one after the other, those made kept when one fails. */
+  async function makeExpressions(version: FaceVersion, names: string[]) {
+    setBusy('expressions');
+    setProblem(null);
+    try {
+      for (const [index, name] of names.entries()) {
+        setProgress(copy.makingExpression(index + 1, names.length));
+        const answer = await makeExpression(hub, version.id, name);
+        queryClient.setQueryData(identityKey, answer.identity);
+      }
+    } catch (error) {
+      setProblem({ where: 'face', text: reason(error) });
+    } finally {
+      setBusy(null);
+      // The chat draws the chosen face's expressions from `/about`.
+      if (version.id === identity.face) void refreshAbout(queryClient);
+    }
+  }
+
   const generation = identity.generation;
+  // Absent from a server that has no expressions: the face stays the one picture.
+  const offered = identity.expressions;
+  const looks = Object.entries(shown?.expressions ?? {});
+  const missing = (offered?.names ?? []).filter((name) => !shown?.expressions?.[name]);
   const locked = busy !== null;
   return (
     <>
@@ -271,6 +298,54 @@ function IdentityForm({ identity }: { identity: Identity }) {
             </button>
           ) : null}
         </div>
+
+        {shown && offered ? (
+          <div className="field" data-testid="identity-expressions">
+            <span className="field__label">{copy.expressions}</span>
+            <span className="field__help">{copy.expressionsHelp}</span>
+            {looks.length > 0 ? (
+              <ul className="identity__versions" aria-label={copy.expressions}>
+                {looks.map(([name, image]) => (
+                  <li key={name} className="identity__look">
+                    <AssistantAvatar size={48} image={facePath(image)} />
+                    <span className="t-footnote t-secondary">{copy.expressionNames[name] ?? name}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <span className="field__help">{copy.noExpressions}</span>
+            )}
+            {offered.available && missing.length > 0 ? <span className="field__help">{copy.expressionsBilled(generation.provider ?? '')}</span> : null}
+            <div className="identity__actions">
+              {offered.available && missing.length > 0 ? (
+                <PendingButton
+                  pending={busy === 'expressions'}
+                  expecting="long"
+                  stage={progress}
+                  stages={[progress]}
+                  disabled={locked}
+                  onClick={() => void makeExpressions(shown, missing)}
+                >
+                  {looks.length > 0 ? copy.makeMissing(missing.length) : copy.makeExpressions(missing.length)}
+                </PendingButton>
+              ) : null}
+              {looks.length > 0 ? (
+                <button
+                  type="button"
+                  className="button button--plain button--destructive-text"
+                  disabled={locked}
+                  onClick={() =>
+                    void run('dropExpressions', 'face', () => dropExpressions(hub, shown.id)).then((done) => {
+                      if (done && shown.id === identity.face) void refreshAbout(queryClient);
+                    })
+                  }
+                >
+                  {copy.dropExpressions}
+                </button>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
 
         <div className="field">
           <input ref={fileInput} type="file" accept={TYPES.join(',')} hidden data-testid="identity-file" onChange={(event) => void onFile(event)} />

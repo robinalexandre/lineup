@@ -11,6 +11,8 @@ import { localValue } from './localValue';
 /** No language before the hub answers: the app then speaks the browser's (`i18n.ts`). */
 export const DEFAULT_ABOUT: About = { assistant_name: 'Assistant', languages: [] };
 
+const IMAGE = /^[0-9a-f]{64}\.jpg$/;
+
 export function readAbout(raw: unknown): About | null {
   const about = raw as Partial<About> | null;
   if (!about || typeof about.assistant_name !== 'string' || !about.assistant_name.trim()) return null;
@@ -19,7 +21,11 @@ export function readAbout(raw: unknown): About | null {
   const level = about.api_level;
   const apiLevel = typeof level === 'number' && Number.isInteger(level) && level >= 0 ? level : undefined;
   const version = typeof about.version === 'string' && /^\d+\.\d+\.\d+$/.test(about.version) ? about.version : undefined;
-  const face = typeof about.assistant_face === 'string' && /^[0-9a-f]{64}\.jpg$/.test(about.assistant_face) ? about.assistant_face : undefined;
+  const face = typeof about.assistant_face === 'string' && IMAGE.test(about.assistant_face) ? about.assistant_face : undefined;
+  const given: unknown = face ? about.assistant_expressions : null;
+  const expressions = Object.entries(given && typeof given === 'object' ? given : {}).filter(
+    (look): look is [string, string] => typeof look[1] === 'string' && IMAGE.test(look[1]),
+  );
   return {
     assistant_name: about.assistant_name.trim().slice(0, 40),
     languages,
@@ -27,6 +33,7 @@ export function readAbout(raw: unknown): About | null {
     ...(apiLevel !== undefined ? { api_level: apiLevel } : {}),
     ...(version ? { version } : {}),
     ...(face ? { assistant_face: face } : {}),
+    ...(expressions.length > 0 ? { assistant_expressions: Object.fromEntries(expressions) } : {}),
   };
 }
 
@@ -44,6 +51,13 @@ export const facePath = (image: string): string => `/assistant/faces/${image}`;
 export function useAssistantFacePath(): string | null {
   const image = aboutStore.use().assistant_face;
   return image ? facePath(image) : null;
+}
+
+const NO_EXPRESSIONS: Record<string, string> = {};
+
+/** The chosen face's expressions, each one's picture; empty for a face that is one picture. */
+export function useAssistantExpressions(): Record<string, string> {
+  return aboutStore.use().assistant_expressions ?? NO_EXPRESSIONS;
 }
 
 /** A word French elides before: a vowel, accented or not, or an h (taken as mute). */

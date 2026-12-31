@@ -48,6 +48,7 @@ paired app only, so a stranger cannot tell which release runs there
 | 5 | 1.5.0 | Each feature's settings set from the app: `configure` and `not_in_app` in `GET /features`, `GET`/`PUT /features/{name}/settings`, `POST /features/{name}/test`, `POST /restart`, and error `detail` in the caller's language ([hub-api.md §2.8](hub-api.md#28-a-features-settings)) |
 | 6 | 1.5.0 | With `server_bricks`: `server_add` in `GET /features`, `GET`/`POST /server/bricks` and `POST /server/restart`, a part added to the server by root's supervisor ([hub-api.md §2.9](hub-api.md#29-adding-a-part-to-the-server)) |
 | 7 | 1.5.0 | A connector signed in from the app (`/features/connectors/sign-in`, [hub-api.md §2.10](hub-api.md#210-a-connector-signed-in-from-the-app)), and asking a computer to allow self-running handoffs (`/handoff-trust`, [§6.2](hub-api.md#62-handoffs)) |
+| 9 | 1.35.0 | The face's expressions: `POST /assistant/face/expressions`, `expressions` in the identity and on a version, `assistant_expressions` in `GET /about`, `expression` on a reply of the chat ([hub-api.md §44.1](hub-api.md#441-expressions)) |
 | 8 | 1.33.0 | The assistant's name, persona and face set from the app: `/assistant/identity`, `/assistant/face` and `assistant_face` in `GET /about` ([hub-api.md §44](hub-api.md#44-the-assistants-name-persona-and-face)) |
 
 A level is never lowered. Each new level adds a row here and a line in hub-api.md where its

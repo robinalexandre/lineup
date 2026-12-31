@@ -25,6 +25,12 @@ const fr = {
     return assistantName();
   },
   /** The assistant's card, opened from the chat's title, as a contact's in a messaging app. */
+  /** The larger face floating over the thread (FloatingFace.tsx). */
+  face: {
+    move: 'Déplacer le portrait (glisser, ou les flèches du clavier)',
+    hide: 'Masquer le portrait',
+    show: 'Afficher le portrait',
+  },
   profile: {
     /** « Fiche de Sam », « Fiche d’Alma »: the card's title and the label of the chat's title. */
     get title() {
@@ -251,6 +257,11 @@ const en: typeof fr = {
   you: 'You',
   get assistant() {
     return assistantName();
+  },
+  face: {
+    move: 'Move the portrait (drag it, or use the arrow keys)',
+    hide: 'Hide the portrait',
+    show: 'Show the portrait',
   },
   profile: {
     get title() {
@@ -483,6 +494,11 @@ const es: typeof fr = {
   get assistant() {
     return assistantName();
   },
+  face: {
+    move: 'Mover el retrato (arrástralo o usa las flechas del teclado)',
+    hide: 'Ocultar el retrato',
+    show: 'Mostrar el retrato',
+  },
   profile: {
     get title() {
       return `Ficha de ${assistantName()}`;
@@ -713,6 +729,11 @@ const zh: typeof fr = {
   you: '你',
   get assistant() {
     return assistantName();
+  },
+  face: {
+    move: '移动头像（拖动，或使用方向键）',
+    hide: '隐藏头像',
+    show: '显示头像',
   },
   profile: {
     get title() {

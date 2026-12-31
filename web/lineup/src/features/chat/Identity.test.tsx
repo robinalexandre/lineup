@@ -169,6 +169,80 @@ describe('the assistant’s name, character and face', () => {
     expect(screen.getByRole('button', { name: 'Utiliser comme visage' })).toBeEnabled();
   });
 
+  const looksOf = (names: string[]) => Object.fromEntries(names.map((name, index) => [name, `${String(index + 1).repeat(64)}.jpg`]));
+  const expressive = (made: string[] = [], more: Partial<Identity> = {}) =>
+    identity({
+      face: 'v1',
+      versions: [version('v1', FIRST, { expressions: looksOf(made) })],
+      generation: { available: true, provider: 'gemini', description_limit: 500 },
+      expressions: { names: ['smile', 'focused'], available: true },
+      ...more,
+    });
+
+  it('makes the expressions of the face on one press, one picture after the other, and takes them off', async () => {
+    const made: string[] = [];
+    const { calls } = open('/assistant/identity', {
+      'GET /hub/v1/assistant/identity': { body: { identity: expressive() } },
+      'POST /hub/v1/assistant/face/expressions': (init) => {
+        made.push(JSON.parse(String(init.body)).expression);
+        return { status: 201, body: { identity: expressive(made), version: expressive(made).versions[0] } };
+      },
+      'DELETE /hub/v1/assistant/face/versions/v1/expressions': { body: { identity: expressive(), version: expressive().versions[0] } },
+      'GET /hub/v1/about': { body: { assistant_name: 'Sam', languages: ['fr', 'en'], api_level: 9 } },
+    });
+    const section = within(await screen.findByTestId('identity-expressions'));
+    expect(section.getByText(/Chaque expression est une image facturée par ton fournisseur d’images \(gemini\)/)).toBeInTheDocument();
+    expect(section.getByText('Sans expressions, le visage reste cette seule image.')).toBeInTheDocument();
+    expect(sent(calls, 'POST', '/hub/v1/assistant/face/expressions')).toEqual([]);
+    await userEvent.click(section.getByRole('button', { name: /^Générer les expressions \(2 images\)/ }));
+    await waitFor(() =>
+      expect(sent(calls, 'POST', '/hub/v1/assistant/face/expressions')).toEqual([
+        { version: 'v1', expression: 'smile' },
+        { version: 'v1', expression: 'focused' },
+      ]),
+    );
+    const looks = within(await section.findByRole('list', { name: 'Expressions' }));
+    expect(looks.getByText('sourire')).toBeInTheDocument();
+    expect(looks.getByText('concentration')).toBeInTheDocument();
+    // All are there: nothing more to bill. The chat reads them from /about.
+    expect(section.queryByRole('button', { name: /^Générer/ })).toBeNull();
+    await waitFor(() => expect(calls.some((call) => call.method === 'GET' && call.path === '/hub/v1/about')).toBe(true));
+    await userEvent.click(section.getByRole('button', { name: 'Retirer les expressions' }));
+    await waitFor(() => expect(sent(calls, 'DELETE', '/hub/v1/assistant/face/versions/v1/expressions')).toHaveLength(1));
+    expect(await section.findByRole('button', { name: /^Générer les expressions/ })).toBeInTheDocument();
+  });
+
+  it('keeps the expressions made when the provider refuses one, and offers the missing ones', async () => {
+    open('/assistant/identity', {
+      'GET /hub/v1/assistant/identity': { body: { identity: expressive() } },
+      'POST /hub/v1/assistant/face/expressions': (init) =>
+        JSON.parse(String(init.body)).expression === 'smile'
+          ? { status: 201, body: { identity: expressive(['smile']), version: expressive(['smile']).versions[0] } }
+          : { status: 502, body: { detail: 'The provider refused this picture.', code: 'upstream' } },
+    });
+    const section = within(await screen.findByTestId('identity-expressions'));
+    await userEvent.click(section.getByRole('button', { name: /^Générer les expressions/ }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('The provider refused this picture.');
+    expect(section.getByText('sourire')).toBeInTheDocument();
+    expect(section.getByRole('button', { name: /^Générer celles qui manquent \(1\)/ })).toBeEnabled();
+  });
+
+  it('offers no expressions on a server that has none, without a version shown or without a provider', async () => {
+    const first = open('/assistant/identity', { 'GET /hub/v1/assistant/identity': { body: { identity: identity({ face: 'v1', versions: [version('v1', FIRST)] }) } } });
+    expect(await screen.findByTestId('identity-face')).toBeInTheDocument();
+    expect(screen.queryByTestId('identity-expressions')).toBeNull();
+    first.unmount();
+    const second = open('/assistant/identity', { 'GET /hub/v1/assistant/identity': { body: { identity: expressive([], { face: null, versions: [] }) } } });
+    expect(await screen.findByTestId('identity-face')).toBeInTheDocument();
+    expect(screen.queryByTestId('identity-expressions')).toBeNull();
+    second.unmount();
+    const noProvider = expressive(['smile'], { generation: { available: false, description_limit: 500 }, expressions: { names: ['smile', 'focused'], available: false } });
+    open('/assistant/identity', { 'GET /hub/v1/assistant/identity': { body: { identity: noProvider } } });
+    const section = within(await screen.findByTestId('identity-expressions'));
+    expect(section.getByText('sourire')).toBeInTheDocument();
+    expect(section.queryByRole('button', { name: /^Générer/ })).toBeNull();
+  });
+
   it('shows the provider’s refusal and keeps what was typed', async () => {
     const generation = { available: true, provider: 'openai', description_limit: 500 };
     open('/assistant/identity', {

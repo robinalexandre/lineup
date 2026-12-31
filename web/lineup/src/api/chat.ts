@@ -183,6 +183,8 @@ export interface ChatMessage {
   choice: Choice | null;
   /** The other side's emoji on it (§20.9); missing from an older hub. */
   reaction?: string | null;
+  /** The expression the assistant gave its face with this reply (§44); a name the app may not know. */
+  expression?: string | null;
   /** What the request that wrote it had read; missing from an older hub (§20.2). */
   read?: ReadKind;
   /** Said after a location tool: hidden from this browser until a passkey check (§2.7). */

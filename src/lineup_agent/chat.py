@@ -77,6 +77,9 @@ THANKS_EMOJIS = frozenset(
 # How the agent reacts to the message it answers, in a chat that shows it (hub_chat.py).
 _REACT = re.compile(r"<react>([^<]*)</react>\s*", re.IGNORECASE)
 _REACT_TAG = re.compile(r"</?react>", re.IGNORECASE)
+# The expression the agent gives its face with an answer, in the app's chat (prompts.py).
+_FACE = re.compile(r"[ \t]*<face>\s*([a-z_-]{1,20})\s*</face>", re.IGNORECASE)
+_FACE_TAG = re.compile(r"</?face>", re.IGNORECASE)
 _PICTOGRAPH = "[\u2190-\u21ff\u2300-\u27bf\u2b00-\u2bff\U0001f000-\U0001f3fa\U0001f400-\U0001faff]"
 _ONE_PICTOGRAPH = rf"{_PICTOGRAPH}\ufe0f?[\U0001f3fb-\U0001f3ff]?"
 # One emoji, those joined into one (a family, a heart on fire) included.
@@ -211,6 +214,14 @@ def split_reaction(answer: str) -> tuple[str, str]:
     if found is None or not is_emoji(emoji := found[1].strip()):
         return "", _REACT_TAG.sub("", answer)
     return emoji, _REACT_TAG.sub("", answer[: found.start()] + answer[found.end() :]).strip()
+
+
+def split_expression(answer: str) -> tuple[str, str]:
+    """The expression the agent tagged its answer with ("" when none), in lower case and as
+    it wrote it, and the answer without the tag: never shown, whatever it holds."""
+    found = _FACE.findall(answer)
+    said = _FACE_TAG.sub("", _FACE.sub("", answer)).strip()
+    return (found[-1].lower() if found else ""), said
 
 
 def forwarded_note(what: str, said: str) -> str:

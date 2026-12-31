@@ -25,6 +25,8 @@ import { hub } from '../../api/hub';
 import { LinkGuardContext } from '../handoffs/Markdown';
 import { useAssistantActivity } from './activity';
 import { AssistantCardTitle } from './AssistantCard';
+import { useFaceExpression } from './expression';
+import { FloatingFace, ShowFaceButton } from './FloatingFace';
 import { useChatLinks } from './ChatLinks';
 import { useSearchParams } from 'react-router';
 import { useLoginFill } from '../settings/useLoginFill';
@@ -36,6 +38,7 @@ export function ChatScreen() {
   const chat = useChat();
   const [recording, setRecording] = useState(false);
   const activity = useAssistantActivity(chat, recording);
+  const expression = useFaceExpression(chat, activity);
   const online = useOnline();
   const list = useRef<HTMLDivElement>(null);
   const composer = useRef<ComposerHandle>(null);
@@ -172,7 +175,8 @@ export function ChatScreen() {
         <h1 id="chat-title" className="visually-hidden">
           {chatCopy.title}
         </h1>
-        <AssistantCardTitle activity={activity} />
+        <AssistantCardTitle activity={activity} expression={expression} />
+        <ShowFaceButton />
         <WorkingLine working={chat.state.working} since={chat.state.since} progress={chat.state.progress} onStop={chat.stop} />
       </header>
       {!online ? (
@@ -189,59 +193,62 @@ export function ChatScreen() {
       {elsewhere.map((thread) => (
         <Elsewhere key={thread.id} thread={thread} onDecide={chat.decide} />
       ))}
-      <div
-        ref={list}
-        className="chat__thread"
-        role="log"
-        aria-live="polite"
-        aria-relevant="additions"
-        aria-label={chatCopy.title}
-        onScroll={onScroll}
-        tabIndex={0}
-      >
-        {chat.older !== null ? (
-          <PendingButton className="button--plain chat__older" onClick={() => void older()} pending={loadingOlder}>
-            {loadingOlder ? chatCopy.loadingOlder : chatCopy.older}
-          </PendingButton>
-        ) : null}
-        {chat.failed ? (
-          <div className="chat__empty">
-            <p>{chatCopy.loadFailed}</p>
-            <button type="button" className="button" onClick={chat.retry}>
-              {chatCopy.retry}
-            </button>
-          </div>
-        ) : chat.loaded && !chat.messages.length ? (
-          <div className="chat__empty">
-            <Icon name="chat" size={28} />
-            <h2 className="t-headline">{chatCopy.empty.title}</h2>
-            <p className="t-secondary">{chatCopy.empty.body}</p>
-          </div>
-        ) : null}
-        {rows.map((row) =>
-          row.kind === 'steps' ? (
-            <Steps key={row.id} steps={row.steps} live={row.live} />
-          ) : (
-            <LinkGuardContext.Provider key={row.message.id} value={links.guardFor(row.message)}>
-              <MessageView
-                message={row.message}
-                first={row.first}
-                quoted={row.message.reply_to ? byId.get(row.message.reply_to) : undefined}
-                onReply={reply}
-                onReact={takesReactions() ? chat.react : undefined}
-                onDecide={decide}
-                onAnswer={chat.answer}
-              />
-            </LinkGuardContext.Provider>
-          ),
-        )}
-        {chat.state.working ? (
-          <div className="chat-typing" role="status" aria-label={chatCopy.working.label}>
-            <span />
-            <span />
-            <span />
-          </div>
-        ) : null}
+      <div className="chat__stage">
+        <div
+          ref={list}
+          className="chat__thread"
+          role="log"
+          aria-live="polite"
+          aria-relevant="additions"
+          aria-label={chatCopy.title}
+          onScroll={onScroll}
+          tabIndex={0}
+        >
+          {chat.older !== null ? (
+            <PendingButton className="button--plain chat__older" onClick={() => void older()} pending={loadingOlder}>
+              {loadingOlder ? chatCopy.loadingOlder : chatCopy.older}
+            </PendingButton>
+          ) : null}
+          {chat.failed ? (
+            <div className="chat__empty">
+              <p>{chatCopy.loadFailed}</p>
+              <button type="button" className="button" onClick={chat.retry}>
+                {chatCopy.retry}
+              </button>
+            </div>
+          ) : chat.loaded && !chat.messages.length ? (
+            <div className="chat__empty">
+              <Icon name="chat" size={28} />
+              <h2 className="t-headline">{chatCopy.empty.title}</h2>
+              <p className="t-secondary">{chatCopy.empty.body}</p>
+            </div>
+          ) : null}
+          {rows.map((row) =>
+            row.kind === 'steps' ? (
+              <Steps key={row.id} steps={row.steps} live={row.live} />
+            ) : (
+              <LinkGuardContext.Provider key={row.message.id} value={links.guardFor(row.message)}>
+                <MessageView
+                  message={row.message}
+                  first={row.first}
+                  quoted={row.message.reply_to ? byId.get(row.message.reply_to) : undefined}
+                  onReply={reply}
+                  onReact={takesReactions() ? chat.react : undefined}
+                  onDecide={decide}
+                  onAnswer={chat.answer}
+                />
+              </LinkGuardContext.Provider>
+            ),
+          )}
+          {chat.state.working ? (
+            <div className="chat-typing" role="status" aria-label={chatCopy.working.label}>
+              <span />
+              <span />
+              <span />
+            </div>
+          ) : null}
+        </div>
+        <FloatingFace activity={activity} expression={expression} />
       </div>
       <JumpToBottom visible={!atEnd} unread={unread} label={commonCopy.jumpToLatest} onClick={toEnd} className="chat__jump" />
 

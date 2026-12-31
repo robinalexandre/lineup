@@ -409,7 +409,8 @@ was **not run against the real service** yet, collected from the feature pages:
 
 - **Pictures kept in the notes**: tested with simulated answers of the model only.
 - **The assistant's face**: generated and refined against a stand-in image provider only,
-  and its screen in the web app run in tests only. The same screen in the iOS and macOS app
+  and its screen in the web app run in tests only. Its expressions and the floating portrait
+  of the web chat too: no real provider drew them and no model was seen tagging a reply. The same screen in the iOS and macOS app
   was written without Xcode: its store and routes ran in tests on Linux, its views were never
   built for a device nor seen on one.
 - **Zip files**: a drive's folder ran through a real rclone on a local folder only, not from

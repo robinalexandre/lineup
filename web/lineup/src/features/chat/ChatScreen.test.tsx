@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChatMessage, Proposal, Thread } from '../../api/chat';
 import { fixtures } from '../../test/fixtures';
 import { mockFetch, renderApp, signIn, type MockRoutes } from '../../test/renderApp';
+import { aboutStore } from '../../shared/assistant';
+import { facePlace } from './FloatingFace';
 import { item, message } from './testing';
 import { codeTiming } from '../settings/PasswordFillDialog';
 import { chatTiming } from './useChat';
@@ -635,5 +637,36 @@ describe('Files the assistant sent', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Enregistrer chart.png' }));
     await waitFor(() => expect(saved).toEqual(['chart.png']));
     vi.restoreAllMocks();
+  });
+});
+
+describe('the face in the chat', () => {
+  const FACE = `${'a'.repeat(64)}.jpg`;
+  const SMILE = `${'b'.repeat(64)}.jpg`;
+
+  afterEach(() => {
+    aboutStore.set({ assistant_name: 'Sam', languages: ['fr', 'en'] });
+    facePlace.clear();
+  });
+
+  it('floats over the thread only with a face, hides and comes back from the title', async () => {
+    aboutStore.set({ assistant_name: 'Sam', languages: ['fr', 'en'], assistant_face: FACE, assistant_expressions: { smile: SMILE } });
+    const about = { assistant_name: 'Sam', languages: ['fr', 'en'], assistant_face: FACE, assistant_expressions: { smile: SMILE } };
+    open({ 'GET /hub/v1/about': { body: about } });
+    const portrait = await screen.findByTestId('floating-face');
+    // Inside the thread's own box: never over the title or the composer.
+    expect(portrait.parentElement).toHaveClass('chat__stage');
+    expect(portrait.parentElement).toContainElement(screen.getByRole('log'));
+    await userEvent.click(screen.getByRole('button', { name: 'Masquer le portrait' }));
+    expect(screen.queryByTestId('floating-face')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Afficher le portrait' }));
+    expect(screen.getByTestId('floating-face')).toBeInTheDocument();
+  });
+
+  it('keeps the chat as it was without a face', async () => {
+    open();
+    expect(await screen.findByRole('log')).toBeInTheDocument();
+    expect(screen.queryByTestId('floating-face')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Afficher le portrait' })).toBeNull();
   });
 });

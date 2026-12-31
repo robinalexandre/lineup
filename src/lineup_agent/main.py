@@ -198,7 +198,7 @@ from lineup_agent.hub_handoff_sessions import serve as serve_handoff_sessions
 from lineup_agent.hub_handoff_trust import router as hub_handoff_trust_router
 from lineup_agent.hub_health import router as hub_health_router
 from lineup_agent.hub_health_profile import router as hub_health_profile_router
-from lineup_agent.hub_identity import open_faces
+from lineup_agent.hub_identity import name_expressions, open_faces
 from lineup_agent.hub_identity import router as hub_identity_router
 from lineup_agent.hub_kb import open_kb
 from lineup_agent.hub_kb import router as hub_kb_router
@@ -5665,6 +5665,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.agent = build_agent(
         settings, ha, http, home, app.state.hub, location, accounts, plugins=plugins
     )
+    name_expressions(app)
     plugins.serve(app)
     # More models added in the app, and the one picked to answer (llm_models.py).
     app.state.models = None

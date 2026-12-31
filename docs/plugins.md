@@ -169,9 +169,28 @@ title, then **Name, character and face**); the routes are in
   any picture and around the initial alike: nothing is generated and nothing is billed. At
   rest nothing moves, and with the system's "Reduce motion" setting nothing moves at all (a
   still ring says the assistant is busy).
+- **The face takes expressions**, once you asked for them: under the face, **Generate the
+  expressions** makes five more portraits from it (smile, amusement, surprise, care, focus),
+  the picture itself staying its neutral look. Each one is a picture billed by your image
+  provider, made only on that press, one after the other; those made are kept if one fails,
+  and **Remove the expressions** gives the one picture back. In the chat the face then shows
+  what the assistant does (attentive while you record, focused while it thinks or acts) and
+  the look it gave its reply, for a few seconds, with a soft fade between the portraits. The
+  assistant names that look with a short tag at the end of its reply, which the server takes
+  out of the words: no model call is added. The face you start from goes to the provider.
+  Without expressions the face stays the one picture and moves as above; with "Reduce
+  motion" an expression changes at once, without a fade.
+- **A larger portrait floats over the chat** when the assistant has a face: drag it anywhere
+  over the thread (or move it with the arrow keys), hide it with its button and bring it
+  back from the button beside the assistant's name. Where it sits and whether it is hidden
+  are kept on the device. It never reaches the title or the message field, and only the
+  round portrait itself takes the pointer; over a narrow window it does cover a corner of
+  the thread, which is what moving and hiding it are for.
 
-Never run against a real image provider, and the screen and the moving face were only run
-in tests (no browser session against a real server). The native iOS and macOS app has the
+Never run against a real image provider, and the screen, the moving face, its expressions
+and the floating portrait were only run in tests (no browser session against a real server):
+how alike the portraits of one face come out depends on the provider and was never seen.
+The expressions and the floating portrait are in the web app only for now. The native iOS and macOS app has the
 same screen, on the assistant's card, and shows the face in the chat's title and on the card,
 from a server at API level 8; its face does not move. That screen was never built with Xcode
 nor run on a device yet.

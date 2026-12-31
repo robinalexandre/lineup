@@ -16,9 +16,15 @@ from a version and add a new one. Every picture is a version; only the one the u
 is the face. A generation is billed by its provider: it leaves on the app's own request,
 never by itself, a few per device at most.
 
-Kept in ``HUB_DIR``: ``assistant-face.json`` (the versions and the one chosen) and
-``assistant-faces/`` (each picture as a JPEG named by its hash, re-encoded from its pixels:
-no metadata of the file sent survives).
+A version may carry expressions (``EXPRESSIONS``): the same portrait smiling, surprised,
+focused..., each made from the version by the image provider, one per request of the app's and
+never by itself. The chosen face's are named in ``GET /about``; the apps draw the one the
+assistant gives with a reply (``<face>`` in chat.py, taken out of its words by hub_chat.py) or
+the one its activity calls for. A face without them stays the one picture it was.
+
+Kept in ``HUB_DIR``: ``assistant-face.json`` (the versions, their expressions and the one
+chosen) and ``assistant-faces/`` (each picture as a JPEG named by its hash, re-encoded from
+its pixels: no metadata of the file sent survives).
 """
 
 from __future__ import annotations
@@ -91,11 +97,23 @@ SOURCES = ("upload", "generated", "refined")
 _DATA_URL = re.compile(r"^data:image/(?:jpeg|png|webp);base64,", re.IGNORECASE)
 _IMAGE = re.compile(r"^[0-9a-f]{64}\.jpg$")
 _ID = re.compile(r"^[0-9a-f]{16}$")
+# What a face shows beside the picture itself, which is its neutral look: one portrait each.
+NEUTRAL = "neutral"
+EXPRESSIONS = ("smile", "amused", "surprised", "caring", "focused")
+_LOOKS = {
+    "smile": "a warm, friendly smile",
+    "amused": "amused, laughing lightly, the eyes bright",
+    "surprised": "surprised, the eyebrows raised, the eyes wide, the mouth slightly open",
+    "caring": "attentive and caring, listening closely, with a slightly concerned look",
+    "focused": "focused and thoughtful, concentrating, the eyes slightly narrowed",
+}
 
 WRITES = RateLimiter(30, 60.0)
 UPLOADS = RateLimiter(10, 60.0)
 # Each one is billed: a handful in ten minutes is a person refining, more is a loop.
 GENERATIONS = RateLimiter(8, 600.0)
+# Two whole sets in ten minutes: every expression is a picture billed.
+EXPRESSION_RUNS = RateLimiter(2 * len(EXPRESSIONS), 600.0)
 _decodes = asyncio.Semaphore(2)
 
 _NO_PROVIDER = {
@@ -124,6 +142,11 @@ _NEW = (
 )
 _CHANGE = (
     "Change this profile picture as asked and keep everything else as it is: {description}. "
+    "Square, the subject centred, no text, no logo, no watermark."
+)
+_EXPRESSION = (
+    "Make this exact profile picture again with one change, the facial expression: {look}. "
+    "The same character, face, hair, clothes, style, colours, light, background and framing. "
     "Square, the subject centred, no text, no logo, no watermark."
 )
 
@@ -187,7 +210,7 @@ class Faces:
             data = {}
         versions = data.get("versions") if isinstance(data, dict) else None
         kept = [
-            v
+            {**v, "expressions": self._expressions(v.get("expressions"))}
             for v in (versions if isinstance(versions, list) else [])
             if isinstance(v, dict)
             and _ID.match(str(v.get("id")))
@@ -197,6 +220,15 @@ class Faces:
         current = data.get("current") if isinstance(data, dict) else None
         ids = {v["id"] for v in kept}
         return {"current": current if current in ids else None, "versions": kept}
+
+    def _expressions(self, raw: Any) -> dict[str, str]:
+        return {
+            name: raw[name]
+            for name in EXPRESSIONS
+            if isinstance(raw, dict)
+            and _IMAGE.match(str(raw.get(name)))
+            and (self.folder / FACES_DIR / raw[name]).is_file()
+        }
 
     def _write(self, state: dict[str, Any]) -> None:
         self.folder.mkdir(parents=True, exist_ok=True)
@@ -211,6 +243,7 @@ class Faces:
             Path(temporary).unlink(missing_ok=True)
             raise
         used = {v["image"] for v in state["versions"]}
+        used.update(image for v in state["versions"] for image in v["expressions"].values())
         for path in (self.folder / FACES_DIR).glob("*.jpg"):
             if path.name not in used:
                 path.unlink(missing_ok=True)
@@ -248,6 +281,7 @@ class Faces:
                 "from": parent,
                 "description": description,
                 "created_at": self.now().isoformat(timespec="seconds").replace("+00:00", "Z"),
+                "expressions": {},
             }
             versions = [*state["versions"], version]
             while len(versions) > MAX_VERSIONS:
@@ -277,9 +311,46 @@ class Faces:
             self._write({**state, "versions": versions})
         return "dropped"
 
-    def current_image(self) -> str | None:
+    def set_expression(self, version_id: str, name: str, jpeg: bytes) -> dict[str, Any] | None:
+        """A version's portrait for one expression, in place of the one it had; None when the
+        version left meanwhile."""
+        image = f"{hashlib.sha256(jpeg).hexdigest()}.jpg"
+        folder = self.folder / FACES_DIR
+        with self._lock:
+            state = self._read()
+            version = next((v for v in state["versions"] if v["id"] == version_id), None)
+            if version is None:
+                return None
+            folder.mkdir(parents=True, exist_ok=True)
+            path = folder / image
+            if not path.exists():
+                path.write_bytes(jpeg)
+                os.chmod(path, 0o600)
+            version["expressions"] = {**version["expressions"], name: image}
+            self._write(state)
+        return version
+
+    def clear_expressions(self, version_id: str) -> dict[str, Any] | None:
+        with self._lock:
+            state = self._read()
+            version = next((v for v in state["versions"] if v["id"] == version_id), None)
+            if version is None:
+                return None
+            version["expressions"] = {}
+            self._write(state)
+        return version
+
+    def _current(self) -> dict[str, Any] | None:
         state = self.state()
-        return next((v["image"] for v in state["versions"] if v["id"] == state["current"]), None)
+        return next((v for v in state["versions"] if v["id"] == state["current"]), None)
+
+    def current_image(self) -> str | None:
+        version = self._current()
+        return version["image"] if version else None
+
+    def current_expressions(self) -> dict[str, str]:
+        version = self._current()
+        return dict(version["expressions"]) if version else {}
 
 
 def faces(app: FastAPI) -> Faces | None:
@@ -294,6 +365,20 @@ def face_of(app: FastAPI) -> str | None:
     """The chosen face's picture, as ``GET /about`` names it to a paired app."""
     store = faces(app)
     return store.current_image() if store is not None else None
+
+
+def expressions_of(app: FastAPI) -> dict[str, str]:
+    """The chosen face's expressions, each one's picture, as ``GET /about`` names them."""
+    store = faces(app)
+    return store.current_expressions() if store is not None else {}
+
+
+def name_expressions(app: FastAPI) -> None:
+    """Has the prompt of the app's chat name the expressions the face has now, read at each
+    turn: with none the model is told nothing of a face (prompts.py)."""
+    prompt = getattr(getattr(app.state, "agent", None), "_prompt", None)
+    if prompt is not None:
+        prompt.face_expressions = lambda: tuple(expressions_of(app))
 
 
 # --- The name and the persona ---------------------------------------------------------------
@@ -411,6 +496,8 @@ def identity(request: Request) -> dict[str, Any]:
             **({"provider": providers[0].name} if providers else {}),
             "description_limit": DESCRIPTION_LIMIT,
         },
+        # Each one is a picture to make from a version, on the user's own request.
+        "expressions": {"names": list(EXPRESSIONS), "available": bool(providers)},
         "restart_needed": env.assistant_name != started,
     }
 
@@ -526,6 +613,55 @@ async def generate_face(request: Request, me: AppDevice) -> Response:
         description=description,
     )
     return _answer(request, 201, version=version)
+
+
+@router.post("/assistant/face/expressions")
+async def make_expression(request: Request, me: AppDevice) -> Response:
+    """One expression of a version, made from it by the image provider, in place of the one
+    it had. Billed by the provider: one per request, only ever on this request of the app's."""
+    store = _faces(request)
+    body = await read_json(request)
+    base = store.version(body["version"]) if isinstance(body.get("version"), str) else None
+    if base is None:
+        raise invalid("version", "No such version to make an expression of.")
+    name = body.get("expression")
+    if name not in EXPRESSIONS:
+        raise invalid("expression", f"expression is one of: {', '.join(EXPRESSIONS)}.")
+    providers = _providers(request.app)
+    if not providers:
+        raise HubError(409, "not_available", _NO_PROVIDER["en"], words=_NO_PROVIDER)
+    _limited(EXPRESSION_RUNS, me.id)
+    provider = providers[0]
+    data = (store.folder / FACES_DIR / base["image"]).read_bytes()
+    reference = Attachment("face.jpg", "image/jpeg", data, origin="agent")
+    try:
+        made, _ = await provider.image(_EXPRESSION.format(look=_LOOKS[name]), "1:1", [reference])
+    except GenerationError as exc:
+        raise HubError(502, "upstream", str(exc)) from None
+    except httpx.HTTPError as exc:
+        raise HubError(
+            502, "upstream", f"The image provider did not answer ({type(exc).__name__})."
+        ) from None
+    log.info("The assistant's %s face made by %s for %s", name, provider.name, me.id)
+    version = store.set_expression(base["id"], name, await _jpeg(made))
+    if version is None:
+        raise not_found("No such version.")
+    if store.state()["current"] == version["id"]:
+        _tell_devices(request.app)
+    return _answer(request, 201, version=version)
+
+
+@router.delete("/assistant/face/versions/{version_id}/expressions")
+async def drop_expressions(version_id: str, request: Request, me: AppDevice) -> Response:
+    """Takes a version's expressions off: it is the one picture again."""
+    store = _faces(request)
+    _limited(WRITES, me.id)
+    version = store.clear_expressions(version_id)
+    if version is None:
+        raise not_found("No such version.")
+    if store.state()["current"] == version_id:
+        _tell_devices(request.app)
+    return _answer(request, version=version)
 
 
 @router.put("/assistant/face")

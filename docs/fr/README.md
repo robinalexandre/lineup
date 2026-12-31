@@ -1,6 +1,6 @@
 ---
 source: README.md
-source-sha256: 85ab72c6b6354049aa885e57516850f19c15171943251ae67d05a68af97c6b6a
+source-sha256: effbea219040c55aac0fbae7d1873bccc23977e0a846329173ca9d703419df6d
 ---
 
 # Lineup
@@ -446,7 +446,9 @@ encore été essayé avec le vrai service**, repris des pages des fonctions :
 
 - **Les images gardées dans les notes** : testées avec des réponses simulées du modèle seulement.
 - **Le visage de l'assistant** : généré et retouché avec un faux fournisseur d'images
-  seulement, et son écran dans l'app web lancé dans les tests seulement. Le même écran dans
+  seulement, et son écran dans l'app web lancé dans les tests seulement. Ses expressions et
+  le portrait flottant du chat web aussi : aucun vrai fournisseur ne les a dessinées et aucun
+  modèle n'a été vu étiqueter une réponse. Le même écran dans
   l'app iOS et macOS a été écrit sans Xcode : son store et ses routes ont tourné dans des
   tests sous Linux, ses vues n'ont encore jamais été compilées pour un appareil ni vues sur
   un appareil.
