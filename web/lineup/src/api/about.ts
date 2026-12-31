@@ -189,6 +189,8 @@ export interface About {
   assistant_face?: string;
   /** The chosen face's expressions, each one's picture (`<sha256>.jpg`); absent without any (§44). */
   assistant_expressions?: Record<string, string>;
+  /** How the face moves as it takes one of these expressions; only those that move (§44.1). */
+  assistant_expression_motions?: Record<string, string>;
 }
 
 export function getAbout(client: HubClient): Promise<About> {

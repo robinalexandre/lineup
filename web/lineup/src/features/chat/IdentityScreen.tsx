@@ -14,12 +14,14 @@ import { hub } from '../../api/hub';
 import {
   chooseFace,
   dropExpressions,
+  forgetExpression,
   dropFaceVersion,
   generateFace,
   identityKey,
   identityQuery,
   importFace,
   makeExpression,
+  setAutoExpressions,
   putIdentity,
   type FaceVersion,
   type Identity,
@@ -39,7 +41,7 @@ import './chat.css';
 const TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const MAX_BYTES = 12 * 1024 * 1024;
 
-type Busy = 'save' | 'import' | 'generate' | 'refine' | 'choose' | 'drop' | 'expressions' | 'dropExpressions' | null;
+type Busy = 'save' | 'import' | 'generate' | 'refine' | 'choose' | 'drop' | 'expressions' | 'dropExpressions' | 'auto' | 'forget' | null;
 
 function readAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -189,6 +191,8 @@ function IdentityForm({ identity }: { identity: Identity }) {
   const offered = identity.expressions;
   const looks = Object.entries(shown?.expressions ?? {});
   const missing = (offered?.names ?? []).filter((name) => !shown?.expressions?.[name]);
+  const custom = offered?.custom ?? [];
+  const auto = offered?.auto;
   const locked = busy !== null;
   return (
     <>
@@ -344,6 +348,44 @@ function IdentityForm({ identity }: { identity: Identity }) {
                 </button>
               ) : null}
             </div>
+            {auto ? (
+              <>
+                <label className="identity__auto">
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    checked={auto.enabled}
+                    disabled={locked || (!offered.available && !auto.enabled)}
+                    onChange={(event) => void run('auto', 'face', () => setAutoExpressions(hub, event.target.checked))}
+                  />
+                  <span>{copy.autoExpressions}</span>
+                </label>
+                <span className="field__help">{copy.autoExpressionsHelp(auto.limit)}</span>
+              </>
+            ) : null}
+            {custom.length > 0 ? (
+              <ul className="identity__custom" aria-label={copy.customExpressions}>
+                {custom.map((added) => (
+                  <li key={added.name}>
+                    <span>
+                      {added.name} <span className="t-footnote t-secondary">{added.look}</span>
+                    </span>
+                    <button
+                      type="button"
+                      className="button button--plain button--destructive-text"
+                      disabled={locked}
+                      onClick={() =>
+                        void run('forget', 'face', () => forgetExpression(hub, added.name)).then((done) => {
+                          if (done) void refreshAbout(queryClient);
+                        })
+                      }
+                    >
+                      {copy.forgetExpression(added.name)}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
           </div>
         ) : null}
 

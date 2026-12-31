@@ -130,7 +130,7 @@ def zone_note(transition: dict[str, Any]) -> str:
 
 
 # The tag the app's chat ends a reply with for its face (chat.split_expression).
-_FACE_TAG = re.compile(r"<face>[^<]*</face>", re.IGNORECASE)
+_FACE_TAG = re.compile(r"<(face|newface)\b[^<>]*>[^<]*</\1>", re.IGNORECASE)
 
 
 def says_nothing(text: str) -> bool:

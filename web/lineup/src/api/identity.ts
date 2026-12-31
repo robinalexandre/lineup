@@ -19,6 +19,13 @@ export interface FaceVersion {
   expressions?: Record<string, string>;
 }
 
+/** An expression the assistant added to its face: a name of its own and the few words it is drawn from. */
+export interface CustomExpression {
+  name: string;
+  look: string;
+  motion: string;
+}
+
 export interface Identity {
   name: string;
   name_set_here: boolean;
@@ -32,7 +39,14 @@ export interface Identity {
   versions: FaceVersion[];
   generation: { available: boolean; provider?: string; description_limit: number };
   /** The expressions a version can be given, one picture each; absent from an older server. */
-  expressions?: { names: string[]; available: boolean };
+  expressions?: {
+    names: string[];
+    available: boolean;
+    /** Those the assistant added, oldest first; absent before API level 10. */
+    custom?: CustomExpression[];
+    /** Whether the assistant may add one by itself, and how many it may keep. */
+    auto?: { enabled: boolean; limit: number };
+  };
   /** The server's own reports take a new name at its next start. */
   restart_needed: boolean;
 }
@@ -79,6 +93,16 @@ export function dropFaceVersion(client: HubClient, id: string) {
 /** One expression of a version. Billed by the image provider: only ever from the user's own press. */
 export function makeExpression(client: HubClient, version: string, expression: string) {
   return client.request<Answer>('/assistant/face/expressions', { method: 'POST', body: { version, expression }, timeoutMs: 200_000 });
+}
+
+/** Whether the assistant may add an expression by itself; those it made stay either way. */
+export function setAutoExpressions(client: HubClient, enabled: boolean) {
+  return client.request<Answer>('/assistant/face/expressions/auto', { method: 'PUT', body: { enabled } });
+}
+
+/** Forgets an expression the assistant added, with its pictures. */
+export function forgetExpression(client: HubClient, name: string) {
+  return client.request<Answer>(`/assistant/face/expressions/${encodeURIComponent(name)}`, { method: 'DELETE' });
 }
 
 export function dropExpressions(client: HubClient, version: string) {

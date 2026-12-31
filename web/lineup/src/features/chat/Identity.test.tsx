@@ -227,6 +227,39 @@ describe('the assistant’s name, character and face', () => {
     expect(section.getByRole('button', { name: /^Générer celles qui manquent \(1\)/ })).toBeEnabled();
   });
 
+  it('switches the assistant’s own expressions on and off, and forgets one it added', async () => {
+    const proud = { name: 'fierté', look: 'chin up, a proud smile', motion: 'bounce' };
+    const grown = (enabled: boolean, custom = [proud]) =>
+      expressive(['smile'], { expressions: { names: ['smile', 'wink', ...custom.map((one) => one.name)], available: true, custom, auto: { enabled, limit: 12 } } });
+    const { calls } = open('/assistant/identity', {
+      'GET /hub/v1/assistant/identity': { body: { identity: grown(false) } },
+      'PUT /hub/v1/assistant/face/expressions/auto': (init) => ({ body: { identity: grown(JSON.parse(String(init.body)).enabled) } }),
+      'DELETE /hub/v1/assistant/face/expressions/fiert%C3%A9': { body: { identity: grown(true, []) } },
+      'GET /hub/v1/about': { body: { assistant_name: 'Sam', languages: ['fr', 'en'], api_level: 10 } },
+    });
+    const section = within(await screen.findByTestId('identity-expressions'));
+    const auto = section.getByRole('switch', { name: 'Créer de nouvelles expressions' });
+    expect(auto).not.toBeChecked();
+    expect(section.getByText(/12 au plus et quelques-unes par jour\. Désactivé, celles déjà créées restent\./)).toBeInTheDocument();
+    // Switched off, what it made is still there, and still asked for with the missing ones.
+    const added = within(section.getByRole('list', { name: 'Ajoutées par l’assistant' }));
+    expect(added.getByText('chin up, a proud smile')).toBeInTheDocument();
+    expect(section.getByRole('button', { name: /^Générer celles qui manquent \(2\)/ })).toBeInTheDocument();
+    await userEvent.click(auto);
+    await waitFor(() => expect(sent(calls, 'PUT', '/hub/v1/assistant/face/expressions/auto')).toEqual([{ enabled: true }]));
+    await waitFor(() => expect(section.getByRole('switch', { name: 'Créer de nouvelles expressions' })).toBeChecked());
+    await userEvent.click(added.getByRole('button', { name: 'Oublier fierté' }));
+    await waitFor(() => expect(section.queryByRole('list', { name: 'Ajoutées par l’assistant' })).toBeNull());
+    expect(section.getByRole('switch', { name: 'Créer de nouvelles expressions' })).toBeChecked();
+  });
+
+  it('offers no switch on a server that cannot add expressions, and a clin d’œil among the names', async () => {
+    open('/assistant/identity', { 'GET /hub/v1/assistant/identity': { body: { identity: expressive(['wink']) } } });
+    const section = within(await screen.findByTestId('identity-expressions'));
+    expect(section.getByText('clin d’œil')).toBeInTheDocument();
+    expect(section.queryByRole('switch')).toBeNull();
+  });
+
   it('offers no expressions on a server that has none, without a version shown or without a provider', async () => {
     const first = open('/assistant/identity', { 'GET /hub/v1/assistant/identity': { body: { identity: identity({ face: 'v1', versions: [version('v1', FIRST)] }) } } });
     expect(await screen.findByTestId('identity-face')).toBeInTheDocument();

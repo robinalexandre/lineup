@@ -106,6 +106,76 @@
   opacity: 1;
 }
 
+/* An expression may come with a small move of the whole face (docs/hub-api.md §44.1), played once as it shows. */
+.assistant-avatar[data-motion] {
+  animation: 700ms ease 1 both;
+}
+.assistant-avatar[data-motion='wink'] {
+  animation-name: look-wink;
+}
+.assistant-avatar[data-motion='nod'] {
+  animation-name: look-nod;
+}
+.assistant-avatar[data-motion='shake'] {
+  animation-name: look-shake;
+}
+.assistant-avatar[data-motion='bounce'] {
+  animation-name: look-bounce;
+}
+.assistant-avatar[data-motion='tilt'] {
+  animation-name: look-tilt;
+}
+.assistant-avatar[data-motion='pop'] {
+  animation-name: look-pop;
+}
+@keyframes look-wink {
+  35% {
+    transform: rotate(-7deg) scale(1.05);
+  }
+  70% {
+    transform: rotate(-3deg) scale(1.02);
+  }
+}
+@keyframes look-nod {
+  30% {
+    transform: translateY(3px);
+  }
+  65% {
+    transform: translateY(-1px);
+  }
+}
+@keyframes look-shake {
+  20%,
+  60% {
+    transform: translateX(-3px);
+  }
+  40%,
+  80% {
+    transform: translateX(3px);
+  }
+}
+@keyframes look-bounce {
+  30% {
+    transform: translateY(-6px);
+  }
+  55% {
+    transform: translateY(0);
+  }
+  75% {
+    transform: translateY(-2px);
+  }
+}
+@keyframes look-tilt {
+  45% {
+    transform: rotate(6deg);
+  }
+}
+@keyframes look-pop {
+  35% {
+    transform: scale(1.12);
+  }
+}
+
 /*
  * The face moves a little with what the assistant does (activity.ts). Only the disc and a ring
  * around it move, by transform and opacity alone, so any picture and the initial behave alike
@@ -320,6 +390,9 @@
   .floating-face__hide {
     transition: none;
   }
+  .assistant-avatar[data-motion] {
+    animation: none;
+  }
 }
 
 /* Its name, character and face: the versions of the face as a row of round pictures. */
@@ -348,6 +421,27 @@
   display: grid;
   justify-items: center;
   gap: var(--space-xs);
+}
+
+.identity__auto {
+  display: flex;
+  align-items: center;
+  gap: var(--space-s);
+}
+
+.identity__custom {
+  display: grid;
+  gap: var(--space-xs);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.identity__custom li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-s);
 }
 
 .identity__picked {

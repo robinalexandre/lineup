@@ -16,7 +16,13 @@ from fastapi import FastAPI, Request
 
 from lineup_agent import hub_chat
 from lineup_agent.agent import Agent
-from lineup_agent.chat import VOICE_NOTE, is_emoji, split_expression, split_reaction
+from lineup_agent.chat import (
+    VOICE_NOTE,
+    is_emoji,
+    new_expression,
+    split_expression,
+    split_reaction,
+)
 from lineup_agent.chat_session import RESUME_TAG, ChatSession
 from lineup_agent.conversations import Attachment, Conversation, ConversationStore
 from lineup_agent.hub import RateLimiter, install
@@ -1315,6 +1321,71 @@ async def test_an_expression_the_face_does_not_have_is_taken_out_and_not_kept(ri
     assert reply["text"] == "Done." and "expression" not in reply
     reply = await answered(rig, "<react>🎉</react><FACE> Neutral </FACE>\nAll set.")
     assert reply["text"] == "All set." and reply["expression"] == "neutral"
+
+
+NEW_FACE = (
+    "Well done, really.\n<face>smile</face>\n"
+    '<newface name="proud" motion="nod">proud, chin up, a satisfied half-smile</newface>'
+)
+
+
+async def test_a_new_expression_is_asked_in_the_background_of_a_reply_that_read_nothing(rig):
+    asked: list[dict] = []
+
+    async def grow(new: dict) -> None:
+        asked.append(new)
+
+    rig.chat.grow_face = grow
+    rig.chat.is_expression = lambda name: name in ("smile", "proud")
+    reply = await answered(rig, NEW_FACE)
+    await rig.idle()
+    # The words are whole, the closest expression shows meanwhile, the new one is on its way.
+    assert reply["text"] == "Well done, really." and reply["expression"] == "smile"
+    assert reply["read"] == "none"
+    assert asked == [
+        {"name": "proud", "motion": "nod", "look": "proud, chin up, a satisfied half-smile"}
+    ]
+    # Once drawn, the assistant names it like any other.
+    used = await answered(rig, "Bravo. <face>proud</face>")
+    assert used["text"] == "Bravo." and used["expression"] == "proud" and len(asked) == 1
+
+
+async def test_a_reply_that_read_others_words_never_adds_an_expression(rig):
+    asked: list[dict] = []
+
+    async def grow(new: dict) -> None:
+        asked.append(new)
+
+    rig.chat.grow_face = grow
+    first = rig.chat.add("assistant", "text", text="A line from elsewhere: https://example.net")
+    script(rig.llm, text_response(NEW_FACE))
+    answer = await rig.post("/chat/messages", {"text": "And this?", "reply_to": first["id"]})
+    await rig.finished(answer.json()["turn"]["id"])
+    await rig.idle()
+    reply = (await rig.messages())[-1]
+    assert reply["read"] == "others" and reply["text"] == "Well done, really."
+    assert asked == []
+    # Nor a report the assistant writes by itself, and the tag never shows.
+    await rig.chat.send_report("Task", NEW_FACE)
+    assert (await rig.messages())[-1]["text"] == "**Task**\n\nWell done, really."
+    assert asked == []
+
+
+def test_what_is_asked_of_a_new_expression_is_read_as_written_and_never_shown():
+    assert new_expression("Hello.") is None
+    assert new_expression(NEW_FACE) == {
+        "name": "proud",
+        "motion": "nod",
+        "look": "proud, chin up, a satisfied half-smile",
+    }
+    assert new_expression("<NEWFACE motion='tilt'>  dreamy \n eyes </NEWFACE>") == {
+        "name": "",
+        "motion": "tilt",
+        "look": "dreamy eyes",
+    }
+    assert split_expression(NEW_FACE) == ("smile", "Well done, really.")
+    assert split_expression('An open <newface name="x"> tag') == ("", "An open  tag")
+    assert says_nothing('NOTHING_NEW <newface name="x">a look</newface>')
 
 
 async def test_the_expression_tag_never_shows_in_a_report_either(rig):

@@ -6,7 +6,7 @@ import type { ChatMessage } from '../../api/chat';
 import { aboutStore, readAbout } from '../../shared/assistant';
 import type { Activity } from './activity';
 import { AssistantAvatar } from './AssistantCard';
-import { expressionOf, REPLY_HOLD_MS, useFaceExpression } from './expression';
+import { expressionOf, REPLY_HOLD_MS, useFaceExpression, WINK_HOLD_MS } from './expression';
 import { DEFAULT_PLACE, facePlace, FloatingFace, ShowFaceButton } from './FloatingFace';
 import { message } from './testing';
 
@@ -99,6 +99,57 @@ describe('the expression of the face', () => {
     expect(readAbout(about({ assistant_expressions: { smile: SMILE } }))?.assistant_expressions).toBeUndefined();
     expect(readAbout(about({ assistant_face: FACE, assistant_expressions: 'all' }))?.assistant_expressions).toBeUndefined();
     expect(readAbout(about({ assistant_face: FACE }))).toEqual(about({ assistant_face: FACE }));
+  });
+
+  const WINK = `${'d'.repeat(64)}.jpg`;
+  const withWink = () =>
+    aboutStore.set(about({ assistant_face: FACE, assistant_expressions: { smile: SMILE, wink: WINK, proud: FOCUSED }, assistant_expression_motions: { wink: 'wink', proud: 'bounce' } }));
+
+  it('moves the face with an expression that has a move, and leaves it still with another', () => {
+    withWink();
+    const { container, rerender } = render(<AssistantAvatar size={96} expression="wink" />);
+    const avatar = () => container.querySelector('.assistant-avatar')!;
+    expect(avatar()).toHaveAttribute('data-motion', 'wink');
+    rerender(<AssistantAvatar size={96} expression="proud" />);
+    expect(avatar()).toHaveAttribute('data-motion', 'bounce');
+    for (const name of ['smile', 'neutral', 'radiant']) {
+      rerender(<AssistantAvatar size={96} expression={name} />);
+      expect(avatar()).not.toHaveAttribute('data-motion');
+    }
+  });
+
+  it('lets a wink go sooner than another expression', () => {
+    vi.useFakeTimers();
+    withWink();
+    const chat = (messages: ChatMessage[]) => ({ loaded: true, messages });
+    const { result, rerender } = renderHook(({ now }: { now: ReturnType<typeof chat> }) => useFaceExpression(now, 'idle'), { initialProps: { now: chat([message(1)]) } });
+    rerender({ now: chat([message(1), message(2, { expression: 'wink' })]) });
+    expect(result.current).toBe('wink');
+    act(() => void vi.advanceTimersByTime(WINK_HOLD_MS + 1));
+    expect(result.current).toBe('neutral');
+    rerender({ now: chat([message(1), message(2), message(3, { expression: 'proud' })]) });
+    act(() => void vi.advanceTimersByTime(WINK_HOLD_MS + 1));
+    expect(result.current).toBe('proud');
+  });
+
+  it('reads the moves of /about for the expressions the face has, and only those this app plays', () => {
+    const moves = { wink: 'wink', smile: 'spin', amused: 'nod', proud: 3 };
+    const read = readAbout(about({ assistant_face: FACE, assistant_expressions: { smile: SMILE, wink: WINK }, assistant_expression_motions: moves }));
+    expect(read?.assistant_expression_motions).toEqual({ wink: 'wink' });
+    expect(readAbout(about({ assistant_face: FACE, assistant_expression_motions: moves }))?.assistant_expression_motions).toBeUndefined();
+  });
+
+  it('moves only transform, once, and not at all under “Reduce motion”', () => {
+    const css = readFileSync(join(process.cwd(), 'src', 'features', 'chat', 'chat.css'), 'utf8');
+    const frames = [...css.matchAll(/@keyframes (look-[a-z]+) \{([\s\S]*?)\n\}/g)];
+    expect(frames.map((frame) => frame[1]).sort()).toEqual(['look-bounce', 'look-nod', 'look-pop', 'look-shake', 'look-tilt', 'look-wink']);
+    for (const [, name, body] of frames) {
+      const properties = [...body!.matchAll(/^\s+([a-z-]+):/gm)].map((found) => found[1]);
+      expect(properties.filter((property) => property !== 'transform'), name).toEqual([]);
+    }
+    expect(css).toMatch(/\.assistant-avatar\[data-motion\] \{\s+animation: 700ms ease 1 both;/);
+    const reduced = css.slice(css.indexOf('“Reduce motion”: an expression changes at once'));
+    expect(reduced.slice(0, 400)).toMatch(/\.assistant-avatar\[data-motion\] \{\s+animation: none;/);
   });
 });
 
