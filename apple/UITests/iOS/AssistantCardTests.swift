@@ -142,7 +142,14 @@ final class AssistantCardTests: XCTestCase {
         XCTAssertTrue(card.buttons["BackButton"].waitForExistence(timeout: 5), "the card has no Back: \(app.navigationBars.debugDescription)")
         XCTAssertFalse(composer(app).exists && composer(app).isHittable, "the chat still shows beside the card")
         snapshot(app, "wide card")
-        app.buttons["AssistantCard.portrait"].firstMatch.tap()
+        let portrait = app.buttons["AssistantCard.portrait"].firstMatch
+        let list = app.collectionViews.firstMatch
+        for _ in 0..<4 where !(portrait.exists && portrait.isHittable) {
+            // A short drag held at its end: a swipe flies past the row on a screen this low.
+            list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+                .press(forDuration: 0.1, thenDragTo: list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)), withVelocity: .slow, thenHoldForDuration: 0.3)
+        }
+        portrait.tap()
         XCTAssertTrue(app.navigationBars["Portrait"].waitForExistence(timeout: 10), "Portrait did not open")
         XCTAssertTrue(card.exists && card.isHittable, "the card left the list pane")
         snapshot(app, "wide card and Portrait")
