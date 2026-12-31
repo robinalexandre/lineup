@@ -192,8 +192,11 @@ and the floating portrait were only run in tests (no browser session against a r
 how alike the portraits of one face come out depends on the provider and was never seen.
 The native iOS and macOS app has the
 same screen, on the assistant's card, and shows the face in the chat's title and on the card,
-from a server at API level 8; its face does not move. That screen was never built with Xcode
-nor run on a device yet.
+from a server at API level 8. From level 9 it also makes the expressions, shows them in the
+chat and floats the larger portrait over the thread (dragged, hidden and brought back from
+the toolbar); the disc itself does not move there. From level 10 it plays an expression's
+move (the wink), and has the switch for the expressions the assistant adds and the list of
+those it added. None of it was run on a device, nor compiled, yet.
 
 ## What a plugin cannot do
 

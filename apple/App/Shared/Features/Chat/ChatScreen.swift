@@ -14,6 +14,9 @@ struct ChatScreen: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var player = VoicePlayer()
     @State private var recorder = VoiceRecorder()
+    /// The expression of the reply that just arrived, for a moment (`FaceExpression.replyHold`).
+    @State private var said: String?
+    @AppStorage(FloatingFace.hiddenKey) private var faceHidden = false
     @State private var dropped: [URL] = []
     @State private var atEnd = true
     @State private var scroll = ScrollPosition(idType: String.self)
@@ -23,8 +26,16 @@ struct ChatScreen: View {
     /// The `seq` of the last message seen: what comes after it is unread while the reader is up.
     @State private var seen: Int?
 
+    /// What the assistant's face shows now: what it does first, then its last reply's expression.
+    private var expression: String {
+        let activity = FaceActivity(
+            recording: recorder.phase == .recording, working: store.state.working, progress: store.state.progress)
+        return FaceExpression.shown(activity: activity, said: said)
+    }
+
     var body: some View {
         content
+            .overlay { FloatingFace(expression: expression) }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if !store.isOff {
                     ChatComposer(recorder: recorder, dropped: $dropped)
@@ -51,10 +62,23 @@ struct ChatScreen: View {
             #endif
             .toolbar {
                 #if os(macOS)
-                    ToolbarItem(placement: .navigation) { AssistantCardTitle() }
+                    ToolbarItem(placement: .navigation) { AssistantCardTitle(expression: expression) }
                 #else
-                    ToolbarItem(placement: .principal) { AssistantCardTitle() }
+                    ToolbarItem(placement: .principal) { AssistantCardTitle(expression: expression) }
                 #endif
+                if faceHidden, capabilities.assistantFace != nil {
+                    ToolbarItem(placement: .primaryAction) { ShowFaceButton() }
+                }
+            }
+            .onChange(of: store.messages.last?.id) { before, _ in
+                // The history as it loads is not a reply said now.
+                guard before != nil, let last = store.messages.last, last.role == .assistant, let look = last.expression else { return }
+                said = look
+            }
+            .task(id: said) {
+                guard said != nil else { return }
+                try? await Task.sleep(for: FaceExpression.hold(for: said, motions: capabilities.assistantExpressionMotions))
+                if !Task.isCancelled { said = nil }
             }
             .task { await store.load() }
             .onAppear {

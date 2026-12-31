@@ -19,6 +19,12 @@ public struct HubAbout: Codable, Hashable, Sendable {
     /// The picture chosen for the assistant (`FaceVersion.image`, hub-api.md §44), told to a
     /// paired app only; `nil` for its initial.
     public var assistantFace: String?
+    /// The chosen face's expressions, each one's picture (hub-api.md §44.1); `nil` for a face
+    /// that is one picture, and from a hub before level 9.
+    public var assistantExpressions: [String: String]?
+    /// How the face moves as it takes one of these expressions, for those that move only
+    /// (`FaceMotion`); `nil` without any, and from a hub before level 10.
+    public var assistantExpressionMotions: [String: String]?
 
     public init(
         assistantName: String? = nil,
@@ -27,7 +33,9 @@ public struct HubAbout: Codable, Hashable, Sendable {
         relayHub: String? = nil,
         apiLevel: Int? = nil,
         version: String? = nil,
-        assistantFace: String? = nil
+        assistantFace: String? = nil,
+        assistantExpressions: [String: String]? = nil,
+        assistantExpressionMotions: [String: String]? = nil
     ) {
         self.assistantName = assistantName
         self.languages = languages
@@ -36,6 +44,8 @@ public struct HubAbout: Codable, Hashable, Sendable {
         self.apiLevel = apiLevel
         self.version = version
         self.assistantFace = assistantFace
+        self.assistantExpressions = assistantExpressions
+        self.assistantExpressionMotions = assistantExpressionMotions
     }
 
     enum CodingKeys: String, CodingKey {
@@ -45,6 +55,8 @@ public struct HubAbout: Codable, Hashable, Sendable {
         case apiLevel = "api_level"
         case version
         case assistantFace = "assistant_face"
+        case assistantExpressions = "assistant_expressions"
+        case assistantExpressionMotions = "assistant_expression_motions"
     }
 
     /// A field of a shape this app does not know is left out, never a failure: an older app
@@ -58,6 +70,11 @@ public struct HubAbout: Codable, Hashable, Sendable {
         apiLevel = try? values.decodeIfPresent(Int.self, forKey: .apiLevel)
         version = try? values.decodeIfPresent(String.self, forKey: .version)
         assistantFace = (try? values.decodeIfPresent(String.self, forKey: .assistantFace)).flatMap { FaceVersion.isImageName($0) ? $0 : nil }
+        let looks = FaceVersion.looks(try? values.decodeIfPresent([String: LooseString].self, forKey: .assistantExpressions))
+        assistantExpressions = assistantFace == nil || looks.isEmpty ? nil : looks
+        let told = (try? values.decodeIfPresent([String: LooseString].self, forKey: .assistantExpressionMotions)) ?? [:]
+        let moves = told.compactMapValues(\.text).filter { looks[$0.key] != nil }
+        assistantExpressionMotions = assistantFace == nil || moves.isEmpty ? nil : moves
     }
 
     public static let defaultAssistantName = "Assistant"

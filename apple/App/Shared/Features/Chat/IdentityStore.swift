@@ -8,10 +8,15 @@ import Observation
 @MainActor @Observable
 final class IdentityStore {
     enum Work: Hashable {
-        case saving, importing, generating, refining, choosing, deleting
+        case saving, importing, generating, refining, choosing, deleting, expressing
     }
 
     /// Where a failure is said: beside what was asked.
+    struct Progress: Hashable {
+        var done: Int
+        var total: Int
+    }
+
     enum Part: Hashable {
         case identity, face
     }
@@ -35,6 +40,8 @@ final class IdentityStore {
     /// The version looked at; choosing it is what makes it the face.
     private(set) var picked: String?
     private(set) var work: Work?
+    /// While the expressions are made: the one being made and how many were asked for.
+    private(set) var expressing: Progress?
     private(set) var problem: Problem?
 
     /// The versions known when a generation's answer was lost on the way: the hub may well have
@@ -135,6 +142,53 @@ final class IdentityStore {
 
     func delete(_ version: FaceVersion) async {
         _ = await run(.deleting, .face, Routes.Identity.deleteVersion(version.id))
+    }
+
+    // MARK: The expressions
+
+    /// The expressions the version looked at has no portrait for yet, on a hub that can make them.
+    var missingExpressions: [String] {
+        guard let shown, let offered = identity?.expressions, offered.available else { return [] }
+        return offered.names.filter { shown.expressions[$0] == nil }
+    }
+
+    /// One picture per expression, each billed by the image provider: only ever from the user's
+    /// own press, one after the other. Those made stay when one fails.
+    func makeExpressions() async {
+        let names = missingExpressions
+        guard work == nil, let version = shown, !names.isEmpty else { return }
+        work = .expressing
+        problem = nil
+        for (index, name) in names.enumerated() {
+            expressing = Progress(done: index + 1, total: names.count)
+            do throws(APIError) {
+                take(try await client.send(Routes.Identity.makeExpression(name, of: version.id)).identity)
+            } catch {
+                problem = Problem(part: .face, cause: .hub(error))
+                break
+            }
+        }
+        expressing = nil
+        work = nil
+        // The chat draws the face's expressions from `/about`.
+        if version.id == identity?.face { await changed() }
+    }
+
+    func removeExpressions() async {
+        guard let shown else { return }
+        let isFace = shown.id == identity?.face
+        if await run(.deleting, .face, Routes.Identity.deleteExpressions(of: shown.id)) != nil, isFace { await changed() }
+    }
+
+    /// Whether the assistant may add an expression by itself; those it added stay either way.
+    func setAutoExpressions(_ enabled: Bool) async {
+        _ = await run(.saving, .face, Routes.Identity.setAutoExpressions(enabled))
+    }
+
+    /// Forgets an expression the assistant added, with its portraits: the chat draws the
+    /// face's expressions from `/about`.
+    func forgetExpression(_ name: String) async {
+        if await run(.deleting, .face, Routes.Identity.forgetExpression(name)) != nil { await changed() }
     }
 
     // MARK: Helpers

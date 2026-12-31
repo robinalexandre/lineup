@@ -318,13 +318,17 @@ public struct ChatMessage: Codable, Hashable, Sendable, Identifiable {
     /// The other side's emoji on it (§20.9): the user's on the assistant's message, the
     /// assistant's on the user's. `nil` from a hub that predates them.
     public var reaction: String?
+    /// The look the assistant gave its face with this reply (§44.1): a name this app may not
+    /// know. `nil` for a reply that says nothing of it, and from a hub before level 9.
+    public var expression: String?
 
     public init(
         id: String, seq: Int, role: ChatRole, kind: ChatMessageKind = .text, text: String = "",
         files: [ChatFile] = [], transcript: String? = nil, createdAt: Date, turn: String? = nil, device: String? = nil,
         replyTo: String? = nil, mark: ChatMark? = nil, items: [ChatItem] = [], choice: ChatChoice? = nil,
-        read: ChatRead = .none, reaction: String? = nil
+        read: ChatRead = .none, reaction: String? = nil, expression: String? = nil
     ) {
+        self.expression = expression
         self.id = id
         self.seq = seq
         self.role = role
@@ -344,7 +348,7 @@ public struct ChatMessage: Codable, Hashable, Sendable, Identifiable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, seq, role, kind, text, files, transcript, turn, device, mark, items, choice, read, reaction
+        case id, seq, role, kind, text, files, transcript, turn, device, mark, items, choice, read, reaction, expression
         case createdAt = "created_at"
         case replyTo = "reply_to"
     }
@@ -367,6 +371,7 @@ public struct ChatMessage: Codable, Hashable, Sendable, Identifiable {
         choice = try c.decodeIfPresent(ChatChoice.self, forKey: .choice)
         read = try c.decodeIfPresent(ChatRead.self, forKey: .read) ?? (role == .user ? .none : .others)
         reaction = try c.decodeIfPresent(String.self, forKey: .reaction)
+        expression = try? c.decodeIfPresent(String.self, forKey: .expression)
     }
 
     public var isFromUser: Bool { role == .user }
