@@ -78,8 +78,13 @@ THANKS_EMOJIS = frozenset(
 _REACT = re.compile(r"<react>([^<]*)</react>\s*", re.IGNORECASE)
 _REACT_TAG = re.compile(r"</?react>", re.IGNORECASE)
 # The expression the agent gives its face with an answer, in the app's chat (prompts.py).
-_FACE = re.compile(r"[ \t]*<face>\s*([a-z_-]{1,20})\s*</face>", re.IGNORECASE)
+_FACE = re.compile(r"[ \t]*<face>\s*([\w-]{1,24})\s*</face>", re.IGNORECASE)
 _FACE_TAG = re.compile(r"</?face>", re.IGNORECASE)
+# An expression the agent asks to add to its face (hub_identity.grow_face): what it looks
+# like between the tags, its name and how it moves as attributes.
+_NEW_FACE = re.compile(r"[ \t]*<newface\b([^<>]*)>([^<]*)</newface>", re.IGNORECASE)
+_NEW_FACE_TAG = re.compile(r"</?newface\b[^<>]*>", re.IGNORECASE)
+_ATTRIBUTE = re.compile(r"""(\w+)\s*=\s*["']([^"']*)["']""")
 _PICTOGRAPH = "[\u2190-\u21ff\u2300-\u27bf\u2b00-\u2bff\U0001f000-\U0001f3fa\U0001f400-\U0001faff]"
 _ONE_PICTOGRAPH = rf"{_PICTOGRAPH}\ufe0f?[\U0001f3fb-\U0001f3ff]?"
 # One emoji, those joined into one (a family, a heart on fire) included.
@@ -218,10 +223,26 @@ def split_reaction(answer: str) -> tuple[str, str]:
 
 def split_expression(answer: str) -> tuple[str, str]:
     """The expression the agent tagged its answer with ("" when none), in lower case and as
-    it wrote it, and the answer without the tag: never shown, whatever it holds."""
+    it wrote it, and the answer without the tag, nor the one that asks for a new expression
+    (``new_expression``): never shown, whatever they hold."""
     found = _FACE.findall(answer)
-    said = _FACE_TAG.sub("", _FACE.sub("", answer)).strip()
+    said = _FACE_TAG.sub("", _FACE.sub("", answer))
+    said = _NEW_FACE_TAG.sub("", _NEW_FACE.sub("", said)).strip()
     return (found[-1].lower() if found else ""), said
+
+
+def new_expression(answer: str) -> dict[str, str] | None:
+    """The expression the agent asks to add to its face, as it wrote it (``name``, ``motion``,
+    ``look``), or None; ``split_expression`` takes the tag out of the words."""
+    found = _NEW_FACE.search(answer)
+    if found is None:
+        return None
+    asked = {key.lower(): value for key, value in _ATTRIBUTE.findall(found[1])}
+    return {
+        "name": asked.get("name", ""),
+        "motion": asked.get("motion", ""),
+        "look": " ".join(found[2].split()),
+    }
 
 
 def forwarded_note(what: str, said: str) -> str:

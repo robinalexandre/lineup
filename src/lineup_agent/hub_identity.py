@@ -17,14 +17,23 @@ is the face. A generation is billed by its provider: it leaves on the app's own 
 never by itself, a few per device at most.
 
 A version may carry expressions (``EXPRESSIONS``): the same portrait smiling, surprised,
-focused..., each made from the version by the image provider, one per request of the app's and
-never by itself. The chosen face's are named in ``GET /about``; the apps draw the one the
-assistant gives with a reply (``<face>`` in chat.py, taken out of its words by hub_chat.py) or
-the one its activity calls for. A face without them stays the one picture it was.
+focused, winking..., each made from the version by the image provider, one per request of the
+app's. The chosen face's are named in ``GET /about``; the apps draw the one the assistant
+gives with a reply (``<face>`` in chat.py, taken out of its words by hub_chat.py) or the one
+its activity calls for. A face without them stays the one picture it was.
 
-Kept in ``HUB_DIR``: ``assistant-face.json`` (the versions, their expressions and the one
-chosen) and ``assistant-faces/`` (each picture as a JPEG named by its hash, re-encoded from
-its pixels: no metadata of the file sent survives).
+The assistant may add expressions of its own (``grow_face``), only once the user switched
+that on (off by default: each one is billed): when none it has fits a reply, it names a new
+one, says what it looks like and how it moves (``MOTIONS``), and the picture is made from the
+chosen face in the background, a few a day at most, never in a request that read what others
+wrote. What it asked for is kept (``custom``), so a name is drawn once per face and used
+again; switching it off keeps what was made. On another face the names stay and their
+pictures are made again on the user's press, or when the assistant next asks for one.
+
+Kept in ``HUB_DIR``: ``assistant-face.json`` (the versions, their expressions, the
+expressions the assistant added, that switch and the version chosen) and
+``assistant-faces/`` (each picture as a JPEG named by its hash, re-encoded from its pixels:
+no metadata of the file sent survives).
 """
 
 from __future__ import annotations
@@ -68,6 +77,7 @@ from lineup_agent.hub import (
 from lineup_agent.hub_features import FeatureSwitches, switches
 from lineup_agent.hub_guides import image_response
 from lineup_agent.plugins import read_persona
+from lineup_agent.prompts import FACE_MOTIONS
 from lineup_agent.tools.generation import GenerationError, Provider
 from lineup_agent.tools.memory import folder_name
 
@@ -99,13 +109,24 @@ _IMAGE = re.compile(r"^[0-9a-f]{64}\.jpg$")
 _ID = re.compile(r"^[0-9a-f]{16}$")
 # What a face shows beside the picture itself, which is its neutral look: one portrait each.
 NEUTRAL = "neutral"
-EXPRESSIONS = ("smile", "amused", "surprised", "caring", "focused")
+EXPRESSIONS = ("smile", "amused", "surprised", "caring", "focused", "wink")
+# How an expression moves as it shows, played by the apps; one they do not know stays still.
+STILL = "still"
+MOTIONS = FACE_MOTIONS
+_MOTIONS = {"wink": "wink"}
+# The expressions the assistant added itself: one word, and a few plain words on the look,
+# which go to the image provider and into the prompt.
+MAX_CUSTOM = 12
+LOOK_LIMIT = 120
+_CUSTOM_NAME = re.compile(r"^[^\W\d_]{3,24}$")
+_LOOK = re.compile(r"^[^\W\d_](?:[^\W\d_]|[ ,'’-])*$")
 _LOOKS = {
     "smile": "a warm, friendly smile",
     "amused": "amused, laughing lightly, the eyes bright",
     "surprised": "surprised, the eyebrows raised, the eyes wide, the mouth slightly open",
     "caring": "attentive and caring, listening closely, with a slightly concerned look",
     "focused": "focused and thoughtful, concentrating, the eyes slightly narrowed",
+    "wink": "winking with one eye closed, a playful, knowing half-smile",
 }
 
 WRITES = RateLimiter(30, 60.0)
@@ -114,6 +135,9 @@ UPLOADS = RateLimiter(10, 60.0)
 GENERATIONS = RateLimiter(8, 600.0)
 # Two whole sets in ten minutes: every expression is a picture billed.
 EXPRESSION_RUNS = RateLimiter(2 * len(EXPRESSIONS), 600.0)
+# Those the assistant adds by itself: a few a day, one at a time.
+AUTO_RUNS = RateLimiter(3, 86_400.0)
+_growing = asyncio.Lock()
 _decodes = asyncio.Semaphore(2)
 
 _NO_PROVIDER = {
@@ -209,8 +233,9 @@ class Faces:
         except (OSError, ValueError):
             data = {}
         versions = data.get("versions") if isinstance(data, dict) else None
+        custom = self._custom(data.get("custom") if isinstance(data, dict) else None)
         kept = [
-            {**v, "expressions": self._expressions(v.get("expressions"))}
+            {**v, "expressions": self._expressions(v.get("expressions"), custom)}
             for v in (versions if isinstance(versions, list) else [])
             if isinstance(v, dict)
             and _ID.match(str(v.get("id")))
@@ -219,12 +244,34 @@ class Faces:
         ]
         current = data.get("current") if isinstance(data, dict) else None
         ids = {v["id"] for v in kept}
-        return {"current": current if current in ids else None, "versions": kept}
+        return {
+            "current": current if current in ids else None,
+            "versions": kept,
+            "custom": custom,
+            "auto": isinstance(data, dict) and data.get("auto") is True,
+        }
 
-    def _expressions(self, raw: Any) -> dict[str, str]:
+    @staticmethod
+    def _custom(raw: Any) -> dict[str, dict[str, str]]:
+        """The expressions the assistant added, as they were checked when kept."""
+        return {
+            name: {
+                "look": about["look"],
+                "motion": about.get("motion") if about.get("motion") in MOTIONS else STILL,
+                "created_at": str(about.get("created_at") or ""),
+            }
+            for name, about in (raw.items() if isinstance(raw, dict) else ())
+            if isinstance(about, dict)
+            and name not in EXPRESSIONS
+            and _CUSTOM_NAME.match(str(name))
+            and isinstance(about.get("look"), str)
+            and _LOOK.match(about["look"])
+        }
+
+    def _expressions(self, raw: Any, custom: dict[str, Any]) -> dict[str, str]:
         return {
             name: raw[name]
-            for name in EXPRESSIONS
+            for name in (*EXPRESSIONS, *custom)
             if isinstance(raw, dict)
             and _IMAGE.match(str(raw.get(name)))
             and (self.folder / FACES_DIR / raw[name]).is_file()
@@ -287,7 +334,7 @@ class Faces:
             while len(versions) > MAX_VERSIONS:
                 oldest = next(v for v in versions if v["id"] != state["current"])
                 versions.remove(oldest)
-            self._write({"current": state["current"], "versions": versions})
+            self._write({**state, "versions": versions})
         return version
 
     def choose(self, version_id: str | None) -> bool:
@@ -340,6 +387,34 @@ class Faces:
             self._write(state)
         return version
 
+    def set_auto(self, enabled: bool) -> None:
+        """Whether the assistant may add expressions by itself; those made stay either way."""
+        with self._lock:
+            self._write({**self._read(), "auto": enabled})
+
+    def add_custom(self, name: str, look: str, motion: str) -> bool:
+        """Keeps an expression the assistant asked for; False once ``MAX_CUSTOM`` are kept."""
+        with self._lock:
+            state = self._read()
+            if name not in state["custom"]:
+                if len(state["custom"]) >= MAX_CUSTOM:
+                    return False
+                made = self.now().isoformat(timespec="seconds").replace("+00:00", "Z")
+                state["custom"][name] = {"look": look, "motion": motion, "created_at": made}
+                self._write(state)
+        return True
+
+    def forget_custom(self, name: str) -> bool:
+        """Drops an expression the assistant added, and its picture on every version."""
+        with self._lock:
+            state = self._read()
+            if state["custom"].pop(name, None) is None:
+                return False
+            for version in state["versions"]:
+                version["expressions"].pop(name, None)
+            self._write(state)
+        return True
+
     def _current(self) -> dict[str, Any] | None:
         state = self.state()
         return next((v for v in state["versions"] if v["id"] == state["current"]), None)
@@ -351,6 +426,12 @@ class Faces:
     def current_expressions(self) -> dict[str, str]:
         version = self._current()
         return dict(version["expressions"]) if version else {}
+
+
+def motions_of(state: dict[str, Any], names: Any) -> dict[str, str]:
+    """How each of ``names`` moves, for those that do."""
+    moves = {**_MOTIONS, **{name: about["motion"] for name, about in state["custom"].items()}}
+    return {name: moves[name] for name in names if moves.get(name, STILL) != STILL}
 
 
 def faces(app: FastAPI) -> Faces | None:
@@ -373,12 +454,102 @@ def expressions_of(app: FastAPI) -> dict[str, str]:
     return store.current_expressions() if store is not None else {}
 
 
+def motions_in_about(app: FastAPI) -> dict[str, str]:
+    """How the chosen face's expressions move, for those that do, as ``GET /about`` says it."""
+    store = faces(app)
+    if store is None:
+        return {}
+    return motions_of(store.state(), store.current_expressions())
+
+
+def looks_for_prompt(app: FastAPI) -> dict[str, str]:
+    """The expressions the chosen face has now, each with what it looks like when the
+    assistant added it itself (a base one's name says it)."""
+    store = faces(app)
+    if store is None:
+        return {}
+    custom = store.state()["custom"]
+    return {name: custom.get(name, {}).get("look", "") for name in store.current_expressions()}
+
+
+def grows(app: FastAPI) -> bool:
+    """Whether the assistant may ask for a new expression now: the user switched it on, a
+    face is chosen and an image provider can draw."""
+    store = faces(app)
+    if store is None:
+        return False
+    state = store.state()
+    return state["auto"] and state["current"] is not None and bool(_providers(app))
+
+
+def is_expression(app: FastAPI, name: str) -> bool:
+    """Whether ``name`` is an expression a reply may carry: the plain face, a base one or
+    one the assistant added."""
+    store = faces(app)
+    custom = store.state()["custom"] if store is not None else {}
+    return name == NEUTRAL or name in EXPRESSIONS or name in custom
+
+
 def name_expressions(app: FastAPI) -> None:
-    """Has the prompt of the app's chat name the expressions the face has now, read at each
-    turn: with none the model is told nothing of a face (prompts.py)."""
+    """Has the prompt of the app's chat name the expressions the face has now, and whether
+    it may add one, read at each turn: with neither the model is told nothing of a face
+    (prompts.py)."""
     prompt = getattr(getattr(app.state, "agent", None), "_prompt", None)
     if prompt is not None:
-        prompt.face_expressions = lambda: tuple(expressions_of(app))
+        prompt.face_expressions = lambda: looks_for_prompt(app)
+        prompt.face_grows = lambda: grows(app)
+
+
+async def grow_face(app: FastAPI, asked: dict[str, str]) -> str:
+    """Adds the expression the assistant asked for (chat.new_expression) to the chosen face,
+    in the background of its reply, and says how it went. Only once the user switched it on;
+    a name already drawn for this face costs nothing, one kept from another face is drawn
+    again as it was described then. Billed by the provider: ``AUTO_RUNS`` a day, one at a
+    time, ``MAX_CUSTOM`` names in all."""
+    store = faces(app)
+    if store is None or not grows(app):
+        return "off"
+    state = store.state()
+    name = asked.get("name", "").strip().lower()
+    look = " ".join(asked.get("look", "").split())
+    motion = asked.get("motion", "").strip().lower()
+    if name == NEUTRAL or name in EXPRESSIONS:
+        # The base ones are made on the user's own press.
+        return "refused"
+    if known := state["custom"].get(name):
+        look, motion = known["look"], known["motion"]
+    elif not _CUSTOM_NAME.match(name) or not _LOOK.match(look) or len(look) > LOOK_LIMIT:
+        return "refused"
+    elif len(state["custom"]) >= MAX_CUSTOM:
+        return "full"
+    version = next((v for v in state["versions"] if v["id"] == state["current"]), None)
+    if version is None:
+        return "off"
+    if name in version["expressions"]:
+        return "known"
+    if _growing.locked():
+        return "busy"
+    async with _growing:
+        if AUTO_RUNS.wait("auto"):
+            return "limited"
+        provider = _providers(app)[0]
+        data = (store.folder / FACES_DIR / version["image"]).read_bytes()
+        reference = Attachment("face.jpg", "image/jpeg", data, origin="agent")
+        try:
+            made, _ = await provider.image(_EXPRESSION.format(look=look), "1:1", [reference])
+            jpeg = await asyncio.to_thread(face_jpeg, made)
+        except (GenerationError, httpx.HTTPError, FaceError) as exc:
+            log.warning("The assistant's new %s face could not be made: %s", name, exc)
+            return "failed"
+        motion = motion if motion in MOTIONS else STILL
+        if not store.add_custom(name, look, motion):
+            return "full"
+        if store.set_expression(version["id"], name, jpeg) is None:
+            return "failed"
+    log.info("The assistant added the %s face, made by %s", name, provider.name)
+    if store.state()["current"] == version["id"]:
+        _tell_devices(app)
+    return "made"
 
 
 # --- The name and the persona ---------------------------------------------------------------
@@ -497,7 +668,14 @@ def identity(request: Request) -> dict[str, Any]:
             "description_limit": DESCRIPTION_LIMIT,
         },
         # Each one is a picture to make from a version, on the user's own request.
-        "expressions": {"names": list(EXPRESSIONS), "available": bool(providers)},
+        "expressions": {
+            "names": [*EXPRESSIONS, *state["custom"]],
+            "available": bool(providers),
+            "motions": motions_of(state, (*EXPRESSIONS, *state["custom"])),
+            # Those the assistant added itself, and whether it may add more.
+            "custom": [{"name": name, **about} for name, about in state["custom"].items()],
+            "auto": {"enabled": state["auto"], "limit": MAX_CUSTOM},
+        },
         "restart_needed": env.assistant_name != started,
     }
 
@@ -625,8 +803,11 @@ async def make_expression(request: Request, me: AppDevice) -> Response:
     if base is None:
         raise invalid("version", "No such version to make an expression of.")
     name = body.get("expression")
-    if name not in EXPRESSIONS:
-        raise invalid("expression", f"expression is one of: {', '.join(EXPRESSIONS)}.")
+    custom = store.state()["custom"]
+    if name not in EXPRESSIONS and name not in custom:
+        known = ", ".join((*EXPRESSIONS, *custom))
+        raise invalid("expression", f"expression is one of: {known}.")
+    look = _LOOKS.get(name) or custom[name]["look"]
     providers = _providers(request.app)
     if not providers:
         raise HubError(409, "not_available", _NO_PROVIDER["en"], words=_NO_PROVIDER)
@@ -635,7 +816,7 @@ async def make_expression(request: Request, me: AppDevice) -> Response:
     data = (store.folder / FACES_DIR / base["image"]).read_bytes()
     reference = Attachment("face.jpg", "image/jpeg", data, origin="agent")
     try:
-        made, _ = await provider.image(_EXPRESSION.format(look=_LOOKS[name]), "1:1", [reference])
+        made, _ = await provider.image(_EXPRESSION.format(look=look), "1:1", [reference])
     except GenerationError as exc:
         raise HubError(502, "upstream", str(exc)) from None
     except httpx.HTTPError as exc:
@@ -662,6 +843,30 @@ async def drop_expressions(version_id: str, request: Request, me: AppDevice) -> 
     if store.state()["current"] == version_id:
         _tell_devices(request.app)
     return _answer(request, version=version)
+
+
+@router.put("/assistant/face/expressions/auto")
+async def set_auto_expressions(request: Request, me: AppDevice) -> Response:
+    """Lets the assistant add expressions by itself, or not; those it made stay."""
+    store = _faces(request)
+    _limited(WRITES, me.id)
+    enabled = (await read_json(request)).get("enabled")
+    if not isinstance(enabled, bool):
+        raise invalid("enabled", "enabled is true or false.")
+    store.set_auto(enabled)
+    log.info("The assistant's own expressions switched %s by %s", "on" if enabled else "off", me.id)
+    return _answer(request)
+
+
+@router.delete("/assistant/face/expressions/{name}")
+async def forget_expression(name: str, request: Request, me: AppDevice) -> Response:
+    """Forgets an expression the assistant added: its name and its pictures."""
+    store = _faces(request)
+    _limited(WRITES, me.id)
+    if not store.forget_custom(name):
+        raise not_found("No such expression added by the assistant.")
+    _tell_devices(request.app)
+    return _answer(request)
 
 
 @router.put("/assistant/face")

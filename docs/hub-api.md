@@ -207,6 +207,8 @@ Device = {
   absent without a face (the apps then draw the name's initial) and before level 8.
 - `assistant_expressions`: the chosen face's expressions, each one's picture (§44.1); to a
   paired app only, absent for a face that has none and before level 9.
+- `assistant_expression_motions`: how the face moves as it takes one of these expressions,
+  for those that move only (`{"wink": "wink"}`, §44.1); absent without any and before level 10.
 - `languages`: the server's `LANGUAGE` first, then the others it speaks.
 - `features`: the resources this hub serves, so the app offers only those screens. A
   route of a feature not listed answers `404 not_found`. `devices`, `settings` and
@@ -8356,6 +8358,8 @@ persona are kept with the settings set in the app (§2.8) and win over `ASSISTAN
 | `GET /assistant/faces/{image}` | | the JPEG, immutable (its name is its hash) |
 | `POST /assistant/face/expressions` | `{version, expression}`: a version's `id` and one of `expressions.names` | `201 {version, identity}`: that expression made from the version, in place of the one it had. `409 not_available` without an image provider, `422 invalid` (`version`, `expression`), `429 rate_limited`, `502 upstream`. Level 9 |
 | `DELETE /assistant/face/versions/{id}/expressions` | | `{version, identity}`: the version is the one picture again. `404 not_found`. Level 9 |
+| `PUT /assistant/face/expressions/auto` | `{"enabled": true}` | `{identity}`: whether the assistant may add an expression by itself (§44.1); off until the user switches it on, and those already added stay when it is off. `422 invalid` (`enabled`). Level 10 |
+| `DELETE /assistant/face/expressions/{name}` | | `{identity}`: an expression the assistant added is forgotten, its name and its pictures on every version. `404 not_found` for a base expression or a name it never added. Level 10 |
 
 ```json
 {"identity": {
@@ -8368,7 +8372,10 @@ persona are kept with the settings set in the app (§2.8) and win over `ASSISTAN
      "expressions": {"smile": "<sha256>.jpg", "focused": "<sha256>.jpg"}}
   ],
   "generation": {"available": true, "provider": "gemini", "description_limit": 500},
-  "expressions": {"names": ["smile", "amused", "surprised", "caring", "focused"], "available": true},
+  "expressions": {"names": ["smile", "amused", "surprised", "caring", "focused", "wink", "proud"], "available": true,
+                  "motions": {"wink": "wink", "proud": "bounce"},   // level 10; a name absent from it does not move
+                  "custom": [{"name": "proud", "look": "chin up, a proud smile", "motion": "bounce", "created_at": "2026-05-04T09:12:00Z"}],
+                  "auto": {"enabled": false, "limit": 12}},
   "restart_needed": false
 }}
 ```
@@ -8393,8 +8400,8 @@ persona are kept with the settings set in the app (§2.8) and win over `ASSISTAN
 ### 44.1 Expressions
 
 From `api_level` 9 a version may carry **expressions**: the same portrait smiling, amused,
-surprised, caring (attentive, a little concerned) or focused, the picture itself being its
-neutral look. An app that draws them reads three things; an older server sends none of them
+surprised, caring (attentive, a little concerned), focused or, from level 10, winking, the
+picture itself being its neutral look. An app that draws them reads three things; an older server sends none of them
 and the face stays the one picture, moving as before.
 
 - **Making them.** `identity.expressions` says which names the server makes (`names`; an app
@@ -8418,3 +8425,30 @@ and the face stays the one picture, moving as before.
   seconds after it arrives, `smile` when an action is done and `caring` when one fails, else
   the face itself. An expression the face has no picture for, or a name the app does not
   know, shows the face itself.
+- **Moving (level 10).** An expression may come with a move of the whole face, played once
+  as the expression shows: `still` (none), `wink`, `nod`, `shake`, `bounce`, `tilt` or `pop`.
+  `wink`, the sixth base expression (a playful, knowing wink), moves as `wink` and is shown
+  for a shorter moment than the others; the five first ones are `still`. An app reads the
+  moves in `assistant_expression_motions` of `GET /about` (and `identity.expressions.motions`),
+  leaves the face still for a move it does not know, and plays none under "Reduce motion".
+- **Growing (level 10).** With `identity.expressions.auto.enabled` (`PUT
+  /assistant/face/expressions/auto`; off by default, since each picture is billed), a chosen
+  face and an image provider, the model is also told it may end a reply with
+  `<newface name="WORD" motion="MOTION">a few plain words</newface>` after its `<face>` tag,
+  which names the closest expression it has: that one is shown with the reply, nothing waits.
+  The server takes the tag out of the words and, once the reply is sent, makes the picture in
+  the background from the chosen version, then tells the devices to read `/about` again. The
+  expression is kept (`identity.expressions.custom`, and its name joins `names`) and the
+  model is told its name and its words from then on, so it is reused, never drawn twice for
+  one version. The request is dropped, silently, unless all of this holds: the turn read
+  nothing written by someone else (§20, the same rule as a note kept by the assistant); the
+  name is one new word of 3 to 24 letters and the look up to 120 characters of letters,
+  spaces, commas, apostrophes and hyphens (both reach the image provider and the next
+  prompts); fewer than `auto.limit` (12) expressions were added; no more than three pictures
+  were made this way in a day, one at a time. Nothing is retried.
+- **Another face.** The names the assistant added, their words and their moves belong to the
+  assistant, not to a version: they stay when the face changes, and `auto.enabled` off or on
+  does not remove them. Their pictures belong to a version, like the base ones: a new face
+  has none until the user's press makes the missing ones (they are in `names`), or until the
+  assistant asks for that name again, which draws it from its kept words within the same
+  daily limit. `DELETE /assistant/face/expressions/{name}` forgets one for good.

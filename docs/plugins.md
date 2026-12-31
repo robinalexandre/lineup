@@ -170,7 +170,7 @@ title, then **Name, character and face**); the routes are in
   rest nothing moves, and with the system's "Reduce motion" setting nothing moves at all (a
   still ring says the assistant is busy).
 - **The face takes expressions**, once you asked for them: under the face, **Generate the
-  expressions** makes five more portraits from it (smile, amusement, surprise, care, focus),
+  expressions** makes six more portraits from it (smile, amusement, surprise, care, focus, wink),
   the picture itself staying its neutral look. Each one is a picture billed by your image
   provider, made only on that press, one after the other; those made are kept if one fails,
   and **Remove the expressions** gives the one picture back. In the chat the face then shows
@@ -179,7 +179,18 @@ title, then **Name, character and face**); the routes are in
   assistant names that look with a short tag at the end of its reply, which the server takes
   out of the words: no model call is added. The face you start from goes to the provider.
   Without expressions the face stays the one picture and moves as above; with "Reduce
-  motion" an expression changes at once, without a fade.
+  motion" an expression changes at once, without a fade. An expression can come with a small
+  move of the face, played once: the wink tilts it for a moment, then the face is back.
+- **The assistant can add expressions of its own**, if you switch **Create new expressions**
+  on under the face (it is off until you do: each one is a picture billed by your image
+  provider). When none of its expressions fits a reply, it asks for a new one in a few
+  words, with a name and a move; the reply is not delayed and shows the closest expression
+  it has, the new portrait is drawn afterwards from the chosen face and is reused from then
+  on. It keeps twelve at most and adds three a day at most, and only from a conversation in
+  which it read nothing written by someone else. Switched off, those it added stay; each can
+  be forgotten from the same screen. When you choose another face, their names and
+  descriptions are kept and their portraits are missing until **Generate the missing ones**,
+  or until the assistant asks for one again.
 - **A larger portrait floats over the chat** when the assistant has a face: drag it anywhere
   over the thread (or move it with the arrow keys), hide it with its button and bring it
   back from the button beside the assistant's name. Where it sits and whether it is hidden
@@ -190,6 +201,7 @@ title, then **Name, character and face**); the routes are in
 Never run against a real image provider, and the screen, the moving face, its expressions
 and the floating portrait were only run in tests (no browser session against a real server):
 how alike the portraits of one face come out depends on the provider and was never seen.
+No model was seen asking for an expression of its own either: that ran with scripted replies.
 The native iOS and macOS app has the
 same screen, on the assistant's card, and shows the face in the chat's title and on the card,
 from a server at API level 8; its face does not move. That screen was never built with Xcode

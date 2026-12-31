@@ -13,6 +13,9 @@ export const DEFAULT_ABOUT: About = { assistant_name: 'Assistant', languages: []
 
 const IMAGE = /^[0-9a-f]{64}\.jpg$/;
 
+/** The moves this app plays (chat.css); another one, from a later server, leaves the face still. */
+const MOTIONS = ['wink', 'nod', 'shake', 'bounce', 'tilt', 'pop'];
+
 export function readAbout(raw: unknown): About | null {
   const about = raw as Partial<About> | null;
   if (!about || typeof about.assistant_name !== 'string' || !about.assistant_name.trim()) return null;
@@ -26,6 +29,10 @@ export function readAbout(raw: unknown): About | null {
   const expressions = Object.entries(given && typeof given === 'object' ? given : {}).filter(
     (look): look is [string, string] => typeof look[1] === 'string' && IMAGE.test(look[1]),
   );
+  const moves: unknown = about.assistant_expression_motions;
+  const motions = Object.entries(moves && typeof moves === 'object' ? moves : {}).filter(
+    (motion): motion is [string, string] => expressions.some(([name]) => name === motion[0]) && MOTIONS.includes(motion[1] as string),
+  );
   return {
     assistant_name: about.assistant_name.trim().slice(0, 40),
     languages,
@@ -34,6 +41,7 @@ export function readAbout(raw: unknown): About | null {
     ...(version ? { version } : {}),
     ...(face ? { assistant_face: face } : {}),
     ...(expressions.length > 0 ? { assistant_expressions: Object.fromEntries(expressions) } : {}),
+    ...(motions.length > 0 ? { assistant_expression_motions: Object.fromEntries(motions) } : {}),
   };
 }
 
@@ -103,4 +111,9 @@ export function lists(feature: Feature): boolean {
 export function offers(feature: Feature): boolean {
   const features = aboutStore.get().features;
   return features === undefined || features.includes(feature);
+}
+
+/** How the chosen face moves as it takes an expression; only those that move. */
+export function useAssistantMotions(): Record<string, string> {
+  return aboutStore.use().assistant_expression_motions ?? NO_EXPRESSIONS;
 }

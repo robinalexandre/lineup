@@ -49,7 +49,7 @@ ROUTE = "/hub/v1"
 # What an app may rely on, in GET /about (docs/compat.md): raised when a release adds what a
 # client checks for before calling it; never lowered. A server that leaves it out is level 0
 # (1.3.0 and before).
-API_LEVEL = 9
+API_LEVEL = 10
 # The machine name of an app device that has none (an iPhone): the ``from`` of the notes
 # it writes, and who it is when a note says which machine it waits for.
 APP_AUTHOR = "iphone"
@@ -803,13 +803,16 @@ async def about(request: Request) -> Response:
     if paired_app:
         content["version"] = __version__
         # The picture the user chose for the assistant (hub_identity.py); none: its initial.
-        from lineup_agent.hub_identity import expressions_of, face_of
+        from lineup_agent.hub_identity import expressions_of, face_of, motions_in_about
 
         if face := face_of(request.app):
             content["assistant_face"] = face
             # The same face smiling, surprised...: the picture of each expression it has.
             if expressions := expressions_of(request.app):
                 content["assistant_expressions"] = expressions
+                # How those that move do (a wink): absent for a face whose looks stay still.
+                if motions := motions_in_about(request.app):
+                    content["assistant_expression_motions"] = motions
     center = getattr(request.app.state, "hub_push", None)
     relay_hub = getattr(getattr(center, "transport", None), "hub_id", None)
     # Only to a paired app: the id decides which relayed pushes it shows, so it trusts only

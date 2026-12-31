@@ -188,6 +188,15 @@ _FACE = """
   with one tag, <face>NAME</face>, NAME one of {names}. The one a person would have saying
   those words: neutral for plain facts, and never a cheerful one on bad news or a worry of the
   user's. The app takes the tag out: never mention it, and never write it anywhere else."""
+FACE_MOTIONS = ("still", "wink", "nod", "shake", "bounce", "tilt", "pop")
+# With the user's switch on (hub_identity.grow_face): a new expression, drawn after the reply.
+_FACE_GROWS = """
+- When none of these fits a reply, you may add an expression to your face, rarely and one
+  at a time: after the <face> tag, which then names the closest one you have, write
+  <newface name="WORD" motion="MOTION">a few plain words on the facial expression</newface>.
+  WORD is one new word in the user's language, MOTION how it moves, one of {motions}. It is
+  drawn in the background and joins the list above for the next replies; never announce it,
+  and never ask for one that is in the list."""
 
 _STYLES = {"voice": _SPOKEN, "notification": _NOTIFICATION, "chat": _CHAT}
 DISPLAYS = tuple(_STYLES)
@@ -267,7 +276,10 @@ class PromptConfig:
     leave_out: tuple[str, ...] = ()
     # The expressions the face chosen in the app has now (hub_identity.py), read at each turn:
     # the app's chat names them to the model, which tags each reply with one.
-    face_expressions: Callable[[], tuple[str, ...]] | None = None
+    # Each with what it looks like when the assistant added it itself ("" for the others).
+    face_expressions: Callable[[], dict[str, str]] | None = None
+    # The assistant may add an expression of its own (the user's switch, hub_identity.grows).
+    face_grows: Callable[[], bool] | None = None
     # The user's weight and body measurements may come up unasked
     # (BODY_MEASUREMENTS_UNASKED); a callable: read at each turn (health_profile.py).
     measurements_unasked: bool | Callable[[], bool] = True
@@ -290,8 +302,14 @@ def build_system_prompt(
     )
     if display == "chat" and "ask_in_poll" in cfg.tools:
         style += _CHAT_CHANNEL + (_APP if cards else _MESSAGING)
-    if display == "chat" and cards and cfg.face_expressions and (looks := cfg.face_expressions()):
-        style += _FACE.format(names=", ".join(("neutral", *looks)))
+    if display == "chat" and cards and cfg.face_expressions:
+        looks = cfg.face_expressions()
+        may_add = bool(cfg.face_grows and cfg.face_grows())
+        if looks or may_add:
+            named = (f"{name} ({look})" if look else name for name, look in looks.items())
+            style += _FACE.format(names=", ".join(("neutral", *named)))
+        if may_add:
+            style += _FACE_GROWS.format(motions=", ".join(FACE_MOTIONS))
     user = (
         f"\nThe user is called {cfg.user_name}: use that name, never another one."
         if cfg.user_name

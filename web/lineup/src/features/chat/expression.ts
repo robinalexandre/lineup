@@ -6,10 +6,13 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { ChatMessage } from '../../api/chat';
+import { useAssistantMotions } from '../../shared/assistant';
 import type { Activity } from './activity';
 
 /** How long a reply's expression stays before the face rests. */
 export const REPLY_HOLD_MS = 8000;
+/** A wink is a moment: the face is back sooner. */
+export const WINK_HOLD_MS = 1800;
 
 const WHILE: Partial<Record<Activity, string>> = {
   listening: 'caring',
@@ -34,6 +37,7 @@ export function useFaceExpression(chat: Watched, activity: Activity): string {
   const timer = useRef<number | null>(null);
   const seen = useRef<string | null | undefined>(undefined);
   const last = chat.messages[chat.messages.length - 1];
+  const motions = useAssistantMotions();
 
   useEffect(() => {
     if (!chat.loaded) return;
@@ -44,10 +48,13 @@ export function useFaceExpression(chat: Watched, activity: Activity): string {
     if (!fresh || last?.role !== 'assistant' || !last.expression) return;
     if (timer.current !== null) window.clearTimeout(timer.current);
     setSaid(last.expression);
-    timer.current = window.setTimeout(() => {
-      timer.current = null;
-      setSaid(null);
-    }, REPLY_HOLD_MS);
+    timer.current = window.setTimeout(
+      () => {
+        timer.current = null;
+        setSaid(null);
+      },
+      motions[last.expression] === 'wink' ? WINK_HOLD_MS : REPLY_HOLD_MS,
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chat.loaded, last?.id]);
 

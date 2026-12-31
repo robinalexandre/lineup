@@ -43,6 +43,7 @@ from lineup_agent.chat import (
     Speaker,
     Transcribe,
     is_emoji,
+    new_expression,
     only_thanks,
     quote_note,
     reaction_note,
@@ -68,7 +69,7 @@ from lineup_agent.hub import (
     respond,
     visible,
 )
-from lineup_agent.hub_identity import EXPRESSIONS, NEUTRAL
+from lineup_agent.hub_identity import EXPRESSIONS, NEUTRAL, grow_face, is_expression
 from lineup_agent.hub_passkeys import as_device, positions_locked_for
 from lineup_agent.hub_proof import card_options, check_card, draws_cards, with_cards
 from lineup_agent.hub_push import Event
@@ -359,7 +360,7 @@ class Answering(NamedTuple):
 _answering: ContextVar[Answering | None] = ContextVar("answering", default=None)
 # The expression the assistant tagged the reply of the turn under way with, until the message
 # that carries its words is kept: a holder, so the session can fill what the turn opened.
-_expression: ContextVar[dict[str, str] | None] = ContextVar("expression", default=None)
+_expression: ContextVar[dict[str, Any] | None] = ContextVar("expression", default=None)
 
 
 class AppSession(ChatSession):
@@ -421,8 +422,14 @@ class AppChat:
         # repository or computer, so they never travel in a push.
         space: Callable[[str], str] = lambda words: "perso",
         sessions: Callable[[], dict[str, ChatSession]] = dict,
+        # Adds the expression the assistant asked for to its face (hub_identity.grow_face).
+        grow_face: Callable[[dict[str, str]], Awaitable[Any]] | None = None,
+        # Whether a name is one of the face's expressions (hub_identity.is_expression).
+        is_expression: Callable[[str], bool] = lambda name: name == NEUTRAL or name in EXPRESSIONS,
     ) -> None:
         self.log = chat_log
+        self.grow_face = grow_face
+        self.is_expression = is_expression
         # Every chat's session, this one's included (main.build_sessions).
         self.sessions = sessions
         self.session: ChatSession | None = None
@@ -491,8 +498,11 @@ class AppChat:
         of the turn under way will carry for the apps to draw on its face."""
         name, said = split_expression(text)
         holder = _expression.get()
-        if holder is not None and (name == NEUTRAL or name in EXPRESSIONS):
-            holder["expression"] = name
+        if holder is not None:
+            if name and self.is_expression(name):
+                holder["expression"] = name
+            if asked := new_expression(text):
+                holder["new"] = asked
         return said
 
     async def send_report(self, title: str, text: str) -> None:
@@ -751,7 +761,13 @@ class AppChat:
             message["positions"] = True
         holder = _expression.get()
         if role == "assistant" and kind in ("text", "voice") and holder:
-            message["expression"] = holder.pop("expression")
+            if look := holder.pop("expression", None):
+                message["expression"] = look
+            # A new expression is billed and its words leave for the image provider: only
+            # from a reply whose request read nothing written by others.
+            asked = holder.pop("new", None)
+            if asked and read == "none" and self.grow_face is not None:
+                self.background(self.grow_face(asked))
         message = self.log.add(message, ref)
         if (
             current is not None
@@ -1845,6 +1861,8 @@ def open_chat(
         push=lambda: getattr(app.state, "hub_push", None),
         space=lambda words: app.state.hub_space.space("chat", {"body": words}),
         sessions=lambda: getattr(app.state, "chats", None) or {},
+        grow_face=lambda asked: grow_face(app, asked),
+        is_expression=lambda name: is_expression(app, name),
     )
     app.state.hub_chat = chat
     return chat

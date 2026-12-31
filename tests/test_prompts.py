@@ -398,12 +398,26 @@ def test_dates_are_said_as_people_say_them_never_as_timestamps(display):
 def test_only_the_app_chat_of_a_face_with_expressions_is_asked_for_one():
     cfg = PromptConfig("Nova", "en", "UTC", tools={"ask_in_poll"})
     assert "<face>" not in build_system_prompt(cfg, display="chat", cards=True)
-    looks: tuple[str, ...] = ()
+    looks: dict[str, str] = {}
     cfg.face_expressions = lambda: looks
     assert "<face>" not in build_system_prompt(cfg, display="chat", cards=True)
-    looks = ("smile", "focused")
+    looks = {"smile": "", "focused": "", "proud": "chin up, a satisfied half-smile"}
     app = build_system_prompt(cfg, display="chat", cards=True)
-    assert "<face>NAME</face>, NAME one of neutral, smile, focused." in app
+    assert "NAME one of neutral, smile, focused, proud (chin up, a satisfied half-smile)." in app
+    # It may add one only once the user switched that on.
+    assert "<newface" not in app
+    grows = False
+    cfg.face_grows = lambda: grows
+    assert "<newface" not in build_system_prompt(cfg, display="chat", cards=True)
+    grows = True
+    growing = build_system_prompt(cfg, display="chat", cards=True)
+    assert '<newface name="WORD" motion="MOTION">' in growing
+    assert "one of still, wink, nod, shake, bounce, tilt, pop." in growing
+    assert "<newface" not in build_system_prompt(cfg, display="chat")
+    looks = {}
+    alone = build_system_prompt(cfg, display="chat", cards=True)
+    assert "NAME one of neutral." in alone and "<newface" in alone
+    grows = False
     # Read at each turn; a messaging app and the voice have no face to move.
     assert "<face>" not in build_system_prompt(cfg, display="chat")
     assert "<face>" not in build_system_prompt(cfg, display="voice")

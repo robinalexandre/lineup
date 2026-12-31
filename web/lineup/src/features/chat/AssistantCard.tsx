@@ -18,7 +18,7 @@ import { paths } from '../../app/links';
 import { Icon, type IconName } from '../../design/Icon';
 import { useHubImage } from '../../api/images';
 import { IDENTITY_LEVEL } from '../../api/identity';
-import { apiLevel, assistantName, facePath, offers, useAssistantExpressions, useAssistantFacePath } from '../../shared/assistant';
+import { apiLevel, assistantName, facePath, offers, useAssistantExpressions, useAssistantFacePath, useAssistantMotions } from '../../shared/assistant';
 import type { Activity } from './activity';
 import { ASSISTANT_SCREENS, cardLine, cardWaits, type AssistantScreen, type CardPages } from './cardLines';
 import { chatCopy } from './copy';
@@ -93,6 +93,7 @@ export function AssistantAvatar({
 }) {
   const chosen = useAssistantFacePath();
   const looks = useAssistantExpressions();
+  const motions = useAssistantMotions();
   const path = image === undefined ? chosen : image;
   const { url } = useHubImage(path);
   const initial = assistantName().trim().charAt(0).toUpperCase();
@@ -105,6 +106,7 @@ export function AssistantAvatar({
       style={typeof size === 'number' ? { width: size, height: size, fontSize: size * 0.45 } : { width: size, height: size }}
       data-activity={activity === 'idle' ? undefined : activity}
       data-expression={shown}
+      data-motion={shown ? motions[shown] : undefined}
       aria-hidden="true"
     >
       <span className="assistant-avatar__disc">
