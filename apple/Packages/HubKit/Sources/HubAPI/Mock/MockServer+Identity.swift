@@ -15,13 +15,21 @@ struct MockIdentity: Sendable {
     var versions: [FaceVersion] = []
     var pictures: [String: Data] = [:]
     var provider: String? = "gemini"
+    /// The expressions the assistant added, and whether it may add more.
+    var custom: [CustomExpression] = []
+    var auto = false
 
     static let maxVersions = 12
     /// What the mock's provider makes: a new picture, then a version changed.
     static let drawn = "7e138867bc7e414b7a7402eb02dc168ea4855117c4baa45bf038baec4def5d23.jpg"
     static let redrawn = "54f3fd768f44d9048b4214bbe28646b4b5ef424f5fd7994c60388d3ed8d51065.jpg"
     /// The expressions the mock makes of a version, each drawn as the same fixture.
-    static let expressions = ["smile", "amused", "surprised", "caring", "focused"]
+    static let expressions = ["smile", "amused", "surprised", "caring", "focused", "wink"]
+
+    var expressionNames: [String] { Self.expressions + custom.map(\.name) }
+    var motions: [String: String] {
+        custom.reduce(into: ["wink": "wink"]) { moves, added in moves[added.name] = added.motion == "still" ? nil : added.motion }
+    }
 
     var shown: AssistantIdentity {
         AssistantIdentity(
@@ -29,7 +37,8 @@ struct MockIdentity: Sendable {
             personaSource: persona == nil ? .file : .app, face: face, versions: versions,
             generation: FaceGeneration(available: provider != nil, provider: provider),
             restartNeeded: name.map { $0 != serverName } ?? false,
-            expressions: FaceExpressions(names: Self.expressions, available: provider != nil))
+            expressions: FaceExpressions(
+                names: expressionNames, available: provider != nil, motions: motions, custom: custom, auto: AutoExpressions(enabled: auto)))
     }
 
     var faceImage: String? { versions.first { $0.id == face }?.image }
@@ -55,11 +64,13 @@ extension MockServer {
         about.assistantName = db.identity.shown.name
         about.assistantFace = paired ? db.identity.faceImage : nil
         about.assistantExpressions = paired ? db.identity.faceExpressions : nil
+        let moves = db.identity.motions.filter { about.assistantExpressions?[$0.key] != nil }
+        about.assistantExpressionMotions = moves.isEmpty ? nil : moves
         return about
     }
 
     func identityRoute(_ request: MockRequest, parts: [String]) throws(APIError) -> MockResponse {
-        switch (request.method, Self.shape(parts, words: ["identity", "face", "faces", "versions", "generate", "expressions"])) {
+        switch (request.method, Self.shape(parts, words: ["identity", "face", "faces", "versions", "generate", "expressions", "auto"])) {
         case ("GET", "identity"):
             return identityAnswer()
 
@@ -113,7 +124,7 @@ extension MockServer {
             guard let index = db.identity.versions.firstIndex(where: { $0.id == body.version }) else {
                 throw .invalid(field: "version", detail: "No such version to make an expression of.")
             }
-            guard MockIdentity.expressions.contains(body.expression) else {
+            guard db.identity.expressionNames.contains(body.expression) else {
                 throw .invalid(field: "expression", detail: "expression is not one this server makes.")
             }
             guard db.identity.provider != nil else {
@@ -126,6 +137,18 @@ extension MockServer {
             guard let index = db.identity.versions.firstIndex(where: { $0.id == parts[2] }) else { throw .notFound }
             db.identity.versions[index].expressions = [:]
             return identityAnswer(db.identity.versions[index])
+
+        case ("PUT", "face/expressions/auto"):
+            db.identity.auto = try request.decode(Routes.Identity.AutoBody.self).enabled
+            return identityAnswer()
+
+        case ("DELETE", "face/expressions/*"):
+            guard let index = db.identity.custom.firstIndex(where: { $0.name == parts[2] }) else { throw .notFound }
+            db.identity.custom.remove(at: index)
+            for version in db.identity.versions.indices {
+                db.identity.versions[version].expressions[parts[2]] = nil
+            }
+            return identityAnswer()
 
         case ("PUT", "face"):
             let chosen = try request.decode(Routes.Identity.ChooseBody.self).version

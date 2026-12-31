@@ -24,6 +24,7 @@ enum IdentityCopy {
         case "surprised": string("identity.expression.surprised")
         case "caring": string("identity.expression.caring")
         case "focused": string("identity.expression.focused")
+        case "wink": string("identity.expression.wink")
         default: name
         }
     }

@@ -825,6 +825,13 @@ State/
   portrait over the thread only: dragged within it (`FacePlace`), hidden with its button or
   its context menu, brought back by `ShowFaceButton` in the toolbar; its place and hidden
   state are in `UserDefaults` (`chat.face.x`, `chat.face.y`, `chat.face.hidden`).
+  From API level 10 an expression may move the face (`HubAbout.assistantExpressionMotions`,
+  `FaceMotion`): `AssistantAvatar.play` goes through the move's poses once as the expression
+  shows (nothing with Reduce Motion, nor for a move this app does not know), and a wink is
+  held for `FaceExpression.winkHold` only. The assistant may add expressions of its own on
+  the hub: `IdentityStore.setAutoExpressions` is the user's switch (`FaceExpressions.auto`,
+  absent from an older hub: no switch), `forgetExpression` forgets one of `FaceExpressions.
+  custom`; the app itself never asks for a new one.
 - **Audio**: `AVAudioSession` category `.playback` with `.duckOthers` while a workout
   runs; `AVSpeechSynthesizer` for cues; Core Haptics for patterns.
 

@@ -39,6 +39,7 @@ final class HubCapabilities {
     var assistantFace: String? { about?.assistantFace }
     /// The chosen face's expressions, each one's picture; empty for a face that is one picture.
     var assistantExpressions: [String: String] { about?.assistantExpressions ?? [:] }
+    var assistantExpressionMotions: [String: String] { about?.assistantExpressionMotions ?? [:] }
 
     /// "Nom, caractère et visage" on the assistant's card (hub-api.md §44): the hub is at API
     /// level 8, or this is the demo.

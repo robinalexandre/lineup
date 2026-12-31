@@ -225,6 +225,54 @@ struct AssistantIdentityTests {
         #expect(Routes.Identity.deleteExpressions(of: "v1").routeDescription == "DELETE /assistant/face/versions/v1/expressions")
     }
 
+    @Test("An expression may move the face, a wink for a shorter moment, and the assistant may add its own")
+    func movesAndAddedExpressions() throws {
+        let about = try HubJSON.decode(
+            HubAbout.self,
+            from: Data(
+                #"{"assistant_face": "\#(Self.image)", "assistant_expressions": {"wink": "\#(Self.image)"}, "assistant_expression_motions": {"wink": "wink", "smile": "nod", "odd": 3}}"#
+                    .utf8))
+        #expect(about.assistantExpressionMotions == ["wink": "wink"])
+        #expect(FaceMotion.of("wink", in: ["wink": "wink"]) == .wink)
+        #expect(FaceMotion.of("wink", in: ["wink": "spin"]) == nil)
+        #expect(FaceMotion.of("smile", in: ["wink": "wink"]) == nil)
+        #expect(FaceMotion.allCases.allSatisfy { !$0.poses.isEmpty })
+        #expect(FaceExpression.hold(for: "wink", motions: ["wink": "wink"]) < FaceExpression.replyHold)
+        #expect(FaceExpression.hold(for: "smile", motions: ["wink": "wink"]) == FaceExpression.replyHold)
+
+        let grown = try HubJSON.decode(
+            AssistantIdentity.self,
+            from: Data(
+                #"{"name": "Nova", "expressions": {"names": ["smile", "proud"], "available": true, "motions": {"proud": "bounce", "odd": 3}, "custom": [{"name": "proud", "look": "chin up", "motion": "bounce", "created_at": "2026-05-04T09:12:00Z"}], "auto": {"enabled": true, "limit": 12}}}"#
+                    .utf8))
+        #expect(grown.expressions?.motions == ["proud": "bounce"])
+        #expect(grown.expressions?.custom == [CustomExpression(name: "proud", look: "chin up", motion: "bounce")])
+        #expect(grown.expressions?.auto == AutoExpressions(enabled: true, limit: 12))
+        let older = try HubJSON.decode(AssistantIdentity.self, from: Data(#"{"name": "Nova", "expressions": {"names": ["smile"], "available": true}}"#.utf8))
+        #expect(older.expressions?.auto == nil && older.expressions?.custom == [])
+    }
+
+    @Test("The assistant's own expressions are switched on and off, and only one it added is forgotten")
+    func autoExpressionsOnTheMock() async throws {
+        #expect(Routes.Identity.setAutoExpressions(true).routeDescription == "PUT /assistant/face/expressions/auto")
+        #expect(Routes.Identity.forgetExpression("proud").routeDescription == "DELETE /assistant/face/expressions/proud")
+        let mock = MockHubClient(options: MockOptions())
+        let read = try await mock.send(Routes.Identity.read())
+        #expect(read.identity.expressions?.auto?.enabled == false)
+        #expect(read.identity.expressions?.names.contains("wink") == true && read.identity.expressions?.motions["wink"] == "wink")
+        let on = try await mock.send(Routes.Identity.setAutoExpressions(true))
+        #expect(on.identity.expressions?.auto?.enabled == true)
+        let off = try await mock.send(Routes.Identity.setAutoExpressions(false))
+        #expect(off.identity.expressions?.auto?.enabled == false)
+        await #expect(throws: APIError.self) { try await mock.send(Routes.Identity.forgetExpression("smile")) }
+
+        let first = try await mock.send(Routes.Identity.generateFace("a calm fox"))
+        let version = try #require(first.version)
+        _ = try await mock.send(Routes.Identity.makeExpression("wink", of: version.id))
+        _ = try await mock.send(Routes.Identity.chooseFace(version.id))
+        #expect(try await mock.send(Routes.Hub.aboutAsDevice()).assistantExpressionMotions == ["wink": "wink"])
+    }
+
     @Test("An expression is made of a version on request, told in /about for the face, and taken off")
     func expressionsOnTheMock() async throws {
         let mock = MockHubClient(options: MockOptions())

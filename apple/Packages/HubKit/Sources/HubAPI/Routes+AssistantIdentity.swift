@@ -44,6 +44,17 @@ extension Routes {
             .send(.delete, "/assistant/face/versions/\(segment(version))/expressions")
         }
 
+        /// Whether the assistant may add an expression by itself (§44.1), from a hub at level 10;
+        /// those it added stay either way.
+        public static func setAutoExpressions(_ enabled: Bool) -> Endpoint<AssistantIdentityResponse> {
+            .send(.put, "/assistant/face/expressions/auto", body: AutoBody(enabled: enabled))
+        }
+
+        /// Forgets an expression the assistant added, with its portraits.
+        public static func forgetExpression(_ name: String) -> Endpoint<AssistantIdentityResponse> {
+            .send(.delete, "/assistant/face/expressions/\(segment(name))")
+        }
+
         /// The picture `name` (`FaceVersion.image`, `HubAbout.assistantFace`).
         public static func face(_ name: String) -> Endpoint<Data> { .raw("/assistant/faces/\(segment(name))") }
 
@@ -54,6 +65,10 @@ extension Routes {
         struct ExpressionBody: Codable {
             var version: String
             var expression: String
+        }
+
+        struct AutoBody: Codable {
+            var enabled: Bool
         }
 
         struct GenerateBody: Codable {

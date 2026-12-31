@@ -63,6 +63,7 @@ struct FloatingFace: View {
     private func portrait(_ face: String) -> some View {
         AssistantAvatar(
             name: capabilities.assistantName, image: face, size: size, looks: capabilities.assistantExpressions,
+            motions: capabilities.assistantExpressionMotions,
             expression: expression
         )
         .shadow(color: .black.opacity(0.18), radius: 10, y: 4)

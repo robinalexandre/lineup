@@ -1,6 +1,123 @@
 {
   "sourceLanguage" : "fr",
   "strings" : {
+    "identity.expression.wink" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "wink"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "guiño"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "clin d’œil"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "眨眼"
+          }
+        }
+      }
+    },
+    "identity.expressions.auto" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Create new expressions"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Crear expresiones nuevas"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Créer de nouvelles expressions"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "创建新的表情"
+          }
+        }
+      }
+    },
+    "identity.expressions.auto.help %lld" : {
+      "comment" : "The most expressions the assistant keeps.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When no expression fits, the assistant adds one from this face, without delaying its reply. Each is a picture billed by your image provider, %lld at most and a few a day. Switched off, those already made stay."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cuando ninguna expresión encaja, el asistente añade una a partir de este rostro, sin retrasar su respuesta. Cada una es una imagen que factura tu proveedor de imágenes, %lld como máximo y unas pocas al día. Desactivado, las ya creadas se conservan."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quand aucune expression ne convient, l’assistant en ajoute une à partir de ce visage, sans retarder sa réponse. Chacune est une image facturée par ton fournisseur d’images, %lld au plus et quelques-unes par jour. Désactivé, celles déjà créées restent."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有合适的表情时，助手会根据这张头像添加一个，不会拖慢回复。每个表情都是一张由你的图像服务商计费的图片，最多 %lld 个，每天只添加几个。关闭后，已创建的表情仍会保留。"
+          }
+        }
+      }
+    },
+    "identity.expressions.forget" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Forget"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Olvidar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oublier"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "忘掉"
+          }
+        }
+      }
+    },
     "identity.expression.amused" : {
       "extractionState" : "manual",
       "localizations" : {

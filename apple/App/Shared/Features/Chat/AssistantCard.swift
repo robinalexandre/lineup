@@ -162,7 +162,10 @@ struct AssistantAvatar: View {
     /// The face's portraits by expression (`HubAbout.assistantExpressions`) and the one to show:
     /// it fades in over the face, which stays for an expression the face has no portrait for.
     var looks: [String: String] = [:]
+    /// How an expression moves the face as it shows (`HubAbout.assistantExpressionMotions`).
+    var motions: [String: String] = [:]
     var expression: String?
+    @State private var pose = FaceMotion.Pose.rest
     /// One decode serves every size, so looking at another version never flashes the initial.
     static let pixels: CGFloat = 384
 
@@ -192,7 +195,26 @@ struct AssistantAvatar: View {
                 }
             }
             .clipShape(.circle)
+            .rotationEffect(.degrees(pose.angle))
+            .scaleEffect(CGFloat(pose.scale))
+            .offset(x: CGFloat(pose.x) * size, y: CGFloat(pose.y) * size)
+            .task(id: expression) { await play() }
             .accessibilityHidden(true)
+    }
+
+    /// Plays the move of the expression just taken, once: none under Reduce Motion, nor for
+    /// an expression the face has no portrait for.
+    private func play() async {
+        guard !reduceMotion, FaceExpression.picture(for: expression, in: looks) != nil,
+            let motion = FaceMotion.of(expression, in: motions)
+        else { return }
+        for next in motion.poses + [FaceMotion.Pose.rest] where !Task.isCancelled {
+            withAnimation(.easeInOut(duration: FaceMotion.step)) { pose = next }
+            try? await Task.sleep(for: .seconds(FaceMotion.step))
+        }
+        if pose != .rest {
+            withAnimation(.easeInOut(duration: FaceMotion.step)) { pose = .rest }
+        }
     }
 
     private func picture(_ file: String) -> some View {
@@ -221,7 +243,7 @@ struct AssistantCardTitle: View {
         } label: {
             HStack(spacing: Spacing.s) {
                 AssistantAvatar(
-                    name: name, image: capabilities.assistantFace, size: 26, looks: capabilities.assistantExpressions,
+                    name: name, image: capabilities.assistantFace, size: 26, looks: capabilities.assistantExpressions, motions: capabilities.assistantExpressionMotions,
                     expression: expression)
                     .overlay(alignment: .topTrailing) {
                         if waits {

@@ -71,16 +71,72 @@ struct LooseString: Decodable {
 public struct FaceExpressions: Codable, Hashable, Sendable {
     public var names: [String]
     public var available: Bool
+    /// How an expression moves the face (`FaceMotion`); one absent from it stays still.
+    public var motions: [String: String]
+    /// Those the assistant added, oldest first; empty from a hub before level 10.
+    public var custom: [CustomExpression]
+    /// Whether the assistant may add one by itself; `nil` from a hub that cannot.
+    public var auto: AutoExpressions?
 
-    public init(names: [String] = [], available: Bool = false) {
+    public init(
+        names: [String] = [], available: Bool = false, motions: [String: String] = [:], custom: [CustomExpression] = [],
+        auto: AutoExpressions? = nil
+    ) {
         self.names = names
         self.available = available
+        self.motions = motions
+        self.custom = custom
+        self.auto = auto
     }
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         names = (try? c.decodeIfPresent([String].self, forKey: .names)) ?? []
         available = (try? c.decodeIfPresent(Bool.self, forKey: .available)) ?? false
+        let moves = (try? c.decodeIfPresent([String: LooseString].self, forKey: .motions)) ?? [:]
+        motions = moves.compactMapValues(\.text)
+        custom = (try? c.decodeIfPresent([CustomExpression].self, forKey: .custom)) ?? []
+        auto = try? c.decodeIfPresent(AutoExpressions.self, forKey: .auto)
+    }
+}
+
+/// An expression the assistant added to its face (hub-api.md §44.1): a name of its own, the
+/// few words it is drawn from and how it moves.
+public struct CustomExpression: Codable, Hashable, Sendable, Identifiable {
+    public var name: String
+    public var look: String
+    public var motion: String
+
+    public var id: String { name }
+
+    public init(name: String, look: String = "", motion: String = "still") {
+        self.name = name
+        self.look = look
+        self.motion = motion
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        name = try c.decode(String.self, forKey: .name)
+        look = (try? c.decodeIfPresent(String.self, forKey: .look)) ?? ""
+        motion = (try? c.decodeIfPresent(String.self, forKey: .motion)) ?? "still"
+    }
+}
+
+/// The user's switch for expressions the assistant adds by itself, and how many it may keep.
+public struct AutoExpressions: Codable, Hashable, Sendable {
+    public var enabled: Bool
+    public var limit: Int
+
+    public init(enabled: Bool = false, limit: Int = 12) {
+        self.enabled = enabled
+        self.limit = limit
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        enabled = (try? c.decodeIfPresent(Bool.self, forKey: .enabled)) ?? false
+        limit = (try? c.decodeIfPresent(Int.self, forKey: .limit)) ?? 12
     }
 }
 

@@ -77,7 +77,7 @@ struct ChatScreen: View {
             }
             .task(id: said) {
                 guard said != nil else { return }
-                try? await Task.sleep(for: FaceExpression.replyHold)
+                try? await Task.sleep(for: FaceExpression.hold(for: said, motions: capabilities.assistantExpressionMotions))
                 if !Task.isCancelled { said = nil }
             }
             .task { await store.load() }

@@ -180,6 +180,17 @@ final class IdentityStore {
         if await run(.deleting, .face, Routes.Identity.deleteExpressions(of: shown.id)) != nil, isFace { await changed() }
     }
 
+    /// Whether the assistant may add an expression by itself; those it added stay either way.
+    func setAutoExpressions(_ enabled: Bool) async {
+        _ = await run(.saving, .face, Routes.Identity.setAutoExpressions(enabled))
+    }
+
+    /// Forgets an expression the assistant added, with its portraits: the chat draws the
+    /// face's expressions from `/about`.
+    func forgetExpression(_ name: String) async {
+        if await run(.deleting, .face, Routes.Identity.forgetExpression(name)) != nil { await changed() }
+    }
+
     // MARK: Helpers
 
     private func run(

@@ -269,6 +269,34 @@ struct IdentityForm: View {
             }
             .disabled(isBusy)
         }
+        if let auto = offered.auto {
+            Toggle(isOn: Binding(get: { auto.enabled }, set: { enabled in Task { await store.setAutoExpressions(enabled) } })) {
+                VStack(alignment: .leading, spacing: Spacing.xs) {
+                    Text(IdentityCopy.string("identity.expressions.auto"))
+                    Text(IdentityCopy.string("identity.expressions.auto.help \(auto.limit)"))
+                        .font(.hub.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .disabled(isBusy || (!offered.available && !auto.enabled))
+            .accessibilityIdentifier("Identity.expressions.auto")
+        }
+        ForEach(offered.custom) { added in
+            HStack(alignment: .firstTextBaseline, spacing: Spacing.m) {
+                VStack(alignment: .leading, spacing: Spacing.xs) {
+                    Text(added.name)
+                    Text(added.look)
+                        .font(.hub.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button(IdentityCopy.string("identity.expressions.forget"), role: .destructive) {
+                    Task { await store.forgetExpression(added.name) }
+                }
+                .buttonStyle(.borderless)
+                .disabled(isBusy)
+            }
+        }
     }
 
     private func expressionsAction(made: Int, missing: Int) -> String {
