@@ -1,0 +1,29 @@
+{
+  "version": "1.35.0",
+  "notes": {
+    "en": [
+      "Your assistant’s face comes alive: it smiles, winks, looks surprised or focused, following what it does and says in the chat.",
+      "Generate its expressions from “Name, character and face”, when your server can make pictures. Each one is a picture billed by your image provider.",
+      "A larger portrait floats over the chat: drag it where you like, hide it, and bring it back with one tap.",
+      "If you turn on “Create new expressions”, your assistant adds the ones it lacks by itself. It is off by default, and you can make it forget any of them."
+    ],
+    "fr": [
+      "Le visage de ton assistant prend vie : il sourit, fait un clin d’œil, s’étonne ou se concentre selon ce qu’il fait et dit dans la discussion.",
+      "Génère ses expressions depuis « Nom, caractère et visage », si ton serveur sait créer des images. Chacune est une image facturée par ton fournisseur d’images.",
+      "Un portrait plus grand flotte sur la discussion : fais-le glisser où tu veux, masque-le, et retrouve-le d’un toucher.",
+      "Active « Créer de nouvelles expressions » pour que ton assistant ajoute celles qui lui manquent. Désactivé au départ ; tu peux lui en faire oublier."
+    ],
+    "es": [
+      "La cara de tu asistente cobra vida: sonríe, guiña un ojo, se sorprende o se concentra según lo que hace y dice en el chat.",
+      "Genera sus expresiones junto a su nombre y su carácter, si tu servidor puede crear imágenes. Cada una es una imagen que factura tu proveedor.",
+      "Un retrato más grande flota sobre el chat: arrástralo donde quieras, ocúltalo y recupéralo con un toque.",
+      "Si activas «Crear expresiones nuevas», tu asistente añade por sí mismo las que le faltan. Viene desactivado, y puedes hacer que olvide cualquiera de ellas."
+    ],
+    "zh-Hans": [
+      "助手的头像活起来了：它会随着聊天中正在做的事和所说的话微笑、眨眼、惊讶或专注。",
+      "如果你的服务器能够生成图片，可在名字、性格和头像页面生成表情。每个表情都是一张由你的图像服务商计费的图片。",
+      "聊天上方会浮动显示更大的头像：可以拖到任意位置、隐藏，轻点一下即可恢复。",
+      "开启“创建新的表情”后，助手会自行添加缺少的表情。此功能默认关闭，你也可以让它忘掉其中任何一个。"
+    ]
+  }
+}
