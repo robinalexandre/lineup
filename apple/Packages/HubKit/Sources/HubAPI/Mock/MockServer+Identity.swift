@@ -20,16 +20,22 @@ struct MockIdentity: Sendable {
     /// What the mock's provider makes: a new picture, then a version changed.
     static let drawn = "7e138867bc7e414b7a7402eb02dc168ea4855117c4baa45bf038baec4def5d23.jpg"
     static let redrawn = "54f3fd768f44d9048b4214bbe28646b4b5ef424f5fd7994c60388d3ed8d51065.jpg"
+    /// The expressions the mock makes of a version, each drawn as the same fixture.
+    static let expressions = ["smile", "amused", "surprised", "caring", "focused"]
 
     var shown: AssistantIdentity {
         AssistantIdentity(
             name: name ?? serverName, nameSetHere: name != nil, persona: persona ?? serverPersona,
             personaSource: persona == nil ? .file : .app, face: face, versions: versions,
             generation: FaceGeneration(available: provider != nil, provider: provider),
-            restartNeeded: name.map { $0 != serverName } ?? false)
+            restartNeeded: name.map { $0 != serverName } ?? false,
+            expressions: FaceExpressions(names: Self.expressions, available: provider != nil))
     }
 
     var faceImage: String? { versions.first { $0.id == face }?.image }
+    var faceExpressions: [String: String]? {
+        versions.first { $0.id == face }.flatMap { $0.expressions.isEmpty ? nil : $0.expressions }
+    }
 
     mutating func add(_ version: FaceVersion) {
         versions.append(version)
@@ -48,11 +54,12 @@ extension MockServer {
         var about = Self.about
         about.assistantName = db.identity.shown.name
         about.assistantFace = paired ? db.identity.faceImage : nil
+        about.assistantExpressions = paired ? db.identity.faceExpressions : nil
         return about
     }
 
     func identityRoute(_ request: MockRequest, parts: [String]) throws(APIError) -> MockResponse {
-        switch (request.method, Self.shape(parts, words: ["identity", "face", "faces", "versions", "generate"])) {
+        switch (request.method, Self.shape(parts, words: ["identity", "face", "faces", "versions", "generate", "expressions"])) {
         case ("GET", "identity"):
             return identityAnswer()
 
@@ -101,6 +108,25 @@ extension MockServer {
             let image = body.from == nil ? MockIdentity.drawn : MockIdentity.redrawn
             return add(FaceVersion(id: db.nextHex(16), image: image, description: body.description))
 
+        case ("POST", "face/expressions"):
+            let body = try request.decode(Routes.Identity.ExpressionBody.self)
+            guard let index = db.identity.versions.firstIndex(where: { $0.id == body.version }) else {
+                throw .invalid(field: "version", detail: "No such version to make an expression of.")
+            }
+            guard MockIdentity.expressions.contains(body.expression) else {
+                throw .invalid(field: "expression", detail: "expression is not one this server makes.")
+            }
+            guard db.identity.provider != nil else {
+                throw .server(status: 409, code: "not_available", detail: "No image provider is set up on this server.")
+            }
+            db.identity.versions[index].expressions[body.expression] = MockIdentity.redrawn
+            return identityAnswer(db.identity.versions[index], status: 201)
+
+        case ("DELETE", "face/versions/*/expressions"):
+            guard let index = db.identity.versions.firstIndex(where: { $0.id == parts[2] }) else { throw .notFound }
+            db.identity.versions[index].expressions = [:]
+            return identityAnswer(db.identity.versions[index])
+
         case ("PUT", "face"):
             let chosen = try request.decode(Routes.Identity.ChooseBody.self).version
             guard chosen == nil || db.identity.versions.contains(where: { $0.id == chosen }) else { throw .notFound }
@@ -116,7 +142,7 @@ extension MockServer {
             return identityAnswer()
 
         case ("GET", "faces/*"):
-            guard db.identity.versions.contains(where: { $0.image == parts[1] }),
+            guard db.identity.versions.contains(where: { $0.image == parts[1] || $0.expressions.values.contains(parts[1]) }),
                 let data = db.identity.pictures[parts[1]] ?? (try? Fixtures.image(parts[1]))
             else { throw .notFound }
             return MockResponse(status: 200, body: data, contentType: "image/jpeg")

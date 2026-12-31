@@ -47,6 +47,10 @@ struct ChatTests {
         }
         #expect(try decode(#", "reaction": "❤️""#).reaction == "❤️")
         #expect(try decode(#", "reaction": null"#).reaction == nil)
+        // The look the assistant gave its face (§44.1): a name, or nothing from an older hub.
+        #expect(try decode(#", "expression": "smile""#).expression == "smile")
+        #expect(try decode(#", "expression": 4"#).expression == nil)
+        #expect(try decode("").expression == nil)
         #expect(try decode("").reaction == nil)
     }
 

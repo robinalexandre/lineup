@@ -201,6 +201,9 @@ struct IdentityForm: View {
                 Button(IdentityCopy.string("identity.face.remove")) { Task { await store.removeFace() } }
                     .disabled(isBusy)
             }
+            if let shown = store.shown, let offered = identity.expressions {
+                expressionRows(shown, offered: offered, identity: identity)
+            }
             Menu {
                 Button(IdentityCopy.string("identity.import.library"), systemImage: "photo.on.rectangle") { showsLibrary = true }
                 Button(IdentityCopy.string("identity.import.file"), systemImage: "folder") { showsFiles = true }
@@ -215,6 +218,65 @@ struct IdentityForm: View {
         } footer: {
             SettingsFooter(IdentityCopy.string("identity.import.help"))
         }
+    }
+
+    /// The expressions of the version looked at: those made, the press that makes the others
+    /// (each a picture billed by the provider) and the one that takes them off.
+    @ViewBuilder private func expressionRows(_ shown: FaceVersion, offered: FaceExpressions, identity: AssistantIdentity) -> some View {
+        let made = offered.names.filter { shown.expressions[$0] != nil }
+        let missing = store.missingExpressions
+        VStack(alignment: .leading, spacing: Spacing.s) {
+            Text(IdentityCopy.string("identity.expressions"))
+            Text(IdentityCopy.string(made.isEmpty ? "identity.expressions.none" : "identity.expressions.help"))
+                .font(.hub.footnote)
+                .foregroundStyle(.secondary)
+            if !made.isEmpty {
+                ScrollView(.horizontal) {
+                    HStack(alignment: .top, spacing: Spacing.m) {
+                        ForEach(made, id: \.self) { name in
+                            VStack(spacing: Spacing.xs) {
+                                AssistantAvatar(name: identity.name, image: shown.expressions[name], size: 48)
+                                Text(IdentityCopy.expression(name))
+                                    .font(.hub.footnote)
+                                    .foregroundStyle(.secondary)
+                            }
+                            .accessibilityElement(children: .combine)
+                        }
+                    }
+                }
+                .scrollIndicators(.hidden)
+            }
+        }
+        .accessibilityIdentifier("Identity.expressions")
+        if !missing.isEmpty {
+            Button {
+                Task { await store.makeExpressions() }
+            } label: {
+                VStack(alignment: .leading, spacing: Spacing.xs) {
+                    Text(expressionsAction(made: made.count, missing: missing.count))
+                    Text(IdentityCopy.string("identity.expressions.billed \(identity.generation.provider ?? "")"))
+                        .font(.hub.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .disabled(isBusy)
+            .showsProgress(store.work == .expressing)
+            .accessibilityIdentifier("Identity.expressions.make")
+        }
+        if !made.isEmpty {
+            Button(IdentityCopy.string("identity.expressions.remove"), role: .destructive) {
+                Task { await store.removeExpressions() }
+            }
+            .disabled(isBusy)
+        }
+    }
+
+    private func expressionsAction(made: Int, missing: Int) -> String {
+        if let progress = store.expressing {
+            return IdentityCopy.string("identity.expressions.making \(progress.done) \(progress.total)")
+        }
+        return made == 0
+            ? IdentityCopy.string("identity.expressions.make \(missing)") : IdentityCopy.string("identity.expressions.missing \(missing)")
     }
 
     private var caption: String {

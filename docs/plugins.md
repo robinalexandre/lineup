@@ -173,8 +173,9 @@ title, then **Name, character and face**); the routes are in
 Never run against a real image provider, and the screen and the moving face were only run
 in tests (no browser session against a real server). The native iOS and macOS app has the
 same screen, on the assistant's card, and shows the face in the chat's title and on the card,
-from a server at API level 8; its face does not move. That screen was never built with Xcode
-nor run on a device yet.
+from a server at API level 8. From level 9 it also makes the expressions, shows them in the
+chat and floats the larger portrait over the thread (dragged, hidden and brought back from
+the toolbar); the disc itself does not move there. None of it was run on a device yet.
 
 ## What a plugin cannot do
 

@@ -21,15 +21,19 @@ public struct FaceVersion: Codable, Hashable, Sendable, Identifiable {
     public var image: String
     /// What was asked for a generated picture; empty for an imported one.
     public var description: String
+    /// Its portraits by expression (hub-api.md §44.1), each read as `image` is; empty for a
+    /// version that is one picture, and from a hub before level 9.
+    public var expressions: [String: String]
 
-    public init(id: String, image: String, description: String = "") {
+    public init(id: String, image: String, description: String = "", expressions: [String: String] = [:]) {
         self.id = id
         self.image = image
         self.description = description
+        self.expressions = expressions
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, image, description
+        case id, image, description, expressions
     }
 
     public init(from decoder: any Decoder) throws {
@@ -40,10 +44,43 @@ public struct FaceVersion: Codable, Hashable, Sendable, Identifiable {
             throw DecodingError.dataCorruptedError(forKey: .image, in: c, debugDescription: "Not a face's file name.")
         }
         description = (try? c.decodeIfPresent(String.self, forKey: .description)) ?? ""
+        expressions = Self.looks(try? c.decodeIfPresent([String: LooseString].self, forKey: .expressions))
+    }
+
+    /// The expressions whose value is a face's file name; anything else is left out alone.
+    static func looks(_ raw: [String: LooseString]?) -> [String: String] {
+        (raw ?? [:]).compactMapValues { look in look.text.flatMap { isImageName($0) ? $0 : nil } }
     }
 
     public static func isImageName(_ name: String) -> Bool {
         name.wholeMatch(of: /[0-9a-f]{64}\.jpg/) != nil
+    }
+}
+
+/// A value that may be a string: one of another shape reads as none, never as a failure.
+struct LooseString: Decodable {
+    let text: String?
+
+    init(from decoder: any Decoder) throws {
+        text = try? decoder.singleValueContainer().decode(String.self)
+    }
+}
+
+/// The expressions the hub can give a version, one picture each, each billed by the image
+/// provider (hub-api.md §44.1).
+public struct FaceExpressions: Codable, Hashable, Sendable {
+    public var names: [String]
+    public var available: Bool
+
+    public init(names: [String] = [], available: Bool = false) {
+        self.names = names
+        self.available = available
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        names = (try? c.decodeIfPresent([String].self, forKey: .names)) ?? []
+        available = (try? c.decodeIfPresent(Bool.self, forKey: .available)) ?? false
     }
 }
 
@@ -85,14 +122,17 @@ public struct AssistantIdentity: Codable, Hashable, Sendable {
     /// Oldest first.
     public var versions: [FaceVersion]
     public var generation: FaceGeneration
+    /// `nil` from a hub that makes no expressions (before level 9): nothing is offered then.
+    public var expressions: FaceExpressions?
     /// The reports the hub writes by itself take a new name at its next start.
     public var restartNeeded: Bool
 
     public init(
         name: String, nameSetHere: Bool = false, nameLimit: Int = 40, persona: String = "", personaSource: PersonaSource = .file,
         personaLimit: Int = 8000, face: String? = nil, versions: [FaceVersion] = [], generation: FaceGeneration = FaceGeneration(),
-        restartNeeded: Bool = false
+        restartNeeded: Bool = false, expressions: FaceExpressions? = nil
     ) {
+        self.expressions = expressions
         self.name = name
         self.nameSetHere = nameSetHere
         self.nameLimit = nameLimit
@@ -106,7 +146,7 @@ public struct AssistantIdentity: Codable, Hashable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case name, persona, face, versions, generation
+        case name, persona, face, versions, generation, expressions
         case nameSetHere = "name_set_here"
         case nameLimit = "name_limit"
         case personaSource = "persona_source"
@@ -127,6 +167,7 @@ public struct AssistantIdentity: Codable, Hashable, Sendable {
         versions = ((try? c.decodeIfPresent([Readable].self, forKey: .versions)) ?? []).compactMap(\.version)
         generation = (try? c.decodeIfPresent(FaceGeneration.self, forKey: .generation)) ?? FaceGeneration()
         restartNeeded = (try? c.decodeIfPresent(Bool.self, forKey: .restartNeeded)) ?? false
+        expressions = try? c.decodeIfPresent(FaceExpressions.self, forKey: .expressions)
     }
 
     private struct Readable: Decodable {

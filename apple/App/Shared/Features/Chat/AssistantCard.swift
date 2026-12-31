@@ -154,10 +154,15 @@ struct AssistantDigest {
 /// sparkles without a name. The initial stays under the picture until it is there.
 struct AssistantAvatar: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let name: String
     /// `FaceVersion.image`, or `HubAbout.assistantFace`.
     var image: String?
     var size: CGFloat = 28
+    /// The face's portraits by expression (`HubAbout.assistantExpressions`) and the one to show:
+    /// it fades in over the face, which stays for an expression the face has no portrait for.
+    var looks: [String: String] = [:]
+    var expression: String?
     /// One decode serves every size, so looking at another version never flashes the initial.
     static let pixels: CGFloat = 384
 
@@ -178,14 +183,23 @@ struct AssistantAvatar: View {
             }
             .overlay {
                 if let image {
-                    HubImage(image, cornerRadius: 0, maxPixelSize: Self.pixels, showsState: false)
-                        .environment(\.hubImageLoader, HubImageLoader { [images = model.images] name in
-                            try await images.data(for: name, kind: .assistantFace)
-                        })
+                    picture(image)
+                    let shown = FaceExpression.picture(for: expression, in: looks)
+                    ForEach(Set(looks.values).sorted(), id: \.self) { look in
+                        picture(look).opacity(look == shown ? 1 : 0)
+                    }
+                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.32), value: shown)
                 }
             }
             .clipShape(.circle)
             .accessibilityHidden(true)
+    }
+
+    private func picture(_ file: String) -> some View {
+        HubImage(file, cornerRadius: 0, maxPixelSize: Self.pixels, showsState: false)
+            .environment(\.hubImageLoader, HubImageLoader { [images = model.images] name in
+                try await images.data(for: name, kind: .assistantFace)
+            })
     }
 }
 
@@ -196,6 +210,8 @@ struct AssistantCardTitle: View {
     @Environment(AssistantCardStore.self) private var card
     @Environment(Router.self) private var router
     @Environment(\.paneContext) private var pane
+    /// The expression the chat gives the face now (`FaceExpression.shown`); `nil` outside it.
+    var expression: String?
 
     var body: some View {
         let name = capabilities.assistantName
@@ -204,7 +220,9 @@ struct AssistantCardTitle: View {
             AssistantCard.open(.settings(.assistantCard), in: pane, router: router)
         } label: {
             HStack(spacing: Spacing.s) {
-                AssistantAvatar(name: name, image: capabilities.assistantFace, size: 26)
+                AssistantAvatar(
+                    name: name, image: capabilities.assistantFace, size: 26, looks: capabilities.assistantExpressions,
+                    expression: expression)
                     .overlay(alignment: .topTrailing) {
                         if waits {
                             Circle()

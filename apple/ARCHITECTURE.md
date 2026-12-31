@@ -813,6 +813,18 @@ State/
   the picture is there. Models in `HubCore/Models/AssistantIdentity.swift`, routes in
   `Routes.Identity`, the mock in `MockServer+Identity.swift`; `-SettingsOpen identity` opens it
   in mock mode.
+- **The face's expressions and the floating portrait** (hub-api.md §44.1, API level 9, read
+  from the fields themselves: `AssistantIdentity.expressions`, `HubAbout.assistantExpressions`,
+  `ChatMessage.expression`; a hub that sends none keeps the one picture). `IdentityStore.
+  makeExpressions` sends one request per missing expression, one after the other, only from
+  the user's press (each is billed), and keeps those made when one fails. In the chat,
+  `FaceExpression.shown` picks what the face shows (`HubCore/Models/FaceExpression.swift`):
+  `caring` while a voice message is recorded, `focused` while the thread works, then the last
+  reply's expression for `replyHold`. `AssistantAvatar` fades the portrait of that expression
+  in over the face (no fade with Reduce Motion). `Features/Chat/FloatingFace` lays the larger
+  portrait over the thread only: dragged within it (`FacePlace`), hidden with its button or
+  its context menu, brought back by `ShowFaceButton` in the toolbar; its place and hidden
+  state are in `UserDefaults` (`chat.face.x`, `chat.face.y`, `chat.face.hidden`).
 - **Audio**: `AVAudioSession` category `.playback` with `.duckOthers` while a workout
   runs; `AVSpeechSynthesizer` for cues; Core Haptics for patterns.
 

@@ -16,6 +16,18 @@ enum IdentityCopy {
             .joined(separator: ", ")
     }
 
+    /// An expression's name; one this app has no word for keeps the hub's.
+    static func expression(_ name: String) -> String {
+        switch name {
+        case "smile": string("identity.expression.smile")
+        case "amused": string("identity.expression.amused")
+        case "surprised": string("identity.expression.surprised")
+        case "caring": string("identity.expression.caring")
+        case "focused": string("identity.expression.focused")
+        default: name
+        }
+    }
+
     /// The hub's own sentence when it has one, else the message of DESIGN §10.
     static func problem(_ cause: IdentityStore.Cause) -> String {
         switch cause {

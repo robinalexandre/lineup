@@ -33,11 +33,27 @@ extension Routes {
             .send(.delete, "/assistant/face/versions/\(segment(id))")
         }
 
+        /// One expression of a version (§44.1), from a hub at level 9. Billed by the image
+        /// provider: only ever sent from the user's own press, one request per expression.
+        public static func makeExpression(_ expression: String, of version: String) -> Endpoint<AssistantIdentityResponse> {
+            .send(.post, "/assistant/face/expressions", body: ExpressionBody(version: version, expression: expression), timeout: .seconds(200))
+        }
+
+        /// The version is the one picture again.
+        public static func deleteExpressions(of version: String) -> Endpoint<AssistantIdentityResponse> {
+            .send(.delete, "/assistant/face/versions/\(segment(version))/expressions")
+        }
+
         /// The picture `name` (`FaceVersion.image`, `HubAbout.assistantFace`).
         public static func face(_ name: String) -> Endpoint<Data> { .raw("/assistant/faces/\(segment(name))") }
 
         struct ImportBody: Codable {
             var image: String
+        }
+
+        struct ExpressionBody: Codable {
+            var version: String
+            var expression: String
         }
 
         struct GenerateBody: Codable {
