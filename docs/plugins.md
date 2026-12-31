@@ -189,8 +189,7 @@ title, then **Name, character and face**); the routes are in
 
 Never run against a real image provider, and the screen, the moving face, its expressions
 and the floating portrait were only run in tests (no browser session against a real server):
-how alike the portraits of one face come out depends on the provider and was never seen.
-The expressions and the floating portrait are in the web app only for now. The native iOS and macOS app has the
+how alike the portraits of one face come out depends on the provider and was never seen. The native iOS and macOS app has the
 same screen, on the assistant's card, and shows the face in the chat's title and on the card,
 from a server at API level 8; its face does not move. That screen was never built with Xcode
 nor run on a device yet.
