@@ -90,6 +90,23 @@
 }
 
 /*
+ * The chosen face's expressions (expression.ts): each one's portrait lies over the face and
+ * fades in while it is the one shown, so the face changes without a jump.
+ */
+.assistant-avatar__disc {
+  position: relative;
+}
+.assistant-avatar__look {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 320ms ease;
+}
+.assistant-avatar__look[data-shown] {
+  opacity: 1;
+}
+
+/*
  * The face moves a little with what the assistant does (activity.ts). Only the disc and a ring
  * around it move, by transform and opacity alone, so any picture and the initial behave alike
  * and nothing is laid out or painted again. At rest there is no animation at all; listening,
@@ -189,6 +206,103 @@
   }
 }
 
+/*
+ * The face, larger, floating over the thread (FloatingFace.tsx): the stage is the thread's
+ * own box, so the portrait never reaches the title or the composer. Its box takes no pointer:
+ * only the round portrait and its button do.
+ */
+.chat__stage {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.floating-face {
+  --face-size: 112px;
+  position: absolute;
+  z-index: 2;
+  top: calc(var(--face-y) * (100% - var(--face-size) - 2 * var(--space-m)));
+  left: calc(var(--face-x) * (100% - var(--face-size) - 2 * var(--space-m)));
+  box-sizing: content-box;
+  width: var(--face-size);
+  height: var(--face-size);
+  padding: var(--space-m);
+  pointer-events: none;
+  transition:
+    top 180ms ease,
+    left 180ms ease;
+}
+.floating-face[data-dragging] {
+  transition: none;
+}
+.floating-face__portrait {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--bg);
+  box-shadow:
+    0 0 0 1px var(--separator),
+    0 6px 20px rgb(0 0 0 / 0.18);
+  cursor: grab;
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.floating-face[data-dragging] .floating-face__portrait {
+  cursor: grabbing;
+}
+.floating-face__portrait:focus-visible {
+  outline: 2px solid var(--tint);
+  outline-offset: 2px;
+}
+.floating-face__portrait img {
+  pointer-events: none;
+}
+.floating-face__hide {
+  position: absolute;
+  top: var(--space-s);
+  right: var(--space-s);
+  display: grid;
+  place-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--bg);
+  box-shadow: 0 0 0 1px var(--separator);
+  color: var(--label);
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: auto;
+  transition: opacity 120ms ease;
+}
+.floating-face:hover .floating-face__hide,
+.floating-face__hide:focus-visible,
+.floating-face__portrait:focus-visible + .floating-face__hide {
+  opacity: 1;
+}
+/* A finger has no hover: the button stays in sight. */
+@media (hover: none) {
+  .floating-face__hide {
+    opacity: 1;
+  }
+}
+@media (max-width: 760px) {
+  .floating-face {
+    --face-size: 84px;
+  }
+}
+.chat__show-face {
+  padding: var(--space-xs);
+  color: var(--label-secondary);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .assistant-avatar[data-activity]::after,
   .assistant-avatar[data-activity] .assistant-avatar__disc {
@@ -196,6 +310,15 @@
   }
   .assistant-avatar[data-activity]::after {
     opacity: 0.7;
+  }
+}
+
+/* “Reduce motion”: an expression changes at once, and the portrait goes where it is put. */
+@media (prefers-reduced-motion: reduce) {
+  .assistant-avatar__look,
+  .floating-face,
+  .floating-face__hide {
+    transition: none;
   }
 }
 
@@ -219,6 +342,12 @@
 
 .identity__version[aria-pressed='true'] {
   border-color: var(--tint);
+}
+
+.identity__look {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-xs);
 }
 
 .identity__picked {

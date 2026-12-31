@@ -181,6 +181,14 @@ _APP = (
   plain thank-you needs none, the tag is your whole reply."""
 )
 
+# The face the app draws beside the chat, when the one chosen has expressions
+# (hub_identity.EXPRESSIONS): the tag is taken out of the reply by hub_chat.py.
+_FACE = """
+- Your face shows beside this chat and takes the expression of each reply: end your reply
+  with one tag, <face>NAME</face>, NAME one of {names}. The one a person would have saying
+  those words: neutral for plain facts, and never a cheerful one on bad news or a worry of the
+  user's. The app takes the tag out: never mention it, and never write it anywhere else."""
+
 _STYLES = {"voice": _SPOKEN, "notification": _NOTIFICATION, "chat": _CHAT}
 DISPLAYS = tuple(_STYLES)
 
@@ -257,6 +265,9 @@ class PromptConfig:
     # Topics the user never wants brought up unasked (DREAMS_LEAVE_OUT): dreams, foresight,
     # the meals' advice and every reply follow it.
     leave_out: tuple[str, ...] = ()
+    # The expressions the face chosen in the app has now (hub_identity.py), read at each turn:
+    # the app's chat names them to the model, which tags each reply with one.
+    face_expressions: Callable[[], tuple[str, ...]] | None = None
     # The user's weight and body measurements may come up unasked
     # (BODY_MEASUREMENTS_UNASKED); a callable: read at each turn (health_profile.py).
     measurements_unasked: bool | Callable[[], bool] = True
@@ -279,6 +290,8 @@ def build_system_prompt(
     )
     if display == "chat" and "ask_in_poll" in cfg.tools:
         style += _CHAT_CHANNEL + (_APP if cards else _MESSAGING)
+    if display == "chat" and cards and cfg.face_expressions and (looks := cfg.face_expressions()):
+        style += _FACE.format(names=", ".join(("neutral", *looks)))
     user = (
         f"\nThe user is called {cfg.user_name}: use that name, never another one."
         if cfg.user_name

@@ -18,7 +18,7 @@ import { paths } from '../../app/links';
 import { Icon, type IconName } from '../../design/Icon';
 import { useHubImage } from '../../api/images';
 import { IDENTITY_LEVEL } from '../../api/identity';
-import { apiLevel, assistantName, offers, useAssistantFacePath } from '../../shared/assistant';
+import { apiLevel, assistantName, facePath, offers, useAssistantExpressions, useAssistantFacePath } from '../../shared/assistant';
 import type { Activity } from './activity';
 import { ASSISTANT_SCREENS, cardLine, cardWaits, type AssistantScreen, type CardPages } from './cardLines';
 import { chatCopy } from './copy';
@@ -78,27 +78,51 @@ function useCardPages(): CardPages {
  * name). With an `activity` it moves a little with what the assistant does: the disc and a ring
  * around it are what move, so any picture and the initial behave alike (chat.css).
  */
-export function AssistantAvatar({ size = 28, image, activity = 'idle' }: { size?: number; image?: string | null; activity?: Activity }) {
+export function AssistantAvatar({
+  size = 28,
+  image,
+  activity = 'idle',
+  expression,
+}: {
+  /** In pixels, or a CSS size for a face that fills what holds it. */
+  size?: number | string;
+  image?: string | null;
+  activity?: Activity;
+  /** The expression of the chosen face to show, where it has that picture (expression.ts); none: the face as it is. */
+  expression?: string;
+}) {
   const chosen = useAssistantFacePath();
+  const looks = useAssistantExpressions();
   const path = image === undefined ? chosen : image;
   const { url } = useHubImage(path);
   const initial = assistantName().trim().charAt(0).toUpperCase();
+  // The looks belong to the chosen face: a version previewed, or no expression asked, has none.
+  const layers = expression !== undefined && image === undefined && chosen ? Object.entries(looks) : [];
+  const shown = layers.some(([name]) => name === expression) ? expression : undefined;
   return (
     <span
       className="assistant-avatar"
-      style={{ width: size, height: size, fontSize: size * 0.45 }}
+      style={typeof size === 'number' ? { width: size, height: size, fontSize: size * 0.45 } : { width: size, height: size }}
       data-activity={activity === 'idle' ? undefined : activity}
+      data-expression={shown}
       aria-hidden="true"
     >
       <span className="assistant-avatar__disc">
-        {url ? <img className="assistant-avatar__face" src={url} alt="" /> : initial || <Icon name="sparkles" size={Math.round(size * 0.45)} />}
+        {url ? <img className="assistant-avatar__face" src={url} alt="" /> : initial || <Icon name="sparkles" size={typeof size === 'number' ? Math.round(size * 0.45) : 28} />}
+        {url ? layers.map(([name, look]) => <ExpressionLayer key={name} image={look} shown={name === shown} />) : null}
       </span>
     </span>
   );
 }
 
+/** One expression's portrait over the face, faded in while it is the one shown (chat.css). */
+function ExpressionLayer({ image, shown }: { image: string; shown: boolean }) {
+  const { url } = useHubImage(facePath(image));
+  return url ? <img className="assistant-avatar__face assistant-avatar__look" data-shown={shown ? '' : undefined} src={url} alt="" /> : null;
+}
+
 /** The chat's title: the assistant's face and name, a dot when something waits, the card one click away. */
-export function AssistantCardTitle({ activity = 'idle' }: { activity?: Activity }) {
+export function AssistantCardTitle({ activity = 'idle', expression }: { activity?: Activity; expression?: string }) {
   const waits = cardWaits(useCardPages());
   const copy = chatCopy.profile;
   return (
@@ -109,7 +133,7 @@ export function AssistantCardTitle({ activity = 'idle' }: { activity?: Activity 
       data-testid="assistant-card-title"
     >
       <span className="chat__who-face">
-        <AssistantAvatar size={26} activity={activity} />
+        <AssistantAvatar size={26} activity={activity} expression={expression} />
         {waits ? <span className="chat__who-dot" /> : null}
       </span>
       <span className="t-headline">{assistantName()}</span>

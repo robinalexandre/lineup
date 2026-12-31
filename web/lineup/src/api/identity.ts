@@ -15,6 +15,8 @@ export interface FaceVersion {
   from: string | null;
   description: string;
   created_at: Instant | null;
+  /** Its portraits by expression, each read as `image` is; absent from an older server. */
+  expressions?: Record<string, string>;
 }
 
 export interface Identity {
@@ -29,6 +31,8 @@ export interface Identity {
   /** Oldest first. A new one is never the face before the user chooses it. */
   versions: FaceVersion[];
   generation: { available: boolean; provider?: string; description_limit: number };
+  /** The expressions a version can be given, one picture each; absent from an older server. */
+  expressions?: { names: string[]; available: boolean };
   /** The server's own reports take a new name at its next start. */
   restart_needed: boolean;
 }
@@ -70,4 +74,13 @@ export function chooseFace(client: HubClient, version: string | null) {
 
 export function dropFaceVersion(client: HubClient, id: string) {
   return client.request<Answer>(`/assistant/face/versions/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
+/** One expression of a version. Billed by the image provider: only ever from the user's own press. */
+export function makeExpression(client: HubClient, version: string, expression: string) {
+  return client.request<Answer>('/assistant/face/expressions', { method: 'POST', body: { version, expression }, timeoutMs: 200_000 });
+}
+
+export function dropExpressions(client: HubClient, version: string) {
+  return client.request<Answer>(`/assistant/face/versions/${encodeURIComponent(version)}/expressions`, { method: 'DELETE' });
 }

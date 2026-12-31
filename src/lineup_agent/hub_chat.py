@@ -47,6 +47,7 @@ from lineup_agent.chat import (
     quote_note,
     reaction_note,
     send_answer,
+    split_expression,
     split_reaction,
     transcribed,
     voice_note,
@@ -67,6 +68,7 @@ from lineup_agent.hub import (
     respond,
     visible,
 )
+from lineup_agent.hub_identity import EXPRESSIONS, NEUTRAL
 from lineup_agent.hub_passkeys import as_device, positions_locked_for
 from lineup_agent.hub_proof import card_options, check_card, draws_cards, with_cards
 from lineup_agent.hub_push import Event
@@ -355,6 +357,9 @@ class Answering(NamedTuple):
 
 
 _answering: ContextVar[Answering | None] = ContextVar("answering", default=None)
+# The expression the assistant tagged the reply of the turn under way with, until the message
+# that carries its words is kept: a holder, so the session can fill what the turn opened.
+_expression: ContextVar[dict[str, str] | None] = ContextVar("expression", default=None)
 
 
 class AppSession(ChatSession):
@@ -372,6 +377,7 @@ class AppSession(ChatSession):
         if not reply:
             return reply
         emoji, said = chat.take_reaction(reply)
+        said = chat.take_expression(said)
         answering = _answering.get()
         if said or (answering is not None and answering.shows_reactions):
             return said
@@ -452,6 +458,7 @@ class AppChat:
 
     async def send(self, text: str, reply_to: str | None = None) -> str | None:
         emoji, text = self.take_reaction(text)
+        text = self.take_expression(text)
         if emoji and not text:
             return None
         under = self.log.by_ref(reply_to) if reply_to else None
@@ -479,8 +486,18 @@ class AppChat:
             self.changed(self.log.update(answering.message, reaction=emoji))
         return emoji, said
 
+    def take_expression(self, text: str) -> str:
+        """The words without the expression the assistant tagged them with, which the reply
+        of the turn under way will carry for the apps to draw on its face."""
+        name, said = split_expression(text)
+        holder = _expression.get()
+        if holder is not None and (name == NEUTRAL or name in EXPRESSIONS):
+            holder["expression"] = name
+        return said
+
     async def send_report(self, title: str, text: str) -> None:
         _, text = split_reaction(text)
+        _, text = split_expression(text)
         self.add("assistant", "report", text=f"**{title}**\n\n{text}".strip())
 
     async def send_file(self, file: Attachment) -> None:
@@ -732,6 +749,9 @@ class AppChat:
             # Said after a location tool told where the user is or was: a browser that has
             # not passed its passkey check gets it hidden (hidden_positions).
             message["positions"] = True
+        holder = _expression.get()
+        if role == "assistant" and kind in ("text", "voice") and holder:
+            message["expression"] = holder.pop("expression")
         message = self.log.add(message, ref)
         if (
             current is not None
@@ -1035,6 +1055,7 @@ class AppChat:
         options: dict[str, bool] = {"reacted": True} if reaction else {}
         if turn.message and not reaction:
             _answering.set(Answering(turn.message, shows_reactions))
+        _expression.set({})
         if locked:
             options["locked"] = True
         if tells_positions:

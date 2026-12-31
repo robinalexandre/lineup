@@ -33,7 +33,12 @@ FACE = f"{BASE}/assistant/face"
 
 @pytest.fixture(autouse=True)
 def fresh_limits():
-    for limiter in (hub_identity.WRITES, hub_identity.UPLOADS, hub_identity.GENERATIONS):
+    for limiter in (
+        hub_identity.WRITES,
+        hub_identity.UPLOADS,
+        hub_identity.GENERATIONS,
+        hub_identity.EXPRESSION_RUNS,
+    ):
         limiter._hits.clear()
     yield
     main.app.state.picture_providers = None
@@ -389,6 +394,108 @@ def test_generations_are_counted_per_device(app, monkeypatch):
         assert app.post(f"{FACE}/generate", json={"description": "a fox"}).status_code == 201
     assert_error(app.post(f"{FACE}/generate", json={"description": "a fox"}), 429, "rate_limited")
     assert len(painter.asked) == 2
+
+
+# --- The expressions ------------------------------------------------------------------------
+
+EXPRESSIONS = f"{FACE}/expressions"
+
+
+def test_an_expression_is_made_from_a_version_only_when_the_app_asks(app):
+    painter = with_painter()
+    one = app.post(f"{FACE}/versions", json={"image": data_url(picture())}).json()["version"]
+    offered = app.get(IDENTITY).json()["identity"]["expressions"]
+    assert offered == {"names": list(hub_identity.EXPRESSIONS), "available": True}
+    assert one["expressions"] == {} and painter.asked == []  # nothing billed before the ask
+
+    made = app.post(EXPRESSIONS, json={"version": one["id"], "expression": "smile"})
+    assert made.status_code == 201
+    smiling = made.json()["version"]["expressions"]["smile"]
+    prompt, aspect, references = painter.asked[0]
+    assert "a warm, friendly smile" in prompt and aspect == "1:1"
+    sent = app.get(f"{BASE}/assistant/faces/{one['image']}").content
+    assert [(f.mimetype, f.data) for f in references] == [("image/jpeg", sent)]
+    served = app.get(f"{BASE}/assistant/faces/{smiling}")
+    assert served.status_code == 200 and Image.open(BytesIO(served.content)).size == (768, 768)
+    # An expression is not a version of its own, and the face is still for the user to choose.
+    identity = made.json()["identity"]
+    assert [v["id"] for v in identity["versions"]] == [one["id"]] and identity["face"] is None
+
+    # Asked again, it replaces the one it had, whose picture leaves.
+    again = app.post(EXPRESSIONS, json={"version": one["id"], "expression": "smile"}).json()
+    assert again["version"]["expressions"]["smile"] != smiling
+    assert app.get(f"{BASE}/assistant/faces/{smiling}").status_code == 404
+
+
+def test_about_names_the_expressions_of_the_chosen_face_only(app):
+    with_painter()
+    one = app.post(f"{FACE}/versions", json={"image": data_url(picture())}).json()["version"]
+    two = app.post(f"{FACE}/versions", json={"image": data_url(picture(color="blue"))}).json()
+    made = app.post(EXPRESSIONS, json={"version": one["id"], "expression": "focused"}).json()
+    assert "assistant_expressions" not in app.get(f"{BASE}/about").json()
+    app.put(FACE, json={"version": one["id"]})
+    about = app.get(f"{BASE}/about").json()
+    assert about["assistant_expressions"] == {"focused": made["version"]["expressions"]["focused"]}
+    app.put(FACE, json={"version": two["version"]["id"]})
+    assert "assistant_expressions" not in app.get(f"{BASE}/about").json()
+    # A stranger reads neither.
+    app.put(FACE, json={"version": one["id"]})
+    with TestClient(main.app) as stranger:
+        assert "assistant_expressions" not in stranger.get(f"{BASE}/about").json()
+
+
+def test_expressions_are_taken_off_and_leave_with_their_version(app):
+    with_painter()
+    one = app.post(f"{FACE}/versions", json={"image": data_url(picture())}).json()["version"]
+    made = app.post(EXPRESSIONS, json={"version": one["id"], "expression": "amused"}).json()
+    image = made["version"]["expressions"]["amused"]
+    cleared = app.delete(f"{FACE}/versions/{one['id']}/expressions")
+    assert cleared.status_code == 200 and cleared.json()["version"]["expressions"] == {}
+    assert app.get(f"{BASE}/assistant/faces/{image}").status_code == 404
+    assert app.get(f"{BASE}/assistant/faces/{one['image']}").status_code == 200
+    assert_error(app.delete(f"{FACE}/versions/0123456789abcdef/expressions"), 404, "not_found")
+
+    made = app.post(EXPRESSIONS, json={"version": one["id"], "expression": "amused"}).json()
+    image = made["version"]["expressions"]["amused"]
+    assert app.delete(f"{FACE}/versions/{one['id']}").status_code == 200
+    assert app.get(f"{BASE}/assistant/faces/{image}").status_code == 404
+
+
+def test_an_expression_needs_a_known_version_a_known_name_and_a_provider(app, monkeypatch):
+    one = app.post(f"{FACE}/versions", json={"image": data_url(picture())}).json()["version"]
+    refused = app.post(EXPRESSIONS, json={"version": one["id"], "expression": "smile"})
+    assert_error(refused, 409, "not_available")
+    assert app.get(IDENTITY).json()["identity"]["expressions"]["available"] is False
+    painter = with_painter()
+    unknown = {"version": "0123456789abcdef", "expression": "smile"}
+    assert_error(app.post(EXPRESSIONS, json=unknown), 422, "invalid", field="version")
+    for name in ("neutral", "angry", 3, None):
+        body = {"version": one["id"], "expression": name}
+        assert_error(app.post(EXPRESSIONS, json=body), 422, "invalid", field="expression")
+    assert painter.asked == []
+    with_painter(Painter(GenerationError("The provider refused this picture.")))
+    failed = app.post(EXPRESSIONS, json={"version": one["id"], "expression": "smile"})
+    assert_error(failed, 502, "upstream")
+
+    with_painter()
+    monkeypatch.setattr(hub_identity, "EXPRESSION_RUNS", hub_identity.RateLimiter(1, 600.0))
+    body = {"version": one["id"], "expression": "smile"}
+    assert app.post(EXPRESSIONS, json=body).status_code == 201
+    assert_error(app.post(EXPRESSIONS, json=body), 429, "rate_limited")
+
+
+def test_a_face_kept_before_expressions_has_none(tmp_path):
+    store = Faces(tmp_path)
+    version = store.add(face_jpeg(picture()), "upload")
+    state = json.loads((tmp_path / hub_identity.STATE_FILE).read_text())
+    del state["versions"][0]["expressions"]
+    (tmp_path / hub_identity.STATE_FILE).write_text(json.dumps(state))
+    assert store.version(version["id"])["expressions"] == {}
+    # What is kept under a name the code does not know, or without its picture, is not served.
+    state["versions"][0]["expressions"] = {"angry": version["image"], "smile": "0" * 64 + ".jpg"}
+    (tmp_path / hub_identity.STATE_FILE).write_text(json.dumps(state))
+    assert store.version(version["id"])["expressions"] == {}
+    assert store.current_expressions() == {}
 
 
 def test_the_oldest_versions_leave_first_but_never_the_face(tmp_path, monkeypatch):

@@ -129,9 +129,14 @@ def zone_note(transition: dict[str, Any]) -> str:
     )
 
 
+# The tag the app's chat ends a reply with for its face (chat.split_expression).
+_FACE_TAG = re.compile(r"<face>[^<]*</face>", re.IGNORECASE)
+
+
 def says_nothing(text: str) -> bool:
     # The model sometimes puts a sentence before it ("Nothing new on parcels."): still silent.
-    return any(line.strip() == SILENT_REPLY for line in text.splitlines())
+    # So is one that tagged its face on the same line.
+    return any(_FACE_TAG.sub("", line).strip() == SILENT_REPLY for line in text.splitlines())
 
 
 def stays_silent(text: str, actions: list[dict[str, Any]]) -> bool:

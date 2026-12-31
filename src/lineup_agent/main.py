@@ -68,7 +68,7 @@ from lineup_agent.browser_door import router as browser_door_router
 from lineup_agent.browser_exits import TRIES_FILE as EXIT_TRIES_FILE
 from lineup_agent.browser_exits import ExitFallback, Exits, ExitsStore, HomeControl
 from lineup_agent.browser_exits import seed as seed_exits
-from lineup_agent.chat import DONE, FAILED, ChatChannel, same_message
+from lineup_agent.chat import DONE, FAILED, ChatChannel, same_message, split_expression
 from lineup_agent.chat_notes import STATE_FILE as CHAT_NOTES_FILE
 from lineup_agent.chat_notes import ChatNotes
 from lineup_agent.chat_session import (
@@ -198,7 +198,7 @@ from lineup_agent.hub_handoff_sessions import serve as serve_handoff_sessions
 from lineup_agent.hub_handoff_trust import router as hub_handoff_trust_router
 from lineup_agent.hub_health import router as hub_health_router
 from lineup_agent.hub_health_profile import router as hub_health_profile_router
-from lineup_agent.hub_identity import open_faces
+from lineup_agent.hub_identity import name_expressions, open_faces
 from lineup_agent.hub_identity import router as hub_identity_router
 from lineup_agent.hub_kb import open_kb
 from lineup_agent.hub_kb import router as hub_kb_router
@@ -3680,6 +3680,8 @@ async def answer_task(
         # A quiet run with nothing to say still lists what it did or asks: never the
         # silent marker itself.
         said = "" if says_nothing(reply.text) and (reply.actions or started) else reply.text
+        # A run in the app's conversation may tag its face: a report goes to every main chat.
+        said = split_expression(said)[1]
         said = "\n\n".join(t for t in (said.strip(), started) if t)
         if held is None:
             said = with_waiting(
@@ -5665,6 +5667,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.agent = build_agent(
         settings, ha, http, home, app.state.hub, location, accounts, plugins=plugins
     )
+    name_expressions(app)
     plugins.serve(app)
     # More models added in the app, and the one picked to answer (llm_models.py).
     app.state.models = None

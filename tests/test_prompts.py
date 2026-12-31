@@ -395,6 +395,20 @@ def test_dates_are_said_as_people_say_them_never_as_timestamps(display):
     assert "« samedi 28 nov. à 9 h »" in french and "« aujourd'hui à 14 h 30 »" in french
 
 
+def test_only_the_app_chat_of_a_face_with_expressions_is_asked_for_one():
+    cfg = PromptConfig("Nova", "en", "UTC", tools={"ask_in_poll"})
+    assert "<face>" not in build_system_prompt(cfg, display="chat", cards=True)
+    looks: tuple[str, ...] = ()
+    cfg.face_expressions = lambda: looks
+    assert "<face>" not in build_system_prompt(cfg, display="chat", cards=True)
+    looks = ("smile", "focused")
+    app = build_system_prompt(cfg, display="chat", cards=True)
+    assert "<face>NAME</face>, NAME one of neutral, smile, focused." in app
+    # Read at each turn; a messaging app and the voice have no face to move.
+    assert "<face>" not in build_system_prompt(cfg, display="chat")
+    assert "<face>" not in build_system_prompt(cfg, display="voice")
+
+
 def test_the_app_chat_speaks_of_its_card_and_whatsapp_of_its_poll():
     tools = {"ask_in_poll", "run_proposals", "propose_action"}
     cfg = PromptConfig("Nova", "fr", "UTC", tools=tools)

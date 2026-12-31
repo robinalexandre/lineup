@@ -134,6 +134,21 @@ async def test_a_zone_tasks_journal_keeps_its_text_not_where_the_user_went(make_
     assert options["journal_text"] == f"{TASK_TAG} Wind]\n\nThe wind."
 
 
+async def test_a_report_never_carries_the_tag_of_the_assistants_face(make_app):
+    agent = ScriptedAgent(
+        "2 receipts missing.\n<face>caring</face>", "NOTHING_NEW <face>neutral</face>"
+    )
+    chat = Channel()
+    app = make_app(agent, chat)
+
+    await main.run_task(app, "Receipts", "Look for receipts.", True)
+    await main.run_task(app, "Receipts", "Look for receipts.", True)
+
+    # One report, without the tag; the silent run with a tag on its line sent nothing.
+    (sent,) = chat.sent
+    assert "2 receipts missing." in str(sent) and "<face>" not in str(sent)
+
+
 async def test_a_repeating_task_carries_its_reports_starts_tainted_and_may_stay_silent(make_app):
     agent = ScriptedAgent("2 receipts missing", "Nothing on receipts.\nNOTHING_NEW", "1 left")
     chat = Channel()
