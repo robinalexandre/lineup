@@ -28,7 +28,7 @@ from lineup_agent.llm import LLMResponse
 from lineup_agent.main import with_waiting
 from lineup_agent.prompts import PromptConfig
 from lineup_agent.speech import API_URL, APP_OUTPUT_FORMAT, ElevenLabs, for_speech
-from lineup_agent.tasks import SILENT_REPLY
+from lineup_agent.tasks import SILENT_REPLY, says_nothing
 from lineup_agent.tools import Tool, ToolRegistry, build_proposal_tools
 from lineup_agent.tools.base import ToolContext, ToolError
 
@@ -1303,6 +1303,8 @@ async def test_the_reply_carries_the_expression_the_assistant_gave_it(rig):
     mine, reply = await rig.messages()
     assert reply["text"] == "That is wonderful news!" and reply["expression"] == "smile"
     assert "expression" not in mine
+    # What it wrote still counts as its own clean words when quoted.
+    assert rig.conv().said_cleanly(reply["text"])
     # The next reply says nothing of its face: it carries none.
     plain = await answered(rig, "It is 9:00.")
     assert plain["text"] == "It is 9:00." and "expression" not in plain
@@ -1319,6 +1321,12 @@ async def test_the_expression_tag_never_shows_in_a_report_either(rig):
     await rig.chat.send_report("Task", "All good.\n<face>smile</face>")
     last = (await rig.messages())[-1]
     assert last["text"] == "**Task**\n\nAll good." and "expression" not in last
+
+
+def test_a_silent_reply_stays_silent_with_the_tag_of_its_face():
+    assert says_nothing("NOTHING_NEW <face>neutral</face>")
+    assert says_nothing("Nothing new on parcels.\nNOTHING_NEW\n<face>neutral</face>")
+    assert not says_nothing("Your parcel arrived. <face>smile</face>")
 
 
 def test_the_expression_is_the_last_tag_and_the_words_keep_their_shape():
