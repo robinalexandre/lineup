@@ -213,7 +213,8 @@ final class AppModel {
         chat = ChatStore(
             repository: repository, proof: proof, drawsProofCards: { capabilities.takesProofCards },
             drawsPaymentCards: { capabilities.takesPaymentCards },
-            drawsReactions: { capabilities.takesChatReactions })
+            drawsReactions: { capabilities.takesChatReactions },
+            sendsContext: { capabilities.sendsChatContext })
         assistantCard = AssistantCardStore(repository: repository)
         // The demo hub always has a release waiting: it is offered only when a UI test launches with `-UpdateOffer 1`.
         serverUpdates = ServerUpdatesStore(

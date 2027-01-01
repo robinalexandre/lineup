@@ -54,6 +54,26 @@ struct ChatTests {
         #expect(try decode("").reaction == nil)
     }
 
+    @Test("A job's report comes in parts to fold, and whole from a hub that predates them")
+    func jobReports() throws {
+        func decode(_ extra: String) throws -> ChatMessage {
+            let json = #"{"id": "m_1", "seq": 1, "role": "assistant", "kind": "report", "text": "**Job a3f1**", "created_at": "2026-12-07T09:12:03Z"\#(extra)}"#
+            return try HubJSON.decode(ChatMessage.self, from: Data(json.utf8))
+        }
+        let sent = #", "job": {"id": "a3f1", "state": "later", "head": "Job a3f1", "detail": "Done.\n\nWhich branch?", "pull_request": "https://github.com/me/shop/pull/12", "needs": "Which branch?"}"#
+        let job = try #require(try decode(sent).job)
+        #expect(job.head == "Job a3f1")
+        #expect(job.needs == "Which branch?")
+        #expect(job.pullRequestLink == "[Pull request #12](https://github.com/me/shop/pull/12)")
+        #expect(job.saysMore)
+        #expect(try decode("").job == nil)
+        #expect(try decode(#", "job": null"#).job == nil)
+        #expect(try decode(#", "job": {"head": 3}"#).job == nil)
+        #expect(ChatJobReport(head: "h", detail: "", pullRequest: "javascript:alert(1)").pullRequestLink == nil)
+        #expect(!ChatJobReport(head: "h", detail: "").saysMore)
+        #expect(!ChatJobReport(head: "h", detail: "Which branch?", needs: "Which branch?").saysMore)
+    }
+
     @Test("Only what the assistant said takes an emoji: never a card, a question or the user's words")
     func whatTakesAReaction() {
         func takes(_ role: ChatRole, _ kind: ChatMessageKind) -> Bool {
@@ -79,6 +99,49 @@ struct ChatTests {
         #expect(HubAbout(features: ["chat", "chat_reactions"]).takesChatReactions)
         #expect(!HubAbout(features: ["chat"]).takesChatReactions)
         #expect(!HubAbout().takesChatReactions)
+    }
+
+    @Test("The screen a message is written from goes as references, and only when given")
+    func screenContext() throws {
+        let context = ChatScreenContext(
+            screen: "reminders", item: .init(type: "reminder", id: "r-12", title: "  Call\n Jo "),
+            state: ["filter": .word("today"), "selection": .words(["r-12", "not ok", "r-13"]), "Bad": .word("x")])
+        let body = bodyObject(try HubJSON.encode(ChatMessageIn(text: "x", context: context)))
+        let sent = try #require(body["context"] as? [String: Any])
+        #expect(sent["screen"] as? String == "reminders")
+        #expect((sent["item"] as? [String: Any])?["title"] as? String == "Call Jo")
+        #expect((sent["state"] as? [String: Any])?["filter"] as? String == "today")
+        #expect((sent["state"] as? [String: Any])?["selection"] as? [String] == ["r-12", "r-13"])
+        #expect((sent["state"] as? [String: Any])?["Bad"] == nil)
+        #expect(bodyObject(try HubJSON.encode(ChatMessageIn(text: "x")))["context"] == nil)
+    }
+
+    @Test("A screen keeps what is a reference: no sentence as an id, nothing from a sensitive screen")
+    func screenContextLimits() {
+        #expect(ChatScreenContext(screen: "mails", item: .init(type: "email", id: "two words")).item == nil)
+        #expect(ChatScreenContext(screen: "mails", state: ["filter": .word("send an email to sam")]).state == nil)
+        #expect(ChatScreenContext(screen: "mails", item: .init(type: "email", id: "42", title: String(repeating: "x", count: 300))).item?.title?.count == 200)
+        for screen in ChatScreenContext.nameOnly {
+            let context = ChatScreenContext(
+                screen: screen, item: .init(type: "card", id: "c1", title: "4111 1111 1111 1111"), state: ["tab": .word("keys")])
+            #expect(context == ChatScreenContext(screen: screen))
+            #expect(context.item == nil && context.state == nil)
+        }
+        #expect(ChatScreenContext.screenName("pullRequests") == "pull_requests")
+        #expect(ChatScreenContext.screenName("today") == "today")
+        #expect(ChatScreenContext.screenName("persoReminders") == "reminders")
+        #expect(ChatScreenContext.screenName("proBanking") == "banking")
+        #expect(ChatScreenContext.screenName("pro") == "pro")
+        #expect(ChatScreenContext.screenName("profile") == "profile")
+        #expect(ChatScreenContext.screenName("42!") == "app")
+        #expect(ChatScreenContext.screenName("") == "app")
+    }
+
+    @Test("chat_context must be listed: a hub that says nothing takes no context")
+    func contextFeature() {
+        #expect(HubAbout(features: ["chat", "chat_context"]).sendsChatContext)
+        #expect(!HubAbout(features: ["chat", "chat_reactions"]).sendsChatContext)
+        #expect(!HubAbout().sendsChatContext)
     }
 
     // MARK: The event stream

@@ -32,6 +32,8 @@ final class ChatStore {
         var failed: APIError?
         let key: String
         var replyTo: String?
+        /// The screen it was written from, when the chat was opened over one (API §20.10).
+        var context: ChatScreenContext?
     }
 
     enum Live: Equatable, Sendable {
@@ -76,18 +78,24 @@ final class ChatStore {
     @ObservationIgnored private let drawsProofCards: @MainActor () -> Bool
     @ObservationIgnored private let drawsPaymentCards: @MainActor () -> Bool
     @ObservationIgnored private let drawsReactions: @MainActor () -> Bool
+    @ObservationIgnored private let sendsContext: @MainActor () -> Bool
 
     init(
         repository: Repository, proof: DeviceProof? = nil, drawsProofCards: @escaping @MainActor () -> Bool = { false },
         drawsPaymentCards: @escaping @MainActor () -> Bool = { false },
-        drawsReactions: @escaping @MainActor () -> Bool = { false }
+        drawsReactions: @escaping @MainActor () -> Bool = { false },
+        sendsContext: @escaping @MainActor () -> Bool = { false }
     ) {
         self.repository = repository
         self.proof = proof ?? DeviceProof(client: repository.client, keychain: repository.stores.keychain)
         self.drawsProofCards = drawsProofCards
         self.drawsPaymentCards = drawsPaymentCards
         self.drawsReactions = drawsReactions
+        self.sendsContext = sendsContext
     }
+
+    /// Whether the hub reads the screen a message is written from (API §20.10).
+    var attachesContext: Bool { sendsContext() }
 
     /// Whether the hub takes and keeps emoji reactions (API §20.9).
     var takesReactions: Bool { drawsReactions() }
@@ -263,11 +271,12 @@ final class ChatStore {
     /// Sends the user's words and files. Never through the outbox: a message that cannot go
     /// stays on screen with "Réessayer".
     @discardableResult
-    func send(text: String, attachments: [Attachment]) async -> Bool {
+    func send(text: String, attachments: [Attachment], context: ChatScreenContext? = nil) async -> Bool {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty || !attachments.isEmpty else { return false }
         let entry = Outgoing(
-            id: UUID(), text: trimmed, attachments: attachments, key: UUID().uuidString.lowercased(), replyTo: replying?.id)
+            id: UUID(), text: trimmed, attachments: attachments, key: UUID().uuidString.lowercased(), replyTo: replying?.id,
+            context: attachesContext ? context : nil)
         replying = nil
         outgoing.append(entry)
         return await deliver(entry)
@@ -297,7 +306,7 @@ final class ChatStore {
     private func deliver(_ entry: Outgoing) async -> Bool {
         let uploads = entry.attachments.map { ChatUpload(name: $0.name, mimetype: $0.mimetype, data: $0.data) }
         do {
-            let message = ChatMessageIn(text: entry.text, files: uploads, replyTo: entry.replyTo, cards: cards, reactions: takesReactions)
+            let message = ChatMessageIn(text: entry.text, files: uploads, replyTo: entry.replyTo, cards: cards, reactions: takesReactions, context: entry.context)
             let sent = try await client.send(Routes.Chat.send(message, idempotencyKey: entry.key))
             outgoing.removeAll { $0.id == entry.id }
             for attachment in entry.attachments where attachment.isAudio {

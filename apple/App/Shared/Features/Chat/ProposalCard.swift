@@ -220,9 +220,16 @@ private struct ProposalRow: View {
         VStack(alignment: .leading, spacing: 0) {
             action
             if let short = item.foldedLine {
-                ExactLine(line: item.summary, about: short, startsOpen: startsOpen)
-                    .padding(.leading, HubSize.touchTarget)
-                    .id(item.rev)
+                ChatUnfold(about: short, startsOpen: startsOpen) {
+                    Text(item.summary)
+                        .font(.hub.footnote)
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.bottom, Spacing.s)
+                }
+                .padding(.leading, HubSize.touchTarget)
+                .id(item.rev)
             }
         }
     }
@@ -283,47 +290,6 @@ private struct ProposalRow: View {
         case .failed: .hub.statusAttention
         default: .secondary
         }
-    }
-}
-
-/// The exact line of an action, folded behind "Voir le détail".
-private struct ExactLine: View {
-    let line: String
-    let about: String
-    @State private var isOpen: Bool
-
-    init(line: String, about: String, startsOpen: Bool) {
-        self.line = line
-        self.about = about
-        _isOpen = State(initialValue: startsOpen)
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Spacing.xs) {
-            Button {
-                withAnimation(HubMotion.spring) { isOpen.toggle() }
-            } label: {
-                Label(
-                    ChatCopy.string(isOpen ? "chat.card.detail.hide" : "chat.card.detail"),
-                    systemImage: isOpen ? "chevron.down" : "chevron.right"
-                )
-                .font(.hub.footnote)
-                .frame(minHeight: HubSize.touchTarget)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.borderless)
-            .accessibilityHint(about)
-            .accessibilityIdentifier("ProposalDetail")
-            if isOpen {
-                Text(line)
-                    .font(.hub.footnote)
-                    .foregroundStyle(.secondary)
-                    .textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.bottom, Spacing.s)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

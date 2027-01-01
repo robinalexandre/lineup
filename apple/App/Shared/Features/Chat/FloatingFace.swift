@@ -5,7 +5,9 @@ import SwiftUI
 /// The assistant's face, larger, floating over the thread: dragged anywhere in it, hidden with
 /// its button and brought back from the chat's toolbar (`ShowFaceButton`). Where it sits and
 /// whether it is hidden are kept on the device. It is laid over the thread alone, so it never
-/// reaches the title or the composer, and only the portrait itself takes a touch.
+/// reaches the title or the composer, and only the portrait itself takes a touch. With `onOpen`
+/// (`FaceOverScreens`: the face over every other screen) a tap opens the chat over the page,
+/// a drag never does, and a small button at the edge brings a hidden face back.
 struct FloatingFace: View {
     @Environment(HubCapabilities.self) private var capabilities
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -15,6 +17,8 @@ struct FloatingFace: View {
     @State private var drag: CGSize?
     /// What the face shows now (`FaceExpression.shown`).
     let expression: String
+    /// Over another screen than the chat: what a tap on the portrait does.
+    var onOpen: (() -> Void)?
 
     static let hiddenKey = "chat.face.hidden"
     #if os(iOS)
@@ -48,6 +52,13 @@ struct FloatingFace: View {
                     )
                     .animation(reduceMotion || drag != nil ? nil : .easeOut(duration: 0.18), value: spot)
             }
+        } else if onOpen != nil, capabilities.assistantFace != nil {
+            ShowFaceButton()
+                .labelStyle(.iconOnly)
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.circle)
+                .padding(Spacing.s)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
         }
     }
 
@@ -67,6 +78,7 @@ struct FloatingFace: View {
             expression: expression
         )
         .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
+        .modifier(OpensChat(onOpen: onOpen))
         .overlay(alignment: .topTrailing) {
             Button {
                 hidden = true
@@ -90,7 +102,24 @@ struct FloatingFace: View {
     }
 }
 
-/// In the chat's toolbar while the portrait is hidden: brings it back where it was.
+/// A tap on the portrait opens the chat, for the face over another screen only.
+private struct OpensChat: ViewModifier {
+    let onOpen: (() -> Void)?
+
+    func body(content: Content) -> some View {
+        if let onOpen {
+            content
+                .onTapGesture(perform: onOpen)
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction(named: Text(ChatCopy.string("chat.face.open")), onOpen)
+        } else {
+            content
+        }
+    }
+}
+
+/// In the chat's toolbar, and at the edge of every other screen, while the portrait is hidden:
+/// brings it back where it was.
 struct ShowFaceButton: View {
     @AppStorage(FloatingFace.hiddenKey) private var hidden = false
 
