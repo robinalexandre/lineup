@@ -2670,7 +2670,11 @@ column, no bubble. What it says by itself (a briefing, a task's report): a tinte
 the reply is there; "Arrêter" stops the turn. A result line (done in green, failed in red,
 declined quiet) follows each answered card. Pictures as thumbnails opening full size, other
 files as chips. Replies arrive whole (server-sent events, polling every 2 s while a turn
-runs when the stream is not available); a message that cannot leave stays with "Réessayer".
+runs when the stream is not available); a message that cannot leave stays with "Réessayer". A
+reader at the end stays there when a message arrives, whatever its length and whether the
+keyboard is open; one who scrolled up is left where they read. The native thread is a plain
+stack, never a lazy one: the lazy stack's estimated heights left an empty screen past the last
+message.
 
 **The card of actions (a native poll).** One short line per action, a checkbox while
 it waits. When the hub cut a long text in it ("…"), "Voir le détail" under the line, outside the
