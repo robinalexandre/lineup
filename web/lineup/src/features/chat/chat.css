@@ -1654,3 +1654,20 @@
   margin: 0;
   font-weight: 600;
 }
+
+/* A purchase to approve: what the user checks before typing the card's security code. */
+.proof-proposal__payment dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--space-xxs) var(--space-m);
+  margin: var(--space-s) 0;
+}
+
+.proof-proposal__payment dt {
+  color: var(--label-secondary);
+}
+
+.proof-proposal__payment dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}

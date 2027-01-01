@@ -29,6 +29,7 @@ export const FEATURES = [
   'watches',
   // Sending a draft after the user's tap on that exact email, and its settings: absent before.
   'mail_send',
+  'payments',
   'chat',
   // The door, the car and a transfer proved on their own card (§20.5): absent from a hub that predates it.
   'proof_cards',

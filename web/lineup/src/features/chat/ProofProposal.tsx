@@ -15,6 +15,9 @@ import { errorMessage } from '../../shared/copy';
 import { listOf } from '../../shared/i18n';
 import { statusWord } from './chatModel';
 import { chatCopy } from './copy';
+import { paymentsCopy } from '../settings/paymentsCopy';
+
+const NO_QUESTION: ProofQuestion = { authenticator: false, letters: [], expires_at: null };
 
 const BLOCKED_SECONDS = 15 * 60;
 
@@ -60,6 +63,8 @@ export function ProofProposal({ item, proof, now, onDecide }: ProofProposalProps
   const known = after?.key === item.status ? after.value : null;
   const open = item.status === 'pending' && known === null;
   const blocked = blockedUntil !== null && blockedUntil > now.getTime();
+  // A purchase: the proof is the card's security code, typed here and asked of nobody.
+  const paying = proof.payment ?? null;
   const fieldId = useId();
   const hintId = useId();
   const problemId = useId();
@@ -104,6 +109,10 @@ export function ProofProposal({ item, proof, now, onDecide }: ProofProposalProps
   }
 
   async function ask() {
+    if (paying) {
+      setAsked(NO_QUESTION);
+      return;
+    }
     setBusy('ask');
     try {
       setAsked(await askProof(hub, item));
@@ -119,11 +128,15 @@ export function ProofProposal({ item, proof, now, onDecide }: ProofProposalProps
     event.preventDefault();
     const typed = code.trim();
     if (!typed || busy) return;
+    if (paying && !/^\d{3,4}$/.test(typed)) {
+      setProblem(paymentsCopy.pay.wrong);
+      return;
+    }
     setCode('');
     setProblem(null);
     setBusy('check');
     try {
-      const outcome = (await onDecide('approve', [{ number: item.number, rev: item.rev, proof: { code: typed } }])) as Outcome | undefined;
+      const outcome = (await onDecide('approve', [{ number: item.number, rev: item.rev, proof: paying ? { cvc: typed } : { code: typed } }])) as Outcome | undefined;
       const failed = outcome?.failed?.find((entry) => entry.number === item.number);
       const done = outcome?.done?.find((entry) => entry.number === item.number);
       setAfter({
@@ -188,8 +201,8 @@ export function ProofProposal({ item, proof, now, onDecide }: ProofProposalProps
       <header className="proof-proposal__head">
         <span className="proposal-item__number t-caption">{item.number}</span>
         <span className="proof-proposal__title t-subheadline">
-          <Icon name={proof.kind === 'transfer' ? 'bank' : 'lock'} size={13} />
-          {chatCopy.proof.title}
+          <Icon name={proof.kind === 'transfer' || paying ? 'bank' : 'lock'} size={13} />
+          {paying ? paymentsCopy.pay.title : chatCopy.proof.title}
         </span>
         {open ? (
           <span className="proof-proposal__left t-footnote" role="timer">
@@ -200,27 +213,52 @@ export function ProofProposal({ item, proof, now, onDecide }: ProofProposalProps
       <p className="proof-proposal__text" data-hub-content>
         {proof.text}
       </p>
+      {paying ? (
+        <div className="proof-proposal__payment t-footnote">
+          <dl data-hub-content>
+            <dt>{paymentsCopy.pay.amount}</dt>
+            <dd>{`${paying.amount} ${paying.currency}`}</dd>
+            <dt>{paymentsCopy.pay.shop}</dt>
+            <dd>{paying.shop}</dd>
+            <dt>{paymentsCopy.pay.card}</dt>
+            <dd>{paying.card}</dd>
+            {paying.destinations ? (
+              <>
+                <dt>{paymentsCopy.pay.destinations}</dt>
+                <dd>{paying.destinations}</dd>
+              </>
+            ) : null}
+          </dl>
+          {paying.also_shows ? (
+            <p className="proposal-card__problem" role="alert">
+              {paymentsCopy.pay.alsoShows(`${paying.also_shows} ${paying.currency}`)}
+            </p>
+          ) : null}
+          <p className="proof-proposal__question">{paying.notice || paymentsCopy.limit}</p>
+        </div>
+      ) : null}
       {open && asked ? (
         <form className="proof-proposal__form" onSubmit={(event) => void approve(event)} autoComplete="off">
           <label className="proof-proposal__label t-subheadline" htmlFor={fieldId}>
-            {chatCopy.proof.field(proof.action)}
+            {paying ? paymentsCopy.pay.field : chatCopy.proof.field(proof.action)}
           </label>
           <p id={hintId} className="proof-proposal__question t-footnote">
-            {question(asked)}
+            {paying ? paymentsCopy.pay.hint : question(asked)}
           </p>
           <input
             ref={field}
             id={fieldId}
             className="proof-proposal__input"
-            type="text"
+            type={paying ? 'password' : 'text'}
             value={code}
             onChange={(event) => setCode(event.target.value)}
             inputMode={asked.letters.length ? 'text' : 'numeric'}
+            pattern={paying ? '[0-9]*' : undefined}
             autoComplete={asked.authenticator ? 'one-time-code' : 'off'}
             autoCapitalize="off"
             autoCorrect="off"
             spellCheck={false}
-            maxLength={64}
+            maxLength={paying ? 4 : 64}
             readOnly={busy !== null}
             aria-describedby={problem ? `${hintId} ${problemId}` : hintId}
             aria-invalid={problem === chatCopy.proof.refused || undefined}
@@ -243,7 +281,7 @@ export function ProofProposal({ item, proof, now, onDecide }: ProofProposalProps
           </div>
           {busy === 'check' ? (
             <p className="proof-proposal__state t-footnote" role="status">
-              {chatCopy.proof.checking}
+              {paying ? paymentsCopy.pay.sending : chatCopy.proof.checking}
             </p>
           ) : null}
         </form>

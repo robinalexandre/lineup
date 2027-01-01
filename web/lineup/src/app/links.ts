@@ -123,6 +123,8 @@ export const PAGES = {
   approvals: 'settings/approvals',
   /** Sending emails: which mailboxes may send after the user's tap, and the sends. */
   mailSend: 'settings/mail-send',
+  /** Payments: the card the assistant may pay with, saved and deleted. */
+  payments: 'settings/payments',
   accounts: 'settings/accounts',
   /** The banks connected read-only, their accounts and alerts (§41); the bank's page sends the browser back here with `?flow=`. */
   banking: 'settings/banking',
@@ -243,6 +245,7 @@ export const paths = {
   sentinel: () => '/settings/sentinel',
   approvals: () => '/settings/approvals',
   mailSend: () => '/settings/mail-send',
+  payments: () => '/settings/payments',
   accounts: () => '/settings/accounts',
   banking: () => '/settings/banking',
   bankingSetup: () => '/settings/banking/setup',
