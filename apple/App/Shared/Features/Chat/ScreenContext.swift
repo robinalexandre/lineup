@@ -108,9 +108,11 @@ struct FaceOverScreens: ViewModifier {
     @State private var typing = false
 
     #if os(iOS)
-        /// Clear of the tab bar.
+        /// Clear of the navigation bar's buttons and of the tab bar.
+        private let topRoom: CGFloat = 52
         private let bottomRoom: CGFloat = 64
     #else
+        private let topRoom: CGFloat = 0
         private let bottomRoom: CGFloat = 0
     #endif
 
@@ -126,6 +128,7 @@ struct FaceOverScreens: ViewModifier {
                                 context: ScreenContextBoard.shared.context(screen: screen), title: title)
                         }
                     )
+                    .padding(.top, topRoom)
                     .padding(.bottom, bottomRoom)
                 }
             }
