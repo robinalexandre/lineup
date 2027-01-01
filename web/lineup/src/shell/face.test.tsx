@@ -140,6 +140,15 @@ describe('the assistant’s face over every screen', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it('leaves the page it was opened over once another one is shown', async () => {
+    open('/');
+    await userEvent.click(await portrait());
+    await screen.findByRole('dialog');
+    fireEvent.click(screen.getByRole('link', { name: 'Aide' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.getByTestId('floating-face')).toBeInTheDocument();
+  });
+
   it('opens no second chat on the chat’s own screen', async () => {
     open('/chat');
     const face = await screen.findByTestId('floating-face');

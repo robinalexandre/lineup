@@ -161,9 +161,8 @@ export function Shell() {
   const facing = Boolean(device) && offered(CHAT) && !atChat;
   const [chatOpen, setChatOpen] = useState(false);
   const closeChat = useCallback(() => setChatOpen(false), []);
-  useEffect(() => {
-    if (!facing) setChatOpen(false);
-  }, [facing]);
+  // A link followed from the chat shows its page: the panel does not stay over it.
+  useEffect(() => setChatOpen(false), [facing, location.pathname]);
   const shown = useDeclaredContext();
   const screen = useMemo(
     () => attachedScreen(place ? screenName(place.id) : screenName(location.pathname.split('/')[1] ?? ''), place?.title ?? shellCopy.appName, shown),
@@ -316,7 +315,7 @@ export function Shell() {
             </div>
           ) : null}
           <div className="toolbar__actions">
-            <ShowFaceButton />
+            {device && offered(CHAT) ? <ShowFaceButton /> : null}
             {narrow ? null : <ComposeMenu scope={scope} place={place} compact={false} />}
             <button
               type="button"
