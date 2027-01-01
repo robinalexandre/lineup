@@ -2666,7 +2666,9 @@ a tick in that chat's poll would.
 **The thread.** Readable width, newest at the bottom, a time separator after a gap. The
 user's words: a tinted bubble on the trailing side. The assistant's: markdown across the
 column, no bubble. What it says by itself (a briefing, a task's report): a tinted block with
-"Sans que tu demandes". Progress ("Je lis tes mails…") shows while the turn runs, folds once
+"Sans que tu demandes". A coding job's report is folded there: its title with its state, "À
+toi" with the question it asks or what is left to do, and its pull request stay in sight;
+"Voir le détail" opens the rest without moving the thread. Progress ("Je lis tes mails…") shows while the turn runs, folds once
 the reply is there; "Arrêter" stops the turn. A result line (done in green, failed in red,
 declined quiet) follows each answered card. Pictures as thumbnails opening full size, other
 files as chips. Replies arrive whole (server-sent events, polling every 2 s while a turn

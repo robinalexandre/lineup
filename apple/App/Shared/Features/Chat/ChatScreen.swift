@@ -23,6 +23,9 @@ struct ChatScreen: View {
     @State private var scrollsByHand = false
     /// A move to the bottom is asked for and waits for the next run loop turn.
     @State private var following = false
+    /// Something was unfolded: what it shows opens under the finger, so the thread keeps its place
+    /// instead of its end, until the reader comes back to the end.
+    @State private var held = false
     /// The `seq` of the last message seen: what comes after it is unread while the reader is up.
     @State private var seen: Int?
 
@@ -124,11 +127,14 @@ struct ChatScreen: View {
             // of the thread could be an empty stretch that reads as the end (`ScrollEnd`).
             VStack(alignment: .leading, spacing: Spacing.l) {
                 if store.olderCursor != nil {
-                    Button(ChatCopy.string("chat.older")) { Task { await store.loadOlder() } }
-                        .buttonStyle(.borderless)
-                        .font(.hub.footnote)
-                        .frame(maxWidth: .infinity)
-                        .showsProgress(store.isLoadingOlder, expecting: .quick)
+                    Button(ChatCopy.string("chat.older")) {
+                        held = false
+                        Task { await store.loadOlder() }
+                    }
+                    .buttonStyle(.borderless)
+                    .font(.hub.footnote)
+                    .frame(maxWidth: .infinity)
+                    .showsProgress(store.isLoadingOlder, expecting: .quick)
                 }
                 let shown = store.shown
                 ForEach(Array(shown.enumerated()), id: \.element.id) { index, message in
@@ -154,7 +160,8 @@ struct ChatScreen: View {
             .frame(maxWidth: .infinity)
         }
         .defaultScrollAnchor(.bottom)
-        .defaultScrollAnchor(.bottom, for: .sizeChanges)
+        .defaultScrollAnchor(held ? .top : .bottom, for: .sizeChanges)
+        .environment(\.holdThread, hold)
         .scrollDismissesKeyboard(.interactively)
         .refreshable { await store.load() }
         .scrollPosition($scroll)
@@ -163,11 +170,14 @@ struct ChatScreen: View {
         }
         .onScrollGeometryChange(for: ScrollEnd.self) { ScrollEnd($0) } action: { old, new in
             switch new.step(from: old, atEnd: atEnd, byHand: scrollsByHand) {
-            case .reached: atEnd = true
+            case .reached:
+                atEnd = true
+                held = false
             case .left: atEnd = false
             case .outgrown: followToEnd()
             case .overshot:
                 atEnd = true
+                held = false
                 followToEnd()
             case .unchanged: break
             }
@@ -213,6 +223,11 @@ struct ChatScreen: View {
             transaction.disablesAnimations = true
             withTransaction(transaction) { scroll.scrollTo(edge: .bottom) }
         }
+    }
+
+    private func hold() {
+        held = true
+        atEnd = false
     }
 
     /// A time line between messages more than 30 minutes apart.

@@ -97,6 +97,17 @@ final class ChatSnapshots: XCTestCase {
         }
     }
 
+    /// A job's report: its title, what it asks and its pull request, the rest folded.
+    func testJobReport() throws {
+        let model = loaded()
+        let report = ChatJobReport(
+            head: "✅ Job a3f1 « Cache des prix » terminé", detail: "Le cache est en place.\n\n👉 Relire et fusionner la pull request.",
+            pullRequest: "https://github.com/me/shop/pull/12", needs: "Relire et fusionner la pull request.")
+        model.chat.apply(
+            .message(ChatMessage(id: "m_job", seq: 999, role: .assistant, kind: .report, text: report.head, createdAt: Fixtures.now, job: report)))
+        try snapshotView(phone(model), named: "chat-phone-job-report", size: CGSize(width: 393, height: 852))
+    }
+
     func testEmptyThread() throws {
         let model = loaded(MockOptions(scenario: .empty, clock: .fixed(MockOptions.fixedNow)))
         try snapshotView(phone(model), named: "chat-phone-empty", size: CGSize(width: 393, height: 700))
