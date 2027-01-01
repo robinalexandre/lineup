@@ -202,11 +202,6 @@ struct ChatScreen: View {
         .animation(HubMotion.spring, value: atEnd)
     }
 
-    private func hold() {
-        held = true
-        atEnd = false
-    }
-
     /// Back to the bottom once the lazy stack has laid out what arrived: a scroll asked in the
     /// middle of that layout lands on rows it has not drawn yet, a blank screen until a drag.
     /// One request per run loop turn, without animation.
@@ -220,6 +215,11 @@ struct ChatScreen: View {
             transaction.disablesAnimations = true
             withTransaction(transaction) { scroll.scrollTo(edge: .bottom) }
         }
+    }
+
+    private func hold() {
+        held = true
+        atEnd = false
     }
 
     /// A time line between messages more than 30 minutes apart.
