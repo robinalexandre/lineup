@@ -297,7 +297,7 @@ from lineup_agent.icloud_web import (
     session_dir,
 )
 from lineup_agent.icloud_web import available as icloud_available
-from lineup_agent.job_reports import OverCheck, ReportWriter
+from lineup_agent.job_reports import OverCheck, ReportWriter, needs_of
 from lineup_agent.jobs import DONE as JOB_DONE
 from lineup_agent.jobs import FAILED as JOB_FAILED
 from lineup_agent.jobs import IDLE as JOB_IDLE
@@ -2688,6 +2688,14 @@ def job_head(job: Job, s: Strings) -> str:
     return head.format(id=job.id, title=job.title)
 
 
+def job_state(job: Job) -> str:
+    """Where a job's report leaves it, as the apps get it (docs/hub-api.md §20.2)."""
+    if job.status != JOB_IDLE:
+        return job.status
+    states = {JOB_QUESTION: "waiting", JOB_REPLY: "replied", JOB_REPORT: JOB_DONE}
+    return states.get(job.stop, "unfinished")
+
+
 async def report_job(app: FastAPI, job: Job, text: str) -> None:
     """A coding job stopped: its words go to the user under a line the code writes, the
     way the agent's own reports do (deliver.py), and into the conversation they answer in,
@@ -2696,6 +2704,7 @@ async def report_job(app: FastAPI, job: Job, text: str) -> None:
     settings: Settings = app.state.settings
     s = strings(settings.language)
     then = ""
+    about = None
     if job.quiet:
         await curate_review(app, job, text)
         if not job.pr_url:
@@ -2716,7 +2725,18 @@ async def report_job(app: FastAPI, job: Job, text: str) -> None:
         head = job_head(job, s)
         link = job.pr_url if job.pr_url and job.pr_url not in text else ""
         body = "\n\n".join(part for part in (link, text.strip()) if part) or head
-    await app.state.delivery.deliver(head, body)
+        state = job_state(job)
+        needs = needs_of(text, state == "waiting")
+        # Folded, a job that didn't end well must say what it waits for: when its report
+        # doesn't tell, the report is shown whole.
+        if needs or not text.strip() or state in (JOB_DONE, "replied"):
+            about = {
+                "id": job.id,
+                "state": state,
+                "pull_request": job.pr_url or None,
+                "needs": needs,
+            }
+    await app.state.delivery.deliver(head, body, job=about)
     conv = _answered_in(app)
     if conv is None:
         return

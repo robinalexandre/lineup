@@ -6201,8 +6201,15 @@ Message = {
   "reaction": "👍" | null,               // the other side's emoji on it (§20.9)
   "expression": "smile",                 // optional, level 9: the look the assistant gave its face with this reply (§44.1)
   "items": [Item],                       // kind "proposals": the card's actions
-  "choice": Choice | null                // kind "choice": a question to tap
+  "choice": Choice | null,               // kind "choice": a question to tap
+  "job": JobReport                       // optional: only a coding job's report (kind "report"); absent from an older hub
 }
+JobReport = {"id": "a3f1",
+             "state": "waiting" | "replied" | "done" | "unfinished" | "failed" | "stopped",
+             "head": "✅ Job a3f1 “Price cache” is done",  // its first line: the title and the state, in words
+             "detail": "markdown",                       // the report under it; "" when there is none
+             "pull_request": "https://…" | null,
+             "needs": "markdown" | null}                 // what it leaves for the user: the question it asks, what to do
 File = {"name": "receipt.jpg", "mimetype": "image/jpeg", "size": 48213, "sha256": "…"}
 Item = {"number": 3, "rev": "9f2c4e1a7b3d", "summary": "…",
         "short": "…",                    // the same in one short line (§20.5); absent from an older hub
@@ -6254,6 +6261,12 @@ Outcome = {"thread": "lineup",
   question with a few answers (`ask_in_poll`, or the code's own: a standing approval, a
   follow-up). `result`: what ran on the user's go. `notice`: a line of the code's
   (a turn cancelled, a failure).
+- **A coding job's report** says what it is about in `job`. `text` still holds the whole
+  (`head`, then `detail`), for an app that does not know the field. The apps show `head`,
+  `needs` and the pull request, and fold `detail` until the user opens it. `needs` is made by
+  the code from the report: what its writer marks with 👉, and the question of a job that
+  waits for an answer. `job` is absent when a job that did not end well gives neither: the
+  report is then shown whole. A `state` the app does not know reads as its `head` alone.
 - `summary` and `text` come from the model and from what it read: show them as text and
   markdown, never as HTML; links open outside the app.
 - `read`: what the request that wrote the message had read, as on an Item: `none`,

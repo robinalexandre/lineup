@@ -68,8 +68,10 @@ coder into the coder's volume. Claude Code for the coder ships in its image.
   job's number and status, and the pull request's address once one appears in them. A
   small model call (`job_reports.py`, on the subscription first when the agent runs on
   it) rewrites what the coder said in your language, the outcome first, then what you have
-  to do, without its progress notes; when that call fails, the coder's last message goes
-  as it is.
+  to do (marked 👉), without its progress notes; when that call fails, the coder's last
+  message goes as it is. In the Lineup app the report is folded: its title and state, the
+  pull request, and what it asks of you stay in sight; "See the details" opens the rest. A job that
+  stopped early and whose report doesn't say what it waits for is shown whole.
 - **Reports leave the way the agent's own reports do** ([tasks](tasks.md)): in your chat
   when one is set up ([chat.md](chat.md)), where you answer them in the same
   conversation, else as an ntfy push. They are also kept for a client to fetch
