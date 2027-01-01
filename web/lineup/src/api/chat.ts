@@ -6,6 +6,7 @@
  * `Authorization` header and never in a URL.
  */
 
+import type { ScreenContext } from '../shared/screenContext';
 import { API_PREFIX, newIdempotencyKey, type HubClient } from './client';
 import { currentStepUp } from '../auth/passkey';
 import { lists } from '../shared/assistant';
@@ -302,6 +303,9 @@ const drawnCards = () => {
 /** Whether the hub takes and keeps emoji reactions (§20.9). */
 export const takesReactions = () => lists('chat_reactions');
 
+/** Whether the hub reads the screen a message is written from (§20.10): an older one answers 422. */
+export const sendsContext = () => lists('chat_context');
+
 /** The emojis offered on a message of the assistant's; the hub takes any other too. */
 export const REACTIONS = ['👍', '👎', '❤️', '🙏', '😂', '🎉'] as const;
 
@@ -319,7 +323,7 @@ export function reactTo(client: HubClient, id: string, emoji: string | null) {
   });
 }
 
-export function sendMessage(client: HubClient, body: { text: string; files?: Upload[]; reply_to?: string }, key = newIdempotencyKey()) {
+export function sendMessage(client: HubClient, body: { text: string; files?: Upload[]; reply_to?: string; context?: ScreenContext }, key = newIdempotencyKey()) {
   return client.request<{ message: ChatMessage; turn: Turn }>('/chat/messages', {
     method: 'POST',
     body: {
@@ -328,6 +332,7 @@ export function sendMessage(client: HubClient, body: { text: string; files?: Upl
       ...(body.reply_to ? { reply_to: body.reply_to } : {}),
       ...drawnCards(),
       ...(takesReactions() ? { reactions: true } : {}),
+      ...(body.context && sendsContext() ? { context: body.context } : {}),
     },
     idempotencyKey: key,
     timeoutMs: 120_000,

@@ -35,6 +35,8 @@ export const FEATURES = [
   'proof_cards',
   // Emoji reactions in the chat, both ways (§20.9): absent from a hub that predates them.
   'chat_reactions',
+  // The screen a chat message is written from (§20.10): absent from a hub that predates it.
+  'chat_context',
   'portrait',
   'dreams',
   'location',

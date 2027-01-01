@@ -19,10 +19,14 @@ import { clock, parseInstant } from '../shared/format';
 import { useNarrow, useOnline } from '../shared/hooks';
 import { usePendingWrites } from '../shared/OutboxRelay';
 import { useScope } from '../shared/scope';
+import { attachedScreen, screenName, useDeclaredContext } from '../shared/screenContext';
 import { useToast } from '../shared/toast';
 import { useUsageTracking } from '../shared/usageScreens';
 import { useOverview } from '../shared/useOverview';
 import { isHubError } from '../api/errors';
+import { ChatPanel } from '../features/chat/ChatPanel';
+import { expressionOf } from '../features/chat/expression';
+import { FloatingFace, ShowFaceButton } from '../features/chat/FloatingFace';
 import { FollowReposPrompt } from '../features/repos/entry';
 import { TimerAlarms } from '../features/timers/TimerAlarms';
 import { CommandPalette } from './CommandPalette';
@@ -150,6 +154,21 @@ export function Shell() {
         : null;
 
   const closePalette = useCallback(() => setPaletteOpen(false), []);
+
+  // The assistant's face floats over every screen and opens the chat over it; the chat's
+  // own screen keeps the face in its thread and opens no second chat.
+  const atChat = location.pathname === paths.chat();
+  const facing = Boolean(device) && offered(CHAT) && !atChat;
+  const [chatOpen, setChatOpen] = useState(false);
+  const closeChat = useCallback(() => setChatOpen(false), []);
+  useEffect(() => {
+    if (!facing) setChatOpen(false);
+  }, [facing]);
+  const shown = useDeclaredContext();
+  const screen = useMemo(
+    () => attachedScreen(place ? screenName(place.id) : screenName(location.pathname.split('/')[1] ?? ''), place?.title ?? shellCopy.appName, shown),
+    [place, location.pathname, shown],
+  );
   const proPlaces = PRO_PLACES.filter(offered);
   const persoPlaces = PERSO_PLACES.filter(offered);
   const isTasks = (place: Place) => place.id === 'tasks';
@@ -297,6 +316,7 @@ export function Shell() {
             </div>
           ) : null}
           <div className="toolbar__actions">
+            <ShowFaceButton />
             {narrow ? null : <ComposeMenu scope={scope} place={place} compact={false} />}
             <button
               type="button"
@@ -343,9 +363,16 @@ export function Shell() {
             <Banner icon="offline">{dataTime ? commonCopy.banner.offline(dataTime) : commonCopy.banner.offlineShort}</Banner>
           </div>
         ) : null}
-        <main className="shell__content" id="content" tabIndex={-1} ref={main}>
-          <Outlet />
-        </main>
+        <div className="shell__stage">
+          <main className="shell__content" id="content" tabIndex={-1} ref={main}>
+            <Outlet />
+          </main>
+          {facing ? (
+            <div className="shell__face-room">
+              <FloatingFace activity="idle" expression={expressionOf('idle', null)} onOpen={() => setChatOpen(true)} />
+            </div>
+          ) : null}
+        </div>
         {/* A phone: "New" floats over Today and the two hubs; elsewhere the list has its own. */}
         {narrow && (!place || place === TODAY) ? (
           <div className="compose-float">
@@ -354,6 +381,7 @@ export function Shell() {
         ) : null}
         {narrow ? <TabBar /> : null}
       </div>
+      {facing && chatOpen ? <ChatPanel screen={screen} onClose={closeChat} /> : null}
       {paletteOpen ? <CommandPalette onClose={closePalette} /> : null}
       {helpOpen ? <ShortcutHelp onClose={() => setHelpOpen(false)} /> : null}
       <TimerAlarms />

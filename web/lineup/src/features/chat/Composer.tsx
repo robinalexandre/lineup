@@ -6,12 +6,13 @@
  */
 
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
-import type { ChatMessage, Upload } from '../../api/chat';
+import { sendsContext, type ChatMessage, type Upload } from '../../api/chat';
 import { isHubError } from '../../api/errors';
 import { Icon } from '../../design/Icon';
 import { errorMessage } from '../../shared/copy';
 import { base64Of, clockOf, filesProblem, size } from './chatModel';
 import { chatCopy } from './copy';
+import type { AttachedScreen, ScreenContext } from '../../shared/screenContext';
 import { quoteText, whoSaid } from './parts';
 import { supported, useRecorder, type Recording } from './voice';
 
@@ -21,7 +22,9 @@ export interface ComposerHandle {
 }
 
 interface ComposerProps {
-  onSend: (text: string, files: Upload[], replyTo?: string) => Promise<unknown>;
+  onSend: (text: string, files: Upload[], replyTo?: string, context?: ScreenContext) => Promise<unknown>;
+  /** The screen the chat was opened over: attached to what is sent until the user takes it off. */
+  screen?: AttachedScreen | null;
   replyTo?: ChatMessage | null;
   onCancelReply?: () => void;
   onStop: () => void;
@@ -35,13 +38,15 @@ interface ComposerProps {
 const HOLD_MS = 350;
 
 export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Composer(
-  { onSend, replyTo = null, onCancelReply, onStop, working, voice, disabled = false, onRecording },
+  { onSend, screen = null, replyTo = null, onCancelReply, onStop, working, voice, disabled = false, onRecording },
   ref,
 ) {
   const [text, setText] = useState('');
   const [files, setFiles] = useState<File[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  const [attached, setAttached] = useState(true);
+  const context = screen && attached && sendsContext() ? screen.context : undefined;
   const input = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const camera = useRef<HTMLInputElement>(null);
@@ -72,7 +77,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
           data: await base64Of(file),
         })),
       );
-      await onSend(body, uploads, replyTo?.id);
+      await onSend(body, uploads, replyTo?.id, context);
       setText('');
       setFiles([]);
       onCancelReply?.();
@@ -90,7 +95,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     setProblem(null);
     try {
       const extension = recording.mimetype.includes('mp4') ? 'm4a' : recording.mimetype.includes('ogg') ? 'ogg' : 'webm';
-      await onSend('', [{ name: `voice.${extension}`, mimetype: recording.mimetype, data: await base64Of(recording.blob) }], replyTo?.id);
+      await onSend('', [{ name: `voice.${extension}`, mimetype: recording.mimetype, data: await base64Of(recording.blob) }], replyTo?.id, context);
       onCancelReply?.();
     } catch (error) {
       setProblem(isHubError(error) ? errorMessage(error) : chatCopy.composer.failed);
@@ -143,6 +148,21 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
 
   return (
     <div className="composer">
+      {screen && context ? (
+        <div className="composer__context" data-testid="composer-context">
+          <Icon name="paperclip" size={12} />
+          <span className="composer__context-label t-caption">{chatCopy.context.attached(screen.label)}</span>
+          <button
+            type="button"
+            className="button button--plain composer__context-remove"
+            aria-label={chatCopy.context.remove}
+            title={chatCopy.context.remove}
+            onClick={() => setAttached(false)}
+          >
+            <Icon name="close" size={11} />
+          </button>
+        </div>
+      ) : null}
       {replyTo ? (
         <div className="composer__quote">
           <Icon name="reply" size={14} />
