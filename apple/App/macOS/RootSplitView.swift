@@ -43,7 +43,8 @@ struct RootSplitView: View {
             }
             .modifier(
                 FaceOverScreens(
-                    screen: router.sidebar?.rawValue ?? "app", atChat: router.sidebar == .chat)
+                    screen: router.sidebar?.rawValue ?? "app", title: router.sidebar?.title ?? "",
+                    atChat: router.sidebar == .chat)
             )
             .modifier(ShellInspector(key: \.sheet))
         }

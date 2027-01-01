@@ -7,67 +7,86 @@ import SwiftUI
 #endif
 
 /// What the screen in front of the user shows, for a message written from the chat opened over
-/// it (API §20.10). A screen declares its item with `screenContext(type:id:title:)`; one that
-/// declares nothing is known by its name alone. Only references leave the device, and from a
+/// it (API §20.10). A screen declares its item and its state (a filter, a day, a selection)
+/// with `screenContext(type:id:title:state:)`; one that declares nothing is known by its name
+/// alone. Only references leave the device, and from a
 /// sensitive screen nothing but its name (`ChatScreenContext.nameOnly`).
 @MainActor
 @Observable
 final class ScreenContextBoard {
     static let shared = ScreenContextBoard()
 
-    private(set) var item: ChatScreenContext.Item?
+    /// What a screen shows: the item open on it and the state that matters.
+    struct Declared: Equatable, Sendable {
+        var item: ChatScreenContext.Item?
+        var state: [String: ChatScreenContext.Value] = [:]
+
+        var isEmpty: Bool { item == nil && state.isEmpty }
+    }
+
+    private(set) var declared: Declared?
     private var owner: UUID?
 
-    func declare(_ item: ChatScreenContext.Item, by owner: UUID) {
-        self.item = item
+    func declare(_ declared: Declared, by owner: UUID) {
+        self.declared = declared
         self.owner = owner
     }
 
     func withdraw(_ owner: UUID) {
         guard self.owner == owner else { return }
-        item = nil
+        declared = nil
         self.owner = nil
     }
 
     func context(screen: String) -> ChatScreenContext {
-        ChatScreenContext(screen: screen, item: item)
+        ChatScreenContext(screen: screen, item: declared?.item, state: declared?.state ?? [:])
     }
 }
 
 private struct ScreenContextModifier: ViewModifier {
-    let item: ChatScreenContext.Item?
+    let declared: ScreenContextBoard.Declared
     @State private var owner = UUID()
 
     func body(content: Content) -> some View {
         content
             .onAppear { update() }
-            .onChange(of: item) { update() }
+            .onChange(of: declared) { update() }
             .onDisappear { ScreenContextBoard.shared.withdraw(owner) }
     }
 
     private func update() {
-        if let item {
-            ScreenContextBoard.shared.declare(item, by: owner)
-        } else {
+        if declared.isEmpty {
             ScreenContextBoard.shared.withdraw(owner)
+        } else {
+            ScreenContextBoard.shared.declare(declared, by: owner)
         }
     }
 }
 
 extension View {
-    /// Declares the item this screen shows, for as long as it is on screen.
-    func screenContext(type: String, id: String?, title: String? = nil) -> some View {
-        modifier(ScreenContextModifier(item: id.map { ChatScreenContext.Item(type: type, id: $0, title: title) }))
+    /// Declares what this screen shows, for as long as it is on screen: its item (none
+    /// without an `id`) and its state.
+    func screenContext(
+        type: String, id: String?, title: String? = nil, state: [String: ChatScreenContext.Value] = [:]
+    ) -> some View {
+        modifier(
+            ScreenContextModifier(
+                declared: ScreenContextBoard.Declared(
+                    item: id.map { ChatScreenContext.Item(type: type, id: $0, title: title) }, state: state)))
     }
 }
 
 /// The screen the chat was opened over: what a message sent from there carries, and the words
 /// of the composer's chip.
-struct AttachedScreen: Equatable {
+struct AttachedScreen: Equatable, Sendable {
     var context: ChatScreenContext
+    /// The screen's title as the app shows it; empty when it has none.
+    var title: String
 
+    /// The screen, then the item's title; "this screen" when neither has words.
     var label: String {
-        context.item?.title ?? ChatCopy.string("chat.context.screen")
+        let words = [title, context.item?.title ?? ""].filter { !$0.isEmpty }
+        return words.isEmpty ? ChatCopy.string("chat.context.screen") : words.joined(separator: " · ")
     }
 }
 
@@ -81,8 +100,9 @@ extension EnvironmentValues {
 /// chat's own screen, which keeps the face in its thread.
 struct FaceOverScreens: ViewModifier {
     @Environment(HubCapabilities.self) private var capabilities
-    /// The name of the screen shown now.
+    /// The name of the screen shown now, and its title.
     let screen: String
+    let title: String
     let atChat: Bool
     @State private var attached: AttachedScreen?
     @State private var typing = false
@@ -101,7 +121,10 @@ struct FaceOverScreens: ViewModifier {
                     FloatingFace(
                         expression: FaceExpression.shown(
                             activity: FaceActivity(recording: false, working: false, progress: nil), said: nil),
-                        onOpen: { attached = AttachedScreen(context: ScreenContextBoard.shared.context(screen: screen)) }
+                        onOpen: {
+                            attached = AttachedScreen(
+                                context: ScreenContextBoard.shared.context(screen: screen), title: title)
+                        }
                     )
                     .padding(.bottom, bottomRoom)
                 }

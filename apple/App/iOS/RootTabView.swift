@@ -15,6 +15,11 @@ struct RootTabView: View {
     var body: some View {
         @Bindable var router = model.router
         let shown = Router.Tab.shown(by: model.capabilities)
+        // The screen on top of the tab shown, for the face that floats over it.
+        let stack = router.stacks[router.tab] ?? []
+        let facing = stack.last.flatMap { Place.parent(of: $0) }
+        let chatTab = router.tab == .assistant && model.capabilities.offers(Place.chat)
+        let tabTitle = chatTab ? model.capabilities.assistantName : router.tab == .search ? "" : ShellCopy.tab(router.tab)
         TabView(selection: $router.tab) {
             Tab(ShellCopy.tab(.today), systemImage: "tray.full", value: Router.Tab.today) {
                 TabPanes(tab: .today) {
@@ -61,8 +66,9 @@ struct RootTabView: View {
         .modifier(PadSidebar())
         .modifier(
             FaceOverScreens(
-                screen: router.tab.rawValue,
-                atChat: router.tab == .assistant && model.capabilities.offers(Place.chat)))
+                screen: facing?.rawValue ?? router.tab.rawValue,
+                title: facing?.title ?? tabTitle,
+                atChat: facing == .chat || (chatTab && stack.isEmpty)))
         .tabViewBottomAccessory(isEnabled: NowBar.isLive(workout: workout, timers: timers)) {
             NowBar()
         }

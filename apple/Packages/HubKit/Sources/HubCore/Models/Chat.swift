@@ -627,9 +627,14 @@ public struct ChatScreenContext: Codable, Hashable, Sendable {
         if !kept.isEmpty { self.state = kept }
     }
 
-    /// A screen's name as the hub takes it: `pullRequests` is `pull_requests`; "app" for a
-    /// name that cannot be one.
+    /// A screen's name as the hub takes it: `pullRequests` is `pull_requests`, `proReminders`
+    /// and `persoReminders` are both `reminders`; "app" for a name that cannot be one.
     public static func screenName(_ raw: String) -> String {
+        var raw = Substring(raw)
+        for space in ["pro", "perso"] where raw.hasPrefix(space) {
+            let rest = raw.dropFirst(space.count)
+            if rest.first?.isUppercase == true { raw = rest }
+        }
         var name = ""
         for character in raw where character.isASCII {
             if character.isUppercase {

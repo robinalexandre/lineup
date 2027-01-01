@@ -109,6 +109,10 @@ struct ChatTests {
         }
         #expect(ChatScreenContext.screenName("pullRequests") == "pull_requests")
         #expect(ChatScreenContext.screenName("today") == "today")
+        #expect(ChatScreenContext.screenName("persoReminders") == "reminders")
+        #expect(ChatScreenContext.screenName("proBanking") == "banking")
+        #expect(ChatScreenContext.screenName("pro") == "pro")
+        #expect(ChatScreenContext.screenName("profile") == "profile")
         #expect(ChatScreenContext.screenName("42!") == "app")
         #expect(ChatScreenContext.screenName("") == "app")
     }
