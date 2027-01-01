@@ -31,7 +31,12 @@ def _payments(request: Request) -> Payments:
 
 
 def _shown(payments: Payments) -> dict[str, object]:
-    return {"card": payments.vault.public(), "approval_seconds": APPROVAL_SECONDS}
+    return {
+        "card": payments.vault.public(),
+        "approval_seconds": APPROVAL_SECONDS,
+        # A card saved by an earlier version was deleted with the key kept beside it.
+        "reenter": payments.vault.reenter,
+    }
 
 
 @router.get("/payments")
