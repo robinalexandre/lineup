@@ -1,6 +1,6 @@
 ---
 source: docs/setup.md
-source-sha256: 28401cc772d868d4c676e495126b8b202770d6a6b7cef5b92df74ff17dbca42f
+source-sha256: 766800f3b237da42c2dd83eb1fd277f77d4ca8b0ce6e832934add2adbfbd49db
 ---
 
 # L'installation, pas à pas
@@ -564,6 +564,7 @@ sous [appareils de la maison](#appareils-de-la-maison), Siri sous l'étape 5.
 | Fonction | Ce que ça vous donne | Ce qu'il faut | Page |
 |---|---|---|---|
 | Les sites derrière votre connexion | un vrai Chrome où vous vous connectez depuis un lien ; l'agent y ouvre ensuite des pages, clique et télécharge (un relevé, une facture) | Docker, environ 700 Mo de mémoire, et l'étape 4 avec Caddy, Traefik ou Tailscale | [browser.md](../browser.md) |
+| Payer sur le site d'un marchand | un achat préparé par l'agent, payé avec la carte que vous avez enregistrée une fois que vous l'approuvez dans l'app avec le cryptogramme ; désactivé par défaut | le navigateur distant, l'app web Lineup, idéalement une carte virtuelle plafonnée | [payments.md](../payments.md) |
 | Vu depuis un autre pays | des prix tels qu'un visiteur d'ailleurs les voit | le navigateur à distance et un abonnement VPN | [browser.md](../browser.md#seen-from-another-country-optional) |
 | Les sites qui bloquent les serveurs | le navigateur à distance envoie les sites que vous listez par votre VPN, ou par votre connexion de la maison | le VPN ci-dessus, ou une machine Linux à la maison sur votre tailnet (ou un proxy que vous faites tourner à la maison) | [browser.md](../browser.md#sites-that-refuse-a-server) |
 | Les sites qui bloquent même ça | un navigateur sur votre propre ordinateur, pour les rares sites dont la protection anti-robot refuse le serveur | un ordinateur à vous sur le même tailnet, Node.js, Python 3 | [private-bridge.md](../private-bridge.md) |

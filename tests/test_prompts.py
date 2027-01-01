@@ -114,6 +114,7 @@ ALL_TOOLS = {
     "browser_open",
     "browser_upload",
     "browser_fetch",
+    "browser_pay",
     "browser_run",
     "stop_browser_run",
     "browser_sign_in",

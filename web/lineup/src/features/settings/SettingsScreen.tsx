@@ -29,6 +29,7 @@ import { settingsCopy as copy } from './copy';
 import { ConfidentialSection } from './ConfidentialSection';
 import { MainChannelsSection } from './MainChannelsSection';
 import { NeedsYouSection } from './NeedsYouSection';
+import { paymentsCopy } from './paymentsCopy';
 import { SessionAlertsSection } from './SessionAlertsSection';
 import { UpdatesSection } from './UpdatesSection';
 import './settings.css';
@@ -44,6 +45,7 @@ export function SettingsScreen() {
     { feature: 'sentinel' as const, to: paths.sentinel(), title: copy.assistant.sentinel, footer: copy.assistant.sentinelFooter },
     { feature: 'autonomy' as const, to: paths.approvals(), title: copy.assistant.approvals, footer: copy.assistant.approvalsFooter },
     { feature: 'mail_send' as const, to: paths.mailSend(), title: copy.assistant.mailSend, footer: copy.assistant.mailSendFooter },
+    { feature: 'payments' as const, to: paths.payments(), title: paymentsCopy.title, footer: paymentsCopy.footer },
   ].filter((link) => offers(link.feature));
 
   const onSignOut = async () => {

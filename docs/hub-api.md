@@ -269,7 +269,8 @@ Device = {
   whenever `autonomy` is), `mail_send` (§27) with `MAIL_SEND` and a mailbox that can send,
   `accounts` (§28, with `ACCOUNTS_IN_APP`, on by default), `models` (§36, with
   `MODELS_IN_APP`, on by default), `mcp_server` (§39, other tools over MCP, with
-  `CONNECTED_TOOLS`, on by default), and `main_channels` (§20.8)
+  `CONNECTED_TOOLS`, on by default), `payments` (§45, with `PAYMENTS_ENABLED`, off by
+  default), and `main_channels` (§20.8)
   whenever the
   hub runs (no switch: the setting is only shown with at least two chats set up).
 - The app reads it again when it comes to the foreground, after it switches a feature,
@@ -6284,7 +6285,9 @@ Outcome = {"thread": "lineup",
   message starts; without it, the assistant asks for the code in the chat, as elsewhere.
   Names the server does not know are ignored. Send it with every message, choice and
   approval, once `proof_cards` is in `GET /about`'s `features` (an older hub refuses the
-  field with `422`).
+  field with `422`). `"payment"`, sent once `payments` is in `features` (§45), makes a
+  purchase wait on its approval card (§20.5); without it the assistant only says to open
+  an app that draws it.
 - **`reactions`** (optional, default `false`): this version of the app shows the assistant's
   reaction on the user's message (§20.9). Send `true` once `chat_reactions` is in
   `GET /about`'s `features` (an older hub refuses the field with `422`).
@@ -6422,6 +6425,15 @@ short line of what it will do with its exact line folded under it, and *Approve 
 - **An action that needs the user's proof** (an item with `proof`): opening the door,
   unlocking the car, requesting a transfer. Only the `lineup` thread has them, for an app that
   sent `"cards": ["proof"]` (§20.3); a scheduled request never makes one.
+  - **A payment** (`proof.kind` is `payment`, §45), for an app that sent `"payment"` in
+    `cards`: `proof` also holds `amount`, `currency`, `shop`, `card` (its name and last four
+    digits), `button` (the words of the shop's button), `destinations` (the other sites the
+    card's details go to, comma-separated, or empty), `also_shows` (a higher amount the page
+    shows, or empty) and `notice` (what is not checked, in the user's language): the app
+    shows them all. It is approved with `"proof": {"cvc": "123"}`, the card's security
+    code typed on that card (three or four digits), and with nothing else; `POST
+    /chat/proposals/proof` refuses it (`422`). The code is kept nowhere. An app that does
+    not know the kind must not approve it: it may only decline.
   - The app draws it as a card of its own, out of *Approve selected* and *Approve all*:
     `proof.text`, a button named `proof.action`, and *Decline* (the usual route, no proof).
   - It waits 5 minutes (the door, the car) or 15 (a transfer), then is `expired`; a restart
@@ -8452,3 +8464,20 @@ and the face stays the one picture, moving as before.
   has none until the user's press makes the missing ones (they are in `names`), or until the
   assistant asks for that name again, which draws it from its kept words within the same
   daily limit. `DELETE /assistant/face/expressions/{name}` forgets one for good.
+
+## 45. Payments
+
+Feature `payments` (`PAYMENTS_ENABLED`, off by default, switched from the app like any
+feature; [payments.md](payments.md)). Every route answers `404 not_found` while it is off.
+The card's number comes in once and is never served again.
+
+| Route | Body | Answer |
+|---|---|---|
+| `GET /payments` | | `{"card": Card \| null, "approval_seconds": 300}` |
+| `PUT /payments/card` | `{"number": string, "exp_month": 1-12, "exp_year": 2030 \| 30, "holder"?: string (80), "label"?: string (40)}` | `200`, as `GET /payments`; `422 invalid` with `field` naming what is wrong. Replaces the card saved, and ends an approval that waited for the old one. Never sent with an `Idempotency-Key`, so no copy of the body is kept. |
+| `DELETE /payments/card` | | `204`; `404` when none is saved |
+
+`Card` is `{"id", "version", "label", "last4", "expires": "MM/YY", "added_at"}`. Turning the
+feature off (`PUT /features/payments`) deletes the card. One purchase is approved in the
+chat, on its own card, with the security code (§20.5).
+

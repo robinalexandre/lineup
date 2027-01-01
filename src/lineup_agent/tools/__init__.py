@@ -44,6 +44,7 @@ from lineup_agent.tools.nuki import Nuki, build_nuki_tools
 from lineup_agent.tools.osint import Investigator, build_osint_tools
 from lineup_agent.tools.outdoor import build_outdoor_tools
 from lineup_agent.tools.past_conversations import build_past_conversation_tools
+from lineup_agent.tools.payments import build_payment_tools
 from lineup_agent.tools.pdf_forms import build_pdf_form_tools
 from lineup_agent.tools.pdf_pages import build_pdf_page_tools
 from lineup_agent.tools.procedures import build_procedure_tools
@@ -142,6 +143,7 @@ __all__ = [
     "WebPages",
     "build_assistant_reminder_tools",
     "build_browser_tools",
+    "build_payment_tools",
     "BrowserRuns",
     "build_browser_run_tools",
     "build_calendar_tools",

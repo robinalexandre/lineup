@@ -131,7 +131,7 @@ model costs, what leaves your server, the hardware and platforms it runs on.
 Everything is off until you configure it, and the assistant only knows about what is on.
 
 <!-- features:start -->
-330 features in 18 categories, each in a line here:
+331 features in 18 categories, each in a line here:
 
 - **It gets to know you** (13): Over time it learns how you live and work, does more before you ask and asks you less: a thought each morning, habits it checks against what you really did, ideas, small jobs it offers to do by itself once you keep saying yes, a portrait of you that you read and adopt or drop. All of it stays on your computer.<br><img src="docs/images/features/learns.webp" width="420" alt="It gets to know you">
 - **It remembers, and you see it all** (19): It remembers what you tell it, keeps track of your past conversations and searches your own notes before it says it doesn't know. Everything it knows sits in files you can read and tidy, and in the app as a map.<br><img src="docs/images/features/memory.webp" width="420" alt="It remembers, and you see it all">
@@ -145,14 +145,14 @@ Everything is off until you configure it, and the assistant only knows about wha
 - **Weather & outdoors** (9): Weather anywhere, wind per spot, surf per beach, dry windows for a ride or a hike, the wind measured now, tides, and a message when a good window is coming.
 - **Food & health** (18): A food journal from a photo, workout programmes and their runner, recipes with timers, Withings weight, sleep, heart and sport, all kept on your server.<br><img src="docs/images/features/health.webp" width="420" alt="Food &amp; health">
 - **Reminders & tasks** (7): Scheduled tasks that stay quiet when there is nothing new, reminders on your phone, in a repository or in Apple Reminders.<br><img src="docs/images/features/tasks.webp" width="420" alt="Reminders &amp; tasks">
-- **Web & browser** (25): Search with any model, pages read from site to site, hostile pages caught, investigations, and a real Chrome for the sites behind your login.<br><img src="docs/images/features/web.webp" width="420" alt="Web &amp; browser">
+- **Web & browser** (26): Search with any model, pages read from site to site, hostile pages caught, investigations, and a real Chrome for the sites behind your login.<br><img src="docs/images/features/web.webp" width="420" alt="Web &amp; browser">
 - **Work & code** (73): For people who code: your Claude Code sessions followed and driven from your phone (a screenshot marked up with numbered pins, boxes and arrows goes with its notes), pull requests with their files and conversation, deployments to approve, coding jobs that end in a pull request, a security watch, handoffs that run by themselves, your servers.<br><img src="docs/images/features/code.webp" width="420" alt="Work &amp; code">
 - **Money** (9): Your investments, read-only, Qonto and its paperwork, your rentals, and any bank or accounting tool that has an MCP server.
 - **Apps & services** (4): Apple Notes and the iCloud login, any service with an MCP server.
 - **Security** (13): Enforced in the code, whatever the model is told: what it reads can't make it act, every write is shown first, word for word, and locks, deletes and the outside world wait for your yes.<br><img src="docs/images/features/security.webp" width="420" alt="Security">
 - **Self-hosting** (22): A wizard, the AI model you choose, Docker anywhere, Tailscale or your own domain, secrets in Doppler, updates and backups in one command.
 
-**[All 330 features, one line each](docs/features.md)**, also on [lineup-agent.tech](https://lineup-agent.tech/en/features/).
+**[All 331 features, one line each](docs/features.md)**, also on [lineup-agent.tech](https://lineup-agent.tech/en/features/).
 <!-- features:end -->
 
 The native app for iPhone, iPad and Mac is
@@ -251,6 +251,7 @@ Each feature adds its own rules on top, described on its page:
 | [Apple apps](docs/apple.md) | The agent keeps a session, never the password; a login redone from the chat takes the password on a one-time page of the agent's own, never in the chat, and never from a scheduled task. After a Find My read no new site opens and a search waits, so a position can't leave. |
 | [Remote browser](docs/browser.md#guards) | You type your passwords yourself, in a page only you reach. Clicks, typing and uploads only run in a request that read nothing but that same site, and an upload takes only a file this conversation kept, by name, never a path: the file you attached or named in full in your message goes at once on a site you named or a tab already open, any other case waits for your go, which shows the file and the site and is checked again when it runs. Chrome can't reach private addresses. |
 | [Logins filled from your passwords](docs/browser.md#what-each-way-protects-against) | Your phone's AutoFill fills a login only on the exact https origin you were shown, checked when it is typed, never into a frame; the values are never kept, logged or shown to the model. A server-side vault is off by default, read by the filler only, matched to the item's exact host unless the item's own rule says otherwise, and by the assistant only in a plan you approved that names that host; use a dedicated vault. |
+| [Payments](docs/payments.md#the-rules) | Off by default. You type the card in the app, never in a chat; it is encrypted at rest and the model never sees its number, in no prompt, tool result, capture, log or memory. Each purchase waits for your approval on a card in the app showing the amount, the shop and the card used, where you type the security code, which is never saved nor logged. An approval pays one page and one amount, once: a changed price or page stops everything. Never from another chat's words, a scheduled task, a standing approval, or a request that read an email, a file or the web. Only the price shown is checked: use a virtual card with a limit. |
 | [Private bridge](docs/private-bridge.md#what-the-agent-may-and-may-not-do) | Listens on your computer's tailnet address only, to a token only. The browser may only request the sites you listed; only browser tools whose arguments can be checked pass (no scripts, no files), and every address is parsed strictly and refused off those sites. A connector: reading taints, every page opened and every click waits for your yes. |
 | [Tasks and notes](docs/tasks.md#what-the-assistant-may-do-with-tasks) | Scheduled only in a clean request or on your go; only your own message changes or deletes one. |
 | [Standing approvals](docs/standing-approvals.md#where-a-rule-applies) | Off by default. Only filing or flagging an email and ticking a reminder, for the exact folder, account or list you allowed (a filing rule may also be one sender's, read from the email by the code), by your tap in the code's own question, your own message or the app; never after a page or a text that speaks to an assistant. The Mails screen pauses, deletes and undoes, and its undo only moves an email back, never deletes one. |
@@ -407,6 +408,7 @@ install made before keeps working after `git pull`:
 The test suite covers the code without the network, against simulated services. What
 was **not run against the real service** yet, collected from the feature pages:
 
+- **Payments**: everything. A real shop's checkout, a payment provider's frames, 3-D Secure and a real card were never tried; only a fake shop in the tests ([payments.md](docs/payments.md)).
 - **Pictures kept in the notes**: tested with simulated answers of the model only.
 - **The assistant's face**: generated and refined against a stand-in image provider only,
   and its screen in the web app run in tests only. Its expressions and the floating portrait

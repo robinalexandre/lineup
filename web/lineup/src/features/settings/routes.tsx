@@ -8,6 +8,7 @@ import { Offered } from './FeatureGate';
 import { FeaturesScreen } from './FeaturesScreen';
 import { FollowUpsScreen } from './FollowUpsScreen';
 import { MailSendScreen } from './MailSendScreen';
+import { PaymentsScreen } from './PaymentsScreen';
 import { SentinelScreen } from './SentinelScreen';
 import { SettingsScreen } from './SettingsScreen';
 import { UsageScreen } from '../usage/UsageScreen';
@@ -66,6 +67,14 @@ export const settingsRoutes: RouteObject[] = [
     element: (
       <Offered feature="mail_send">
         <MailSendScreen />
+      </Offered>
+    ),
+  },
+  {
+    path: PAGES.payments,
+    element: (
+      <Offered feature="payments">
+        <PaymentsScreen />
       </Offered>
     ),
   },

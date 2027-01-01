@@ -996,6 +996,25 @@ FEATURES: tuple[Feature, ...] = (
         requires=lambda s: any(a.write and a.smtp_server for a in s.mail_accounts),
     ),
     Feature(
+        "payments",
+        "PAYMENTS_ENABLED",
+        {"en": "Payments", "fr": "Paiements", "es": "Pagos", "zh": "支付"},
+        _wizard(
+            "Needs the remote browser",
+            "Il faut le navigateur distant",
+            "Necesita el navegador remoto",
+            "需要远程浏览器",
+        ),
+        _about(
+            "Pays on a shop's site with your saved card, only once you approve that purchase.",
+            "Paie chez un marchand avec ta carte, seulement après ton accord pour cet achat.",
+            "Paga en el sitio de una tienda con tu tarjeta, solo tras tu aprobación de esa compra.",
+            "用你保存的卡在商家网站付款，且仅在你批准该笔购买之后。",
+        ),
+        paths=("/payments",),
+        requires=lambda s: bool(s.browser_cdp_host and s.browser_public_url),
+    ),
+    Feature(
         "accounts",
         "ACCOUNTS_IN_APP",
         {"en": "Accounts", "fr": "Comptes", "es": "Cuentas", "zh": "账户"},

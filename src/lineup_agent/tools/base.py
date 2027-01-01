@@ -16,7 +16,7 @@ import re
 import unicodedata
 from collections.abc import Awaitable, Callable, Collection, Iterable
 from contextvars import ContextVar
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Protocol
 from urllib.parse import urlsplit
 
@@ -193,6 +193,7 @@ class ToolContext:
         self.tells_positions = False
         # Asked from an app that draws the card where the user proves it is them.
         self._proof_cards = proof_cards.get()
+        self._payment_cards = payment_cards.get()
         # A browsing tool showed a page of a site the user is logged into: their own
         # data, not public web, so no free navigation to new sites afterwards.
         self.account_read = False
@@ -347,6 +348,16 @@ class ToolContext:
         in the chat: only in the app's own thread, for a message just written there."""
         return (
             self._proof_cards
+            and not self.scheduled
+            and self.conversation.id == TAPS_ONLY_CONVERSATION
+        )
+
+    @property
+    def payment_cards(self) -> bool:
+        """A payment may wait on its approval card (tools/payments.py): only in the app's
+        own thread, for a message just written there by an app that draws that card."""
+        return (
+            self._payment_cards
             and not self.scheduled
             and self.conversation.id == TAPS_ONLY_CONVERSATION
         )
@@ -841,6 +852,9 @@ class ToolRegistry:
         # Told of each write the user approved as shown and that ran (run_proposals): a
         # folder suggestion accepted counts toward offering its sender's rule.
         self.on_approved: list[Callable[[Any], None]] = []
+        # What no tool result may hold for the model (a saved card's number: payments.py),
+        # taken out of every result and refusal before it leaves the registry.
+        self.scrubbers: list[Callable[[str], str]] = []
         # What runs by itself (a watcher, an alert), on or off as the app started it: set
         # by main's lifespan, read by what_i_can_do (tools/capabilities.py).
         self.watching: dict[str, bool] = {}
@@ -929,6 +943,34 @@ class ToolRegistry:
         self, name: str, args: dict[str, Any], ctx: ToolContext, *, approved: bool = False
     ) -> Any:
         """``approved``: run_proposals running a write the user agreed to."""
+        if not self.scrubbers:
+            return await self._run(name, args, ctx, approved=approved)
+        try:
+            return self._scrubbed(await self._run(name, args, ctx, approved=approved))
+        except ParkInstead:
+            raise
+        except ToolError as exc:
+            clean = self._scrubbed(str(exc))
+            if clean == str(exc):
+                raise
+            raise ToolError(clean) from None
+
+    def _scrubbed(self, value: Any) -> Any:
+        if isinstance(value, str):
+            for scrub in self.scrubbers:
+                value = scrub(value)
+            return value
+        if isinstance(value, dict):
+            return {self._scrubbed(k): self._scrubbed(v) for k, v in value.items()}
+        if isinstance(value, list | tuple):
+            return type(value)(self._scrubbed(v) for v in value)
+        if isinstance(value, WithImage):
+            return replace(value, data=self._scrubbed(value.data))
+        return value
+
+    async def _run(
+        self, name: str, args: dict[str, Any], ctx: ToolContext, *, approved: bool = False
+    ) -> Any:
         name = bare_name(name)
         tool = self._tools.get(name)
         if tool is None:
@@ -1168,6 +1210,8 @@ positions_locked: ContextVar[bool] = ContextVar("positions_locked", default=Fals
 
 # Set by the hub around the turn of a message whose app draws proof cards (hub_proof.py).
 proof_cards: ContextVar[bool] = ContextVar("proof_cards", default=False)
+# The same for an app that draws a payment's approval card (tools/payments.py).
+payment_cards: ContextVar[bool] = ContextVar("payment_cards", default=False)
 
 POSITIONS_LOCKED = (
     "The user's positions are locked in the browser this message came from: it has not "

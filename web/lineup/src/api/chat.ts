@@ -132,6 +132,27 @@ export interface Proof {
   /** Plain text, its line breaks kept. */
   text: string;
   expires_at: Instant;
+  /** A purchase to pay (`kind` is `payment`, §45): what the user checks before the code. */
+  payment?: PaymentAsked;
+}
+
+export interface PaymentAsked {
+  amount: string;
+  currency: string;
+  shop: string;
+  card: string;
+  destinations: string;
+  also_shows: string;
+  notice: string;
+}
+
+const PAYMENT_FIELDS = ['amount', 'currency', 'shop', 'card', 'destinations', 'also_shows', 'notice'] as const;
+
+/** Null when a field the user must see is missing: such a payment is only ever declined. */
+function paymentOf(raw: Record<string, unknown>): PaymentAsked | null {
+  const read = Object.fromEntries(PAYMENT_FIELDS.map((field) => [field, typeof raw[field] === 'string' ? (raw[field] as string) : '']));
+  const asked = read as unknown as PaymentAsked;
+  return asked.amount && asked.currency && asked.shop && asked.card ? asked : null;
 }
 
 export function isProofItem(item: Pick<CardItem, 'proof'>): boolean {
@@ -146,6 +167,10 @@ export function proofOf(item: Pick<CardItem, 'proof'>): Proof | null {
   if (typeof kind !== 'string' || typeof action !== 'string' || !action.trim()) return null;
   if (typeof text !== 'string' || !text.trim()) return null;
   if (typeof expires_at !== 'string' || Number.isNaN(Date.parse(expires_at))) return null;
+  if (kind === 'payment') {
+    const payment = paymentOf(raw as Record<string, unknown>);
+    return payment ? { kind, action, text, expires_at, payment } : null;
+  }
   return { kind, action, text, expires_at };
 }
 
@@ -269,7 +294,10 @@ export function listMessages(client: HubClient, query: { before?: number; after?
 }
 
 /** The cards this app draws, told only to a hub that knows the field: an older one answers 422. */
-const drawnCards = () => (lists('proof_cards') ? { cards: ['proof'] } : {});
+const drawnCards = () => {
+  const cards = [...(lists('proof_cards') ? ['proof'] : []), ...(lists('payments') ? ['payment'] : [])];
+  return cards.length ? { cards } : {};
+};
 
 /** Whether the hub takes and keeps emoji reactions (§20.9). */
 export const takesReactions = () => lists('chat_reactions');
@@ -332,7 +360,7 @@ export interface Chosen {
   rev: string;
   email?: string;
   /** An item with `proof`, approved alone. In this request only: never kept. */
-  proof?: { code: string };
+  proof?: { code: string } | { cvc: string };
 }
 
 /** What to ask for one card's proof. The web app takes codes only. */
