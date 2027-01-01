@@ -1,7 +1,7 @@
 /** One message of the thread, by kind (docs/hub-api.md §20.2), and what it carries. */
 
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
-import { canReact, chatFile, REACTIONS, type ChatFile, type ChatMessage, type Chosen, type Decision } from '../../api/chat';
+import { canReact, chatFile, jobOf, REACTIONS, type ChatFile, type ChatMessage, type Chosen, type Decision, type JobReport } from '../../api/chat';
 import { hub } from '../../api/hub';
 import { Icon } from '../../design/Icon';
 import { PendingButton } from '../../design/PendingButton';
@@ -11,6 +11,7 @@ import { clockOf, size } from './chatModel';
 import { chatCopy } from './copy';
 import { ProposalCard } from './ProposalCard';
 import { saveFile } from './saveFile';
+import { Unfold } from './Unfold';
 
 /** A file of the thread, fetched with the token like any call, kept as a blob and its object URL. */
 function useFileBlob(file: ChatFile | null): { blob: Blob; url: string } | null {
@@ -406,6 +407,29 @@ function Quote({ message }: { message: ChatMessage }) {
   );
 }
 
+/** A coding job's report: its title and state, what it asks of the user and its pull request; the rest folded. */
+function JobReportView({ job }: { job: JobReport }) {
+  const number = job.pullRequest?.match(/\/(?:pull|merge_requests)\/(\d+)/)?.[1];
+  const alone = job.detail === job.needs || job.detail === job.pullRequest;
+  return (
+    <>
+      <p className="chat-report__head">{job.head}</p>
+      {job.needs ? (
+        <div className="chat-report__needs">
+          <p className="chat-report__needs-label t-footnote">{chatCopy.job.needs}</p>
+          <Markdown source={job.needs} links />
+        </div>
+      ) : null}
+      {job.pullRequest ? <Markdown source={`[${chatCopy.job.pullRequest(number)}](${job.pullRequest})`} links /> : null}
+      {job.detail && !alone ? (
+        <Unfold about={job.head}>
+          <Markdown source={job.detail} links />
+        </Unfold>
+      ) : null}
+    </>
+  );
+}
+
 export interface MessageProps {
   message: ChatMessage;
   first: boolean;
@@ -451,8 +475,14 @@ export function MessageView({ message, first, quoted, onReply, onReact, onDecide
       </article>
     );
   }
+  const job = message.kind === 'report' ? jobOf(message) : null;
   const body =
-    message.kind === 'proposals' ? (
+    job ? (
+      <>
+        <Files files={message.files} />
+        <JobReportView job={job} />
+      </>
+    ) : message.kind === 'proposals' ? (
       <ProposalCard items={message.items} onDecide={onDecide} />
     ) : message.kind === 'choice' && message.choice ? (
       <ChoiceView message={message} onAnswer={onAnswer} />

@@ -5,6 +5,7 @@
  * are web content written by others: React renders their words as text, links as links.
  */
 
+import { useScreenContext } from '../../shared/screenContext';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
@@ -69,6 +70,7 @@ export function WatchesScreen() {
   const seen = useRef(new Set<string>());
 
   const selected = single.data?.watch ?? null;
+  useScreenContext(selected ? { item: { type: 'watch', id: selected.id, title: selected.name } } : null);
   const catalog: CatalogSite[] = list.data?.sites ?? [];
 
   useEffect(() => {

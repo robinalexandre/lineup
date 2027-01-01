@@ -325,7 +325,7 @@ Everything is under `DATA_DIR`, readable by the agent's user only:
 | `mail-watch.json`, `mail-told.json` | With `MAIL_REALTIME`: the last message seen in each inbox, and the emails already handled as they arrived or by a task (two weeks), so none is told twice. |
 | `mail-folder-index.json`, `mail-folder-suggestions.json` | With `MAIL_FOLDER_SUGGESTIONS`: who wrote the emails filed in each of your folders (addresses and hashed Message-IDs, read again daily), and the senders whose suggestions you dismissed (30 days). |
 | `mail-send.json` | With an account that may send: each mailbox's switch from the Lineup app, and every email sent, cancelled or failed in the last 30 days (who, subject, file names, how it ended; never the text). |
-| `payment-card.json`, `payment-card.key` | With `PAYMENTS_ENABLED`: the card saved in the app, encrypted, and its key when `PAYMENTS_KEY` is unset. Deleted with the card, and when Payments is turned off in the app. |
+| `payment-card.json` | With `PAYMENTS_ENABLED`: the card saved in the app, encrypted with `PAYMENTS_KEY`, which is never written here. Deleted with the card, and when Payments is turned off in the app. `payment-card.key`, which earlier versions made, is deleted at the start with the card it sealed; `payment-card.reenter` (empty) then makes the app ask for the card again. |
 | `sentinel.json` | The sentinel's rules, what it saw last and its latest alerts. |
 | `journal/` | One line per request, one file per day. |
 | `kb-session-notes.json` | Which coding sessions were read into notes, who writes each computer's, the limits set in the app, and how the last mornings went. |
@@ -578,8 +578,8 @@ Everything is under `DATA_DIR`, readable by the agent's user only:
 | `WIREGUARD_PRIVATE_KEY`, `WIREGUARD_ADDRESSES`, `WIREGUARD_PRESHARED_KEY`, `OPENVPN_USER`, `OPENVPN_PASSWORD` *(Compose)* | unset | The credentials your VPN provider uses. |
 | `VPN_CONTROL_KEY` | unset | A key for the VPN container's control server. Without it `browser_open` takes no country. |
 | `VPN_CONTROL_URL`, `BROWSER_ABROAD_PROXY` | set by `compose/vpn.yml` | That control server, and the proxy port that leaves through the VPN. |
-| `PAYMENTS_ENABLED` | `false` | The assistant may fill a shop's payment form, in the remote browser, with the card you saved in the Lineup app, only once you approved that purchase on its card there by typing the card's security code ([payments.md](payments.md)). The app's "Payments" switch sets it too. |
-| `PAYMENTS_KEY` | unset | A Fernet key that encrypts the saved card; unset, a key file is made beside the card in `DATA_DIR`, which protects a copy of the card's file alone. |
+| `PAYMENTS_ENABLED` | `false` | The assistant may fill a shop's payment form, in the remote browser, with the card you saved in the Lineup app, only once you approved that purchase on its card there by typing your validation code and the card's security code ([payments.md](payments.md)). Needs `PAYMENTS_KEY` and the unlock codes (`UNLOCK_TOTP_SECRET` or `UNLOCK_PHRASE`). The app's "Payments" switch sets it too. |
+| `PAYMENTS_KEY` | unset | Required for payments: the Fernet key that encrypts the saved card (`python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`). It is never kept beside the card. Unset or not a Fernet key: no card can be saved, `browser_pay` does not exist and Payments can't be turned on. |
 | `BROWSER_VPN_SITES`, `BROWSER_VPN_COUNTRY` | unset | Sites that refuse a server's address (comma-separated, with their subdomains), reached through the VPN from the normal window, in that country (gluetun's English name). Needs `compose/vpn.yml`. |
 | `BROWSER_HOME_SITES` | unset | Sites that refuse a VPN's addresses too, reached through your home connection only. |
 | `BROWSER_HOME_PROXY` | set by `compose/browser-home.yml` | The home connection: an HTTP proxy whose connections leave from home (`http://host:port`), yours if you run one. |

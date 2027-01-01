@@ -3,6 +3,7 @@
  * the server closes it), and polling when the stream cannot be had (§20.4).
  */
 
+import type { ScreenContext } from '../../shared/screenContext';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   answerChoice,
@@ -200,8 +201,8 @@ export function useChat() {
   }, [chat.older]);
 
   const send = useCallback(
-    async (text: string, files: Upload[] = [], replyTo?: string) => {
-      const answer = await sendMessage(hub, { text, files, reply_to: replyTo });
+    async (text: string, files: Upload[] = [], replyTo?: string, context?: ScreenContext) => {
+      const answer = await sendMessage(hub, { text, files, reply_to: replyTo, context });
       add([answer.message]);
       setChat((current) => ({ ...current, state: { ...current.state, working: true, turn: answer.turn.id } }));
       return answer;
