@@ -271,6 +271,12 @@ public struct HubAbout: Codable, Hashable, Sendable {
         features?.contains(HubFeature.proofCards.rawValue) == true
     }
 
+    /// The hub pays on a shop's site with a saved card, each purchase approved on its own card
+    /// (hub-api.md §45): it lists `payments`. Off by default there; an older hub never has it.
+    public var takesPaymentCards: Bool {
+        features?.contains(HubFeature.payments.rawValue) == true
+    }
+
     /// The hub takes and keeps emoji reactions in the chat (hub-api.md §20.9): it lists
     /// `chat_reactions`. An older hub refuses the `reactions` field with `422`.
     public var takesChatReactions: Bool {
@@ -539,6 +545,10 @@ public enum HubFeature: String, CaseIterable, Codable, Hashable, Sendable {
     /// (§2.12, §20.5). Checked with `HubAbout.takesProofCards`.
     case proofCards = "proof_cards"
 
+    /// A purchase on a shop's site with the saved card, approved on its own card with the card's
+    /// security code (§45): Réglages › Assistant › Paiements. Checked with `HubAbout.takesPaymentCards`.
+    case payments
+
     /// Emoji reactions in the chat, both ways (§20.9). Checked with `HubAbout.takesChatReactions`.
     case chatReactions = "chat_reactions"
 
@@ -565,6 +575,7 @@ public enum HubFeature: String, CaseIterable, Codable, Hashable, Sendable {
         case "/mail/automations/rules": self = .mailAutomations
         case "/watches": self = .watches
         case "/mail/send/accounts": self = .mailSend
+        case "/payments": self = .payments
         case "/accounts": self = .accounts
         case "/models": self = .models
         case "/mcp/tokens": self = .mcpServer

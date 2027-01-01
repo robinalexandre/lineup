@@ -652,6 +652,20 @@ State/
   the share sheet and a reply from a notification, `FeatureAvailability.takesProofCards`), since
   an older hub refuses the field. The demo has none of it; `-HubMockProof transfer|door` puts a
   card in the mock's chat (its code is 123456).
+- Payments (`Features/Chat/PaymentCard.swift`, `Features/Settings/PaymentsSettings.swift`,
+  docs/hub-api.md §20.5 and §45): a purchase on a shop's site is a proof card of kind `payment`,
+  drawn by its own view and approved alone with `ChatProofAnswer.cvc`, the saved card's security
+  code. It never goes through `ProofPrompt`: no Face ID, no `/chat/proposals/proof`. The code
+  lives in the card view's state only, emptied before it is sent, on expiry, when the card leaves
+  the screen or the app goes to the background; the card's number lives in the settings form's
+  state only, emptied once saved and when the screen is left. Neither is written to the Keychain,
+  a cache, the outbox or a log: `Routes.Payments.save` carries no idempotency key and goes
+  straight through the client, `ChatProofAnswer` and `NewCard` print as dots, and the mock records
+  no body that holds one. `cards` names `payment` only when `/about` lists `payments`
+  (`HubCapabilities.takesPaymentCards`), and Réglages › Assistant › Paiements shows only then
+  (`servesPayments`): a hub that lists no features is never taken for one that pays. A purchase
+  whose amount, shop or card cannot be read is only declined. `-HubMockProof payment` gives the
+  mock a saved card and a purchase waiting in the chat (any code of 3 or 4 digits).
 - « Mes positions » (`Features/Settings/PositionHistoryView.swift`, docs/hub-api.md §15):
   its own gate (`PositionsGate`), always on, asked each time the screen opens and each
   time the app comes back to the front; the stays stay in the view's memory only, never

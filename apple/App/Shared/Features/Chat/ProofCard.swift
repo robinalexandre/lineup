@@ -115,6 +115,7 @@ struct ProofCardView: View {
         case .door: "door.left.hand.closed"
         case .car: "car.fill"
         case .transfer: "building.columns.fill"
+        case .payment: "creditcard.fill"
         case .unknown, nil: "lock.shield.fill"
         }
     }
@@ -236,7 +237,7 @@ struct ProofCardView: View {
 }
 
 /// "Encore 14 min", then the seconds of the last minute.
-private struct TimeLeft: View {
+struct TimeLeft: View {
     let until: Date
 
     var body: some View {
@@ -297,7 +298,7 @@ struct ProofCodeField: View {
 
 /// What became of the action: done with its next step, failed with the reason, declined, expired
 /// or replaced.
-private struct ProofOutcome: View {
+struct ProofOutcome: View {
     let status: ChatItemStatus
     let note: String?
 

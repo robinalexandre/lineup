@@ -79,6 +79,8 @@ struct AssistantDigest {
         case .sentinel: sentinelLine
         case .approvals: approvalsLine
         case .mailSend: mailSendLine
+        // The saved card is not news: the assistant's card says nothing of it.
+        case .payments: nil
         }
     }
 
@@ -396,6 +398,7 @@ extension AssistantScreen {
         case .sentinel: ChatCopy.string("chat.assistant.sentinel")
         case .approvals: ChatCopy.string("chat.assistant.approvals")
         case .mailSend: ChatCopy.string("chat.assistant.mailsend")
+        case .payments: PaymentsCopy.string("payments.title")
         }
     }
 }

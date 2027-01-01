@@ -74,15 +74,18 @@ final class ChatStore {
     /// This device's Face ID / Touch ID key, for the cards that need the user's proof.
     @ObservationIgnored let proof: DeviceProof
     @ObservationIgnored private let drawsProofCards: @MainActor () -> Bool
+    @ObservationIgnored private let drawsPaymentCards: @MainActor () -> Bool
     @ObservationIgnored private let drawsReactions: @MainActor () -> Bool
 
     init(
         repository: Repository, proof: DeviceProof? = nil, drawsProofCards: @escaping @MainActor () -> Bool = { false },
+        drawsPaymentCards: @escaping @MainActor () -> Bool = { false },
         drawsReactions: @escaping @MainActor () -> Bool = { false }
     ) {
         self.repository = repository
         self.proof = proof ?? DeviceProof(client: repository.client, keychain: repository.stores.keychain)
         self.drawsProofCards = drawsProofCards
+        self.drawsPaymentCards = drawsPaymentCards
         self.drawsReactions = drawsReactions
     }
 
@@ -90,7 +93,7 @@ final class ChatStore {
     var takesReactions: Bool { drawsReactions() }
 
     /// The cards this app draws, named only to a hub that knows the field.
-    private var cards: [String]? { drawsProofCards() ? ChatCards.proof : nil }
+    private var cards: [String]? { ChatCards.drawn(proof: drawsProofCards(), payment: drawsPaymentCards()) }
 
     private var client: any HubClientProtocol { repository.client }
 

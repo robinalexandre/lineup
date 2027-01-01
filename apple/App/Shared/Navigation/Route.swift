@@ -442,6 +442,8 @@ enum SettingsRoute: Hashable, Sendable {
     case mailsHome
     /// Réglages › Assistant › Envoi des mails: each mailbox's switch, the limits, the sends.
     case mailSend
+    /// Réglages › Assistant › Paiements: the card saved for purchases on a shop's site.
+    case payments
     /// Réglages › Fonctionnalités › Dépôts suivis: the same screen as `hub://repos`.
     case repos
     /// `hub://tools`, Réglages › Fonctionnalités › Outils connectés: the programs that read the hub

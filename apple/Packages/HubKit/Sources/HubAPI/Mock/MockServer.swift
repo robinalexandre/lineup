@@ -38,6 +38,7 @@ public actor MockServer: HubTransport {
             clock: MockClock(options.clock), empty: options.scenario == .empty, words: MockWords(language: options.language))
         if !options.plansWorkout { db.workoutSlots = [] }
         if let card = options.proof { db.seedProofCard(card) }
+        if options.proof == .payment { db.payments.card = MockPayments.demoCard(at: db.clock.now) }
         failures = options.failures
         if options.scenario == .failing {
             failures.append(MockFailure("GET *"))
@@ -164,6 +165,7 @@ public actor MockServer: HubTransport {
         case "sentinel": return try sentinelRoute(request, parts: parts)
         case "autonomy": return try autonomyRoute(request, parts: parts)
         case "mail" where parts.dropFirst().first == "send": return try mailSendRoute(request, parts: parts)
+        case "payments": return try paymentsRoute(request, parts: parts)
         case "mail": return try mailAutomationsRoute(request, parts: parts)
         case "watches": return try watchesRoute(request, parts: parts)
         case "automations": return try automationsRoute(request, parts: parts)

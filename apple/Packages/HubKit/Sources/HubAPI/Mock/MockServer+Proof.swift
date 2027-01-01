@@ -28,7 +28,7 @@ extension MockServer {
 
     /// A body that holds a code or a signature: never kept in `recorded`.
     static func holdsProof(_ request: MockRequest) -> Bool {
-        if request.path == "/proof/device" { return true }
+        if request.path == "/proof/device" || request.path == "/payments/card" { return true }
         guard request.path == "/chat/proposals/approve", let body = request.body else { return false }
         return body.range(of: Data(#""proof""#.utf8)) != nil
     }
@@ -70,6 +70,9 @@ extension MockServer {
         let body = try request.decode(ProofRequest.self)
         guard db.chat.proposals.contains(where: { $0.thread == body.thread && $0.number == body.number && $0.rev == body.rev })
         else { throw .server(status: 409, code: "proposal_changed", detail: "These actions changed: choose again.") }
+        guard !db.chat.proposals.contains(where: { $0.number == body.number && $0.proof?.kind == .payment }) else {
+            throw .invalid(field: "number", detail: "A purchase is approved with the card's security code.")
+        }
         if body.way == .code { return .json(ProofOptions(question: try proofQuestion())) }
         guard db.proof.publicKey != nil else {
             throw .server(status: 409, code: "no_proof_key", detail: "Face ID or Touch ID is not turned on for this device.")
@@ -78,11 +81,17 @@ extension MockServer {
     }
 
     /// Returns when the proof was given for this very card.
-    func checkProof(_ item: ChatProposalSelection.Item, thread: String) throws(APIError) {
+    func checkProof(_ item: ChatProposalSelection.Item, for proposal: ChatProposal, thread: String) throws(APIError) {
         guard let proof = item.proof else {
             throw .server(status: 409, code: "proof_required", detail: "This action needs your proof, on its own card.")
         }
+        if proposal.proof?.kind == .payment {
+            try checkPurchase(proof)
+            return
+        }
         switch proof {
+        case .cvc:
+            throw .invalid(field: "proof", detail: "This action is not a purchase.")
         case .code(let code):
             try checkProofCode(code)
         case .signature(let signature):
@@ -156,6 +165,14 @@ extension MockServer {
 extension MockDatabase {
     /// A card that needs the user's proof, at the end of the thread. French as the fixtures, or
     /// English for the demo in any other language.
+    private static func proofTool(_ card: MockOptions.ProofCard) -> String {
+        switch card {
+        case .transfer: "bank_request_transfer"
+        case .door: "unlock_door"
+        case .payment: "browser_pay"
+        }
+    }
+
     mutating func seedProofCard(_ card: MockOptions.ProofCard) {
         let french = words.isAsWritten
         let asked = clock.now.addingTimeInterval(-60)
@@ -185,6 +202,8 @@ extension MockDatabase {
                     ⚠️ First transfer to this IBAN: check it on the invoice.
                     """,
                 expiresAt: expires)
+        case .payment:
+            (summary, request, proof) = purchase(french: french, expires: expires)
         case .door:
             summary = french ? "Déverrouiller la porte d’entrée" : "Unlock the front door"
             request = french ? "Ouvre la porte d’entrée" : "Unlock the front door"
@@ -202,7 +221,7 @@ extension MockDatabase {
         chat.messages.append(message)
         chat.proposals.append(
             ChatProposal(
-                number: 9, rev: item.rev, summary: summary, tool: card == .transfer ? "bank_request_transfer" : "unlock_door",
+                number: 9, rev: item.rev, summary: summary, tool: Self.proofTool(card),
                 message: message.id, createdAt: asked, expiresAt: expires, proof: proof))
     }
 }

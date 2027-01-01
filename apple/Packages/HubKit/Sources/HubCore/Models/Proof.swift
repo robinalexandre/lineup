@@ -3,36 +3,99 @@ import Foundation
 // The user's proof on the card of the action itself (docs/hub-api.md §2.12, §20.5): a code, or a
 // signature by a key of this device that Face ID or Touch ID unlocks.
 
-/// The cards this app can draw, named to a hub that lists `proof_cards`; an older hub refuses
-/// the field, so it is left out there.
+/// The cards this app can draw: `proof` named to a hub that lists `proof_cards`, `payment` to one
+/// that lists `payments`; an older hub refuses the field, so it is left out there.
 public enum ChatCards {
     public static let proof = ["proof"]
+    public static let payment = ["payment"]
+
+    /// `nil` when the hub takes neither.
+    public static func drawn(proof: Bool, payment: Bool) -> [String]? {
+        let cards = (proof ? Self.proof : []) + (payment ? Self.payment : [])
+        return cards.isEmpty ? nil : cards
+    }
 }
 
 public enum ChatProofKind: String, LenientEnum, CaseIterable {
-    case door, car, transfer, unknown
+    case door, car, transfer, payment, unknown
 
     public static let unknownValue = ChatProofKind.unknown
 }
 
+/// One purchase on a shop's site, as its card shows it (hub-api.md §20.5, §45): what the hub read
+/// on the page and the saved card it would type. Every word is the hub's or the shop's: plain text.
+public struct ChatPayment: Hashable, Sendable {
+    public var amount: String
+    public var currency: String
+    public var shop: String
+    /// The saved card's name and last four digits; never its number.
+    public var card: String
+    /// The words of the shop's button the hub presses.
+    public var button: String
+    /// Hosts other than the shop's that receive the card's details.
+    public var destinations: [String]
+    /// A higher amount the page also shows; `nil` when there is none.
+    public var alsoShows: String?
+    /// What the check does not cover, in the user's language.
+    public var notice: String
+
+    public init(
+        amount: String, currency: String, shop: String, card: String, button: String = "", destinations: [String] = [],
+        alsoShows: String? = nil, notice: String = ""
+    ) {
+        self.amount = amount
+        self.currency = currency
+        self.shop = shop
+        self.card = card
+        self.button = button
+        self.destinations = destinations
+        self.alsoShows = alsoShows
+        self.notice = notice
+    }
+
+    /// "49.90 EUR".
+    public var total: String { "\(amount) \(currency)" }
+}
+
 /// What a card that needs the user's proof shows. `text` is plain text with its line breaks, and
-/// `action` names the button.
+/// `action` names the button. A card of kind `payment` carries its purchase; one whose purchase
+/// cannot be read is only declined.
 public struct ChatProof: Codable, Hashable, Sendable {
     public var kind: ChatProofKind
     public var action: String
     public var text: String
     public var expiresAt: Date
+    public var payment: ChatPayment?
 
-    public init(kind: ChatProofKind, action: String, text: String, expiresAt: Date) {
+    public init(kind: ChatProofKind, action: String, text: String, expiresAt: Date, payment: ChatPayment? = nil) {
         self.kind = kind
         self.action = action
         self.text = text
         self.expiresAt = expiresAt
+        self.payment = payment
     }
 
     enum CodingKeys: String, CodingKey {
-        case kind, action, text
+        case kind, action, text, amount, currency, shop, card, button, destinations, notice
         case expiresAt = "expires_at"
+        case alsoShows = "also_shows"
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(kind, forKey: .kind)
+        try c.encode(action, forKey: .action)
+        try c.encode(text, forKey: .text)
+        try c.encode(expiresAt, forKey: .expiresAt)
+        guard let payment else { return }
+        try c.encode(payment.amount, forKey: .amount)
+        try c.encode(payment.currency, forKey: .currency)
+        try c.encode(payment.shop, forKey: .shop)
+        try c.encode(payment.card, forKey: .card)
+        try c.encode(payment.button, forKey: .button)
+        try c.encode(payment.destinations.joined(separator: ", "), forKey: .destinations)
+        try c.encode(payment.alsoShows ?? "", forKey: .alsoShows)
+        try c.encode(payment.notice, forKey: .notice)
     }
 
     public init(from decoder: any Decoder) throws {
@@ -44,6 +107,18 @@ public struct ChatProof: Codable, Hashable, Sendable {
         if action.isEmpty || text.isEmpty {
             throw DecodingError.dataCorruptedError(forKey: .text, in: c, debugDescription: "nothing to show")
         }
+        guard kind == .payment else { return }
+        func word(_ key: CodingKeys) -> String {
+            ((try? c.decodeIfPresent(String.self, forKey: key)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        let (amount, currency, shop, card) = (word(.amount), word(.currency), word(.shop), word(.card))
+        // A purchase the card cannot show whole is not approved from here.
+        guard !amount.isEmpty, !currency.isEmpty, !shop.isEmpty, !card.isEmpty else { return }
+        let hosts = word(.destinations).split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        let higher = word(.alsoShows)
+        payment = ChatPayment(
+            amount: amount, currency: currency, shop: shop, card: card, button: word(.button), destinations: hosts,
+            alsoShows: higher.isEmpty ? nil : higher, notice: word(.notice))
     }
 }
 
@@ -139,8 +214,17 @@ public struct ProofRequest: Codable, Hashable, Sendable {
 public enum ChatProofAnswer: Codable, Hashable, Sendable, CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
     case code(String)
     case signature(String)
+    /// The security code of the saved card, for one purchase (§20.5): sent once, kept nowhere.
+    case cvc(String)
 
     public static let codeLimit = 64
+
+    /// The 3 or 4 digits typed for a purchase; `nil` for anything else.
+    public init?(cvc typed: String) {
+        let digits = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard (3...4).contains(digits.count), digits.allSatisfy({ $0.isASCII && $0.isNumber }) else { return nil }
+        self = .cvc(digits)
+    }
 
     /// What was typed, trimmed; `nil` when there is nothing to send.
     public init?(typed: String) {
@@ -154,18 +238,26 @@ public enum ChatProofAnswer: Codable, Hashable, Sendable, CustomStringConvertibl
         return false
     }
 
-    public var description: String { isCode ? "code(•••)" : "signature(•••)" }
+    public var description: String {
+        switch self {
+        case .code: "code(•••)"
+        case .signature: "signature(•••)"
+        case .cvc: "cvc(•••)"
+        }
+    }
     public var debugDescription: String { description }
     public var customMirror: Mirror { Mirror(self, children: []) }
 
     enum CodingKeys: String, CodingKey {
-        case code, signature
+        case code, signature, cvc
     }
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         if let code = try c.decodeIfPresent(String.self, forKey: .code) {
             self = .code(code)
+        } else if let cvc = try c.decodeIfPresent(String.self, forKey: .cvc) {
+            self = .cvc(cvc)
         } else {
             self = .signature(try c.decode(String.self, forKey: .signature))
         }
@@ -176,6 +268,7 @@ public enum ChatProofAnswer: Codable, Hashable, Sendable, CustomStringConvertibl
         switch self {
         case .code(let code): try c.encode(code, forKey: .code)
         case .signature(let signature): try c.encode(signature, forKey: .signature)
+        case .cvc(let cvc): try c.encode(cvc, forKey: .cvc)
         }
     }
 }

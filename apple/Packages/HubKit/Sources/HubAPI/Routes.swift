@@ -1497,6 +1497,21 @@ extension Routes {
         }
     }
 
+    /// Paying on a shop's site (`payments`, §45): the saved card. The purchase itself is a card
+    /// of the chat, approved alone with the security code (`Routes.Chat.prove`).
+    public enum Payments {
+        public static func state() -> Endpoint<PaymentsState> { .get("/payments") }
+
+        /// The only request that carries the number. It is sent once, by the screen that typed it:
+        /// never with an idempotency key, never through the outbox. `422 invalid` names the field.
+        public static func save(_ card: NewCard) -> Endpoint<PaymentsState> {
+            .send(.put, "/payments/card", body: card)
+        }
+
+        /// `404` when no card is saved.
+        public static func deleteCard() -> Endpoint<NoContent> { .send(.delete, "/payments/card") }
+    }
+
     /// The Accounts screen (§28): every account the assistant reads and its services. A password
     /// or an authorization code goes to the hub once, in a body; no answer carries a secret.
     public enum Accounts {

@@ -420,7 +420,7 @@ one. The hub's expected runner version rises to 1.19. Editing, reordering, mergi
 Stop take the trust sending takes; none of them queues a message that was not sent.
 
 Payments (`payments`, hub-api.md §45) add the `/payments` routes, the `"payment"` name in
-`cards` and the `{"cvc"}` proof of a payment's card: an older app sends none of them and is
+`cards` and the `{"cvc"}` proof of a payment's card: an older app, web or Apple, sends none of them and is
 only told, in the chat, to open an app that draws the card; an older server lists no
 `payments`, so a newer app shows none of it.
 

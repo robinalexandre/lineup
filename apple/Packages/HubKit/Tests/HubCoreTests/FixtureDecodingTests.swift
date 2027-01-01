@@ -66,6 +66,8 @@ nonisolated(unsafe) private let models: [String: any Codable.Type] = [
     "watch-car": WatchResponse.self,
     // Written by hand from the mail_send contract (hub_mail_send.py): the mailboxes, the sends,
     // and an email waiting for its own tap, approved and held.
+    // Written by hand from the payments contract (docs/hub-api.md §45): the saved card.
+    "payments": PaymentsState.self,
     "mail-send-accounts": MailSendAccounts.self,
     "mail-send-activity": MailSendActivity.self,
     "chat-proposals-email": ChatProposalsResponse.self,

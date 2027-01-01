@@ -449,6 +449,17 @@ final class HubCapabilities {
     /// `-HubMockProof` (`AppModel` sets it).
     @ObservationIgnored var mocksProofCards = false
 
+    /// A purchase approved on its own card with the saved card's security code (hub-api.md §45):
+    /// only where the hub lists `payments`, off by default there, so never in the demo.
+    var takesPaymentCards: Bool { servesPayments && offers(HubFeature.chat) }
+
+    /// Paiements is listed by the hub. A hub that lists no features, or the demo, is never taken
+    /// for one that pays.
+    var servesPayments: Bool { mocksPayments || (about?.takesPaymentCards ?? false) && offers(HubFeature.payments) }
+
+    /// `-HubMockProof payment` (`AppModel` sets it).
+    @ObservationIgnored var mocksPayments = false
+
     /// The Bilan d'usage screen has something to show: the hub lists it, or this is the demo.
     var servesUsageAnalytics: Bool { servesEverything || listsUsageAnalytics }
 
@@ -514,7 +525,7 @@ extension Place {
         case .activity: [.goals]
         case .proProjects, .persoProjects: [.projects]
         case .tasks: [.tasks]
-        case .assistant: [.portrait, .dreams, .followups, .sentinel, .autonomy, .mailSend]
+        case .assistant: [.portrait, .dreams, .followups, .sentinel, .autonomy, .mailSend, .payments]
         case .places: [.location]
         case .mails: [.mailAutomations]
         case .animalTranslation: [.animalTranslation]
@@ -580,6 +591,7 @@ extension SettingsRoute {
         case .addComputer: [.computersSetup]
         case .mailsHome: [.mailAutomations]
         case .mailSend: [.mailSend]
+        case .payments: [.payments]
         case .repos: [.dev]
         case .tools: [.mcpServer]
         case .section(let section): section.feature.map { [$0] } ?? []
