@@ -22,6 +22,8 @@ export interface SavedCard {
 export interface Payments {
   card: SavedCard | null;
   approval_seconds: number;
+  /** A card an earlier server sealed with a key kept beside it was deleted: ask for it again. */
+  reenter?: boolean;
 }
 
 export interface NewCard {

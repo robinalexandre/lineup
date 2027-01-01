@@ -360,7 +360,7 @@ export interface Chosen {
   rev: string;
   email?: string;
   /** An item with `proof`, approved alone. In this request only: never kept. */
-  proof?: { code: string } | { cvc: string };
+  proof?: { code: string } | { cvc: string; code: string };
 }
 
 /** What to ask for one card's proof. The web app takes codes only. */

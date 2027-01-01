@@ -93,7 +93,9 @@ export function PaymentsScreen() {
               </PendingButton>
             </div>
           ) : (
-            <p className="assistant-row t-secondary">{copy.none}</p>
+            <p className="assistant-row t-secondary" role={payments.data.reenter ? 'note' : undefined}>
+              {payments.data.reenter ? copy.reenter : copy.none}
+            </p>
           )}
         </FormSection>
       ) : null}
