@@ -816,6 +816,7 @@ GROUPS: tuple[Group, ...] = (
                     "vault_bitwarden",
                     "vault_onepassword",
                     "browser_exit_fallback",
+                    "payments",
                 ),
                 connect=("BROWSER_CDP_HOST",),
                 wizard="browser",

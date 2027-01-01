@@ -168,6 +168,10 @@ class Strings:
     proof_unlock: str
     proof_open: str
     proof_transfer: str
+    proof_pay: str
+    payment_card: str  # {amount} {shop} {card}
+    payment_notice: str
+    payment_submitted: str
     car_unlock_summary: str  # {name}
     qonto_transfer_summary: str  # {label} {amount} {beneficiary} {iban}
     qonto_transfer_requested: str  # {link}
@@ -988,6 +992,16 @@ LANGUAGES: dict[str, Strings] = {
         proof_unlock="Unlock",
         proof_open="Open the door",
         proof_transfer="Request this transfer",
+        proof_pay="Pay",
+        payment_card="Pay {amount} at {shop} with the card {card}",
+        payment_notice=(
+            "Only the price shown on the page is checked: a site can still charge"
+            " another amount. Use a virtual card with a spending limit, so your "
+            "bank blocks anything above it."
+        ),
+        payment_submitted=(
+            "Card entered and sent to the shop. Sent is not paid: see what the shop answers."
+        ),
         car_unlock_summary="Unlock {name}",
         qonto_transfer_summary=(
             "{label}: request a transfer of {amount} EUR to {beneficiary} ({iban})"
@@ -2302,6 +2316,17 @@ LANGUAGES: dict[str, Strings] = {
         proof_unlock="Déverrouiller",
         proof_open="Ouvrir la porte",
         proof_transfer="Demander ce virement",
+        proof_pay="Payer",
+        payment_card="Payer {amount} chez {shop} avec la carte {card}",
+        payment_notice=(
+            "Seul le prix affiché sur la page est contrôlé : un site peut quand "
+            "même débiter un autre montant. Utilisez une carte virtuelle "
+            "plafonnée, pour que votre banque bloque tout dépassement."
+        ),
+        payment_submitted=(
+            "Carte saisie et envoyée au marchand. Envoyé ne veut pas dire payé : "
+            "voyez ce que répond le marchand."
+        ),
         car_unlock_summary="Déverrouiller {name}",
         qonto_transfer_summary=(
             "{label} : demander un virement de {amount} EUR vers {beneficiary} ({iban})"
@@ -3682,6 +3707,17 @@ LANGUAGES: dict[str, Strings] = {
         proof_unlock="Desbloquear",
         proof_open="Abrir la puerta",
         proof_transfer="Solicitar esta transferencia",
+        proof_pay="Pagar",
+        payment_card="Pagar {amount} en {shop} con la tarjeta {card}",
+        payment_notice=(
+            "Solo se comprueba el precio que muestra la página: un sitio puede "
+            "cobrar otro importe. Usa una tarjeta virtual con límite, para que tu"
+            " banco bloquee cualquier exceso."
+        ),
+        payment_submitted=(
+            "Tarjeta introducida y enviada a la tienda. Enviado no es pagado: mira "
+            "qué responde la tienda."
+        ),
         car_unlock_summary="Desbloquear {name}",
         qonto_transfer_summary=(
             "{label}: solicitar una transferencia de {amount} EUR a {beneficiary} ({iban})"
@@ -5024,6 +5060,12 @@ LANGUAGES: dict[str, Strings] = {
         proof_unlock="解锁",
         proof_open="开门",
         proof_transfer="申请此转账",
+        proof_pay="支付",
+        payment_card="用卡 {card} 在 {shop} 支付 {amount}",
+        payment_notice=(
+            "只核对页面上显示的价格：网站仍可能扣取其他金额。请使用有限额的虚拟卡，让银行拦下任何超额扣款。"
+        ),
+        payment_submitted="卡信息已填写并提交给商家。已提交不等于已付款：请查看商家的答复。",
         car_unlock_summary="解锁 {name}",
         qonto_transfer_summary="{label}：申请向 {beneficiary} 转账 {amount} EUR（{iban}）",
         qonto_transfer_requested="已申请。请在 Qonto 中批准：{link}",

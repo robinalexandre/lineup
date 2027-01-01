@@ -532,6 +532,7 @@ iCloud Drive under [file drives](#files-and-documents), an Apple TV and HomePods
 | Feature | Gives you | Needs | Page |
 |---|---|---|---|
 | Sites behind your login | a real Chrome you log into from a link; the agent then opens pages, clicks and downloads there (a statement, an invoice) | Docker, some 700 MB of memory, and step 4 with Caddy, Traefik or Tailscale | [browser.md](browser.md) |
+| Paying on a shop's site | a purchase the agent prepared, paid with the card you saved once you approve it in the app with the card's security code; off by default | the remote browser, the Lineup web app, ideally a virtual card with a limit | [payments.md](payments.md) |
 | Seen from another country | prices as shown to a visitor from elsewhere | the remote browser and a VPN subscription | [browser.md](browser.md#seen-from-another-country-optional) |
 | Sites that block servers | the remote browser sends the sites you list through your VPN, or through your home connection | the VPN above, or a Linux machine at home on your tailnet (or a proxy you run at home) | [browser.md](browser.md#sites-that-refuse-a-server) |
 | Sites that block even that | a browser on your own computer, for the few sites whose bot protection refuses the server | a computer of yours on the same tailnet, Node.js, Python 3 | [private-bridge.md](private-bridge.md) |

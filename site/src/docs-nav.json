@@ -68,6 +68,7 @@
         ["documents", "Documents", "Documents"],
         ["web", "The web", "Le web"],
         ["browser", "Remote browser", "Navigateur à distance"],
+        ["payments", "Payments", "Paiements"],
         ["private-bridge", "Private bridge", "Pont privé"],
         ["apple", "Apple apps", "Apps Apple"]
       ]

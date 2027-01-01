@@ -222,6 +222,7 @@ from lineup_agent.hub_overview import router as hub_overview_router
 from lineup_agent.hub_overview import unread_counts
 from lineup_agent.hub_passkeys import router as hub_passkeys_router
 from lineup_agent.hub_password_fill import router as hub_password_fill_router
+from lineup_agent.hub_payments import router as hub_payments_router
 from lineup_agent.hub_portrait import router as hub_portrait_router
 from lineup_agent.hub_pr_actions import router as hub_pr_actions_router
 from lineup_agent.hub_pr_files import router as hub_pr_files_router
@@ -339,6 +340,7 @@ from lineup_agent.note_merges import router as note_merges_router
 from lineup_agent.notes_folder import FolderNotes, FolderReader
 from lineup_agent.notify import NotifyError, Ntfy
 from lineup_agent.password_fill import Filler
+from lineup_agent.payments import Payments
 from lineup_agent.pet_alerts import Ask, PetAlerts
 from lineup_agent.picture_notes import (
     PictureInbox,
@@ -443,6 +445,7 @@ from lineup_agent.tools import (
     build_osint_tools,
     build_outdoor_tools,
     build_past_conversation_tools,
+    build_payment_tools,
     build_procedure_tools,
     build_project_tools,
     build_reminder_tools,
@@ -1291,6 +1294,19 @@ def build_registry(
     if browser is not None and plugins is not None:
         browser.paces += plugins.paces
     registry.extend(build_browser_tools(browser, language=settings.language))
+    # Paying on a merchant's site with the card saved in the app (docs/payments.md): off by
+    # default, and switched from the app while the server runs (live_switches).
+    registry.payments = None
+    if browser is not None:
+        key = settings.payments_key.get_secret_value() if settings.payments_key else None
+        registry.payments = Payments(Path(settings.data_dir), key)
+        registry.scrubbers.append(registry.payments.vault.scrub)
+        registry.extend_group(
+            "payments",
+            build_payment_tools(browser, registry.payments, settings.language)
+            if settings.payments_enabled
+            else [],
+        )
     # Long navigations handed to a sub-agent in a tab of its own (docs/browser.md); lifespan
     # gives it where its reports go.
     registry.browser_runs = (
@@ -4154,6 +4170,8 @@ def start_hub(
     app.state.folder_suggestions = getattr(registry, "folder_suggestions", None)
     app.state.mail_automations = getattr(registry, "mail_automations", None)
     app.state.mail_outbox = getattr(registry, "mail_outbox", None)
+    # The card vault the app's routes and the chat's approval read (hub_payments.py); None: off.
+    app.state.payments = getattr(registry, "payments", None) if settings.payments_enabled else None
     serve_guides(app, getattr(registry, "guides", None))
     serve_meals(app, getattr(registry, "meals", None))
     serve_goals(app, getattr(registry, "goals", None), getattr(registry, "goal_sources", None))
@@ -4220,6 +4238,8 @@ def start_hub(
         features.add("mail_automations")
     if mail_can_send(app.state.mail_outbox):
         features.add("mail_send")
+    if app.state.payments is not None:
+        features.add("payments")
     if app.state.browser_exits is not None:
         features.add("browser_exit_fallback")
     if (held := switches(app)) is not None:
@@ -4519,6 +4539,21 @@ def live_switches(
     approvals and folder suggestions stop applying at once; Models off hands the turns back
     to .env's model at once."""
     granted = getattr(registry, "autonomy", None)
+
+    def payments(on: bool) -> bool:
+        held = getattr(registry, "payments", None)
+        if held is None or not isinstance(registry, ToolRegistry):
+            return not on
+        tools = build_payment_tools(registry.browser, held, settings.language) if on else []
+        registry.swap("payments", tools)
+        app.state.payments = held if on else None
+        if on:
+            app.state.hub_features.add("payments")
+        else:
+            # Off keeps no card: turning it on again starts from an empty vault.
+            held.vault.delete()
+            app.state.hub_features.discard("payments")
+        return True
 
     def guides(on: bool) -> bool:
         if on and app.state.guides is None:
@@ -6000,6 +6035,7 @@ app.include_router(hub_followups_router)
 app.include_router(hub_mail_router)
 app.include_router(hub_mail_automations_router)
 app.include_router(hub_mail_send_router)
+app.include_router(hub_payments_router)
 app.include_router(hub_accounts_router)
 app.include_router(hub_banking_router)
 app.include_router(hub_qonto_router)

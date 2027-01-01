@@ -76,6 +76,8 @@ from lineup_agent.hub_push import Event
 from lineup_agent.hub_space import text_leaves
 from lineup_agent.hub_store import hide_pairing_codes
 from lineup_agent.i18n import strings
+from lineup_agent.payments import KIND as PAYMENT_KIND
+from lineup_agent.payments import checked_code
 from lineup_agent.tools.base import (
     positions_locked,
     read_level,
@@ -625,7 +627,11 @@ class AppChat:
             self.log.update(message_id, to_run=None)
 
     def run_answer(
-        self, message: dict[str, Any], picked: list[str], locked: bool, cards: bool = False
+        self,
+        message: dict[str, Any],
+        picked: list[str],
+        locked: bool,
+        cards: bool | frozenset[str] = False,
     ) -> Turn:
         """The answer, run as a turn of this thread, or in the background for a copy of
         another chat's question (that chat's conversation answers it, and says so there).
@@ -1515,7 +1521,8 @@ class Chosen(NamedTuple):
     number: int
     rev: str
     email: str | None = None
-    # The user's proof for a card that asks for one: {"code"} or {"signature"}.
+    # The user's proof for a card that asks for one: {"code"} or {"signature"}; a payment's
+    # approval card takes {"cvc"}, the card's security code (payments.py).
     proof: dict[str, str] | None = None
 
 
@@ -1540,10 +1547,10 @@ def _proof(value: Any) -> dict[str, str] | None:
         return None
     if (
         not isinstance(value, dict)
-        or set(value) not in ({"code"}, {"signature"})
+        or set(value) not in ({"code"}, {"signature"}, {"cvc"})
         or not all(isinstance(v, str) for v in value.values())
     ):
-        raise invalid("proof", "proof is {code} or {signature}.")
+        raise invalid("proof", "proof is {code}, {signature} or {cvc}.")
     return value
 
 
@@ -1603,7 +1610,7 @@ def _picker(
     items: list[Chosen],
     *,
     approving: bool,
-    prove: Callable[[Chosen], None] = lambda _: None,
+    prove: Callable[[Chosen, Proposal], None] = lambda _item, _proposal: None,
 ) -> Callable[[Conversation], list[Proposal]]:
     """``prove`` checks the proof given for an action that needs one; it raises to refuse."""
 
@@ -1620,7 +1627,7 @@ def _picker(
                     raise HubError(
                         409, "proof_required", "This action needs your proof, on its own card."
                     )
-                prove(item)
+                prove(item, proposal)
                 proposal.proved = True
             elif approving and proof is not None:
                 raise invalid("proof", "This action needs no proof.")
@@ -1653,8 +1660,23 @@ async def _decide(request: Request, me: Any, approving: bool) -> Response:
         cards = draws_cards(body)
         await _idle(session)
 
-        def prove(item: Chosen) -> None:
-            check_card(request, me, item.proof or {}, thread, item.number, item.rev)
+        def prove(item: Chosen, proposal: Proposal) -> None:
+            proof = item.proof or {}
+            paying = (proposal.proof or {}).get("kind") == PAYMENT_KIND
+            if paying != ("cvc" in proof):
+                raise invalid("proof", "A payment takes the card's security code, and only it.")
+            if paying:
+                # The code goes to the one run this tap approves, in memory, and nowhere else.
+                payments = getattr(request.app.state, "payments", None)
+                try:
+                    code = checked_code(proof["cvc"])
+                except ValueError as exc:
+                    raise invalid("proof", str(exc)) from None
+                if payments is None or thread != LINEUP:
+                    raise _Changed
+                payments.approvals.give(proposal, code)
+                return
+            check_card(request, me, proof, thread, item.number, item.rev)
 
         pick = _picker(thread, items, approving=approving, prove=prove)
         before = chat.log.last_seq()
@@ -1770,7 +1792,7 @@ async def proof_options(request: Request, me: AppDevice) -> Response:
             "These actions no longer wait as shown: here they are now.",
             extra={"current": _proposals(request, chat, thread)},
         ) from None
-    if proposal.proof is None:
+    if proposal.proof is None or proposal.proof.get("kind") == PAYMENT_KIND:
         raise invalid("number", "This action needs no proof.")
     return respond(request, card_options(request, me, body.get("way"), thread, number, rev))
 

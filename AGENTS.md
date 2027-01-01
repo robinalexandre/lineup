@@ -252,6 +252,10 @@ src/lineup_agent/
                     and what they ask, hub_mcp.py its routes; mcp_sign_in.py the OAuth sign-in
                     of a tool that takes no token (hub_mcp_sign_in.py: claude.ai), mcp_notes.py
                     the notes a tool saves in the knowledge base
+  payments.py       paying on a shop's site (docs/payments.md): the saved card's vault
+                    (encrypted), the security codes waiting for their run, the amounts read
+                    on a checkout and the digest an approval is bound to; tools/payments.py
+                    is browser_pay, hub_payments.py the app's routes (docs/hub-api.md §45)
   redaction.py      the one secret redaction for free text kept or sent (sessions, notes);
                     clients/session_upload carries a byte-for-byte copy
                     (scripts/vendor_redaction.py keeps them in step)
@@ -530,6 +534,8 @@ the sends of 30 days), `guides/` (unless `GUIDES_DIR`), `meals/` (unless
 `MEALS_DIR`), `watches.json` (the watches, their offers and price histories). In the hub's
 folder, with `LOCATION_ENABLED`: `location.json`, `places.json`,
 `location-history.sqlite`, `location-settings.json`.
+`payment-card.json` and `payment-card.key` (the card saved for payments, encrypted, and its
+key without `PAYMENTS_KEY`: payments.py).
 `pet-alerts.json`, `departure.json` (the departure under way, Lineup's switch of the check),
 `icloud-web/` (the iCloud session), `trade-republic.session` (the
 broker's session, encrypted), `whisper/` (the speech model),

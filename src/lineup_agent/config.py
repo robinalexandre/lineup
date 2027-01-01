@@ -861,6 +861,12 @@ class Settings(BaseSettings):
     # The page has no login of its own: the agent is its door (browser_door.py), and the
     # link sent opens it once, for this browser (deploy/hostinger.yml sets it).
     browser_door: bool = False
+    # --- Payments ---
+    # Paying on a merchant's site with a card the user saves in the Lineup app
+    # (docs/payments.md): off by default, each purchase approved on its card in the app.
+    # The card is kept encrypted; with no key here, one is made beside it in DATA_DIR.
+    payments_enabled: bool = False
+    payments_key: SecretStr | None = None
     # Chrome's downloads, shared read-only with the agent (set by compose/browser.yml).
     browser_downloads_dir: str = "browser-downloads"
     # Pages seen from another country (compose/vpn.yml sets the three): the filtering

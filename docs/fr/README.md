@@ -1,6 +1,6 @@
 ---
 source: README.md
-source-sha256: 545b162c71fc52221dd8ed3383a2faadb56586be721c52286715c4e66586ab3b
+source-sha256: 16afde13679e1aad6ccba4ec27875592840097614b9272ca6d2afbf2399641c3
 ---
 
 # Lineup
@@ -149,7 +149,7 @@ Tout est éteint tant que vous ne l'avez pas configuré, et l'assistant ne conna
 qui est allumé.
 
 <!-- features:start -->
-329 fonctions en 18 catégories, chacune en une ligne ici :
+330 fonctions en 18 catégories, chacune en une ligne ici :
 
 - **Il apprend à vous connaître** (13) : Avec le temps, il apprend comment vous vivez et travaillez, en fait plus avant que vous demandiez et vous demande moins : une pensée chaque matin, des habitudes qu'il vérifie face à ce que vous avez vraiment fait, des idées, de petites tâches qu'il propose de faire seul quand vous dites toujours oui, un portrait de vous que vous lisez puis adoptez ou écartez. Tout reste sur votre ordinateur.<br><img src="../images/features/learns.webp" width="420" alt="Il apprend à vous connaître">
 - **Il se souvient, et vous voyez tout** (19) : Il retient ce que vous lui dites, garde la trace de vos conversations passées et cherche dans vos propres notes avant de dire qu'il ne sait pas. Tout ce qu'il sait tient dans des fichiers que vous pouvez lire et ranger, et dans l'app sous forme de carte.<br><img src="../images/features/memory.webp" width="420" alt="Il se souvient, et vous voyez tout">
@@ -163,14 +163,14 @@ qui est allumé.
 - **Météo et plein air** (9) : La météo partout, le vent par spot, le surf par plage, des créneaux secs pour un tour à vélo ou une randonnée, le vent mesuré maintenant, les marées, et un message quand un bon créneau arrive.
 - **Alimentation et santé** (18) : Un journal alimentaire à partir d'une photo, des programmes d'entraînement et leur lecteur, des recettes avec minuteurs, le poids, le sommeil, le cœur et le sport de Withings, le tout gardé sur votre serveur.<br><img src="../images/features/health.webp" width="420" alt="Alimentation et santé">
 - **Rappels et tâches** (7) : Des tâches programmées qui se taisent quand il n'y a rien de neuf, des rappels sur votre téléphone, dans un dépôt ou dans Rappels d'Apple.<br><img src="../images/features/tasks.webp" width="420" alt="Rappels et tâches">
-- **Web et navigateur** (25) : La recherche avec n'importe quel modèle, des pages lues de site en site, les pages hostiles repérées, des enquêtes, et un vrai Chrome pour les sites derrière votre connexion.<br><img src="../images/features/web.webp" width="420" alt="Web et navigateur">
+- **Web et navigateur** (26) : La recherche avec n'importe quel modèle, des pages lues de site en site, les pages hostiles repérées, des enquêtes, et un vrai Chrome pour les sites derrière votre connexion.<br><img src="../images/features/web.webp" width="420" alt="Web et navigateur">
 - **Travail et code** (73) : Pour qui code : vos sessions Claude Code suivies et pilotées depuis le téléphone, les pull requests avec leurs fichiers et leur conversation, des déploiements à approuver, des tâches de code qui finissent en pull request, une veille de sécurité, des passations qui se lancent seules, vos serveurs.<br><img src="../images/features/code.webp" width="420" alt="Travail et code">
 - **Argent** (9) : Vos placements, en lecture seule, Qonto et sa paperasse, vos locations, et toute banque ou outil de comptabilité doté d'un serveur MCP.
 - **Apps et services** (4) : Notes d'Apple et la connexion iCloud, tout service doté d'un serveur MCP.
 - **Sécurité** (13) : Tenu par le code, quoi qu'on dise au modèle : ce qu'il lit ne peut pas le faire agir, chaque écriture est montrée d'abord, mot pour mot, et serrures, suppressions et monde extérieur attendent votre oui.<br><img src="../images/features/security.webp" width="420" alt="Sécurité">
 - **Auto-hébergement** (22) : Un assistant d'installation, le modèle d'IA de votre choix, Docker partout, Tailscale ou votre propre domaine, les secrets dans Doppler, mises à jour et sauvegardes en une commande.
 
-**[Les 329 fonctions, une ligne chacune](../features.fr.md)**, aussi sur [lineup-agent.tech](https://lineup-agent.tech/fr/features/).
+**[Les 330 fonctions, une ligne chacune](../features.fr.md)**, aussi sur [lineup-agent.tech](https://lineup-agent.tech/fr/features/).
 <!-- features:end -->
 
 L'app native pour iPhone, iPad et Mac est
@@ -279,6 +279,7 @@ Chaque fonction ajoute ses propres règles par-dessus, décrites sur sa page :
 | [Apps d'Apple](apple.md) | L'agent garde une session, jamais le mot de passe ; une connexion refaite depuis la discussion prend le mot de passe sur une page à usage unique de l'agent lui-même, jamais dans la discussion, et jamais depuis une tâche programmée. Après une lecture de Localiser, aucun nouveau site ne s'ouvre et une recherche attend, pour qu'une position ne puisse pas sortir. |
 | [Navigateur à distance](../browser.md#guards) | Vous tapez vos mots de passe vous-même, dans une page que vous seul atteignez. Les clics, la saisie et les envois de fichier ne s'exécutent que dans une demande qui n'a rien lu d'autre que ce même site, et un envoi ne prend qu'un fichier gardé de cette conversation, par son nom, jamais un chemin : le fichier joint ou nommé en entier dans votre message part tout de suite sur un site que vous avez nommé ou un onglet déjà ouvert, tout autre cas attend votre accord, qui montre le fichier et le site et est revérifié à l'exécution. Chrome ne peut pas joindre les adresses privées. |
 | [Connexions remplies depuis vos mots de passe](../browser.md#what-each-way-protects-against) | Le remplissage automatique de votre téléphone ne remplit une connexion que sur l'origine https exacte qui vous a été montrée, vérifiée au moment de la taper, jamais dans un cadre ; les valeurs ne sont jamais gardées, journalisées ni montrées au modèle. Un coffre côté serveur est désactivé par défaut, lu par le seul remplisseur, sur l'hôte exact de l'élément sauf si sa propre règle dit autre chose, et par l'assistant seulement dans un plan que vous avez approuvé qui nomme cet hôte ; prenez un coffre dédié. |
+| [Paiements](../payments.md#the-rules) | Désactivé par défaut. Vous tapez la carte dans l'app, jamais dans un chat ; elle est chiffrée au repos et le modèle ne voit jamais son numéro, ni dans un prompt, un résultat d'outil, une capture, un journal ou la mémoire. Chaque achat attend votre accord sur une carte de l'app qui montre le montant, la boutique et la carte utilisée, où vous tapez le cryptogramme, jamais enregistré ni journalisé. Un accord vaut pour une page et un montant, une seule fois : un prix ou une page qui change arrête tout. Jamais sur des mots dans un autre chat, dans une tâche programmée, sous un accord permanent, ni dans une demande qui a lu un mail, un fichier ou le web. Seul le prix affiché est contrôlé : utilisez une carte virtuelle plafonnée. |
 | [Pont privé](../private-bridge.md#what-the-agent-may-and-may-not-do) | N'écoute que sur l'adresse tailnet de votre ordinateur, et seulement avec un jeton. Le navigateur ne peut demander que les sites que vous avez listés ; seuls passent les outils de navigateur dont les arguments peuvent être vérifiés (pas de scripts, pas de fichiers), et chaque adresse est analysée strictement et refusée hors de ces sites. C'est un connecteur : lire rend la demande non sûre, chaque page ouverte et chaque clic attendent votre oui. |
 | [Tâches et notes](tasks.md#ce-que-lassistant-peut-faire-avec-les-tâches) | Programmées seulement dans une demande propre ou sur votre accord ; seul votre propre message en modifie ou en supprime une. |
 | [Accords permanents](standing-approvals.md#où-une-règle-sapplique) | Éteints par défaut. Seulement ranger un mail ou lui mettre un drapeau, et cocher un rappel, pour exactement le dossier, le compte ou la liste que vous avez autorisés (une règle de classement peut aussi être celle d'un expéditeur, lu dans le mail par le code), par votre geste dans la question que pose le code lui-même, par votre propre message ou dans l'app ; jamais après une page ou un texte qui s'adresse à un assistant. L'écran Mails met en pause, supprime et annule, et son annulation ne fait que remettre un mail en place, sans jamais en supprimer. |
@@ -444,6 +445,7 @@ installation faite avant continue de marcher après `git pull` :
 Les tests couvrent le code sans le réseau, face à des services simulés. Ce qui **n'a pas
 encore été essayé avec le vrai service**, repris des pages des fonctions :
 
+- **Les paiements** : tout. Le vrai tunnel d'achat d'un marchand, les cadres d'un prestataire de paiement, 3-D Secure et une vraie carte n'ont jamais été essayés ; seulement un faux marchand dans les tests ([payments.md](../payments.md)).
 - **Les images gardées dans les notes** : testées avec des réponses simulées du modèle seulement.
 - **Le visage de l'assistant** : généré et retouché avec un faux fournisseur d'images
   seulement, et son écran dans l'app web lancé dans les tests seulement. Ses expressions et

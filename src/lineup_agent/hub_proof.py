@@ -42,7 +42,7 @@ from lineup_agent.hub import (
 )
 from lineup_agent.hub_passkeys import ceremonies
 from lineup_agent.hub_store import Device, iso
-from lineup_agent.tools.base import ToolError, proof_cards
+from lineup_agent.tools.base import ToolError, payment_cards, proof_cards
 from lineup_agent.tools.unlock_codes import APP_PURPOSE, Blocked, UnlockCodes
 
 try:
@@ -56,6 +56,8 @@ log = logging.getLogger(__name__)
 
 # What an app that draws proof cards sends with its message (``"cards": ["proof"]``).
 PROOF_CARD = "proof"
+# What an app that also draws a payment's approval card adds (``"payment"``, hub_payments.py).
+PAYMENT_CARD = "payment"
 CODE_LIMIT = 64
 SIGNATURE_LIMIT = 200
 # An uncompressed P-256 point, as SecKeyCopyExternalRepresentation gives it.
@@ -87,20 +89,25 @@ def enroll_message(challenge: str, device_id: str) -> str:
     return "\n".join([ENROLL_VERSION, challenge, device_id])
 
 
-def draws_cards(body: dict[str, Any]) -> bool:
-    """Whether the app that sent this body draws proof cards (its ``cards``)."""
+def draws_cards(body: dict[str, Any]) -> frozenset[str]:
+    """The cards the app that sent this body draws (its ``cards``), of those known here:
+    empty when it draws no proof card."""
     cards = body.get("cards", [])
     if not isinstance(cards, list) or any(not isinstance(c, str) or len(c) > 40 for c in cards):
         raise invalid("cards", "cards names the cards this app can show.")
-    return PROOF_CARD in cards
+    return frozenset(cards) & {PROOF_CARD, PAYMENT_CARD}
 
 
-async def with_cards[T](on: bool, work: Awaitable[T]) -> T:
-    """Runs a turn whose app draws proof cards, or not (``ToolContext.proof_cards``)."""
-    token = proof_cards.set(on)
+async def with_cards[T](on: bool | frozenset[str], work: Awaitable[T]) -> T:
+    """Runs a turn whose app draws proof cards, or not (``ToolContext.proof_cards``), and a
+    payment's approval card (``ToolContext.payment_cards``)."""
+    drawn = frozenset({PROOF_CARD}) if on is True else (on or frozenset())
+    token = proof_cards.set(PROOF_CARD in drawn)
+    paying = payment_cards.set(PAYMENT_CARD in drawn)
     try:
         return await work
     finally:
+        payment_cards.reset(paying)
         proof_cards.reset(token)
 
 

@@ -419,6 +419,11 @@ never tells `cut_off` and ignores `task_stops`; a runner 1.19 on an older hub ne
 one. The hub's expected runner version rises to 1.19. Editing, reordering, merging, Retry and
 Stop take the trust sending takes; none of them queues a message that was not sent.
 
+Payments (`payments`, hub-api.md §45) add the `/payments` routes, the `"payment"` name in
+`cards` and the `{"cvc"}` proof of a payment's card: an older app sends none of them and is
+only told, in the chat, to open an app that draws the card; an older server lists no
+`payments`, so a newer app shows none of it.
+
 The user's proof on a card (`proof_cards`, hub-api.md §2.12 and §20.5) adds the `/proof`
 routes, `POST /chat/proposals/proof`, an optional `cards` on a message, a choice and an
 approval, an optional `proof` on an approved item, and `proof` and the status `replaced` on a
