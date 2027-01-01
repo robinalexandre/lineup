@@ -30,12 +30,18 @@ const showsText = (element: () => Element, text: string) => waitFor(() => hasTex
 const detail = () => document.querySelector<HTMLElement>('.list-detail__detail')!;
 const list = () => document.querySelector<HTMLElement>('.list-detail__list')!;
 
+/** The day the fixtures were taken: what the screens show must not move with today's date. */
+const NOW = new Date('2026-11-26T14:35:00Z');
+
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(NOW);
   devWriteTiming.undoMs = 0;
   vi.stubGlobal('open', vi.fn());
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   devWriteTiming.undoMs = 5000;
   vi.unstubAllGlobals();
 });
