@@ -72,6 +72,15 @@ struct ScrollEndTests {
         #expect(closed.step(from: withKeyboard, atEnd: true, byHand: false) == .overshot)
     }
 
+    @Test("Sending a long draft, whose field folds under the bubble it became, goes back to the end")
+    func sendingALongDraft() {
+        // The bubble is laid out first, then the field gives back more than the bubble took.
+        let bubble = reading(offset: 9_584, length: 10_578)
+        #expect(bubble.step(from: end, atEnd: true, byHand: false) == .outgrown)
+        let folded = ScrollEnd(offset: 9_704, length: 10_458, visibleEnd: 10_578)
+        #expect(folded.step(from: bubble, atEnd: true, byHand: false) == .overshot)
+    }
+
     @Test("A drag past the end, or a thread shorter than the screen, is not an overshoot")
     func bounceAndShortThreadsAreNot() {
         let bounce = reading(offset: 9_700)

@@ -1,31 +1,58 @@
 import XCTest
 
-/// A reply that arrives leaves the thread on screen, at its last message, keyboard open or closed;
-/// a reader who scrolled up stays where they read (the demo's assistant answers after 2.5 s).
+/// A message sent and the reply it gets leave the thread on screen, at its last message, keyboard
+/// open or closed; a reader who scrolled up stays where they read (the demo's assistant answers
+/// after 2.5 s).
 final class ChatFollowTests: XCTestCase {
     override func setUp() {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait
     }
 
-    func testRepliesStayInViewWithTheKeyboardOpen() {
+    func testMessagesAndRepliesStayInViewWithTheKeyboardOpen() {
         let app = launch()
-        for round in 1...3 {
-            send("Question \(round)", in: app)
-            waitForReplies(round, in: app)
+        for (index, text) in ["Question 1", long, "Question 3"].enumerated() {
+            let draft = send(text, in: app)
+            checkShows(sent(draft, in: app), app, "message \(index + 1) sent, keyboard open", within: 1.5)
+            waitForReplies(index + 1, in: app)
             XCTAssertTrue(app.keyboards.firstMatch.exists, "the keyboard closed by itself")
-            checkLastReplyShows(app, "reply \(round), keyboard open")
+            checkLastReplyShows(app, "reply \(index + 1), keyboard open")
         }
     }
 
-    func testAReplyStaysInViewWithTheKeyboardClosed() {
+    func testMessagesAndRepliesStayInViewWithTheKeyboardClosed() {
         let app = launch()
+        for (index, text) in ["Question 1", long].enumerated() {
+            let draft = write(text, in: app)
+            closeKeyboard(app)
+            XCTAssertEqual(composer(app).value as? String, draft, "closing the keyboard lost the draft")
+            app.buttons["Envoyer"].firstMatch.tap()
+            checkShows(sent(draft, in: app), app, "message \(index + 1) sent, keyboard closed", within: 1.5)
+            waitForReplies(index + 1, in: app)
+            XCTAssertFalse(app.keyboards.firstMatch.exists, "the keyboard opened by itself")
+            checkLastReplyShows(app, "reply \(index + 1), keyboard closed")
+        }
+    }
+
+    func testTheKeyboardClosesOverTheThreadsEnd() {
+        let app = launch()
+        XCTAssertFalse(hide(app).exists)
         send("Question", in: app)
-        thread(app).swipeDown()
-        jump(app).tap()
-        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "the keyboard is still open")
         waitForReplies(1, in: app)
-        checkLastReplyShows(app, "keyboard closed")
+        closeKeyboard(app)
+        checkLastReplyShows(app, "keyboard closed after the reply")
+        composer(app).tap()
+        XCTAssertTrue(hide(app).waitForExistence(timeout: 5), "no button to close the keyboard")
+        checkLastReplyShows(app, "keyboard open again")
+    }
+
+    func testSendingFromFurtherUpShowsTheMessageSent() {
+        let app = launch()
+        thread(app).swipeDown()
+        thread(app).swipeDown()
+        XCTAssertTrue(jump(app).waitForExistence(timeout: 5), "the reader is still at the end")
+        let draft = send("Question", in: app)
+        checkShows(sent(draft, in: app), app, "sent from further up", within: 1.5)
     }
 
     func testAReplyLeavesAReaderWhoScrolledUpWhereTheyAre() {
@@ -50,10 +77,34 @@ final class ChatFollowTests: XCTestCase {
         return app
     }
 
-    private func send(_ text: String, in app: XCUIApplication) {
+    /// Long enough to grow the field to several lines, which fold back once it is sent.
+    private let long = Array(repeating: "Une question plus longue", count: 8).joined(separator: " ")
+
+    /// What the field holds once typed in, which the keyboard may have corrected.
+    private func write(_ text: String, in app: XCUIApplication) -> String {
         composer(app).tap()
         composer(app).typeText(text)
+        return composer(app).value as? String ?? ""
+    }
+
+    @discardableResult
+    private func send(_ text: String, in app: XCUIApplication) -> String {
+        let draft = write(text, in: app)
         app.buttons["Envoyer"].firstMatch.tap()
+        return draft
+    }
+
+    private func closeKeyboard(_ app: XCUIApplication) {
+        XCTAssertTrue(hide(app).waitForExistence(timeout: 5), "no button to close the keyboard")
+        hide(app).tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "the keyboard is still open")
+        XCTAssertTrue(hide(app).waitForNonExistence(timeout: 5), "the button outlives the keyboard")
+    }
+
+    private func hide(_ app: XCUIApplication) -> XCUIElement { app.buttons["ChatHideKeyboard"].firstMatch }
+
+    private func sent(_ text: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Toi, \(text)")).firstMatch
     }
 
     private func composer(_ app: XCUIApplication) -> XCUIElement {
@@ -81,9 +132,17 @@ final class ChatFollowTests: XCTestCase {
     }
 
     private func checkLastReplyShows(_ app: XCUIApplication, _ step: String, line: UInt = #line) {
-        let last = replies(app).element(boundBy: replies(app).count - 1)
-        for _ in 0..<20 where !isInView(last, app) { RunLoop.current.run(until: Date().addingTimeInterval(0.25)) }
-        XCTAssertTrue(isInView(last, app), "\(step): the last reply is out of view", line: line)
+        checkShows(replies(app).element(boundBy: replies(app).count - 1), app, step, within: 5, line: line)
+    }
+
+    private func checkShows(
+        _ element: XCUIElement, _ app: XCUIApplication, _ step: String, within seconds: TimeInterval, line: UInt = #line
+    ) {
+        let limit = Date().addingTimeInterval(seconds)
+        while !(element.exists && isInView(element, app)), Date() < limit {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        }
+        XCTAssertTrue(element.exists && isInView(element, app), "\(step): the last message is out of view", line: line)
         let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         shot.name = "chat-follow \(step)"
         shot.lifetime = .keepAlways

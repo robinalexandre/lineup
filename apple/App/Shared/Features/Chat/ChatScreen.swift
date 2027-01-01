@@ -181,6 +181,12 @@ struct ChatScreen: View {
                 followToEnd()
             }
         }
+        .onChange(of: store.outgoing.count) { before, now in
+            // What the user sends is theirs to see, even sent from further up.
+            guard now > before else { return }
+            atEnd = true
+            followToEnd()
+        }
         .overlay(alignment: .bottomTrailing) {
             if !atEnd {
                 JumpToBottomButton(unread: store.shown.unread(after: seen)) {
