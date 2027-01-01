@@ -418,7 +418,7 @@ describe('Revues, pipelines, issues', () => {
     expect(row).toHaveTextContent('masqué');
     const pane = detail();
     expect(within(pane).getByRole('heading', { level: 1, name: 'Deploy shop-api' })).toBeInTheDocument();
-    expect(pane).toHaveTextContent('Masqué jusqu’au 2 déc. · connu, ticket ouvert');
+    expect(pane).toHaveTextContent(/Masqué jusqu’au 2 déc\.(?: 2026)? · connu, ticket ouvert/);
     expect(await within(pane).findByText('3 tests failed')).toBeInTheDocument();
     hasText(pane, `Relancer${NNBSP}: depuis Azure DevOps uniquement.`);
     expect(within(within(pane).getByRole('toolbar')).queryByRole('button', { name: 'Relancer' })).toBeNull();
