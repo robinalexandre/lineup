@@ -1,0 +1,37 @@
+{
+  "version": "1.36.0",
+  "notes": {
+    "en": [
+      "Your assistant’s face now floats over every screen: tap it to open the chat over the page. Your assistant knows which screen you are writing from.",
+      "Email drafts sound like you: your assistant looks at what you last wrote to that person and keeps your greeting, tone and length.",
+      "A coding job’s report is folded: its title, what it asks of you and its link stay in sight, the rest is one tap away.",
+      "On iPhone, a button closes the keyboard in the chat, and the thread stays on your last message instead of a blank page.",
+      "New, off by default: pay on a shop’s site. Your assistant prepares the purchase; you check the amount and approve it with your code.",
+      "Your card is encrypted on your server, which needs its own key for payments, and never shown to the AI model. Prefer a virtual card with a limit."
+    ],
+    "fr": [
+      "Le visage de ton assistant flotte sur tous les écrans : touche-le pour ouvrir le chat par-dessus la page. Il sait de quel écran tu lui écris.",
+      "Des brouillons de mail qui te ressemblent : ton assistant regarde tes derniers mails à cette personne et garde tes formules, ton ton et ta longueur.",
+      "Le rapport d’un job de code est replié : son titre, ce qu’il te demande et son lien restent visibles, le reste s’ouvre d’un geste.",
+      "Sur iPhone, un bouton ferme le clavier dans le chat, et le fil reste sur ton dernier message au lieu d’une page blanche.",
+      "Nouveau, désactivé au départ : payer sur le site d’un marchand. Ton assistant prépare l’achat, tu vérifies le montant et l’approuves avec ton code.",
+      "Ta carte est chiffrée sur ton serveur, qui a besoin d’une clé pour les paiements, et jamais montrée au modèle d’IA. Préfère une carte plafonnée."
+    ],
+    "es": [
+      "La cara de tu asistente flota sobre todas las pantallas: tócala para abrir el chat encima de la página. Sabe desde qué pantalla le escribes.",
+      "Borradores de correo que suenan a ti: tu asistente mira lo último que escribiste a esa persona y mantiene tu saludo, tu tono y tu extensión.",
+      "El informe de un trabajo de código se pliega: su título, lo que te pide y su enlace quedan a la vista; el resto, a un toque.",
+      "En el iPhone, un botón cierra el teclado en el chat, y la conversación se queda en tu último mensaje en vez de una página en blanco.",
+      "Nuevo, desactivado al principio: pagar en la web de una tienda. Tu asistente prepara la compra; tú revisas el importe y la apruebas con tu código.",
+      "Tu tarjeta se cifra en tu servidor, que necesita una clave para los pagos, y nunca se muestra al modelo de IA. Mejor una tarjeta con límite."
+    ],
+    "zh-Hans": [
+      "助手的头像现在悬浮在每个页面上：轻点即可在当前页面上打开聊天，助手也知道你是从哪个页面写来的。",
+      "邮件草稿更像你写的：助手会参考你最近写给对方的邮件，沿用你的称呼、语气和篇幅。",
+      "编程任务的报告会折叠显示：标题、需要你做的事和链接始终可见，其余内容轻点即可展开。",
+      "在 iPhone 上，聊天中新增收起键盘的按钮，对话会停留在你的最后一条消息，不再出现空白页。",
+      "新功能（默认关闭）：在商店网站上付款。助手准备好订单，由你核对金额并用你的验证码批准。",
+      "银行卡在你的服务器上加密（付款功能需要服务器设置专用密钥），绝不会显示给 AI 模型。建议使用有限额的虚拟卡。"
+    ]
+  }
+}
