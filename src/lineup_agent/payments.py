@@ -31,7 +31,11 @@ from typing import Any
 log = logging.getLogger(__name__)
 
 CARD_FILE = "payment-card.json"
+# The key file earlier versions made beside the card when PAYMENTS_KEY was unset. No version
+# makes one any more: a card sealed with it is deleted at the start (drop_local_key).
 KEY_FILE = "payment-card.key"
+# Left when such a card was deleted, until a card is saved again: the app asks to type it again.
+REENTER_FILE = "payment-card.reenter"
 # How long the approval card waits for the user, and how long a security code typed on it
 # waits for the run it approved.
 APPROVAL_SECONDS = 300
@@ -87,30 +91,30 @@ class Card:
 
 class CardVault:
     """One card, encrypted at rest (Fernet), in a file of mode 600 written through a
-    temporary one. The key is ``PAYMENTS_KEY`` when set, else a key file made beside it at
-    the first save: a copy of the card's file alone then gives nothing, a copy of the whole
-    folder does (docs/payments.md says so)."""
+    temporary one. The key is ``PAYMENTS_KEY`` and nothing else: it is never written to the
+    data folder, so a copy of that folder gives no card. Without a key there is no vault."""
 
-    def __init__(
-        self, folder: Path, key: str | None = None, clock: Callable[[], float] = time.time
-    ) -> None:
+    def __init__(self, folder: Path, key: str, clock: Callable[[], float] = time.time) -> None:
+        if problem := key_problem(key):
+            raise ValueError(problem)
         self._path = folder / CARD_FILE
-        self._key_path = folder / KEY_FILE
-        self._key = key
+        self._old_key_path = folder / KEY_FILE
+        self._reenter_path = folder / REENTER_FILE
+        self._key = key.strip()
         self._clock = clock
         # The security codes typed lately, and until when each is hidden from tool results.
         self._codes: dict[str, float] = {}
 
-    def _fernet(self, *, create: bool = False) -> Any:
+    def _fernet(self) -> Any:
         from cryptography.fernet import Fernet
 
-        if self._key:
-            return Fernet(self._key.encode())
-        if not self._key_path.exists():
-            if not create:
-                raise FileNotFoundError(self._key_path)
-            _write(self._key_path, Fernet.generate_key())
-        return Fernet(self._key_path.read_bytes().strip())
+        return Fernet(self._key.encode())
+
+    @property
+    def reenter(self) -> bool:
+        """A card saved by an earlier version was deleted with its local key, and none was
+        saved since."""
+        return self._reenter_path.exists() and self._stored() is None
 
     def _stored(self) -> dict[str, Any] | None:
         try:
@@ -145,9 +149,10 @@ class CardVault:
             "last4": digits[-4:],
             "expires": f"{month:02d}/{year % 100:02d}",
             "added_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
-            "sealed": self._fernet(create=True).encrypt(secret.encode()).decode(),
+            "sealed": self._fernet().encrypt(secret.encode()).decode(),
         }
         _write(self._path, json.dumps(kept).encode())
+        self._reenter_path.unlink(missing_ok=True)
         log.info("Payments: a card ending in %s was saved", kept["last4"])
         return self.public() or {}
 
@@ -173,7 +178,7 @@ class CardVault:
 
     def delete(self) -> bool:
         had = self._path.exists()
-        for path in (self._path, self._key_path):
+        for path in (self._path, self._old_key_path, self._reenter_path):
             path.unlink(missing_ok=True)
         if had:
             log.info("Payments: the saved card was deleted")
@@ -253,9 +258,44 @@ class Approvals:
 class Payments:
     """What the tool and the app's routes share: the vault and the codes waiting."""
 
-    def __init__(self, folder: Path, key: str | None = None) -> None:
+    def __init__(self, folder: Path, key: str) -> None:
         self.vault = CardVault(folder, key)
         self.approvals = Approvals()
+
+
+def key_problem(key: str | None) -> str | None:
+    """Why ``PAYMENTS_KEY`` can't seal a card, in words for the server's log; None when it can."""
+    if not key or not key.strip():
+        return "PAYMENTS_KEY is not set"
+    try:
+        from cryptography.fernet import Fernet
+
+        Fernet(key.strip().encode())
+    except ImportError:
+        return "the cryptography package is not installed"
+    except (ValueError, TypeError):
+        return "PAYMENTS_KEY is not a Fernet key"
+    return None
+
+
+def drop_local_key(folder: Path) -> bool:
+    """Deletes the key file an earlier version kept beside the card, and the card it sealed:
+    a copy of the folder gave both. Leaves a mark so that the app asks for the card again.
+    True when there was one."""
+    old_key = folder / KEY_FILE
+    if not old_key.exists():
+        return False
+    had_card = (folder / CARD_FILE).exists()
+    for path in (folder / CARD_FILE, old_key):
+        path.unlink(missing_ok=True)
+    if had_card:
+        _write(folder / REENTER_FILE, b"")
+    log.warning(
+        "Payments: the key file kept beside the saved card was deleted%s. The card is now "
+        "sealed with PAYMENTS_KEY only: save it again in the app.",
+        ", with the card it sealed" if had_card else "",
+    )
+    return True
 
 
 # --- Amounts on a checkout page ------------------------------------------------------------
