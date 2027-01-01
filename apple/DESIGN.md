@@ -2672,7 +2672,12 @@ toi" with the question it asks or what is left to do, and its pull request stay 
 the reply is there; "Arrêter" stops the turn. A result line (done in green, failed in red,
 declined quiet) follows each answered card. Pictures as thumbnails opening full size, other
 files as chips. Replies arrive whole (server-sent events, polling every 2 s while a turn
-runs when the stream is not available); a message that cannot leave stays with "Réessayer".
+runs when the stream is not available); a message that cannot leave stays with "Réessayer". A
+reader at the end stays there when a message arrives, whatever its length and whether the
+keyboard is open; one who scrolled up is left where they read, until they send a message, which
+brings them to it. The native thread is a plain
+stack, never a lazy one: the lazy stack's estimated heights left an empty screen past the last
+message.
 
 **The card of actions (a native poll).** One short line per action, a checkbox while
 it waits. When the hub cut a long text in it ("…"), "Voir le détail" under the line, outside the
@@ -2744,7 +2749,10 @@ dictation works in the text field.
 all), a field growing to six lines, then send (or the microphone while empty). Return sends
 on a hardware keyboard, Shift-Return makes a new line, ⌘↩ sends. Files pasted (the Paste menu
 on iPhone, ⌘V on the Mac and the web) or dropped on the chat (Mac, web) join the message as
-the ones from "+"; copied text, even with a picture of itself, pastes as text in the apps.
+the ones from "+"; copied text, even with a picture of itself, pastes as text in the apps. On
+iPhone and iPad, pulling the thread down takes the keyboard away, and while it is up
+`keyboard.chevron.compact.down` ("Fermer le clavier") sits at the end of the field's line; the
+draft stays. The web has no such button: a phone's browser brings its own.
 
 **Links.** Links in replies stay live. A clean one opens at once, a `hub://` one opens its
 screen; a link that may be phishing first shows a small warning: "Ce lien mène à" and the

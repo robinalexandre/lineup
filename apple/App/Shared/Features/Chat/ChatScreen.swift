@@ -123,7 +123,9 @@ struct ChatScreen: View {
 
     private var thread: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: Spacing.l) {
+            // Not lazy: a lazy stack guesses the height of the rows it has not drawn, so the end
+            // of the thread could be an empty stretch that reads as the end (`ScrollEnd`).
+            VStack(alignment: .leading, spacing: Spacing.l) {
                 if store.olderCursor != nil {
                     Button(ChatCopy.string("chat.older")) {
                         held = false
@@ -189,6 +191,12 @@ struct ChatScreen: View {
                 followToEnd()
             }
         }
+        .onChange(of: store.outgoing.count) { before, now in
+            // What the user sends is theirs to see, even sent from further up.
+            guard now > before else { return }
+            atEnd = true
+            followToEnd()
+        }
         .overlay(alignment: .bottomTrailing) {
             if !atEnd {
                 JumpToBottomButton(unread: store.shown.unread(after: seen)) {
@@ -202,9 +210,9 @@ struct ChatScreen: View {
         .animation(HubMotion.spring, value: atEnd)
     }
 
-    /// Back to the bottom once the lazy stack has laid out what arrived: a scroll asked in the
-    /// middle of that layout lands on rows it has not drawn yet, a blank screen until a drag.
-    /// One request per run loop turn, without animation.
+    /// Back to the bottom once what arrived is laid out: a scroll asked in the middle of that
+    /// layout aims at the length the thread had before it. One request per run loop turn,
+    /// without animation.
     private func followToEnd() {
         guard !following else { return }
         following = true

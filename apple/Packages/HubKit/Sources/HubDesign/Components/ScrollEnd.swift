@@ -1,6 +1,8 @@
 import SwiftUI
 
-/// How far a scrolling conversation is from its end, read from a scroll view's geometry.
+/// How far a scrolling conversation is from its end, read from a scroll view's geometry. The
+/// length must be the real one: over a lazy stack it is an estimate, and the empty stretch past
+/// the last row drawn reads as the end.
 public struct ScrollEnd: Equatable, Sendable {
     /// What a change of geometry means for a reader who was, or was not, at the end.
     public enum Step: Sendable {
@@ -8,8 +10,8 @@ public struct ScrollEnd: Equatable, Sendable {
         case left
         /// The content or the keyboard grew under a reader at the end, who stays there.
         case outgrown
-        /// The view shows past the end of the content (it shrank, or a scroll landed on rows
-        /// not drawn yet): a blank screen, which a move back to the end fills.
+        /// The view shows past the end of the content (it shrank): a blank screen, which a move
+        /// back to the end fills.
         case overshot
         case unchanged
     }
