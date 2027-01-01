@@ -445,6 +445,8 @@ final class HubCapabilities {
 
     /// Emoji reactions in the chat (hub-api.md §20.9): the hub lists them, or this is the demo.
     var takesChatReactions: Bool { servesEverything || about?.takesChatReactions == true }
+    /// Whether the hub reads the screen a chat message is written from (API §20.10).
+    var sendsChatContext: Bool { servesEverything || about?.sendsChatContext == true }
 
     /// `-HubMockProof` (`AppModel` sets it).
     @ObservationIgnored var mocksProofCards = false

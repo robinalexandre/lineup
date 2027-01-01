@@ -277,6 +277,12 @@ public struct HubAbout: Codable, Hashable, Sendable {
         features?.contains(HubFeature.chatReactions.rawValue) == true
     }
 
+    /// The hub reads the screen a chat message is written from (hub-api.md §20.10): it lists
+    /// `chat_context`. An older hub refuses the `context` field with `422`.
+    public var sendsChatContext: Bool {
+        features?.contains(HubFeature.chatContext.rawValue) == true
+    }
+
     /// The name to show: the hub's, trimmed and at most 40 characters, else "Assistant".
     public var displayName: String {
         let trimmed = (assistantName ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -541,6 +547,7 @@ public enum HubFeature: String, CaseIterable, Codable, Hashable, Sendable {
 
     /// Emoji reactions in the chat, both ways (§20.9). Checked with `HubAbout.takesChatReactions`.
     case chatReactions = "chat_reactions"
+    case chatContext = "chat_context"
 
     /// The feature whose list or root a request path reads (`/dev`, `/kb/graph`), or `nil` for
     /// paths that are not a feature's root (an item, a write, the core routes).

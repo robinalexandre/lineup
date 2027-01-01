@@ -101,6 +101,49 @@ struct ChatTests {
         #expect(!HubAbout().takesChatReactions)
     }
 
+    @Test("The screen a message is written from goes as references, and only when given")
+    func screenContext() throws {
+        let context = ChatScreenContext(
+            screen: "reminders", item: .init(type: "reminder", id: "r-12", title: "  Call\n Jo "),
+            state: ["filter": .word("today"), "selection": .words(["r-12", "not ok", "r-13"]), "Bad": .word("x")])
+        let body = bodyObject(try HubJSON.encode(ChatMessageIn(text: "x", context: context)))
+        let sent = try #require(body["context"] as? [String: Any])
+        #expect(sent["screen"] as? String == "reminders")
+        #expect((sent["item"] as? [String: Any])?["title"] as? String == "Call Jo")
+        #expect((sent["state"] as? [String: Any])?["filter"] as? String == "today")
+        #expect((sent["state"] as? [String: Any])?["selection"] as? [String] == ["r-12", "r-13"])
+        #expect((sent["state"] as? [String: Any])?["Bad"] == nil)
+        #expect(bodyObject(try HubJSON.encode(ChatMessageIn(text: "x")))["context"] == nil)
+    }
+
+    @Test("A screen keeps what is a reference: no sentence as an id, nothing from a sensitive screen")
+    func screenContextLimits() {
+        #expect(ChatScreenContext(screen: "mails", item: .init(type: "email", id: "two words")).item == nil)
+        #expect(ChatScreenContext(screen: "mails", state: ["filter": .word("send an email to sam")]).state == nil)
+        #expect(ChatScreenContext(screen: "mails", item: .init(type: "email", id: "42", title: String(repeating: "x", count: 300))).item?.title?.count == 200)
+        for screen in ChatScreenContext.nameOnly {
+            let context = ChatScreenContext(
+                screen: screen, item: .init(type: "card", id: "c1", title: "4111 1111 1111 1111"), state: ["tab": .word("keys")])
+            #expect(context == ChatScreenContext(screen: screen))
+            #expect(context.item == nil && context.state == nil)
+        }
+        #expect(ChatScreenContext.screenName("pullRequests") == "pull_requests")
+        #expect(ChatScreenContext.screenName("today") == "today")
+        #expect(ChatScreenContext.screenName("persoReminders") == "reminders")
+        #expect(ChatScreenContext.screenName("proBanking") == "banking")
+        #expect(ChatScreenContext.screenName("pro") == "pro")
+        #expect(ChatScreenContext.screenName("profile") == "profile")
+        #expect(ChatScreenContext.screenName("42!") == "app")
+        #expect(ChatScreenContext.screenName("") == "app")
+    }
+
+    @Test("chat_context must be listed: a hub that says nothing takes no context")
+    func contextFeature() {
+        #expect(HubAbout(features: ["chat", "chat_context"]).sendsChatContext)
+        #expect(!HubAbout(features: ["chat", "chat_reactions"]).sendsChatContext)
+        #expect(!HubAbout().sendsChatContext)
+    }
+
     // MARK: The event stream
 
     @Test("Server-sent events: names, data over lines, ids, comments and CRLF")

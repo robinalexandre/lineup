@@ -209,7 +209,8 @@ final class AppModel {
         if case .mock(let options) = mode { capabilities.mocksProofCards = options.proof != nil }
         chat = ChatStore(
             repository: repository, proof: proof, drawsProofCards: { capabilities.takesProofCards },
-            drawsReactions: { capabilities.takesChatReactions })
+            drawsReactions: { capabilities.takesChatReactions },
+            sendsContext: { capabilities.sendsChatContext })
         assistantCard = AssistantCardStore(repository: repository)
         // The demo hub always has a release waiting: it is offered only when a UI test launches with `-UpdateOffer 1`.
         serverUpdates = ServerUpdatesStore(
