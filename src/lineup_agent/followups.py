@@ -440,7 +440,8 @@ def follow_up_request(entry: FollowUp, timezone: str) -> str:
         f"Read that email (search_emails with sent true and to {entry.to}, then read_email), "
         f"then save with save_email_draft a short, polite follow-up to {entry.to} alone, in "
         "the language of that email, signed as the user: it recalls what the email asked and "
-        f"asks for an answer, nothing more. Subject: Re: and the email's own subject.{thread} "
+        "asks for an answer, nothing more, written as the user writes to them "
+        f"(get_writing_style). Subject: Re: and the email's own subject.{thread} "
         f"Pass {EVEN_IF_DONE} true: the first email is already sent and this is its follow-up. "
         "Then tell the user in one line that it waits in their drafts.]"
     )

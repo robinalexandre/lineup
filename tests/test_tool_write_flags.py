@@ -75,6 +75,7 @@ READ_ONLY = {
     "search_emails",
     "read_email",
     "check_email_answered",
+    "get_writing_style",
     "get_meals",
     "get_home_security_status",
     "get_camera_events",
