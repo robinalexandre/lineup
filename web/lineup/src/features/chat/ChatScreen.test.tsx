@@ -254,6 +254,18 @@ describe('The thread at its end', () => {
     expect(log.scrollTop).toBe(1500);
     expect(screen.getByRole('button', { name: 'Aller au dernier message' })).toBeInTheDocument();
   });
+
+  it('does not move for a short unfolding either, then follows the next change', async () => {
+    const log = await thread([message(1), message(2, { kind: 'progress', turn: 't_1' }), message(3, { turn: 't_1' })]);
+    log.scrollTop = 1500;
+    fireEvent.scroll(log);
+    fireEvent.click(screen.getByRole('button', { name: '1 étape' }));
+    change({ scrollHeight: 2030 });
+    await act(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+    expect(log.scrollTop).toBe(1500);
+    change({ scrollHeight: 2100 });
+    expect(log.scrollTop).toBe(2100);
+  });
 });
 
 describe('Links in the chat', () => {

@@ -126,10 +126,11 @@ export function ChatScreen() {
 
   // The keyboard, the working line or the composer change the thread's height, and a message
   // can grow in place (a picture, a transcript, a card answered): none of them scrolls.
+  const unfolding = useRef(false);
   const resized = useRef(onScroll);
   resized.current = () => {
     const element = list.current;
-    if (element && follows.current) stickToEnd(element);
+    if (element && follows.current && !unfolding.current) stickToEnd(element);
     onScroll();
   };
   useEffect(() => {
@@ -144,8 +145,14 @@ export function ChatScreen() {
   const holdForUnfold = (event: MouseEvent) => {
     if (!(event.target instanceof Element) || !event.target.closest('[aria-expanded]')) return;
     follows.current = false;
+    unfolding.current = true;
     // The frame after the one that lays it out.
-    requestAnimationFrame(() => requestAnimationFrame(() => resized.current()));
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        resized.current();
+        unfolding.current = false;
+      }),
+    );
   };
 
   const toEnd = () => {
