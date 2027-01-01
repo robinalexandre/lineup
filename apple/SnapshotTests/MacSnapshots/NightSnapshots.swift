@@ -111,6 +111,9 @@ final class NightNavigationTests: XCTestCase {
         XCTAssertTrue(capabilities.offers(Place.assistant))
 
         capabilities.update(HubAbout(features: ["portrait", "dreams", "followups", "sentinel", "autonomy", "mail_send"]))
+        XCTAssertEqual(AssistantScreen.offered(by: capabilities), AssistantScreen.allCases.filter { $0 != .payments })
+
+        capabilities.update(HubAbout(features: ["portrait", "dreams", "followups", "sentinel", "autonomy", "mail_send", "payments"]))
         XCTAssertEqual(AssistantScreen.offered(by: capabilities), AssistantScreen.allCases)
 
         capabilities.update(HubAbout(features: ["reminders"]))

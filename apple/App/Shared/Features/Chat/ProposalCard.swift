@@ -25,7 +25,11 @@ struct ProposalCard: View {
                     wasCancelled: { item in store.cancelledSends.contains(ChatStore.sendKey(card: message.id, number: item.number)) })
             }
             ForEach(message.items.filter(\.needsProof), id: \.rev) { item in
-                ProofCard(message: message, item: item, store: store)
+                if item.proof?.kind == .payment {
+                    PaymentCard(message: message, item: item, store: store)
+                } else {
+                    ProofCard(message: message, item: item, store: store)
+                }
             }
         }
     }

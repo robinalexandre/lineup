@@ -47,6 +47,7 @@ enum SettingsDemo {
         case "approvals": return .approvals
         case "mails": return .mailsHome
         case "mailsend": return .mailSend
+        case "payments": return .payments
         case "portrait": return .portrait
         case "dreams": return .dreams
         case "identity": return .assistantIdentity

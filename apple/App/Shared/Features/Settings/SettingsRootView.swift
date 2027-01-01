@@ -59,6 +59,8 @@ struct SettingsRootView: View {
             MailAutomationsScreen()
         case .mailSend:
             MailSendSettings()
+        case .payments:
+            PaymentsSettings()
         case .repos:
             FollowedReposScreen()
         case .tools:
@@ -319,7 +321,7 @@ struct SettingsWindow: View {
         case .computer, .addComputer: .devices
         case .repos, .tools: .features
         case .followUps, .sentinel, .approvals, .portrait, .portraitFacts, .portraitGuesses, .dreams, .assistantCard, .assistantIdentity,
-            .assistantHome, .mailsHome, .mailSend:
+            .assistantHome, .mailsHome, .mailSend, .payments:
             .assistant
         case .root: nil
         }

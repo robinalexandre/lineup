@@ -44,11 +44,12 @@ public struct MockOptions: Sendable, Hashable {
     /// one, Aujourd'hui never offers the next session.
     public var plansWorkout: Bool
     /// The hub takes the user's proof on a card (hub-api.md §2.12), with one waiting in the chat;
-    /// `nil`, as in the demo, for a hub that does not.
+    /// `nil`, as in the demo, for a hub that does not. `payment` is a hub with payments on (§45):
+    /// a saved card, and a purchase waiting on its own card.
     public var proof: ProofCard?
 
     public enum ProofCard: String, Sendable, Hashable, CaseIterable {
-        case transfer, door
+        case transfer, door, payment
     }
 
     public init(
@@ -153,8 +154,8 @@ public enum HubMode: Sendable, Hashable {
     /// `-HubMockClock live|fixed`, `-HubMockFail "GET /dev,PUT /reminders/*=changed_elsewhere,POST /meals=413"`
     /// (see `MockFailure(rule:)`), `-HubMockLanguage fr|en|es|zh-Hans|app` (the demo content in that
     /// language, `app` for the app's own; unset, as written), `-HubMockWorkoutSchedule soon|none` (a
-    /// session planned an hour from now, the default, or none), `-HubMockProof transfer|door` (a card
-    /// that needs the user's proof waits in the chat; its code is 123456). Screenshots meant to be compared use `-HubMockClock fixed`: with the
+    /// session planned an hour from now, the default, or none), `-HubMockProof transfer|door|payment` (a card
+    /// that needs the user's proof waits in the chat; its code is 123456, and a purchase takes any 3 or 4 digits). Screenshots meant to be compared use `-HubMockClock fixed`: with the
     /// live clock they depend on the hour of the run. A value the mock does not know, a key with no
     /// value and a key in the wrong case (keys are case-sensitive) are logged and ignored.
     public static func from(arguments: [String]) -> HubMode {
@@ -234,7 +235,7 @@ public enum HubMode: Sendable, Hashable {
         }
         if let raw = value("HubMockProof", in: arguments) {
             options.proof = MockOptions.ProofCard(rawValue: raw.lowercased())
-            if options.proof == nil { warnings.append("-HubMockProof \(raw): expected transfer or door") }
+            if options.proof == nil { warnings.append("-HubMockProof \(raw): expected transfer, door or payment") }
         }
         return (.mock(options), warnings)
     }

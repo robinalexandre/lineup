@@ -56,6 +56,7 @@ enum AssistantScreen: CaseIterable {
     case sentinel
     case approvals
     case mailSend
+    case payments
 
     var route: SettingsRoute {
         switch self {
@@ -65,12 +66,13 @@ enum AssistantScreen: CaseIterable {
         case .sentinel: .sentinel
         case .approvals: .approvals
         case .mailSend: .mailSend
+        case .payments: .payments
         }
     }
 
     /// The screens of the features the hub serves (one turned off there is not listed).
     @MainActor static func offered(by capabilities: HubCapabilities) -> [Self] {
-        allCases.filter { capabilities.missingFeature(for: .settings($0.route)) == nil }
+        allCases.filter { capabilities.missingFeature(for: .settings($0.route)) == nil && ($0 != .payments || capabilities.servesPayments) }
     }
 
     var label: some View { Label(title, systemImage: symbol) }
@@ -83,6 +85,7 @@ enum AssistantScreen: CaseIterable {
         case .sentinel: SettingsCopy.string("settings.sentinel.title")
         case .approvals: SettingsCopy.string("settings.approvals.title")
         case .mailSend: SettingsCopy.string("settings.mailsend.title")
+        case .payments: PaymentsCopy.string("payments.title")
         }
     }
 
@@ -94,6 +97,7 @@ enum AssistantScreen: CaseIterable {
         case .sentinel: "shield.lefthalf.filled"
         case .approvals: "checkmark.seal.fill"
         case .mailSend: "paperplane.fill"
+        case .payments: "creditcard.fill"
         }
     }
 
@@ -105,6 +109,7 @@ enum AssistantScreen: CaseIterable {
         case .sentinel: SettingsCopy.string("settings.assistant.sentinel.footer")
         case .approvals: SettingsCopy.string("settings.assistant.approvals.footer")
         case .mailSend: SettingsCopy.string("settings.assistant.mailsend.footer")
+        case .payments: PaymentsCopy.string("payments.footer \(assistantName)")
         }
     }
 }

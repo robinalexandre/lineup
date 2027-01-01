@@ -271,7 +271,7 @@ extension MockServer {
         if approve {
             for (item, proposal) in zip(selection.items, chosen) where proposal.needsProof {
                 guard chosen.count == 1 else { throw .invalid(field: "items", detail: "An action the user proves is approved alone.") }
-                try checkProof(item, thread: selection.thread)
+                try checkProof(item, for: proposal, thread: selection.thread)
             }
         }
         // Each email is its own tap: a go naming two runs nothing.
@@ -293,10 +293,14 @@ extension MockServer {
         if approve {
             for proposal in chosen {
                 guard proposal.sendsEmail else {
-                    let note = proposal.proof?.kind == .transfer
-                        ? (db.words.isAsWritten
+                    let note: String? = switch proposal.proof?.kind {
+                    case .transfer?:
+                        db.words.isAsWritten
                             ? "Virement demandé. Approuve-le maintenant dans Qonto : https://app.qonto.com"
-                            : "Transfer requested. Now approve it in Qonto: https://app.qonto.com") : nil
+                            : "Transfer requested. Now approve it in Qonto: https://app.qonto.com"
+                    case .payment?: db.purchaseNote
+                    default: nil
+                    }
                     outcome.done.append(ChatOutcome.Done(number: proposal.number, summary: proposal.summary, note: note))
                     continue
                 }

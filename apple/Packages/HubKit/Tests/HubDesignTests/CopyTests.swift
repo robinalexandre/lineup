@@ -178,6 +178,7 @@ struct CatalogTests {
         "Sources/HubCore/Resources/Core.xcstrings",
         "../../App/Shared/Navigation/Shell.xcstrings",
         "../../App/Shared/Features/Meals/Meals.xcstrings",
+        "../../App/Shared/Features/Settings/Payments.xcstrings",
     ]
 
     @Test("French values use the typographic apostrophe", arguments: catalogs)

@@ -206,9 +206,13 @@ final class AppModel {
         knowledge = KnowledgeStore(repository: repository)
         let signer: any ProofSigner = mode.isMock ? MemoryProofSigner() : SecureEnclaveProofSigner()
         proof = DeviceProof(client: client, keychain: stores.keychain, signer: signer)
-        if case .mock(let options) = mode { capabilities.mocksProofCards = options.proof != nil }
+        if case .mock(let options) = mode {
+            capabilities.mocksProofCards = options.proof != nil
+            capabilities.mocksPayments = options.proof == .payment
+        }
         chat = ChatStore(
             repository: repository, proof: proof, drawsProofCards: { capabilities.takesProofCards },
+            drawsPaymentCards: { capabilities.takesPaymentCards },
             drawsReactions: { capabilities.takesChatReactions },
             sendsContext: { capabilities.sendsChatContext })
         assistantCard = AssistantCardStore(repository: repository)

@@ -3,10 +3,10 @@
 | | |
 |---|---|
 | **What it does** | The assistant prepares a purchase in the remote browser; when you approve it on a card in the Lineup app, by typing your validation code and your card's security code there, the code fills the shop's payment form with the card you saved and presses the shop's button, once. |
-| **What you need** | The [remote browser](browser.md), `PAYMENTS_KEY` in the server's `.env`, your validation codes (the ones that open the door: `python scripts/unlock_codes_setup.py`) and the Lineup web app, up to date. Without one of them Payments can't be turned on, and the app's switch says what is missing. A virtual card with a spending limit is strongly advised. |
+| **What you need** | The [remote browser](browser.md), `PAYMENTS_KEY` in the server's `.env`, your validation codes (the ones that open the door: `python scripts/unlock_codes_setup.py`) and the Lineup web app or the Apple app (iPhone, Mac), up to date. Without one of them Payments can't be turned on, and the app's switch says what is missing. A virtual card with a spending limit is strongly advised. |
 | **Settings** | `PAYMENTS_ENABLED` (off by default; the app's switch "Payments" sets it), `PAYMENTS_KEY` (required), `UNLOCK_TOTP_SECRET` or `UNLOCK_PHRASE` (required). All of them: [settings.md](settings.md#remote-browser). |
 | **Check it works** | Turn "Payments" on in the app's settings, save a card there, then ask in the app's chat to buy something small on a shop's site: a card under the reply shows the amount, the shop and the card used, and waits for your validation code and your security code. |
-| **Verified** | Only against a fake shop in the test suite (`tests/test_payments.py`): no real card, no real payment, no real browser and no real shop's form was ever driven. Never run: a real checkout, a payment provider's frames (Stripe, Adyen, PayPal...), 3-D Secure, the native Apple app (it does not draw the approval card yet). |
+| **Verified** | Only against a fake shop in the test suite (`tests/test_payments.py`): no real card, no real payment, no real browser and no real shop's form was ever driven. Never run: a real checkout, a payment provider's frames (Stripe, Adyen, PayPal...), 3-D Secure, the Apple app's Payments screen and approval card on a device or a simulator (they are tested against the app's mock server only). |
 
 Off by default, and new: try it with a virtual card that has a low limit.
 
@@ -36,7 +36,7 @@ Off by default, and new: try it with a virtual card that has a low limit.
 ## The rules
 
 - **The card is typed in the app, never in a chat.** Settings, Payments, in the Lineup web
-  app. One card. It is encrypted at rest (`DATA_DIR/payment-card.json`, Fernet, mode 600).
+  app or the Apple app (Réglages, Assistant, Paiements); neither keeps the number. One card. It is encrypted at rest (`DATA_DIR/payment-card.json`, Fernet, mode 600).
 - **No `PAYMENTS_KEY`, no payments.** The key that encrypts the card is `PAYMENTS_KEY`, in
   the server's `.env` with your other secrets, and nothing else: it is never written beside
   the card, so a copy of the data folder gives no card. Make one with `python -c "from
