@@ -4,6 +4,7 @@
  * transcript, else goes to the list's search field (DESIGN §3.4).
  */
 
+import { useScreenContext } from '../../shared/screenContext';
 import { useCallback, useEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
 import { useParams, useSearchParams } from 'react-router';
 import type { SearchScope } from '../../api/sessions';
@@ -52,6 +53,7 @@ export function SessionsScreen({ rights = false, changes = false, files = false 
   const hiddenList = listHidden.use();
   const paramsKey = params.toString();
   const filter = useMemo(() => filterFromParams(params), [paramsKey]);
+  useScreenContext({ item: id ? { type: 'session', id } : null, state: { kind: filter.kind, period: filter.period, repo: filter.repo } });
   const raw = params.get('q') ?? '';
   const scope = scopeOf(params.get('in'));
   const message = messageOf(params.get('m'));

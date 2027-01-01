@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| **What it does** | The assistant prepares a purchase in the remote browser; when you approve it on a card in the Lineup app, by typing your card's security code there, the code fills the shop's payment form with the card you saved and presses the shop's button, once. |
-| **What you need** | The [remote browser](browser.md) and the Lineup web app, up to date. A virtual card with a spending limit is strongly advised. |
-| **Settings** | `PAYMENTS_ENABLED` (off by default; the app's switch "Payments" sets it), `PAYMENTS_KEY`. All of them: [settings.md](settings.md#remote-browser). |
-| **Check it works** | Turn "Payments" on in the app's settings, save a card there, then ask in the app's chat to buy something small on a shop's site: a card under the reply shows the amount, the shop and the card used, and waits for your security code. |
+| **What it does** | The assistant prepares a purchase in the remote browser; when you approve it on a card in the Lineup app, by typing your validation code and your card's security code there, the code fills the shop's payment form with the card you saved and presses the shop's button, once. |
+| **What you need** | The [remote browser](browser.md), `PAYMENTS_KEY` in the server's `.env`, your validation codes (the ones that open the door: `python scripts/unlock_codes_setup.py`) and the Lineup web app, up to date. Without one of them Payments can't be turned on, and the app's switch says what is missing. A virtual card with a spending limit is strongly advised. |
+| **Settings** | `PAYMENTS_ENABLED` (off by default; the app's switch "Payments" sets it), `PAYMENTS_KEY` (required), `UNLOCK_TOTP_SECRET` or `UNLOCK_PHRASE` (required). All of them: [settings.md](settings.md#remote-browser). |
+| **Check it works** | Turn "Payments" on in the app's settings, save a card there, then ask in the app's chat to buy something small on a shop's site: a card under the reply shows the amount, the shop and the card used, and waits for your validation code and your security code. |
 | **Verified** | Only against a fake shop in the test suite (`tests/test_payments.py`): no real card, no real payment, no real browser and no real shop's form was ever driven. Never run: a real checkout, a payment provider's frames (Stripe, Adyen, PayPal...), 3-D Secure, the native Apple app (it does not draw the approval card yet). |
 
 Off by default, and new: try it with a virtual card that has a low limit.
@@ -21,7 +21,10 @@ Off by default, and new: try it with a virtual card that has a low limit.
 3. A card appears under the reply in the Lineup app: the amount, the shop, the card used
    (its name and last four digits), where the card's details go when it is not the shop
    itself, and a higher amount when the page shows one. It waits five minutes.
-4. You type the card's security code on that card and approve. The code reads the page
+4. You type two things on that card and approve: your validation code (the six digits of
+   your authenticator app, or the letters of your secret phrase the card asks for) and the
+   card's security code. The server checks the validation code first, for this purchase
+   only; a wrong one pays nothing. Then the code reads the page
    again. If anything differs (the address, any amount on the page, a card field or where
    it goes, the button, the saved card), it stops: nothing is typed, the approval is over,
    and a new one is needed. Otherwise it types the card, reads the page once more, presses
@@ -34,10 +37,26 @@ Off by default, and new: try it with a virtual card that has a low limit.
 
 - **The card is typed in the app, never in a chat.** Settings, Payments, in the Lineup web
   app. One card. It is encrypted at rest (`DATA_DIR/payment-card.json`, Fernet, mode 600).
-  The key is `PAYMENTS_KEY` when you set one; otherwise a key file is made beside the card
-  (`payment-card.key`), which protects a copy of the card's file alone, not a copy of the
-  whole folder: set `PAYMENTS_KEY` (`python -c "from cryptography.fernet import Fernet;
-  print(Fernet.generate_key().decode())"`) to keep the key with your other secrets.
+- **No `PAYMENTS_KEY`, no payments.** The key that encrypts the card is `PAYMENTS_KEY`, in
+  the server's `.env` with your other secrets, and nothing else: it is never written beside
+  the card, so a copy of the data folder gives no card. Make one with `python -c "from
+  cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`, put it in
+  `.env` and restart. Without it (or with a value that is not a Fernet key) no card can be
+  saved, `browser_pay` does not exist and "Payments" can't be turned on. Lose the key and
+  the card is unreadable: save it again.
+- **A card saved before this rule is deleted.** Earlier versions made a key file beside the
+  card (`payment-card.key`) when `PAYMENTS_KEY` was unset. At its next start the server
+  deletes that file and the card it sealed, and Settings, Payments asks you to type the card
+  again.
+- **Your validation code, for every purchase.** The same proof as the door and the car
+  ([unlock codes](home-devices.md#unlock-codes)): the six digits of your authenticator app, or letters of
+  your secret phrase. It is asked on the card of each purchase, checked by the server each
+  time, and never remembered: no purchase goes without it, whatever was approved before. It
+  comes on top of your approval of the amount, the shop and the card, and of the card's
+  security code; it replaces none of them. A code is used once, five wrong answers in a row
+  block every proof for fifteen minutes, and it is never kept, logged or shown to the
+  model. Face ID and Touch ID do not stand for it here. With no code set up on the server,
+  the assistant refuses to pay and says what to set up.
 - **The model never sees the number.** It is in no prompt, no tool result, no log, no
   journal line and no memory: the code types it under the browser's lock, and a text a tool
   hands the model afterwards has the saved card's number taken out, however the page groups
@@ -73,5 +92,5 @@ whose prices move by themselves (a carousel of offers) end the approval, by desi
 ## Turning it off, deleting the card
 
 The card is deleted from Settings, Payments. Turning "Payments" off in the app deletes the
-saved card and its key, removes the tool at once and ends any approval that waited. With
+saved card, removes the tool at once and ends any approval that waited. With
 the switch never touched, `PAYMENTS_ENABLED=false` in `.env` is what applies.

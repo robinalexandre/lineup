@@ -231,10 +231,15 @@ class ChatSession:
         locked: bool = False,
         tells_positions: bool = False,
         reacted: bool = False,
+        context: str | None = None,
+        tainted: bool = False,
     ) -> str:
         """``reacted``: the message is an emoji put on one of the agent's, which may call for
-        no answer at all ("")."""
-        options = {"tells_positions": True} if tells_positions else {}
+        no answer at all (""). ``context``: data the app sent along (the screen the user
+        writes from), ``tainted`` when it names content written by others."""
+        options: dict[str, Any] = {"tells_positions": True} if tells_positions else {}
+        if context:
+            options |= {"context": context, "tainted": tainted}
         if reacted:
             options |= {"reacted": True, "may_be_silent": True}
         return await self.ask(text, files, quoted=quoted, locked=locked, **options) or ""
@@ -784,12 +789,12 @@ class ChatReports:
     def conversation_id(self) -> str:
         return self._session.conversation().id
 
-    async def send(self, title: str, text: str) -> None:
+    async def send(self, title: str, text: str, job: dict[str, Any] | None = None) -> None:
         # A channel that shows reports apart (the Lineup app's) takes them itself.
         send_report = getattr(self._session.channel, "send_report", None)
         try:
             if send_report is not None:
-                await send_report(title, text)
+                await send_report(title, text, job)
             else:
                 await self._session.channel.send(f"⏰ {title}\n\n{text}".strip())
         except httpx.HTTPError as exc:

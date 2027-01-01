@@ -1,6 +1,6 @@
 ---
 source: docs/lineup-web.md
-source-sha256: 4c872eb4b63f7f5c6b25f84de99e5e2a1cac4d595a6e1576135aa03d7720db99
+source-sha256: eed499a0f898dcf0c1d13266bbd1780395b9e44f7da4c106aa975ce089b8da81
 ---
 
 # Lineup sur le web
@@ -128,7 +128,9 @@ détail », cochée par défaut, sauf si la demande a lu une page qui s'adressai
 (alors les détails sont dépliés, rien n'est coché, l'avertissement est en rouge, et Tout
 accepter demande un second clic). Entrée envoie, Maj + Entrée passe à la ligne, Échap
 arrête l'assistant, Ctrl Entrée dans une carte accepte la sélection, `/` va à la zone de
-saisie. Un lien `hub://chat` n'a pas encore de chemin ici : les liens profonds de l'app
+saisie. Le rapport d'un job de code est replié : son titre et son état, ce qu'il attend de
+vous et sa pull request restent visibles, le reste s'ouvre derrière « Voir le détail ». Un
+serveur plus ancien que l'app l'affiche en entier. Un lien `hub://chat` n'a pas encore de chemin ici : les liens profonds de l'app
 native ne le listent pas.
 
 ## Pas dans cette version

@@ -44,6 +44,7 @@ from lineup_agent.hub import (
 from lineup_agent.hub_messages import localize
 from lineup_agent.hub_store import iso
 from lineup_agent.llm import WEB_SEARCH_PROVIDERS
+from lineup_agent.payments import key_problem
 from lineup_agent.picture_notes import pictures_repo
 from lineup_agent.service_switches import ServiceSwitches
 from lineup_agent.tools.documents import can_write_pdfs
@@ -166,6 +167,16 @@ def _mail_watch_ready(settings: Settings) -> bool:
     """What main.build_mail_watch needs besides MAIL_REALTIME: a mailbox and a way to tell."""
     reach = settings.tasks_store != "off" and (settings.chat_enabled or bool(settings.ntfy_url))
     return reach and any(account.realtime for account in settings.mail_accounts)
+
+
+def _payments_ready(settings: Settings) -> bool:
+    """The remote browser, a key to seal the card with, and a proof to ask for each purchase."""
+    key = settings.payments_key.get_secret_value() if settings.payments_key else ""
+    return (
+        bool(settings.browser_cdp_host and settings.browser_public_url)
+        and key_problem(key) is None
+        and bool(settings.unlock_totp_secret or settings.unlock_phrase)
+    )
 
 
 def _sentinel_ready(settings: Settings) -> bool:
@@ -362,7 +373,7 @@ FEATURES: tuple[Feature, ...] = (
             "直接在 App 里给助手发消息或语音。",
         ),
         paths=("/chat", "/proof"),
-        also=("proof_cards", "chat_reactions"),
+        also=("proof_cards", "chat_reactions", "chat_context"),
     ),
     Feature(
         "jobs",
@@ -999,11 +1010,18 @@ FEATURES: tuple[Feature, ...] = (
         "payments",
         "PAYMENTS_ENABLED",
         {"en": "Payments", "fr": "Paiements", "es": "Pagos", "zh": "支付"},
-        _wizard(
-            "Needs the remote browser",
-            "Il faut le navigateur distant",
-            "Necesita el navegador remoto",
-            "需要远程浏览器",
+        _about(
+            "Needs the remote browser, PAYMENTS_KEY in the server's .env (the key that "
+            "encrypts the card; it is never kept beside it) and your validation codes "
+            "(python scripts/unlock_codes_setup.py): see docs/payments.md.",
+            "Il faut le navigateur distant, PAYMENTS_KEY dans le .env du serveur (la clé qui "
+            "chiffre la carte ; elle n'est jamais rangée à côté) et vos codes de validation "
+            "(python scripts/unlock_codes_setup.py) : voir docs/payments.md.",
+            "Necesita el navegador remoto, PAYMENTS_KEY en el .env del servidor (la clave que "
+            "cifra la tarjeta; nunca se guarda junto a ella) y tus códigos de validación "
+            "(python scripts/unlock_codes_setup.py): consulta docs/payments.md.",
+            "需要远程浏览器、服务器 .env 中的 PAYMENTS_KEY（加密卡的密钥，绝不存放在卡旁）"
+            "以及你的验证码（python scripts/unlock_codes_setup.py）：见 docs/payments.md。",
         ),
         _about(
             "Pays on a shop's site with your saved card, only once you approve that purchase.",
@@ -1012,7 +1030,7 @@ FEATURES: tuple[Feature, ...] = (
             "用你保存的卡在商家网站付款，且仅在你批准该笔购买之后。",
         ),
         paths=("/payments",),
-        requires=lambda s: bool(s.browser_cdp_host and s.browser_public_url),
+        requires=_payments_ready,
     ),
     Feature(
         "accounts",

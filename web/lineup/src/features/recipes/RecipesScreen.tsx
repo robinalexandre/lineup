@@ -5,6 +5,7 @@
  * the window, so the browser's back button closes it.
  */
 
+import { useScreenContext } from '../../shared/screenContext';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
@@ -56,6 +57,7 @@ export function RecipesScreen() {
   const online = useOnline();
   const list = useQuery(guidesQuery(hub));
   const detail = useQuery({ ...guideQuery(hub, id ?? ''), enabled: Boolean(id) });
+  useScreenContext(id ? { item: { type: 'recipe', id, title: detail.data?.guide.title } } : null);
   const hidden = useDeletions();
   const [prompt, setPrompt] = useState<Prompt | null>(null);
   const [servings, setServings] = useState<{ id: string; value: number } | null>(null);
