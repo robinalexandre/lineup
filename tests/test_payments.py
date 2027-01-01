@@ -614,10 +614,10 @@ def nowhere(till: Till, places: dict[str, str]) -> None:
         if path.is_file():
             data = path.read_bytes()
             assert NUMBER.encode() not in data and b"4242 4242" not in data, path.name
-            assert CODE.encode() not in data.replace(b"\x00", b"") or path.suffix in (
-                ".sqlite",
-                ".key",
-            ), path.name
+            assert path.suffix != ".key", path.name
+            # The database and its journal hold random ids, which may spell the code by chance.
+            stored = data.replace(b"\x00", b"")
+            assert CODE.encode() not in stored or path.suffix.startswith(".sqlite"), path.name
 
 
 @pytest.mark.parametrize("declines", [False, True])
@@ -726,6 +726,26 @@ def test_a_card_sealed_with_a_key_kept_beside_it_is_deleted_and_asked_again(tmp_
 
     vault.save(NUMBER, 3, 2031)
     assert not vault.reenter and [p.name for p in tmp_path.iterdir()] == ["payment-card.json"]
+
+
+def test_a_card_the_settings_key_opens_stays_when_an_old_key_file_lingers(tmp_path):
+    CardVault(tmp_path, KEY).save(NUMBER, 3, 2031, "Sam Doe", "Travel")
+    (tmp_path / "payment-card.key").write_bytes(Fernet.generate_key())
+
+    assert drop_local_key(tmp_path, KEY)
+    assert [p.name for p in tmp_path.iterdir()] == ["payment-card.json"]
+    vault = CardVault(tmp_path, KEY)
+    assert not vault.reenter and vault.card().number == NUMBER
+
+
+@pytest.mark.parametrize("key", [None, "", "not a key", Fernet.generate_key().decode()])
+def test_a_card_the_settings_key_does_not_open_goes_with_the_old_key_file(tmp_path, key):
+    local = Fernet.generate_key()
+    CardVault(tmp_path, local.decode()).save(NUMBER, 3, 2031)
+    (tmp_path / "payment-card.key").write_bytes(local)
+
+    assert drop_local_key(tmp_path, key)
+    assert [p.name for p in tmp_path.iterdir()] == ["payment-card.reenter"]
 
 
 def test_a_key_file_with_no_card_is_deleted_and_nothing_is_asked(tmp_path):
@@ -895,6 +915,25 @@ async def test_the_app_saves_sees_and_deletes_the_card_never_its_number(till, ca
     assert gone.status_code == 204 and (await rig.get("/payments")).json()["card"] is None
     again = await rig.client.delete("/hub/v1/payments/card", headers=rig.headers())
     assert again.status_code == 404
+
+
+async def test_the_app_is_told_to_ask_for_a_card_deleted_with_its_old_key(till):
+    rig = till.rig  # noqa: F811
+    folder = till.payments.vault._path.parent
+    local = Fernet.generate_key()
+    CardVault(folder, local.decode()).save(NUMBER, 3, 2031)
+    (folder / "payment-card.key").write_bytes(local)
+    assert (await rig.get("/payments")).json()["reenter"] is False
+
+    assert drop_local_key(folder, KEY)
+    assert (await rig.get("/payments")).json() | {"approval_seconds": 0} == {
+        "card": None,
+        "approval_seconds": 0,
+        "reenter": True,
+    }
+    card = {"number": NUMBER, "exp_month": 3, "exp_year": 2031}
+    saved = await rig.client.put("/hub/v1/payments/card", json=card, headers=rig.headers())
+    assert saved.status_code == 200 and saved.json()["reenter"] is False
 
 
 async def test_a_card_changed_after_the_approval_stops_everything(till):

@@ -8488,8 +8488,9 @@ chat, on its own card, with the user's code and the card's security code (§20.5
 
 The feature is ready only with the remote browser, `PAYMENTS_KEY` (a Fernet key, the only
 key the card is sealed with) and the user's unlock codes (§2.12): without one of them
-`PUT /features/payments` answers `409 not_set_up` with what is missing, and no route of this
-section exists. `reenter` is `true` when the server deleted a card that an earlier version
+`PUT /features/payments` answers `409 not_set_up` with what is missing. Without the browser or
+the key no route of this section exists; a server started with `PAYMENTS_ENABLED` and no
+unlock codes keeps the routes and the card, and pays nothing (§20.5). `reenter` is `true` when the server deleted a card that an earlier version
 had sealed with a key file kept beside it, until a card is saved again: the app asks the
 user to type the card again. An app that does not know the field shows no card, which is
 true.
