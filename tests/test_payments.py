@@ -6,12 +6,15 @@ from __future__ import annotations
 import json
 import logging
 import re
-from dataclasses import dataclass
+import time
+from dataclasses import dataclass, field
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 from conftest import text_response, tool_response
+from cryptography.fernet import Fernet
 from test_hub_chat import Rig, _pair, rig, script  # noqa: F401 (rig is a fixture)
 
 from lineup_agent import hub_payments
@@ -25,17 +28,22 @@ from lineup_agent.payments import (
     CardVault,
     Payments,
     amounts_in,
+    drop_local_key,
     in_currency,
+    key_problem,
 )
 from lineup_agent.tools import browser as browser_module
 from lineup_agent.tools import payments as pay
 from lineup_agent.tools.base import Tool, ToolContext, ToolError
 from lineup_agent.tools.browser import RemoteBrowser
 from lineup_agent.tools.payments import build_payment_tools
+from lineup_agent.tools.unlock_codes import MAX_WRONG_CODES, UnlockCodes, new_secret, totp
 
 # A test number every card network documents: it passes the checksum and pays nothing.
 NUMBER = "4242424242424242"
 CODE = "8317"
+KEY = Fernet.generate_key().decode()
+SECRET = new_secret()
 CARDS = {"cards": ["proof", "payment"]}
 SHOP = "https://shop.example/checkout/pay"
 ORDER = {"amount": "49.90", "currency": "EUR", "submit": "7"}
@@ -167,6 +175,14 @@ class Till:
     shop: Shop
     payments: Payments
     folder: Path
+    now: SimpleNamespace
+    given: list[str] = field(default_factory=list)
+
+    def code(self) -> str:
+        """The authenticator's next code, never one already given."""
+        self.now.at += 30
+        self.given.append(totp(SECRET, int(self.now.at // 30)))
+        return self.given[-1]
 
     async def ask(self, order: dict | None = None, body: dict | None = None) -> dict | None:
         """The user asks to pay; the model calls browser_pay. The card shown, if any."""
@@ -184,6 +200,12 @@ class Till:
         return cards[-1]["items"][-1] if cards else None
 
     async def approve(self, item: dict, proof: Any = None, **headers: str):
+        """Approves with this proof; a security code alone goes with the user's next code."""
+        if isinstance(proof, dict) and set(proof) == {"cvc"}:
+            proof = proof | {"code": self.code()}
+        return await self.send(item, proof, **headers)
+
+    async def send(self, item: dict, proof: Any = None, **headers: str):
         named = {"number": item["number"], "rev": item["rev"]}
         named |= {"proof": proof} if proof is not None else {}
         script(self.rig.llm, text_response("Sent."))
@@ -229,16 +251,19 @@ def remote(tmp_path: Path, shop: Shop, monkeypatch) -> RemoteBrowser:
     return browser
 
 
-def wire(rig: Rig, tmp_path: Path, monkeypatch, shop: Shop) -> Till:  # noqa: F811
-    payments = Payments(tmp_path / "data")
+def wire(rig: Rig, tmp_path: Path, monkeypatch, shop: Shop, proved: bool = True) -> Till:  # noqa: F811
+    payments = Payments(tmp_path / "data", KEY)
     payments.vault.save(NUMBER, 3, 2031, "Sam Doe", "Travel")
     browser = remote(tmp_path, shop, monkeypatch)
     tools = rig.session.agent.tools
-    tools.extend(build_payment_tools(browser, payments))
+    tools.extend(build_payment_tools(browser, payments, proved=proved))
     tools.scrubbers.append(payments.vault.scrub)
     rig.app.state.payments = payments
+    now = SimpleNamespace(at=time.time())
+    codes = UnlockCodes(tmp_path / "codes.json", SECRET, clock=lambda: now.at)
+    rig.app.state.unlock_codes = codes if proved else None
     rig.app.include_router(hub_payments.router)
-    return Till(rig, shop, payments, tmp_path)
+    return Till(rig, shop, payments, tmp_path, now)
 
 
 @pytest.fixture
@@ -354,11 +379,93 @@ async def test_a_new_request_replaces_the_card_that_waited(till):
     assert till.shop.charges == []
 
 
-@pytest.mark.parametrize("proof", [None, {"code": "123456"}, {"cvc": "12"}, {"cvc": "12a"}])
-async def test_only_the_security_code_typed_on_the_card_approves(till, proof):
+@pytest.mark.parametrize(
+    "proof",
+    [
+        None,
+        {"code": "right"},
+        {"cvc": CODE},
+        {"signature": "AAAA"},
+        {"cvc": "12", "code": "right"},
+        {"cvc": "12a", "code": "right"},
+        {"cvc": CODE, "code": "right", "signature": "AAAA"},
+    ],
+)
+async def test_only_both_codes_typed_on_the_card_approve(till, proof):
     item = await till.ask()
-    answer = await till.approve(item, proof)
-    assert answer.status_code in (409, 422) and till.shop.charges == []
+    if proof and proof.get("code") == "right":
+        proof = proof | {"code": till.code()}
+    answer = await till.send(item, proof)
+    assert answer.status_code in (409, 422) and till.shop.charges == [] and till.shop.typed == []
+
+
+# --- The user's own code, for each purchase ---------------------------------------------------
+
+
+async def test_a_wrong_code_pays_nothing_and_the_right_one_then_does(till):
+    item = await till.ask()
+    wrong = await till.send(item, {"cvc": CODE, "code": "000000"})
+    assert wrong.status_code == 403 and wrong.json()["code"] == "proof_refused"
+    assert till.shop.charges == [] and till.shop.typed == []
+    assert (
+        till.payments.approvals.take(till.rig.session.conversation().open_proposals()[-1]) is None
+    )
+    done = await till.approve(item, {"cvc": CODE})
+    assert done.status_code == 200 and len(till.shop.charges) == 1
+    for code in ("000000", *till.given):
+        assert code not in till.told()
+
+
+async def test_a_code_already_used_pays_nothing(till):
+    item = await till.ask()
+    code = till.code()
+    # Spent on another card, a door's say: the same code opens nothing else.
+    till.rig.app.state.unlock_codes.check(code, "app:card:lineup:1:0000")
+    replayed = await till.send(item, {"cvc": CODE, "code": code})
+    assert replayed.status_code == 403 and replayed.json()["code"] == "proof_refused"
+    assert till.shop.charges == [] and till.shop.typed == []
+    assert (await till.approve(item, {"cvc": CODE})).status_code == 200
+    assert len(till.shop.charges) == 1
+    again = await till.send(item, {"cvc": CODE, "code": till.given[-1]})
+    assert again.status_code == 409 and len(till.shop.charges) == 1
+
+
+async def test_wrong_codes_in_a_row_block_every_purchase_for_a_while(till):
+    item = await till.ask()
+    for _ in range(MAX_WRONG_CODES):
+        await till.send(item, {"cvc": CODE, "code": "000000"})
+    blocked = await till.approve(item, {"cvc": CODE})
+    assert blocked.status_code == 429 and blocked.json()["code"] == "proof_blocked"
+    assert till.shop.charges == [] and till.shop.typed == []
+
+
+async def test_the_card_asks_for_a_code_and_never_for_face_id(till):
+    item = await till.ask()
+    named = {"thread": "lineup", "number": item["number"], "rev": item["rev"]}
+    asked = await till.rig.post("/chat/proposals/proof", named | {"way": "code"})
+    assert asked.status_code == 200 and asked.json()["question"]["authenticator"] is True
+    device = await till.rig.post("/chat/proposals/proof", named | {"way": "device"})
+    assert device.status_code == 422 and device.json()["field"] == "way"
+
+
+async def test_without_the_users_codes_the_tool_only_says_what_is_missing(
+    rig,  # noqa: F811
+    tmp_path,
+    monkeypatch,
+):
+    bare = wire(rig, tmp_path, monkeypatch, Shop(), proved=False)
+    assert await bare.ask() is None
+    assert "No validation code is set up on this server" in await bare.refusal()
+    assert bare.shop.charges == [] and bare.shop.typed == []
+
+
+async def test_codes_taken_away_after_the_card_was_shown_pay_nothing(till):
+    item = await till.ask()
+    code = till.code()
+    till.rig.app.state.unlock_codes = None
+    refused = await till.send(item, {"cvc": CODE, "code": code})
+    assert refused.status_code == 409 and refused.json()["code"] == "proof_not_set_up"
+    assert till.shop.charges == [] and till.shop.typed == []
 
 
 async def test_words_never_pay(till):
@@ -451,7 +558,49 @@ def test_no_standing_approval_covers_a_payment():
 def test_off_by_default_and_nothing_without_the_browser(tmp_path, monkeypatch):
     monkeypatch.delenv("PAYMENTS_ENABLED", raising=False)
     assert Settings(_env_file=None, agent_api_token="t", llm_api_key="k").payments_enabled is False
-    assert build_payment_tools(None, Payments(tmp_path)) == []
+    assert build_payment_tools(None, Payments(tmp_path, KEY)) == []
+
+
+def test_turning_payments_off_in_the_app_deletes_the_card_and_takes_the_tool_away(
+    tmp_path, monkeypatch
+):
+    from fastapi import FastAPI
+
+    from lineup_agent.main import live_switches
+    from lineup_agent.tools.base import ToolRegistry
+
+    settings = Settings(_env_file=None, agent_api_token="t", llm_api_key="k")
+    payments = Payments(tmp_path / "data", KEY)
+    payments.vault.save(NUMBER, 3, 2031, "Sam Doe", "Travel")
+    registry = ToolRegistry([])
+    registry.browser = remote(tmp_path, Shop(), monkeypatch)
+    registry.payments = payments
+    registry.extend_group("payments", build_payment_tools(registry.browser, payments))
+    app = FastAPI()
+    app.state.settings, app.state.payments, app.state.hub_features = (
+        settings,
+        payments,
+        {"payments"},
+    )
+    switch = live_switches(app, settings, registry)["payments"]
+    assert "browser_pay" in registry.names()
+
+    assert switch(False)
+    assert payments.vault.public() is None and list((tmp_path / "data").iterdir()) == []
+    assert app.state.payments is None and "payments" not in app.state.hub_features
+    assert "browser_pay" not in registry.names()
+
+    assert switch(True) and app.state.payments is payments
+    assert "payments" in app.state.hub_features and "browser_pay" in registry.names()
+    assert payments.vault.public() is None
+
+
+async def test_a_purchase_that_waited_is_not_paid_once_payments_are_off(till):
+    item = await till.ask()
+    till.payments.vault.delete()
+    till.rig.app.state.payments = None
+    await till.approve(item, {"cvc": CODE})
+    assert till.shop.charges == [] and till.shop.typed == []
 
 
 def test_turning_payments_off_in_the_app_deletes_the_card_and_takes_the_tool_away(
@@ -507,10 +656,10 @@ def nowhere(till: Till, places: dict[str, str]) -> None:
         if path.is_file():
             data = path.read_bytes()
             assert NUMBER.encode() not in data and b"4242 4242" not in data, path.name
-            assert CODE.encode() not in data.replace(b"\x00", b"") or path.suffix in (
-                ".sqlite",
-                ".key",
-            ), path.name
+            assert path.suffix != ".key", path.name
+            # The database and its journal hold random ids, which may spell the code by chance.
+            stored = data.replace(b"\x00", b"")
+            assert CODE.encode() not in stored or path.suffix.startswith(".sqlite"), path.name
 
 
 @pytest.mark.parametrize("declines", [False, True])
@@ -584,7 +733,7 @@ def test_a_code_waits_for_one_run_and_two_minutes():
 
 
 def test_the_card_is_encrypted_at_rest_and_shown_by_its_last_digits_only(tmp_path):
-    vault = CardVault(tmp_path)
+    vault = CardVault(tmp_path, KEY)
     shown = vault.save("4242 4242 4242 4242", 3, 31, "Sam Doe", "Travel")
     assert shown["last4"] == "4242" and shown["expires"] == "03/31" and shown["label"] == "Travel"
     assert NUMBER not in json.dumps(shown) and "sealed" not in shown
@@ -596,9 +745,117 @@ def test_the_card_is_encrypted_at_rest_and_shown_by_its_last_digits_only(tmp_pat
     assert NUMBER not in repr(card)
 
 
-def test_a_key_of_the_settings_keeps_no_key_beside_the_card(tmp_path):
-    from cryptography.fernet import Fernet
+def test_there_is_no_vault_without_the_key_of_the_settings(tmp_path):
+    for key in ("", "   ", "not a key"):
+        with pytest.raises(ValueError, match="PAYMENTS_KEY"):
+            CardVault(tmp_path, key)
+        with pytest.raises(ValueError, match="PAYMENTS_KEY"):
+            Payments(tmp_path, key)
+    assert key_problem(None) == "PAYMENTS_KEY is not set" and key_problem(KEY) is None
+    assert list(tmp_path.iterdir()) == []
 
+
+def test_a_card_sealed_with_a_key_kept_beside_it_is_deleted_and_asked_again(tmp_path, caplog):
+    local = Fernet.generate_key()
+    CardVault(tmp_path, local.decode()).save(NUMBER, 3, 2031, "Sam Doe", "Travel")
+    (tmp_path / "payment-card.key").write_bytes(local)
+
+    assert drop_local_key(tmp_path)
+    assert [p.name for p in tmp_path.iterdir()] == ["payment-card.reenter"]
+    assert "4242" not in caplog.text and not drop_local_key(tmp_path)
+    vault = CardVault(tmp_path, KEY)
+    assert vault.reenter and vault.public() is None and vault.card() is None
+
+    vault.save(NUMBER, 3, 2031)
+    assert not vault.reenter and [p.name for p in tmp_path.iterdir()] == ["payment-card.json"]
+
+
+def test_a_card_the_settings_key_opens_stays_when_an_old_key_file_lingers(tmp_path):
+    CardVault(tmp_path, KEY).save(NUMBER, 3, 2031, "Sam Doe", "Travel")
+    (tmp_path / "payment-card.key").write_bytes(Fernet.generate_key())
+
+    assert drop_local_key(tmp_path, KEY)
+    assert [p.name for p in tmp_path.iterdir()] == ["payment-card.json"]
+    vault = CardVault(tmp_path, KEY)
+    assert not vault.reenter and vault.card().number == NUMBER
+
+
+@pytest.mark.parametrize("key", [None, "", "not a key", Fernet.generate_key().decode()])
+def test_a_card_the_settings_key_does_not_open_goes_with_the_old_key_file(tmp_path, key):
+    local = Fernet.generate_key()
+    CardVault(tmp_path, local.decode()).save(NUMBER, 3, 2031)
+    (tmp_path / "payment-card.key").write_bytes(local)
+
+    assert drop_local_key(tmp_path, key)
+    assert [p.name for p in tmp_path.iterdir()] == ["payment-card.reenter"]
+
+
+def test_a_key_file_with_no_card_is_deleted_and_nothing_is_asked(tmp_path):
+    (tmp_path / "payment-card.key").write_bytes(Fernet.generate_key())
+    assert drop_local_key(tmp_path) and list(tmp_path.iterdir()) == []
+    assert not CardVault(tmp_path, KEY).reenter
+
+
+def test_payments_need_the_browser_the_key_and_the_users_codes(tmp_path):
+    from lineup_agent.hub_features import _payments_ready
+
+    whole = {
+        "browser_cdp_host": "browser",
+        "browser_public_url": "https://browser.example",
+        "payments_key": KEY,
+        "unlock_totp_secret": SECRET,
+    }
+
+    def ready(**given: str) -> bool:
+        return _payments_ready(
+            Settings(_env_file=None, agent_api_token="t", llm_api_key="k", **given)
+        )
+
+    assert ready(**whole)
+    for missing in whole:
+        assert not ready(**{k: v for k, v in whole.items() if k != missing}), missing
+    assert not ready(**whole | {"payments_key": "not a key"})
+    assert ready(
+        **{k: v for k, v in whole.items() if k != "unlock_totp_secret"}, unlock_phrase="a" * 12
+    )
+
+
+def test_the_server_has_no_payment_without_its_key_and_drops_a_card_sealed_beside_its_key(
+    tmp_path, monkeypatch
+):
+    from lineup_agent import main
+
+    local = Fernet.generate_key()
+    CardVault(tmp_path, local.decode()).save(NUMBER, 3, 2031)
+    (tmp_path / "payment-card.key").write_bytes(local)
+    browser = remote(tmp_path / "browser", Shop(), monkeypatch)
+    monkeypatch.setattr(main, "build_browser", lambda *_: browser)
+    given = {
+        "agent_api_token": "t",
+        "llm_api_key": "k",
+        "data_dir": str(tmp_path),
+        "browser_cdp_host": "browser",
+        "browser_public_url": "https://browser.example",
+        "payments_enabled": True,
+        "unlock_totp_secret": SECRET,
+    }
+
+    def kept() -> list[str]:
+        return sorted(p.name for p in tmp_path.iterdir() if p.name.startswith("payment-card"))
+
+    without = main.build_registry(Settings(_env_file=None, **given), ha=None, http=None, llm=None)
+    assert without.payments is None and "browser_pay" not in without.names()
+    assert kept() == ["payment-card.reenter"]
+
+    with_key = main.build_registry(
+        Settings(_env_file=None, **given, payments_key=KEY), ha=None, http=None, llm=None
+    )
+    assert "browser_pay" in with_key.names() and with_key.payments.vault.reenter
+    with_key.payments.vault.save(NUMBER, 3, 2031)
+    assert kept() == ["payment-card.json"]
+
+
+def test_a_key_of_the_settings_keeps_no_key_beside_the_card(tmp_path):
     key = Fernet.generate_key().decode()
     CardVault(tmp_path, key).save(NUMBER, 3, 2031)
     assert [p.name for p in tmp_path.iterdir()] == ["payment-card.json"]
@@ -607,14 +864,14 @@ def test_a_key_of_the_settings_keeps_no_key_beside_the_card(tmp_path):
 
 
 def test_deleting_the_card_leaves_nothing(tmp_path):
-    vault = CardVault(tmp_path)
+    vault = CardVault(tmp_path, KEY)
     vault.save(NUMBER, 3, 2031)
     assert vault.delete() and list(tmp_path.iterdir()) == []
     assert vault.public() is None and vault.card() is None and not vault.delete()
 
 
 def test_a_saved_card_changes_version(tmp_path):
-    vault = CardVault(tmp_path)
+    vault = CardVault(tmp_path, KEY)
     first = vault.save(NUMBER, 3, 2031)
     second = vault.save(NUMBER, 4, 2031)
     assert (first["version"], second["version"]) == (1, 2) and first["id"] != second["id"]
@@ -632,7 +889,7 @@ def test_a_saved_card_changes_version(tmp_path):
 )
 def test_a_wrong_card_names_its_field(tmp_path, card, field):
     with pytest.raises(CardError) as refused:
-        CardVault(tmp_path).save(*card)
+        CardVault(tmp_path, KEY).save(*card)
     assert refused.value.field == field and NUMBER not in str(refused.value)
     assert list(tmp_path.iterdir()) == []
 
@@ -641,7 +898,7 @@ def test_a_wrong_card_names_its_field(tmp_path, card, field):
     "written", [NUMBER, "4242 4242 4242 4242", "4242-4242-4242-4242", "4242\u00a04242 42424242"]
 )
 def test_the_number_is_hidden_however_a_page_groups_it(tmp_path, written):
-    vault = CardVault(tmp_path)
+    vault = CardVault(tmp_path, KEY)
     vault.save(NUMBER, 3, 2031)
     assert vault.scrub(f"Paid with {written}.") == f"Paid with {MASKED}."
     kept = "Order 1234567890123456, card ending 4242, 49,90 €"
@@ -700,6 +957,25 @@ async def test_the_app_saves_sees_and_deletes_the_card_never_its_number(till, ca
     assert gone.status_code == 204 and (await rig.get("/payments")).json()["card"] is None
     again = await rig.client.delete("/hub/v1/payments/card", headers=rig.headers())
     assert again.status_code == 404
+
+
+async def test_the_app_is_told_to_ask_for_a_card_deleted_with_its_old_key(till):
+    rig = till.rig  # noqa: F811
+    folder = till.payments.vault._path.parent
+    local = Fernet.generate_key()
+    CardVault(folder, local.decode()).save(NUMBER, 3, 2031)
+    (folder / "payment-card.key").write_bytes(local)
+    assert (await rig.get("/payments")).json()["reenter"] is False
+
+    assert drop_local_key(folder, KEY)
+    assert (await rig.get("/payments")).json() | {"approval_seconds": 0} == {
+        "card": None,
+        "approval_seconds": 0,
+        "reenter": True,
+    }
+    card = {"number": NUMBER, "exp_month": 3, "exp_year": 2031}
+    saved = await rig.client.put("/hub/v1/payments/card", json=card, headers=rig.headers())
+    assert saved.status_code == 200 and saved.json()["reenter"] is False
 
 
 async def test_a_card_changed_after_the_approval_stops_everything(till):

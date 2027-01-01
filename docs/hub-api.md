@@ -6430,10 +6430,15 @@ short line of what it will do with its exact line folded under it, and *Approve 
     digits), `button` (the words of the shop's button), `destinations` (the other sites the
     card's details go to, comma-separated, or empty), `also_shows` (a higher amount the page
     shows, or empty) and `notice` (what is not checked, in the user's language): the app
-    shows them all. It is approved with `"proof": {"cvc": "123"}`, the card's security
-    code typed on that card (three or four digits), and with nothing else; `POST
-    /chat/proposals/proof` refuses it (`422`). The code is kept nowhere. An app that does
-    not know the kind must not approve it: it may only decline.
+    shows them all. It is approved with `"proof": {"cvc": "123", "code": "…"}`: the
+    card's security code (three or four digits) and the user's own code, both typed on that
+    card, and with nothing else. The app asks what to type with `POST /chat/proposals/proof`
+    and `"way": "code"`; `"way": "device"` is refused (`422`), a purchase is never approved
+    with Face ID or Touch ID. The user's code is checked first, for this card, each time
+    (`403 proof_refused`, `429 proof_blocked` as for any card; `409 proof_not_set_up` when
+    the server has no unlock code any more): a refusal pays nothing. A `{"cvc"}` alone, as
+    the first version sent, is refused (`422`). Neither code is kept. An app that does not
+    know the kind must not approve it: it may only decline.
   - The app draws it as a card of its own, out of *Approve selected* and *Approve all*:
     `proof.text`, a button named `proof.action`, and *Decline* (the usual route, no proof).
   - It waits 5 minutes (the door, the car) or 15 (a transfer), then is `expired`; a restart
@@ -8473,11 +8478,20 @@ The card's number comes in once and is never served again.
 
 | Route | Body | Answer |
 |---|---|---|
-| `GET /payments` | | `{"card": Card \| null, "approval_seconds": 300}` |
+| `GET /payments` | | `{"card": Card \| null, "approval_seconds": 300, "reenter": bool}` |
 | `PUT /payments/card` | `{"number": string, "exp_month": 1-12, "exp_year": 2030 \| 30, "holder"?: string (80), "label"?: string (40)}` | `200`, as `GET /payments`; `422 invalid` with `field` naming what is wrong. Replaces the card saved, and ends an approval that waited for the old one. Never sent with an `Idempotency-Key`, so no copy of the body is kept. |
 | `DELETE /payments/card` | | `204`; `404` when none is saved |
 
 `Card` is `{"id", "version", "label", "last4", "expires": "MM/YY", "added_at"}`. Turning the
 feature off (`PUT /features/payments`) deletes the card. One purchase is approved in the
-chat, on its own card, with the security code (§20.5).
+chat, on its own card, with the user's code and the card's security code (§20.5).
+
+The feature is ready only with the remote browser, `PAYMENTS_KEY` (a Fernet key, the only
+key the card is sealed with) and the user's unlock codes (§2.12): without one of them
+`PUT /features/payments` answers `409 not_set_up` with what is missing. Without the browser or
+the key no route of this section exists; a server started with `PAYMENTS_ENABLED` and no
+unlock codes keeps the routes and the card, and pays nothing (§20.5). `reenter` is `true` when the server deleted a card that an earlier version
+had sealed with a key file kept beside it, until a card is saved again: the app asks the
+user to type the card again. An app that does not know the field shows no card, which is
+true.
 
