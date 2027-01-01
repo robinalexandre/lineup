@@ -84,6 +84,7 @@ from lineup_agent.tools.workouts import (
     WorkoutSource,
     build_workout_tools,
 )
+from lineup_agent.tools.writing_style import build_writing_style_tools
 
 __all__ = [
     "DataGouv",
@@ -194,6 +195,7 @@ __all__ = [
     "build_web_tools",
     "build_whatsapp_chat_tools",
     "build_wind_tools",
+    "build_writing_style_tools",
     "trusted_domains",
 ]
 

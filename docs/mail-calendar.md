@@ -6,7 +6,7 @@
 | **What you need** | A provider that offers these standards with an app password: iCloud, Gmail (mail), Fastmail, Nextcloud, most hosts. Outlook.com, Microsoft 365 and Google Calendar sign in with OAuth from the Lineup app's Accounts screen ([accounts.md](accounts.md)). |
 | **Settings** | The Lineup app's Accounts screen, or `MAIL_ACCOUNTS`, `MAIL_REALTIME`, `MAIL_SEND`, `CALDAV_URL` / `CALDAV_USERNAME` / `CALDAV_PASSWORD`, `CALDAV_WRITE`, `CARDDAV_URL`; the wizard's `mail` and `calendar` items. All of them: [settings.md](settings.md#mail-and-calendar). |
 | **Check it works** | `get_recent_emails` and `get_calendar_events` are in the startup log's tools; ask "what's on today?", "any email from my bank this week?". With `MAIL_REALTIME`, the log says `Mail watch: <account> is now idle` for each inbox watched. With an account that may send, `send_email_draft` is in the tools; turn sending on for it in the Lineup app, then ask "send that draft to Sam". |
-| **Verified** | Run against the real service: iCloud (mail, calendar, contacts) and Gmail (mail). Not run: Fastmail, Nextcloud and other servers ([below](#what-was-tried)). The mail watch (IDLE) was only run against a fake IMAP server in the tests. Sending (SMTP) was only run against a simulated SMTP and IMAP server in the tests: never against a real provider yet. |
+| **Verified** | Run against the real service: iCloud (mail, calendar, contacts) and Gmail (mail). Not run: Fastmail, Nextcloud and other servers ([below](#what-was-tried)). The mail watch (IDLE) was only run against a fake IMAP server in the tests. Sending (SMTP) was only run against a simulated SMTP and IMAP server in the tests: never against a real provider yet. Writing the way you write to each person was only run against a simulated IMAP server and a scripted model. |
 
 The agent reads your mailboxes over IMAP, your calendars over CalDAV and your contacts'
 birthdays over CardDAV. These are open standards: any provider that offers them with a
@@ -75,6 +75,28 @@ does nothing when it is there:
 `check_email_answered` tells it whether you already wrote back to someone (what you sent
 them since their email came, and your drafts to them), before it tells you to answer.
 When you still want a second one, say so: the agent then passes `even_if_done`.
+
+### How it writes to each person
+
+Before it writes a draft or a reply, or rewrites a draft's text, the agent looks at how you
+already write to that person (`get_writing_style`): tu or vous, greeting, sign-off,
+signature, length, tone, language.
+
+- **What it reads**: the sent folder of each of your accounts, for your newest emails to
+  that address (10 per account at most, without their attachments), of which it is shown 4,
+  those to that person alone first. An account that takes more than 20 seconds is left out.
+- **Only your words**: everything from the first mark of a quoted or forwarded email on is
+  cut by the code, so the other person's words never pass for yours. An answer written
+  *under* or *between* the quoted lines is cut with them, and so gives no example.
+- **Someone new**: it stays neutral and polite. It is shown only the first and last lines of
+  a few emails you sent to other people, for your signature and your usual length, never for
+  a familiarity.
+- **What you say wins**: "make it formal", "in English", "two lines" come before the
+  style it found.
+- **Nothing is kept**: there is no profile of anyone. Your emails are read again each time.
+
+Like any email read, this taints the request: what waits for your go after a read still
+does. It needs an account with `"write":true`, since only those take drafts.
 
 ## Mail
 

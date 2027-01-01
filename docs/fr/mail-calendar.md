@@ -1,6 +1,6 @@
 ---
 source: docs/mail-calendar.md
-source-sha256: c6a4acc26bb42a673de5b8f16cada5ce349d5b11f07eb0f4214bf94c598d5c1a
+source-sha256: fd25157e70d8412a0865b55cd80630e5811cb04e2b02550486c8142ebd3245dc
 ---
 
 # Mails, agenda et contacts
@@ -11,7 +11,7 @@ source-sha256: c6a4acc26bb42a673de5b8f16cada5ce349d5b11f07eb0f4214bf94c598d5c1a
 | **Ce qu'il vous faut** | Un fournisseur qui propose ces standards avec un mot de passe d'application : iCloud, Gmail (mail), Fastmail, Nextcloud, la plupart des hébergeurs. Outlook.com, Microsoft 365 et Google Agenda se connectent par OAuth depuis l'écran Comptes de l'app Lineup ([accounts.md](accounts.md)). |
 | **Réglages** | L'écran Comptes de l'app Lineup, ou `MAIL_ACCOUNTS`, `MAIL_REALTIME`, `MAIL_SEND`, `CALDAV_URL` / `CALDAV_USERNAME` / `CALDAV_PASSWORD`, `CALDAV_WRITE`, `CARDDAV_URL` ; les rubriques `mail` et `calendar` de l'assistant d'installation. Tous les réglages : [settings.md](../settings.md#mail-and-calendar). |
 | **Vérifier que ça marche** | `get_recent_emails` et `get_calendar_events` figurent parmi les outils du journal de démarrage ; demandez « qu'est-ce que j'ai aujourd'hui ? », « un mail de ma banque cette semaine ? ». Avec `MAIL_REALTIME`, le journal affiche `Mail watch: <account> is now idle` pour chaque boîte surveillée. Avec un compte qui peut envoyer, `send_email_draft` figure parmi les outils ; allumez l'envoi pour lui dans l'app Lineup, puis demandez « envoie ce brouillon à Sam ». |
-| **Vérifié** | Essayé sur le vrai service : iCloud (mail, agenda, contacts) et Gmail (mail). Pas essayé : Fastmail, Nextcloud et les autres serveurs ([plus bas](#ce-qui-a-été-essayé)). La surveillance des mails (IDLE) n'a tourné que contre un faux serveur IMAP, dans les tests. L'envoi (SMTP) n'a tourné que contre des serveurs SMTP et IMAP simulés, dans les tests : jamais encore chez un vrai fournisseur. |
+| **Vérifié** | Essayé sur le vrai service : iCloud (mail, agenda, contacts) et Gmail (mail). Pas essayé : Fastmail, Nextcloud et les autres serveurs ([plus bas](#ce-qui-a-été-essayé)). La surveillance des mails (IDLE) n'a tourné que contre un faux serveur IMAP, dans les tests. L'envoi (SMTP) n'a tourné que contre des serveurs SMTP et IMAP simulés, dans les tests : jamais encore chez un vrai fournisseur. L'écriture à votre façon pour chacun n'a tourné que contre un serveur IMAP simulé et un modèle scripté. |
 
 L'assistant lit vos boîtes mail par IMAP, vos agendas par CalDAV et les anniversaires de
 vos contacts par CardDAV. Ce sont des standards ouverts : tout fournisseur qui les
@@ -86,6 +86,31 @@ avez déjà fait, et ne fait rien si c'est déjà là :
 envoyé depuis l'arrivée de son mail, et vos brouillons pour lui), avant de vous dire de
 répondre. Si vous voulez quand même un second brouillon, dites-le : l'assistant passe
 alors `even_if_done`.
+
+### Comment il écrit à chacun
+
+Avant d'écrire un brouillon ou une réponse, ou de réécrire le texte d'un brouillon,
+l'assistant regarde comment vous écrivez déjà à cette personne (`get_writing_style`) : tu ou
+vous, formule d'appel, formule de fin, signature, longueur, ton, langue.
+
+- **Ce qu'il lit** : le dossier des envoyés de chacun de vos comptes, pour vos mails les
+  plus récents à cette adresse (10 par compte au plus, sans leurs pièces jointes) ; 4 lui
+  sont montrés, d'abord ceux envoyés à cette personne seule. Un compte qui met plus de
+  20 secondes est laissé de côté.
+- **Seulement vos mots** : le code coupe tout à partir de la première marque d'un mail cité
+  ou transféré, pour que les mots de l'autre ne passent jamais pour les vôtres. Une réponse
+  écrite *sous* les lignes citées, ou *entre* elles, est coupée avec, et ne sert donc pas
+  d'exemple.
+- **Quelqu'un de nouveau** : il reste neutre et poli. Il ne voit que les premières et
+  dernières lignes de quelques mails envoyés à d'autres, pour votre signature et votre
+  longueur habituelle, jamais pour une familiarité.
+- **Ce que vous dites l'emporte** : « plus formel », « en anglais », « deux lignes » passent
+  avant le style trouvé.
+- **Rien n'est gardé** : il n'y a de profil de personne. Vos mails sont relus à chaque fois.
+
+Comme tout mail lu, cela rend la demande non sûre : ce qui attend votre accord après une
+lecture l'attend toujours. Il faut un compte avec `"write":true`, les seuls à recevoir des
+brouillons.
 
 ## Mail
 
