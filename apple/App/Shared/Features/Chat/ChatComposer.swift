@@ -19,6 +19,9 @@ struct ChatComposer: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
     @State private var draft = ""
+    /// The screen this chat was opened over, attached to what is sent until taken off.
+    @Environment(\.chatOverScreen) private var overScreen
+    @State private var attachesScreen = true
     @State private var attachments: [ChatStore.Attachment] = []
     @State private var notice: String?
     @State private var showsLibrary = false
@@ -53,6 +56,10 @@ struct ChatComposer: View {
                     .foregroundStyle(.secondary)
                     .transition(.opacity)
                     .onTapGesture { self.notice = nil }
+            }
+            if let overScreen, attachesScreen, store.attachesContext {
+                ScreenChip(label: overScreen.label) { withAnimation(HubMotion.spring) { attachesScreen = false } }
+                    .transition(.opacity)
             }
             if let replying = store.replying {
                 ReplyBar(message: replying) { withAnimation(HubMotion.spring) { store.cancelReply() } }
@@ -295,7 +302,8 @@ struct ChatComposer: View {
         attachments = []
         notice = nil
         sendTrigger += 1
-        Task { await store.send(text: text, attachments: files) }
+        let context = attachesScreen ? overScreen?.context : nil
+        Task { await store.send(text: text, attachments: files, context: context) }
     }
 
     /// The assistant widget, the control or the Action button opened the chat: the keyboard
@@ -358,7 +366,8 @@ struct ChatComposer: View {
             return
         }
         sendTrigger += 1
-        Task { await store.send(text: "", attachments: [note]) }
+        let context = attachesScreen ? overScreen?.context : nil
+        Task { await store.send(text: "", attachments: [note], context: context) }
     }
 
     private func cancelRecording() {

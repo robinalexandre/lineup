@@ -15,7 +15,7 @@ struct WatchesRootView: View {
     var body: some View {
         switch route {
         case .list: WatchesListScreen()
-        case .detail(let id): WatchDetailScreen(id: id)
+        case .detail(let id): WatchDetailScreen(id: id).screenContext(type: "watch", id: id)
         }
     }
 }

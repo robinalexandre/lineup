@@ -41,6 +41,10 @@ struct RootSplitView: View {
                     ShellDetailColumn()
                 }
             }
+            .modifier(
+                FaceOverScreens(
+                    screen: router.sidebar?.rawValue ?? "app", atChat: router.sidebar == .chat)
+            )
             .modifier(ShellInspector(key: \.sheet))
         }
         .searchable(text: $router.searchQuery, placement: .toolbar, prompt: Text(ShellCopy.string("shell.toolbar.search")))

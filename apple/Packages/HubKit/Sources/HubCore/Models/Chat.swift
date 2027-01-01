@@ -526,10 +526,13 @@ public struct ChatMessageIn: Codable, Hashable, Sendable {
     /// This app shows the assistant's reaction on the message (§20.9): only for a hub that
     /// lists `chat_reactions`. Left out of the body when false.
     public var reactions: Bool?
+    /// The screen the message is written from (§20.10): only for a hub that lists
+    /// `chat_context`. Left out of the body when nil.
+    public var context: ChatScreenContext?
 
     public init(
         text: String, files: [ChatUpload]? = nil, locked: Bool = false, replyTo: String? = nil, cards: [String]? = nil,
-        reactions: Bool = false
+        reactions: Bool = false, context: ChatScreenContext? = nil
     ) {
         self.text = text
         self.files = files?.isEmpty == true ? nil : files
@@ -537,11 +540,118 @@ public struct ChatMessageIn: Codable, Hashable, Sendable {
         self.replyTo = replyTo
         self.cards = cards
         self.reactions = reactions ? true : nil
+        self.context = context
     }
 
     enum CodingKeys: String, CodingKey {
-        case text, files, locked, cards, reactions
+        case text, files, locked, cards, reactions, context
         case replyTo = "reply_to"
+    }
+}
+
+/// The screen of the app a chat message is written from (§20.10): its name, the item open on
+/// it and the state that matters, as references and never as the page's text. Built through
+/// `init(screen:item:state:)`, which keeps only what the hub takes: a screen of `nameOnly`
+/// (settings, keys, payments) keeps its name alone.
+public struct ChatScreenContext: Codable, Hashable, Sendable {
+    public struct Item: Codable, Hashable, Sendable {
+        public var type: String
+        public var id: String
+        public var title: String?
+
+        public init(type: String, id: String, title: String? = nil) {
+            self.type = type
+            self.id = id
+            self.title = title
+        }
+    }
+
+    /// A state's value: one word (a filter, a day) or a list of words (a selection).
+    public enum Value: Codable, Hashable, Sendable {
+        case word(String)
+        case words([String])
+
+        public init(from decoder: Decoder) throws {
+            let container = try decoder.singleValueContainer()
+            if let word = try? container.decode(String.self) {
+                self = .word(word)
+            } else {
+                self = .words(try container.decode([String].self))
+            }
+        }
+
+        public func encode(to encoder: Encoder) throws {
+            var container = encoder.singleValueContainer()
+            switch self {
+            case .word(let word): try container.encode(word)
+            case .words(let words): try container.encode(words)
+            }
+        }
+    }
+
+    public static let nameOnly: Set<String> = [
+        "settings", "accounts", "models", "passkeys", "pairing", "payments", "security", "devices", "tools",
+    ]
+    public static let titleLimit = 200
+    public static let idLimit = 200
+    public static let valueLimit = 64
+    public static let stateLimit = 8
+    public static let selectionLimit = 20
+
+    public var screen: String
+    public var item: Item?
+    public var state: [String: Value]?
+
+    public init(screen: String, item: Item? = nil, state: [String: Value] = [:]) {
+        let name = Self.screenName(screen)
+        self.screen = name
+        self.item = nil
+        self.state = nil
+        guard !Self.nameOnly.contains(name) else { return }
+        if let item, Self.isName(item.type), Self.isWord(item.id, limit: Self.idLimit) {
+            let title = (item.title ?? "").split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            self.item = Item(type: item.type, id: item.id, title: title.isEmpty ? nil : String(title.prefix(Self.titleLimit)))
+        }
+        var kept: [String: Value] = [:]
+        for key in state.keys.sorted() where Self.isName(key) && kept.count < Self.stateLimit {
+            switch state[key] {
+            case .word(let word)?:
+                if Self.isWord(word, limit: Self.valueLimit) { kept[key] = .word(word) }
+            case .words(let words)?:
+                let words = words.filter { Self.isWord($0, limit: Self.valueLimit) }.prefix(Self.selectionLimit)
+                if !words.isEmpty { kept[key] = .words(Array(words)) }
+            case nil:
+                break
+            }
+        }
+        if !kept.isEmpty { self.state = kept }
+    }
+
+    /// A screen's name as the hub takes it: `pullRequests` is `pull_requests`; "app" for a
+    /// name that cannot be one.
+    public static func screenName(_ raw: String) -> String {
+        var name = ""
+        for character in raw where character.isASCII {
+            if character.isUppercase {
+                name += "_" + character.lowercased()
+            } else if character.isLowercase || character.isNumber || character == "_" {
+                name.append(character)
+            }
+        }
+        while let first = name.first, !first.isLowercase { name.removeFirst() }
+        name = String(name.prefix(40))
+        return isName(name) ? name : "app"
+    }
+
+    private static let wordCharacters = Set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.:@/+=~#-")
+
+    static func isWord(_ value: String, limit: Int) -> Bool {
+        !value.isEmpty && value.count <= limit && value.allSatisfy { wordCharacters.contains($0) }
+    }
+
+    static func isName(_ value: String) -> Bool {
+        guard let first = value.first, first.isASCII, first.isLowercase, value.count <= 40 else { return false }
+        return value.allSatisfy { $0.isASCII && ($0.isLowercase || $0.isNumber || $0 == "_") }
     }
 }
 

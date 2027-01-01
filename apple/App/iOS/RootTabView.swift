@@ -59,6 +59,10 @@ struct RootTabView: View {
             }
         }
         .modifier(PadSidebar())
+        .modifier(
+            FaceOverScreens(
+                screen: router.tab.rawValue,
+                atChat: router.tab == .assistant && model.capabilities.offers(Place.chat)))
         .tabViewBottomAccessory(isEnabled: NowBar.isLive(workout: workout, timers: timers)) {
             NowBar()
         }

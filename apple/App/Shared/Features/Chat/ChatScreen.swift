@@ -17,6 +17,8 @@ struct ChatScreen: View {
     /// The expression of the reply that just arrived, for a moment (`FaceExpression.replyHold`).
     @State private var said: String?
     @AppStorage(FloatingFace.hiddenKey) private var faceHidden = false
+    /// Set when this chat is opened over another screen, which keeps the face itself.
+    @Environment(\.chatOverScreen) private var overScreen
     @State private var dropped: [URL] = []
     @State private var atEnd = true
     @State private var scroll = ScrollPosition(idType: String.self)
@@ -35,7 +37,9 @@ struct ChatScreen: View {
 
     var body: some View {
         content
-            .overlay { FloatingFace(expression: expression) }
+            .overlay {
+                if overScreen == nil { FloatingFace(expression: expression) }
+            }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if !store.isOff {
                     ChatComposer(recorder: recorder, dropped: $dropped)
@@ -66,7 +70,7 @@ struct ChatScreen: View {
                 #else
                     ToolbarItem(placement: .principal) { AssistantCardTitle(expression: expression) }
                 #endif
-                if faceHidden, capabilities.assistantFace != nil {
+                if faceHidden, overScreen == nil, capabilities.assistantFace != nil {
                     ToolbarItem(placement: .primaryAction) { ShowFaceButton() }
                 }
             }

@@ -34,7 +34,7 @@ struct RemindersRootView: View {
             #endif
         case .detail(let id):
             // A new id is a new screen: its "was shown" state must not carry over.
-            ReminderDetailView(id: id).id(id)
+            ReminderDetailView(id: id).id(id).screenContext(type: "reminder", id: id)
         case .new(let space):
             // The space picker starts on the list's space, else the current scope (DESIGN §2.1).
             ReminderFormView(reminder: nil, space: space ?? model.scope.space ?? .perso)
@@ -59,7 +59,7 @@ struct RemindersPanes: View {
             ReminderListView(space: space, selection: $selection)
         } detail: { id in
             // A new id is a new screen: its "was shown" state must not carry over.
-            ReminderDetailView(id: id, onClose: { selection = nil }).id(id)
+            ReminderDetailView(id: id, onClose: { selection = nil }).id(id).screenContext(type: "reminder", id: id)
         }
     }
 }
