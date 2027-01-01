@@ -79,6 +79,10 @@ const fr = {
     stopHint: 'Échap',
     queued: 'En attente',
   },
+  job: {
+    needs: 'À toi',
+    pullRequest: (number?: string) => `Pull request${number ? ` #${number}` : ''}`,
+  },
   steps: (count: number) => `${count} ${pluralFr(count,'étape', 'étapes')}`,
   composer: {
     get placeholder() {
@@ -326,6 +330,10 @@ const en: typeof fr = {
     stopHint: 'Esc',
     queued: 'Waiting',
   },
+  job: {
+    needs: 'Your turn',
+    pullRequest: (number?: string) => `Pull request${number ? ` #${number}` : ''}`,
+  },
   steps: (count: number) => `${count} ${pluralEn(count, 'step', 'steps')}`,
   composer: {
     get placeholder() {
@@ -570,6 +578,10 @@ const es: typeof fr = {
     stopHint: 'Esc',
     queued: 'En espera',
   },
+  job: {
+    needs: 'Te toca a ti',
+    pullRequest: (number?: string) => `Pull request${number ? ` #${number}` : ''}`,
+  },
   steps: (count: number) => `${count} ${pluralEs(count, 'paso', 'pasos')}`,
   composer: {
     get placeholder() {
@@ -813,6 +825,10 @@ const zh: typeof fr = {
     stop: '停止',
     stopHint: 'Esc',
     queued: '等待中',
+  },
+  job: {
+    needs: '轮到你了',
+    pullRequest: (number?: string) => `Pull request${number ? ` #${number}` : ''}`,
   },
   steps: (count: number) => `${count} 个步骤`,
   composer: {

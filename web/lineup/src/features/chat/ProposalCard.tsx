@@ -19,6 +19,7 @@ import { cardRead, defaultSelection, expireProofs, foldedLine, pendingItems, sta
 import { chatCopy } from './copy';
 import { EmailProposal } from './EmailProposal';
 import { ProofProposal } from './ProofProposal';
+import { Unfold } from './Unfold';
 import { useNow } from '../../shared/hooks';
 import { modLabel } from '../../shell/sessionKeys';
 
@@ -226,7 +227,16 @@ export function ProposalCard({ items: sent, onDecide, note, title }: CardProps) 
                   </span>
                 )}
               </label>
-              {short ? <ExactLine key={item.rev} line={item.summary} about={short} startsOpen={open && hostile} /> : null}
+              {short ? (
+                // Outside its label, so unfolding never ticks it.
+                <div key={item.rev} className="proposal-item__detail">
+                  <Unfold about={short} startsOpen={open && hostile}>
+                    <p className="proposal-item__exact t-footnote" data-hub-content>
+                      {item.summary}
+                    </p>
+                  </Unfold>
+                </div>
+              ) : null}
             </li>
           );
         })}
@@ -274,30 +284,5 @@ export function ProposalCard({ items: sent, onDecide, note, title }: CardProps) 
         </p>
       ) : null}
     </section>
-  );
-}
-
-/** The exact line of an action, folded: outside its label, so unfolding never ticks it. */
-function ExactLine({ line, about, startsOpen }: { line: string; about: string; startsOpen: boolean }) {
-  const [open, setOpen] = useState(startsOpen);
-  const id = useId();
-  const word = open ? chatCopy.card.hideDetail : chatCopy.card.detail;
-  return (
-    <div className="proposal-item__detail">
-      <button
-        type="button"
-        className="proposal-item__unfold t-footnote"
-        aria-expanded={open}
-        aria-controls={id}
-        aria-label={`${word}, ${about}`}
-        onClick={() => setOpen((v) => !v)}
-      >
-        <Icon name={open ? 'chevronDown' : 'chevronRight'} size={11} />
-        {word}
-      </button>
-      <p id={id} className="proposal-item__exact t-footnote" hidden={!open} data-hub-content>
-        {line}
-      </p>
-    </div>
   );
 }

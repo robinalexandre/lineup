@@ -192,6 +192,17 @@ export interface Choice {
   thread?: string | null;
 }
 
+/** What a coding job's report is about (§20.2): shown in short, its `detail` folded. */
+export interface JobReport {
+  /** Its title and its state, in the server's words. */
+  head: string;
+  /** The report under it, markdown; empty when there is none. */
+  detail: string;
+  pullRequest: string | null;
+  /** What it leaves for the user: the question it asks, what to do. */
+  needs: string | null;
+}
+
 export interface ChatMessage {
   id: string;
   seq: number;
@@ -211,6 +222,8 @@ export interface ChatMessage {
   reaction?: string | null;
   /** The expression the assistant gave its face with this reply (§44); a name the app may not know. */
   expression?: string | null;
+  /** A coding job's report; missing from any other message and from an older hub. Read with `jobOf`. */
+  job?: unknown;
   /** What the request that wrote it had read; missing from an older hub (§20.2). */
   read?: ReadKind;
   /** Said after a location tool: hidden from this browser until a passkey check (§2.7). */
@@ -220,6 +233,22 @@ export interface ChatMessage {
 /** A message's read level, an assistant's message from a hub that does not say counting as `others`. */
 export function readOf(message: ChatMessage): ReadKind {
   return message.read ?? (message.role === 'user' ? 'none' : 'others');
+}
+
+const PULL_REQUEST = /^https:\/\/[^\s()<>[\]"]+$/;
+
+/** The job a report is about, or null when the message is not one or this app can't fold it. */
+export function jobOf(message: Pick<ChatMessage, 'job'>): JobReport | null {
+  const raw = message.job;
+  if (!raw || typeof raw !== 'object') return null;
+  const { head, detail, pull_request: pull, needs } = raw as Record<string, unknown>;
+  if (typeof head !== 'string' || !head || typeof detail !== 'string') return null;
+  return {
+    head,
+    detail,
+    pullRequest: typeof pull === 'string' && PULL_REQUEST.test(pull) ? pull : null,
+    needs: typeof needs === 'string' && needs ? needs : null,
+  };
 }
 
 export type TurnStatus = 'queued' | 'running' | 'done' | 'failed' | 'cancelled';

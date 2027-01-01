@@ -357,6 +357,23 @@ async def test_each_message_says_what_its_request_read(rig):
     ]
 
 
+async def test_a_jobs_report_comes_with_its_parts_for_an_app_that_folds_it(rig):
+    about = {"id": "a3f1", "state": "waiting", "pull_request": None, "needs": "Which branch?"}
+    await rig.chat.send_report("🛠️ Job a3f1", "Half done.\n\nWhich branch?", about)
+    await rig.chat.send_report("⚠️ Job b2c3", "⚠️ Job b2c3", {**about, "needs": None})
+    await rig.chat.send_report("Briefing", "Two parcels today")
+    job, silent, briefing = await rig.messages()
+    assert job["kind"] == "report"
+    assert job["text"] == "**🛠️ Job a3f1**\n\nHalf done.\n\nWhich branch?"
+    assert job["job"] == {
+        **about,
+        "head": "🛠️ Job a3f1",
+        "detail": "Half done.\n\nWhich branch?",
+    }
+    assert silent["job"]["detail"] == ""
+    assert "job" not in briefing
+
+
 async def test_a_message_from_a_locked_device_reads_but_writes_nothing(rig):
     write = tool_response(("w1", "send_email", {"to": "jo@example.com", "subject": "Hi"}))
     script(rig.llm, write, text_response("It waits for your tap."))
