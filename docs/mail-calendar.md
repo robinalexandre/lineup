@@ -83,20 +83,21 @@ already write to that person (`get_writing_style`): tu or vous, greeting, sign-o
 signature, length, tone, language.
 
 - **What it reads**: the sent folder of each of your accounts, for your newest emails to
-  that address (10 per account at most, without their attachments), of which it is shown 4,
+  that address (20 per account at most, without their attachments), of which it is shown 4,
   those to that person alone first. An account that takes more than 20 seconds is left out.
 - **Only your words**: everything from the first mark of a quoted or forwarded email on is
   cut by the code, so the other person's words never pass for yours. An answer written
   *under* or *between* the quoted lines is cut with them, and so gives no example.
-- **Someone new**: it stays neutral and polite. It is shown only the first and last lines of
-  a few emails you sent to other people, for your signature and your usual length, never for
-  a familiarity.
+- **Someone new**: it stays neutral and polite. From your emails to other people it is shown
+  only the lines that come back from one person to another (your signature) and your usual
+  length: never what you told someone, and never for a familiarity.
 - **What you say wins**: "make it formal", "in English", "two lines" come before the
   style it found.
 - **Nothing is kept**: there is no profile of anyone. Your emails are read again each time.
 
 Like any email read, this taints the request: what waits for your go after a read still
-does. It needs an account with `"write":true`, since only those take drafts.
+does, and a draft that carries a file you did not send yourself comes with the note asking
+you to check its recipients. It needs an account with `"write":true`, since only those take drafts.
 
 ## Mail
 

@@ -1,6 +1,6 @@
 ---
 source: docs/mail-calendar.md
-source-sha256: fd25157e70d8412a0865b55cd80630e5811cb04e2b02550486c8142ebd3245dc
+source-sha256: 9b2f7cc8833314371cfa47d729af9bf9419aced8bd276c07f8ff07eed130cb21
 ---
 
 # Mails, agenda et contacts
@@ -94,22 +94,23 @@ l'assistant regarde comment vous écrivez déjà à cette personne (`get_writing
 vous, formule d'appel, formule de fin, signature, longueur, ton, langue.
 
 - **Ce qu'il lit** : le dossier des envoyés de chacun de vos comptes, pour vos mails les
-  plus récents à cette adresse (10 par compte au plus, sans leurs pièces jointes) ; 4 lui
+  plus récents à cette adresse (20 par compte au plus, sans leurs pièces jointes) ; 4 lui
   sont montrés, d'abord ceux envoyés à cette personne seule. Un compte qui met plus de
   20 secondes est laissé de côté.
 - **Seulement vos mots** : le code coupe tout à partir de la première marque d'un mail cité
   ou transféré, pour que les mots de l'autre ne passent jamais pour les vôtres. Une réponse
   écrite *sous* les lignes citées, ou *entre* elles, est coupée avec, et ne sert donc pas
   d'exemple.
-- **Quelqu'un de nouveau** : il reste neutre et poli. Il ne voit que les premières et
-  dernières lignes de quelques mails envoyés à d'autres, pour votre signature et votre
-  longueur habituelle, jamais pour une familiarité.
+- **Quelqu'un de nouveau** : il reste neutre et poli. De vos mails à d'autres, il ne voit que
+  les lignes qui reviennent d'une personne à l'autre (votre signature) et votre longueur
+  habituelle : jamais ce que vous avez dit à quelqu'un, ni de quoi inventer une familiarité.
 - **Ce que vous dites l'emporte** : « plus formel », « en anglais », « deux lignes » passent
   avant le style trouvé.
 - **Rien n'est gardé** : il n'y a de profil de personne. Vos mails sont relus à chaque fois.
 
 Comme tout mail lu, cela rend la demande non sûre : ce qui attend votre accord après une
-lecture l'attend toujours. Il faut un compte avec `"write":true`, les seuls à recevoir des
+lecture l'attend toujours, et un brouillon avec un fichier que vous n'avez pas envoyé
+vous-même porte la note qui vous demande de vérifier ses destinataires. Il faut un compte avec `"write":true`, les seuls à recevoir des
 brouillons.
 
 ## Mail
