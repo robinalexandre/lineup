@@ -1,0 +1,29 @@
+{
+  "version": "1.36.0",
+  "notes": {
+    "en": [
+      "Email drafts sound like you: your assistant looks at what you last wrote to that person and keeps your greeting, tone and length.",
+      "With someone new, the draft stays neutral and polite. What you ask for always comes first, and no profile is kept.",
+      "New, off by default: pay on a shop’s site. Your assistant prepares the purchase; you check the amount and approve it in the web app.",
+      "You save your card in the web app, encrypted on your server and never shown to the AI model. Prefer a virtual card with a spending limit."
+    ],
+    "fr": [
+      "Des brouillons de mail qui te ressemblent : ton assistant regarde tes derniers mails à cette personne et garde tes formules, ton ton et ta longueur.",
+      "Avec quelqu’un de nouveau, le brouillon reste neutre et poli. Ce que tu demandes passe toujours en premier, et aucun profil n’est gardé.",
+      "Nouveau, désactivé au départ : payer sur le site d’un marchand. Ton assistant prépare l’achat, tu vérifies le montant et l’approuves dans l’app web.",
+      "Tu enregistres ta carte dans l’app web, chiffrée sur ton serveur et jamais montrée au modèle d’IA. Préfère une carte virtuelle plafonnée."
+    ],
+    "es": [
+      "Borradores de correo que suenan a ti: tu asistente mira lo último que escribiste a esa persona y mantiene tu saludo, tu tono y tu extensión.",
+      "Con alguien nuevo, el borrador es neutro y cortés. Lo que pides va siempre primero, y no se guarda ningún perfil.",
+      "Nuevo, desactivado al principio: pagar en la web de una tienda. Tu asistente prepara la compra; tú revisas el importe y la apruebas en la app web.",
+      "Guardas tu tarjeta en la app web, cifrada en tu servidor y nunca mostrada al modelo de IA. Mejor una tarjeta virtual con límite de gasto."
+    ],
+    "zh-Hans": [
+      "邮件草稿更像你写的：助手会参考你最近写给对方的邮件，沿用你的称呼、语气和篇幅。",
+      "对于新联系人，草稿保持中性、礼貌。你的要求始终优先，也不会保存任何个人档案。",
+      "新功能（默认关闭）：在商店网站上付款。助手准备好订单，由你在网页版中核对金额并批准。",
+      "银行卡在网页版中保存，在你的服务器上加密，绝不会显示给 AI 模型。建议使用有消费限额的虚拟卡。"
+    ]
+  }
+}
