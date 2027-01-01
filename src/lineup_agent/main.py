@@ -1301,8 +1301,8 @@ def build_registry(
     # Never without PAYMENTS_KEY: no vault, no card, no tool. A card an earlier version sealed
     # with a key file beside it is deleted with that file, and typed again in the app.
     registry.payments = None
-    drop_local_key(Path(settings.data_dir))
     key = settings.payments_key.get_secret_value() if settings.payments_key else ""
+    drop_local_key(Path(settings.data_dir), key)
     unusable = "the remote browser is not set up" if browser is None else key_problem(key)
     if unusable is None:
         registry.payments = Payments(Path(settings.data_dir), key)

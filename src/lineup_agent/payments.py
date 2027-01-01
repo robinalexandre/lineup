@@ -278,18 +278,26 @@ def key_problem(key: str | None) -> str | None:
     return None
 
 
-def drop_local_key(folder: Path) -> bool:
+def _opens(folder: Path, key: str | None) -> bool:
+    if key is None or key_problem(key) is not None:
+        return False
+    return CardVault(folder, key.strip()).card() is not None
+
+
+def drop_local_key(folder: Path, key: str | None = None) -> bool:
     """Deletes the key file an earlier version kept beside the card, and the card it sealed:
     a copy of the folder gave both. Leaves a mark so that the app asks for the card again.
-    True when there was one."""
+    A card that ``key``, the settings' own, opens was sealed again since and is kept.
+    True when there was a key file."""
     old_key = folder / KEY_FILE
     if not old_key.exists():
         return False
-    had_card = (folder / CARD_FILE).exists()
-    for path in (folder / CARD_FILE, old_key):
-        path.unlink(missing_ok=True)
+    card = folder / CARD_FILE
+    had_card = card.exists() and not _opens(folder, key)
     if had_card:
+        card.unlink(missing_ok=True)
         _write(folder / REENTER_FILE, b"")
+    old_key.unlink(missing_ok=True)
     log.warning(
         "Payments: the key file kept beside the saved card was deleted%s. The card is now "
         "sealed with PAYMENTS_KEY only: save it again in the app.",
