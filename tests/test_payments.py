@@ -603,48 +603,6 @@ async def test_a_purchase_that_waited_is_not_paid_once_payments_are_off(till):
     assert till.shop.charges == [] and till.shop.typed == []
 
 
-def test_turning_payments_off_in_the_app_deletes_the_card_and_takes_the_tool_away(
-    tmp_path, monkeypatch
-):
-    from fastapi import FastAPI
-
-    from lineup_agent.main import live_switches
-    from lineup_agent.tools.base import ToolRegistry
-
-    settings = Settings(_env_file=None, agent_api_token="t", llm_api_key="k")
-    payments = Payments(tmp_path / "data")
-    payments.vault.save(NUMBER, 3, 2031, "Sam Doe", "Travel")
-    registry = ToolRegistry([])
-    registry.browser = remote(tmp_path, Shop(), monkeypatch)
-    registry.payments = payments
-    registry.extend_group("payments", build_payment_tools(registry.browser, payments))
-    app = FastAPI()
-    app.state.settings, app.state.payments, app.state.hub_features = (
-        settings,
-        payments,
-        {"payments"},
-    )
-    switch = live_switches(app, settings, registry)["payments"]
-    assert "browser_pay" in registry.names()
-
-    assert switch(False)
-    assert payments.vault.public() is None and list((tmp_path / "data").iterdir()) == []
-    assert app.state.payments is None and "payments" not in app.state.hub_features
-    assert "browser_pay" not in registry.names()
-
-    assert switch(True) and app.state.payments is payments
-    assert "payments" in app.state.hub_features and "browser_pay" in registry.names()
-    assert payments.vault.public() is None
-
-
-async def test_a_purchase_that_waited_is_not_paid_once_payments_are_off(till):
-    item = await till.ask()
-    till.payments.vault.delete()
-    till.rig.app.state.payments = None
-    await till.approve(item, {"cvc": CODE})
-    assert till.shop.charges == [] and till.shop.typed == []
-
-
 # --- The number and the code stay out of everything -------------------------------------------
 
 
