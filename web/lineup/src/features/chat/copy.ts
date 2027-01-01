@@ -30,6 +30,14 @@ const fr = {
     move: 'Déplacer le portrait (glisser, ou les flèches du clavier)',
     hide: 'Masquer le portrait',
     show: 'Afficher le portrait',
+    open: 'Ouvrir la discussion (glisser pour déplacer le portrait, ou les flèches du clavier)',
+  },
+  panel: {
+    close: 'Fermer la discussion',
+  },
+  context: {
+    attached: (label: string) => `Joint : ${label}`,
+    remove: 'Ne pas joindre cet écran',
   },
   profile: {
     /** « Fiche de Sam », « Fiche d’Alma »: the card's title and the label of the chat's title. */
@@ -266,6 +274,14 @@ const en: typeof fr = {
     move: 'Move the portrait (drag it, or use the arrow keys)',
     hide: 'Hide the portrait',
     show: 'Show the portrait',
+    open: 'Open the chat (drag to move the portrait, or use the arrow keys)',
+  },
+  panel: {
+    close: 'Close the chat',
+  },
+  context: {
+    attached: (label: string) => `Attached: ${label}`,
+    remove: 'Don’t attach this screen',
   },
   profile: {
     get title() {
@@ -506,6 +522,14 @@ const es: typeof fr = {
     move: 'Mover el retrato (arrástralo o usa las flechas del teclado)',
     hide: 'Ocultar el retrato',
     show: 'Mostrar el retrato',
+    open: 'Abrir el chat (arrastra para mover el retrato o usa las flechas del teclado)',
+  },
+  panel: {
+    close: 'Cerrar el chat',
+  },
+  context: {
+    attached: (label: string) => `Adjunto: ${label}`,
+    remove: 'No adjuntar esta pantalla',
   },
   profile: {
     get title() {
@@ -746,6 +770,14 @@ const zh: typeof fr = {
     move: '移动头像（拖动，或使用方向键）',
     hide: '隐藏头像',
     show: '显示头像',
+    open: '打开聊天（拖动可移动头像，也可用方向键）',
+  },
+  panel: {
+    close: '关闭聊天',
+  },
+  context: {
+    attached: (label: string) => `已附上：${label}`,
+    remove: '不附上此页面',
   },
   profile: {
     get title() {

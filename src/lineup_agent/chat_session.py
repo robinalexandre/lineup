@@ -231,10 +231,15 @@ class ChatSession:
         locked: bool = False,
         tells_positions: bool = False,
         reacted: bool = False,
+        context: str | None = None,
+        tainted: bool = False,
     ) -> str:
         """``reacted``: the message is an emoji put on one of the agent's, which may call for
-        no answer at all ("")."""
-        options = {"tells_positions": True} if tells_positions else {}
+        no answer at all (""). ``context``: data the app sent along (the screen the user
+        writes from), ``tainted`` when it names content written by others."""
+        options: dict[str, Any] = {"tells_positions": True} if tells_positions else {}
+        if context:
+            options |= {"context": context, "tainted": tainted}
         if reacted:
             options |= {"reacted": True, "may_be_silent": True}
         return await self.ask(text, files, quoted=quoted, locked=locked, **options) or ""

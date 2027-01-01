@@ -420,9 +420,11 @@ one. The hub's expected runner version rises to 1.19. Editing, reordering, mergi
 Stop take the trust sending takes; none of them queues a message that was not sent.
 
 Payments (`payments`, hub-api.md §45) add the `/payments` routes, the `"payment"` name in
-`cards` and the `{"cvc"}` proof of a payment's card: an older app sends none of them and is
+`cards` and the `{"cvc", "code"}` proof of a payment's card: an older app sends none of them and is
 only told, in the chat, to open an app that draws the card; an older server lists no
-`payments`, so a newer app shows none of it.
+`payments`, so a newer app shows none of it. The first web app that drew the card sent
+`{"cvc"}` alone: the server now refuses it (`422`) and that app is reloaded; nothing is
+paid meanwhile. `reenter` in `GET /payments` is new and optional.
 
 The user's proof on a card (`proof_cards`, hub-api.md §2.12 and §20.5) adds the `/proof`
 routes, `POST /chat/proposals/proof`, an optional `cards` on a message, a choice and an
@@ -436,6 +438,11 @@ message and an optional `reactions` on a message sent. An app offers the emojis 
 `reactions` only on a hub that lists the feature. An older app ignores `reaction`; since it
 does not say it shows them, an answer that is only a reaction reaches it as a message holding
 the emoji.
+
+The screen a chat message is written from (`chat_context`, hub-api.md §20.10) adds an optional
+`context` on a message sent. An app sends it only to a hub that lists the feature; on an older
+hub the floating face still opens the chat over the page, and the message goes without it. An
+older app sends none and is answered as before.
 
 Taking a session over from a terminal (`sessions_take_over`, hub-api.md §8.17) adds an optional
 `take_over` on a send, the route `send-now`, a `take_over` field on a command and the `held`
