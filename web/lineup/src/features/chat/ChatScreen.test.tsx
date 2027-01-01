@@ -200,8 +200,8 @@ describe('The thread at its end', () => {
     );
   });
 
-  async function thread(messages: ChatMessage[]) {
-    open({}, messages);
+  async function thread(messages: ChatMessage[], routes: MockRoutes = {}) {
+    open(routes, messages);
     await screen.findByText('text 1');
     const log = screen.getByRole('log');
     Object.defineProperties(log, {
@@ -243,6 +243,21 @@ describe('The thread at its end', () => {
     fireEvent.scroll(log);
     change({ clientHeight: 200, scrollHeight: 2600 });
     expect(log.scrollTop).toBe(300);
+  });
+
+  it('shows a reader who scrolled up the message they send', async () => {
+    const sent = message(2, { role: 'user', kind: 'text', text: 'Et demain ?', device: 'd_1' });
+    const log = await thread([message(1)], {
+      'POST /hub/v1/chat/messages': { status: 202, body: { message: sent, turn: { id: 't_1', started_at: sent.created_at } } },
+    });
+    log.scrollTop = 300;
+    fireEvent.scroll(log);
+    size.scrollHeight = 2100;
+    await userEvent.type(screen.getByRole('textbox', { name: 'Message' }), 'Et demain ?');
+    expect(log.scrollTop).toBe(300);
+    await userEvent.click(screen.getByRole('button', { name: 'Envoyer' }));
+    await screen.findByText('Et demain ?', { selector: '.chat-message--user *' });
+    await waitFor(() => expect(log.scrollTop).toBe(2100));
   });
 
   it('does not move when something is unfolded, and offers the way back to the end', async () => {

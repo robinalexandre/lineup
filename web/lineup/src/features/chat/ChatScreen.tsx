@@ -141,6 +141,14 @@ export function ChatScreen() {
     return () => observer.disconnect();
   }, []);
 
+  /** What the user sends is theirs to see, even sent from further up. */
+  const send = async (...message: Parameters<typeof chat.send>) => {
+    const answer = await chat.send(...message);
+    follows.current = true;
+    resized.current();
+    return answer;
+  };
+
   /** What unfolds opens under the pointer: the thread stays put, even for a reader at its end. */
   const holdForUnfold = (event: MouseEvent) => {
     if (!(event.target instanceof Element) || !event.target.closest('[aria-expanded]')) return;
@@ -308,7 +316,7 @@ export function ChatScreen() {
       <ModelSwitch />
       <Composer
         ref={composer}
-        onSend={(text, files, to) => chat.send(text, files, to)}
+        onSend={send}
         replyTo={replyTo}
         onCancelReply={() => setReplyTo(null)}
         onStop={() => void chat.stop()}
