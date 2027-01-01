@@ -219,6 +219,23 @@ const openCard = async (page, action) => {
   await page.getByRole('textbox', { name: `Code pour « ${action} »` }).waitFor();
 };
 
+// A hub with a face and the screen context (§20.10): the face floats over every screen and
+// opens the chat over it.
+const FACE = `${'a'.repeat(64)}.jpg`;
+const FACE_PICTURE =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><rect width="96" height="96" fill="#dfe7f5"/>' +
+  '<circle cx="48" cy="40" r="18" fill="#7a8fb8"/><path d="M14 96c4-22 18-32 34-32s30 10 34 32z" fill="#7a8fb8"/></svg>';
+const FACE_API = {
+  'GET /hub/v1/about': () =>
+    JSON.stringify({
+      assistant_name: 'Sam',
+      languages: ['fr'],
+      assistant_face: FACE,
+      features: ['chat', 'chat_reactions', 'chat_context'],
+    }),
+  [`GET /hub/v1/assistant/faces/${FACE}`]: () => ({ contentType: 'image/svg+xml', body: FACE_PICTURE }),
+};
+
 const sse = (event, data, id) => `${id ? `id: ${id}\n` : ''}event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
 
 const VARIANTS = {
@@ -232,6 +249,7 @@ const VARIANTS = {
   door: { messages: DOOR, proposals: [], alone: true, api: PROOF_API },
   reactions: { messages: REACTIONS, proposals: [], alone: true, api: REACTIONS_API },
   expired: { messages: EXPIRED, proposals: [], alone: true, api: PROOF_API },
+  face: { messages: MESSAGES, proposals: PROPOSALS, alone: true, api: FACE_API },
 };
 
 export function chatApi(variant = 'thread') {
@@ -252,6 +270,14 @@ export function chatApi(variant = 'thread') {
 }
 
 export const CHAT_SCREENS = [
+  { name: 'face-today', path: '/lineup/', variant: 'face', narrow: true },
+  {
+    name: 'face-chat-panel',
+    path: '/lineup/',
+    variant: 'face',
+    narrow: true,
+    act: (page) => page.getByRole('button', { name: /Ouvrir la discussion/ }).click(),
+  },
   { name: 'chat', path: '/lineup/chat', variant: 'thread', narrow: true },
   { name: 'chat-working', path: '/lineup/chat', variant: 'working', narrow: false },
   { name: 'chat-decided', path: '/lineup/chat', variant: 'decided', narrow: false },

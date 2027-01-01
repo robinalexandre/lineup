@@ -27,7 +27,8 @@ import { LinkGuardContext } from '../handoffs/Markdown';
 import { useAssistantActivity } from './activity';
 import { AssistantCardTitle } from './AssistantCard';
 import { useFaceExpression } from './expression';
-import { FloatingFace, ShowFaceButton } from './FloatingFace';
+import { FloatingFace } from './FloatingFace';
+import type { AttachedScreen } from '../../shared/screenContext';
 import { useChatLinks } from './ChatLinks';
 import { useSearchParams } from 'react-router';
 import { useLoginFill } from '../settings/useLoginFill';
@@ -35,7 +36,8 @@ import { featuresCopy } from '../settings/copy';
 import { ModelSwitch } from '../models/ModelSwitch';
 import './chat.css';
 
-export function ChatScreen() {
+/** `panel`: the chat opened over another screen (`ChatPanel`), with what that screen shows. */
+export function ChatScreen({ panel }: { panel?: { screen: AttachedScreen | null; onClose: () => void } }) {
   const chat = useChat();
   const [recording, setRecording] = useState(false);
   const activity = useAssistantActivity(chat, recording);
@@ -110,6 +112,7 @@ export function ChatScreen() {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && chat.state.working && chat.state.turn) void chat.stop();
+      else if (event.key === 'Escape' && panel && !event.defaultPrevented) panel.onClose();
       if (event.key === '/' && document.activeElement === document.body) {
         event.preventDefault();
         composer.current?.focus();
@@ -117,7 +120,7 @@ export function ChatScreen() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [chat]);
+  }, [chat, panel]);
 
   const onScroll = () => {
     const element = list.current;
@@ -227,7 +230,11 @@ export function ChatScreen() {
           {chatCopy.title}
         </h1>
         <AssistantCardTitle activity={activity} expression={expression} />
-        <ShowFaceButton />
+        {panel ? (
+          <button type="button" className="button button--icon chat__close" aria-label={chatCopy.panel.close} title={chatCopy.panel.close} onClick={panel.onClose}>
+            <Icon name="close" size={17} />
+          </button>
+        ) : null}
         <WorkingLine working={chat.state.working} since={chat.state.since} progress={chat.state.progress} onStop={chat.stop} />
       </header>
       {!online ? (
@@ -302,7 +309,7 @@ export function ChatScreen() {
             ) : null}
           </div>
         </div>
-        <FloatingFace activity={activity} expression={expression} />
+        {panel ? null : <FloatingFace activity={activity} expression={expression} />}
       </div>
       <JumpToBottom visible={!atEnd} unread={unread} label={commonCopy.jumpToLatest} onClick={toEnd} className="chat__jump" />
 
@@ -315,7 +322,8 @@ export function ChatScreen() {
       <ModelSwitch />
       <Composer
         ref={composer}
-        onSend={(text, files, to) => chat.send(text, files, to)}
+        onSend={(text, files, to, context) => chat.send(text, files, to, context)}
+        screen={panel?.screen}
         replyTo={replyTo}
         onCancelReply={() => setReplyTo(null)}
         onStop={() => void chat.stop()}

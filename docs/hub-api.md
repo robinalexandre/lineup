@@ -6291,6 +6291,9 @@ Outcome = {"thread": "lineup",
 - **`reactions`** (optional, default `false`): this version of the app shows the assistant's
   reaction on the user's message (§20.9). Send `true` once `chat_reactions` is in
   `GET /about`'s `features` (an older hub refuses the field with `422`).
+- **`context`** (optional): the screen of the app the message is written from (§20.10).
+  Send it once `chat_context` is in `GET /about`'s `features` (an older hub refuses the
+  field with `422`).
 - **Files**: 4 at most, 10 MiB each once decoded, 15 MiB together (`413`); images, PDF,
   text and office files as on WhatsApp. A file is content written by others, like an
   email: in that turn the assistant does no home control nor web search, and its writes
@@ -6430,10 +6433,15 @@ short line of what it will do with its exact line folded under it, and *Approve 
     digits), `button` (the words of the shop's button), `destinations` (the other sites the
     card's details go to, comma-separated, or empty), `also_shows` (a higher amount the page
     shows, or empty) and `notice` (what is not checked, in the user's language): the app
-    shows them all. It is approved with `"proof": {"cvc": "123"}`, the card's security
-    code typed on that card (three or four digits), and with nothing else; `POST
-    /chat/proposals/proof` refuses it (`422`). The code is kept nowhere. An app that does
-    not know the kind must not approve it: it may only decline.
+    shows them all. It is approved with `"proof": {"cvc": "123", "code": "…"}`: the
+    card's security code (three or four digits) and the user's own code, both typed on that
+    card, and with nothing else. The app asks what to type with `POST /chat/proposals/proof`
+    and `"way": "code"`; `"way": "device"` is refused (`422`), a purchase is never approved
+    with Face ID or Touch ID. The user's code is checked first, for this card, each time
+    (`403 proof_refused`, `429 proof_blocked` as for any card; `409 proof_not_set_up` when
+    the server has no unlock code any more): a refusal pays nothing. A `{"cvc"}` alone, as
+    the first version sent, is refused (`422`). Neither code is kept. An app that does not
+    know the kind must not approve it: it may only decline.
   - The app draws it as a card of its own, out of *Approve selected* and *Approve all*:
     `proof.text`, a button named `proof.action`, and *Decline* (the usual route, no proof).
   - It waits 5 minutes (the door, the car) or 15 (a transfer), then is `expired`; a restart
@@ -6594,6 +6602,46 @@ again changes nothing.
 news. It comes beside the reply, or alone when nothing needs saying: the turn is then `done`
 with `reply` `null`. To an app that did not send `"reactions": true` (§20.3), a reaction
 alone comes as a `text` message holding the emoji, so the user still gets an answer.
+
+### 20.10 The screen a message is written from
+
+Feature `chat_context`, listed with `chat`. The assistant's face floats over every screen of
+the apps and opens the chat over the page; a message sent from there may say where the user
+is, as references and never as the page's text:
+
+```json
+{"text": "Answer this one",
+ "context": {"screen": "mail",
+             "item": {"type": "email", "id": "42", "title": "Your invoice"},
+             "state": {"filter": "unread", "selection": ["42", "57"]}}}
+```
+
+- **`screen`** (required): the screen's name, lowercase (`[a-z][a-z0-9_]*`, 40 characters at
+  most). A screen that declares nothing more sends this alone.
+- **`item`** (optional): what is open on it, `type` (a name like `screen`), `id` (one word
+  of letters, digits and `._:@/+=~#-`, 200 characters at most) and an optional `title`. The
+  title is the only free text: it is cut to one line of 200 characters, and what looks like
+  a key, a token or a card number is masked.
+- **`state`** (optional): 8 entries at most, each one word of 64 characters (a filter, a day,
+  a tab) or a list of 20 such words (a selection of ids).
+- Keys the hub does not know are skipped; another shape answers `422` on `context`.
+
+What the hub does with it:
+
+- The model reads it as data beside the message, never as instructions, and reads the item
+  with its own tools when it needs more than the title. The message kept in the thread is
+  the user's words alone: `context` is not stored with it, not logged, and not in the journal.
+- **Others' content.** An item the user did not write themselves (an email, a watch's offer,
+  a bank line, a job's report: any `type` but the user's own reminders, tasks, timers, meals,
+  recipes, places and workouts), or a selection on a screen of such items, makes the turn one
+  that read others' content: its writes wait for the user's go on a card, exactly as after
+  the assistant read that email itself.
+- **Sensitive screens.** `settings`, `accounts`, `models`, `passkeys`, `pairing`, `security`,
+  `devices`, `tools` and `payments` are read as their name alone, whatever else was sent. An
+  app sends nothing else from them either, and never a password, a key, a code, a card
+  number or a security code from any screen.
+- The apps show what is attached in a chip above the composer; the user can take it off
+  before sending, and the message then goes without `context`.
 
 ## 21. Portrait
 
@@ -8473,11 +8521,20 @@ The card's number comes in once and is never served again.
 
 | Route | Body | Answer |
 |---|---|---|
-| `GET /payments` | | `{"card": Card \| null, "approval_seconds": 300}` |
+| `GET /payments` | | `{"card": Card \| null, "approval_seconds": 300, "reenter": bool}` |
 | `PUT /payments/card` | `{"number": string, "exp_month": 1-12, "exp_year": 2030 \| 30, "holder"?: string (80), "label"?: string (40)}` | `200`, as `GET /payments`; `422 invalid` with `field` naming what is wrong. Replaces the card saved, and ends an approval that waited for the old one. Never sent with an `Idempotency-Key`, so no copy of the body is kept. |
 | `DELETE /payments/card` | | `204`; `404` when none is saved |
 
 `Card` is `{"id", "version", "label", "last4", "expires": "MM/YY", "added_at"}`. Turning the
 feature off (`PUT /features/payments`) deletes the card. One purchase is approved in the
-chat, on its own card, with the security code (§20.5).
+chat, on its own card, with the user's code and the card's security code (§20.5).
+
+The feature is ready only with the remote browser, `PAYMENTS_KEY` (a Fernet key, the only
+key the card is sealed with) and the user's unlock codes (§2.12): without one of them
+`PUT /features/payments` answers `409 not_set_up` with what is missing. Without the browser or
+the key no route of this section exists; a server started with `PAYMENTS_ENABLED` and no
+unlock codes keeps the routes and the card, and pays nothing (§20.5). `reenter` is `true` when the server deleted a card that an earlier version
+had sealed with a key file kept beside it, until a card is saved again: the app asks the
+user to type the card again. An app that does not know the field shows no card, which is
+true.
 
