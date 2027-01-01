@@ -221,7 +221,7 @@ const openCard = async (page, action) => {
 
 // A hub with a face and the screen context (§20.10): the face floats over every screen and
 // opens the chat over it.
-const FACE = `${'a'.repeat(64)}.svg`;
+const FACE = `${'a'.repeat(64)}.jpg`;
 const FACE_PICTURE =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><rect width="96" height="96" fill="#dfe7f5"/>' +
   '<circle cx="48" cy="40" r="18" fill="#7a8fb8"/><path d="M14 96c4-22 18-32 34-32s30 10 34 32z" fill="#7a8fb8"/></svg>';
