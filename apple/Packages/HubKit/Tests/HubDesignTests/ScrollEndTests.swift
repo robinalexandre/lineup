@@ -56,6 +56,31 @@ struct ScrollEndTests {
         #expect(shrunk.step(from: end, atEnd: false, byHand: false) == .overshot)
     }
 
+    @Test("A blank past the last row shows only against the real length, never an estimated one")
+    func blankNeedsTheRealLength() {
+        // The rows end at 10,458; a lazy stack still counts 2,400 pt more for those it has not drawn.
+        let estimated = reading(offset: 11_984, length: 12_858)
+        #expect(estimated.step(from: end, atEnd: true, byHand: false) == .reached)
+        let measured = reading(offset: 11_984)
+        #expect(measured.step(from: end, atEnd: true, byHand: false) == .overshot)
+    }
+
+    @Test("The keyboard closing over a reply shorter than what it replaced goes back to the end")
+    func keyboardClosing() {
+        let withKeyboard = ScrollEnd(offset: 9_920, length: 10_794, visibleEnd: 10_794)
+        let closed = ScrollEnd(offset: 9_920, length: 10_390, visibleEnd: 10_794)
+        #expect(closed.step(from: withKeyboard, atEnd: true, byHand: false) == .overshot)
+    }
+
+    @Test("Sending a long draft, whose field folds under the bubble it became, goes back to the end")
+    func sendingALongDraft() {
+        // The bubble is laid out first, then the field gives back more than the bubble took.
+        let bubble = reading(offset: 9_584, length: 10_578)
+        #expect(bubble.step(from: end, atEnd: true, byHand: false) == .outgrown)
+        let folded = ScrollEnd(offset: 9_704, length: 10_458, visibleEnd: 10_578)
+        #expect(folded.step(from: bubble, atEnd: true, byHand: false) == .overshot)
+    }
+
     @Test("A drag past the end, or a thread shorter than the screen, is not an overshoot")
     func bounceAndShortThreadsAreNot() {
         let bounce = reading(offset: 9_700)

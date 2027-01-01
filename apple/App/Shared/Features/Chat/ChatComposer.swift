@@ -156,15 +156,45 @@ struct ChatComposer: View {
     }
 
     private var field: some View {
-        input
-            .padding(.horizontal, Spacing.m + 2)
-            .padding(.vertical, Spacing.s + 2)
-            .frame(minHeight: HubSize.touchTarget - 4)
-            .background(.fill.quaternary, in: RoundedRectangle(cornerRadius: Radius.hero, style: .continuous))
-            .onChange(of: draft) { _, text in
-                if text.count > ChatMessageIn.textLimit { draft = String(text.prefix(ChatMessageIn.textLimit)) }
-            }
+        HStack(alignment: .bottom, spacing: 0) {
+            input
+                .padding(.leading, Spacing.m + 2)
+                .padding(.trailing, fieldTrailing)
+                .padding(.vertical, Spacing.s + 2)
+            #if os(iOS)
+                if focused { hideKeyboardButton }
+            #endif
+        }
+        .frame(minHeight: HubSize.touchTarget - 4)
+        .background(.fill.quaternary, in: RoundedRectangle(cornerRadius: Radius.hero, style: .continuous))
+        .onChange(of: draft) { _, text in
+            if text.count > ChatMessageIn.textLimit { draft = String(text.prefix(ChatMessageIn.textLimit)) }
+        }
     }
+
+    #if os(iOS)
+        private var fieldTrailing: CGFloat { focused ? Spacing.xs : Spacing.m + 2 }
+
+        /// At the end of the field's line while the keyboard is up, as in a session's composer: the
+        /// draft stays.
+        private var hideKeyboardButton: some View {
+            Button {
+                focused = false
+            } label: {
+                Label(ChatCopy.string("chat.composer.hide_keyboard"), systemImage: "keyboard.chevron.compact.down")
+                    .labelStyle(.iconOnly)
+                    .foregroundStyle(Color.hub.rowSecondary)
+                    .frame(width: HubSize.touchTarget, height: HubSize.touchTarget)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.borderless)
+            // As tall as the one-line field, which must not grow when it takes the focus.
+            .padding(.vertical, -2)
+            .accessibilityIdentifier("ChatHideKeyboard")
+        }
+    #else
+        private var fieldTrailing: CGFloat { Spacing.m + 2 }
+    #endif
 
     private var placeholder: String { ChatCopy.text("chat.composer.placeholder \(capabilities.assistantName)") }
 
