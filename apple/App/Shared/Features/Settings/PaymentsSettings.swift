@@ -7,7 +7,9 @@ import SwiftUI
 /// Paiements (`payments`, hub-api.md §45): the card the assistant may pay with on a shop's site,
 /// each purchase approved on its own card of the chat. The saved card shows its name, its last
 /// four digits and its expiry; the number typed here goes to the hub once and is kept nowhere on
-/// this device. The security code is never asked here.
+/// this device. The security code is never asked here. The hub has payments only with its own key
+/// (`PAYMENTS_KEY`) and the user's codes: without them the feature cannot be turned on, and
+/// Réglages › Fonctionnalités says what is missing, in the hub's words.
 struct PaymentsSettings: View {
     @Environment(AppModel.self) private var model
     @Environment(HubCapabilities.self) private var capabilities
@@ -44,7 +46,7 @@ struct PaymentsSettings: View {
                 Section { ProgressView().frame(maxWidth: .infinity) }
             }
             if let state {
-                cardSection(state.card)
+                cardSection(state.card, reenter: state.reenter)
                 formSection(replaces: state.card != nil)
             }
         }
@@ -63,9 +65,12 @@ struct PaymentsSettings: View {
 
     // MARK: Sections
 
-    private func cardSection(_ card: SavedCard?) -> some View {
+    private func cardSection(_ card: SavedCard?, reenter: Bool) -> some View {
         Section {
-            if let card {
+            if card == nil, reenter {
+                SettingsNotice(symbol: "key.fill", tone: .hub.statusPending, text: PaymentsCopy.string("payments.reenter"))
+                    .accessibilityIdentifier("PaymentsReenter")
+            } else if let card {
                 VStack(alignment: .leading, spacing: Spacing.xxs) {
                     if !card.label.isEmpty {
                         Text(verbatim: card.label)

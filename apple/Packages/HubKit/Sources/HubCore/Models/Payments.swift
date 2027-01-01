@@ -2,7 +2,8 @@ import Foundation
 
 // Paying on a shop's site with a card saved on the hub (hub-api.md §45). The card's number goes
 // to the hub once, in one body, and is kept nowhere on this device; no answer carries it. The
-// security code is never part of a saved card: it is typed for each purchase, on its own card.
+// security code is never part of a saved card: it is typed for each purchase, on its own card,
+// with the user's own code (`ChatProofAnswer.purchase`).
 
 /// The saved card as the hub shows it: a name, the last four digits and the expiry.
 public struct SavedCard: Codable, Hashable, Sendable, Identifiable {
@@ -41,14 +42,18 @@ public struct PaymentsState: Codable, Hashable, Sendable {
     public var card: SavedCard?
     /// How long one approval card waits.
     public var approvalSeconds: Int
+    /// The hub deleted a card an earlier version had sealed with a key kept beside it, and none
+    /// was saved since: the screen asks to type it again. False from a hub that does not say.
+    public var reenter: Bool
 
-    public init(card: SavedCard? = nil, approvalSeconds: Int = 300) {
+    public init(card: SavedCard? = nil, approvalSeconds: Int = 300, reenter: Bool = false) {
         self.card = card
         self.approvalSeconds = approvalSeconds
+        self.reenter = reenter
     }
 
     enum CodingKeys: String, CodingKey {
-        case card
+        case card, reenter
         case approvalSeconds = "approval_seconds"
     }
 
@@ -56,6 +61,7 @@ public struct PaymentsState: Codable, Hashable, Sendable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         card = try? c.decodeIfPresent(SavedCard.self, forKey: .card)
         approvalSeconds = (try? c.decodeIfPresent(Int.self, forKey: .approvalSeconds)) ?? 300
+        reenter = (try? c.decodeIfPresent(Bool.self, forKey: .reenter)) ?? false
     }
 }
 

@@ -5,8 +5,9 @@ import HubStore
 import SwiftUI
 
 /// A purchase on a shop's site (hub-api.md §20.5, §45): the amount, the shop and the saved card the
-/// hub would type there, approved alone by typing the card's security code. Never Face ID, never a
-/// code of the hub's: the security code goes once with the approval and is kept nowhere.
+/// hub would type there, approved alone by typing two things: the user's own code (the one the
+/// door and the car ask for, checked by the hub for this purchase) and the card's security code.
+/// Never Face ID. Both go once with the approval and are kept nowhere.
 struct PaymentCard: View {
     let message: ChatMessage
     let item: ChatItem
@@ -16,6 +17,7 @@ struct PaymentCard: View {
     var body: some View {
         PaymentCardView(
             item: item, isBusy: store.answering.contains(message.id),
+            ask: { await store.purchaseQuestion(for: item) },
             pay: { answer in await store.prove(item, with: answer, on: message) },
             decline: { Task { await decline() } })
     }
@@ -33,11 +35,17 @@ struct PaymentCard: View {
 struct PaymentCardView: View {
     let item: ChatItem
     var isBusy = false
+    let ask: @MainActor () async -> Result<ProofQuestion, APIError>
     let pay: @MainActor (ChatProofAnswer) async -> ProofPrompt.Answer
     let decline: () -> Void
-    /// The security code as typed: held here alone, emptied once sent, when the card leaves the
-    /// screen, when the app goes to the background and when the card is over.
+    /// What the hub asks for this purchase, once the user chose to pay; `nil` before.
+    @State private var question: ProofQuestion?
+    /// The user's code and the card's security code as typed: held here alone, emptied once
+    /// sent, when the card leaves the screen, when the app goes to the background and when the
+    /// card is over.
+    @State private var proof = ""
     @State private var code = ""
+    @State private var isAsking = false
     @State private var isSending = false
     @State private var problem: String?
     /// The card's minutes are over, whatever the hub had time to say.
@@ -174,7 +182,8 @@ struct PaymentCardView: View {
                 .font(.hub.footnote)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-        } else {
+        } else if let question {
+            ProofCodeField(question: question, code: $proof, action: action) { send() }
             codeField
         }
         if let problem {
@@ -189,7 +198,7 @@ struct PaymentCardView: View {
             VStack(alignment: .leading, spacing: Spacing.s) { buttons }
         }
         .controlSize(.large)
-        .disabled(isBusy)
+        .disabled(isBusy || isAsking)
     }
 
     private var codeField: some View {
@@ -215,7 +224,7 @@ struct PaymentCardView: View {
                 .onChange(of: code) { _, typed in
                     let digits = String(typed.filter { $0.isASCII && $0.isNumber }.prefix(4))
                     if digits != typed { code = digits }
-                    if !digits.isEmpty { problem = nil }
+                    if !digits.isEmpty, problem == PaymentsCopy.string("payments.pay.wrong") { problem = nil }
                 }
             Text(PaymentsCopy.string("payments.pay.hint"))
                 .font(.hub.footnote)
@@ -226,12 +235,14 @@ struct PaymentCardView: View {
 
     @ViewBuilder private var buttons: some View {
         if payment != nil {
-            Button(action, action: send)
-                .buttonStyle(.borderedProminent)
-                .disabled(ChatProofAnswer(cvc: code) == nil)
-                .showsProgress(isBusy && pressed == .pay)
-                .accessibilityHint(item.summary)
-                .accessibilityIdentifier("PaymentPay")
+            Button(action) {
+                if question == nil { start() } else { send() }
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(question != nil && ChatProofAnswer(cvc: code, code: proof) == nil)
+            .showsProgress((isBusy || isAsking) && pressed == .pay)
+            .accessibilityHint(item.summary)
+            .accessibilityIdentifier("PaymentPay")
         }
         Button(ProofCopy.string("proof.decline"), role: .destructive) {
             pressed = .decline
@@ -244,14 +255,34 @@ struct PaymentCardView: View {
         .accessibilityIdentifier("PaymentDecline")
     }
 
-    /// One approval, for this card as it is drawn: the code leaves the field before it is sent.
+    /// The user chose to pay: the hub says which code to type, for this card only.
+    private func start() {
+        guard status == .pending, payment != nil, !isAsking, !isBusy else { return }
+        pressed = .pay
+        isAsking = true
+        Task {
+            let asked = await ask()
+            isAsking = false
+            switch asked {
+            case .success(let asked):
+                question = asked
+            case .failure(let error):
+                question = nil
+                problem = Self.words(error)
+            }
+        }
+    }
+
+    /// One approval, for this card as it is drawn: both codes leave their fields before they
+    /// are sent. A refusal pays nothing and asks a new question.
     private func send() {
-        guard status == .pending, payment != nil, !isSending, !isBusy else { return }
-        guard let answer = ChatProofAnswer(cvc: code) else {
+        guard status == .pending, payment != nil, question != nil, !isSending, !isBusy else { return }
+        guard ChatProofAnswer.isSecurityCode(code) else {
             problem = PaymentsCopy.string("payments.pay.wrong")
             return
         }
-        code = ""
+        guard let answer = ChatProofAnswer(cvc: code, code: proof) else { return }
+        forget()
         problem = nil
         pressed = .pay
         isSending = true
@@ -259,19 +290,30 @@ struct PaymentCardView: View {
             let result = await pay(answer)
             isSending = false
             switch result {
-            case .ran: break
-            case .changed: problem = ChatCopy.string("chat.card.changed")
-            case .refused(let error): problem = Self.words(error)
+            case .ran: question = nil
+            case .changed:
+                question = nil
+                problem = ChatCopy.string("chat.card.changed")
+            case .refused(let error):
+                question = nil
+                problem = Self.words(error)
+                if case .server(403, "proof_refused"?, _) = error { start() }
             }
         }
     }
 
     static func words(_ error: APIError) -> String {
-        if case .invalid = error { return PaymentsCopy.string("payments.pay.wrong") }
-        return ChatCopy.failure(error)
+        switch error {
+        case .server(403, "proof_refused"?, _): ProofCopy.notice(.refused, biometry: nil)
+        case .proofBlocked(let wait): ProofCopy.notice(.blocked(wait), biometry: nil)
+        case .server(409, "proof_not_set_up"?, _), .notFound: PaymentsCopy.string("payments.pay.no_proof")
+        case .invalid: PaymentsCopy.string("payments.pay.wrong")
+        default: ChatCopy.failure(error)
+        }
     }
 
     private func forget() {
+        proof = ""
         code = ""
     }
 
@@ -283,6 +325,7 @@ struct PaymentCardView: View {
             if left <= 0 {
                 isOver = true
                 forget()
+                question = nil
                 return
             }
             // Short steps: the device may have slept, and the clock may be corrected.
@@ -298,7 +341,7 @@ struct PaymentCardView: View {
     let proof = ChatProof(
         kind: .payment, action: "Pay", text: "Pay 49.90 EUR on shop.example", expiresAt: Date().addingTimeInterval(300), payment: payment)
     let item = ChatItem(number: 9, rev: "7d3e9a1c5b20", summary: "Pay 49.90 EUR on shop.example", read: .none, status: .pending, proof: proof)
-    return PaymentCardView(item: item, pay: { _ in .ran }, decline: {})
+    return PaymentCardView(item: item, ask: { .success(ProofQuestion(authenticator: true)) }, pay: { _ in .ran }, decline: {})
         .padding()
         .previewEnvironment()
 }

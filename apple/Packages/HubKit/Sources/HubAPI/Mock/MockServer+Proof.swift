@@ -70,8 +70,8 @@ extension MockServer {
         let body = try request.decode(ProofRequest.self)
         guard db.chat.proposals.contains(where: { $0.thread == body.thread && $0.number == body.number && $0.rev == body.rev })
         else { throw .server(status: 409, code: "proposal_changed", detail: "These actions changed: choose again.") }
-        guard !db.chat.proposals.contains(where: { $0.number == body.number && $0.proof?.kind == .payment }) else {
-            throw .invalid(field: "number", detail: "A purchase is approved with the card's security code.")
+        if body.way != .code, db.chat.proposals.contains(where: { $0.number == body.number && $0.proof?.kind == .payment }) {
+            throw .invalid(field: "way", detail: "A purchase is approved with a code, never with Face ID or Touch ID.")
         }
         if body.way == .code { return .json(ProofOptions(question: try proofQuestion())) }
         guard db.proof.publicKey != nil else {
@@ -90,7 +90,7 @@ extension MockServer {
             return
         }
         switch proof {
-        case .cvc:
+        case .purchase:
             throw .invalid(field: "proof", detail: "This action is not a purchase.")
         case .code(let code):
             try checkProofCode(code)
@@ -141,7 +141,7 @@ extension MockServer {
         return ProofChallenge(challenge: challenge, expiresAt: db.clock.now.addingTimeInterval(2 * 60))
     }
 
-    private func checkProofCode(_ code: String) throws(APIError) {
+    func checkProofCode(_ code: String) throws(APIError) {
         if db.proof.isBlocked { throw .proofBlocked(retryAfter: MockProof.lockout) }
         let typed = code.lowercased().filter { !$0.isWhitespace }
         if typed == Self.proofCode || typed == Self.proofLetters {

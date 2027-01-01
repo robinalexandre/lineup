@@ -367,6 +367,18 @@ final class ChatStore {
     }
 
     /// Approves one card with the user's proof, sent once and kept nowhere.
+    /// What to type for a purchase's card: a code only, never this device's key (hub-api.md §20.5).
+    func purchaseQuestion(for item: ChatItem) async -> Result<ProofQuestion, APIError> {
+        do {
+            let options = try await client.send(Routes.Chat.proof(ProofRequest(number: item.number, rev: item.rev, way: .code)))
+            guard let question = options.question else { return .failure(.decoding(description: "no question")) }
+            return .success(question)
+        } catch {
+            if case .server(409, "proposal_changed"?, _) = error { await pollOnce() }
+            return .failure(error)
+        }
+    }
+
     func prove(_ item: ChatItem, with answer: ChatProofAnswer, on card: ChatMessage) async -> ProofPrompt.Answer {
         guard item.status == .pending, item.proof != nil, !answering.contains(card.id) else { return .changed }
         answering.insert(card.id)

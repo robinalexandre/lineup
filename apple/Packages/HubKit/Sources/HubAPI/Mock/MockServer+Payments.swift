@@ -2,7 +2,8 @@ import Foundation
 import HubCore
 
 // Payments (docs/hub-api.md §45) as the mock hub answers them: the saved card, and a purchase
-// waiting on its own card that takes any security code of 3 or 4 digits. Only with
+// waiting on its own card that takes the mock's proof code (`MockServer.proofCode`, with the
+// lockout of every proof) and any security code of 3 or 4 digits. Only with
 // `MockOptions.proof == .payment`: the demo, like a hub with payments off, has none of it. The
 // mock keeps the last four digits alone, and no request that carries a number or a code.
 
@@ -37,14 +38,16 @@ extension MockDatabase {
 }
 
 extension MockServer {
-    /// A purchase takes the security code alone, and only while the card it named is still saved.
+    /// A purchase takes the security code with the user's code, checked like any card's, and
+    /// only while the card it named is still saved.
     func checkPurchase(_ proof: ChatProofAnswer) throws(APIError) {
-        guard case .cvc(let typed) = proof, ChatProofAnswer(cvc: typed) != nil else {
-            throw .invalid(field: "proof", detail: "A purchase is approved with the card's security code, 3 or 4 digits.")
+        guard case .purchase(let cvc, let code) = proof, ChatProofAnswer.isSecurityCode(cvc) else {
+            throw .invalid(field: "proof", detail: "A purchase takes the card's security code with your code; nothing else does.")
         }
         guard db.payments.card != nil else {
             throw .server(status: 409, code: "proposal_changed", detail: "The saved card changed: nothing was paid.")
         }
+        try checkProofCode(code)
     }
 
     func paymentsRoute(_ request: MockRequest, parts: [String]) throws(APIError) -> MockResponse {

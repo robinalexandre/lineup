@@ -70,7 +70,9 @@ struct PaymentsTests {
         #expect(state.card?.last4 == "4242" && state.card?.expires == "08/30" && state.card?.label == "Virtual")
         #expect(state.approvalSeconds == 300)
         let none = try HubJSON.decode(PaymentsState.self, from: Data(#"{"card": null}"#.utf8))
-        #expect(none.card == nil && none.approvalSeconds == 300)
+        #expect(none.card == nil && none.approvalSeconds == 300 && !none.reenter && !state.reenter)
+        let dropped = try HubJSON.decode(PaymentsState.self, from: Data(#"{"card": null, "reenter": true}"#.utf8))
+        #expect(dropped.card == nil && dropped.reenter)
     }
 
     // MARK: Which hubs know it
@@ -93,16 +95,23 @@ struct PaymentsTests {
 
     // MARK: What is typed
 
-    @Test("The security code is 3 or 4 digits, sent as cvc, and never printed")
+    @Test("A purchase takes the security code, 3 or 4 digits, and the user's code; neither is ever printed")
     func securityCode() throws {
-        #expect(ChatProofAnswer(cvc: " 123 ") == .cvc("123") && ChatProofAnswer(cvc: "8317") == .cvc("8317"))
-        for wrong in ["", "12", "12345", "12a", "１２３", "12 3"] { #expect(ChatProofAnswer(cvc: wrong) == nil, "\(wrong)") }
-        let answer = ChatProofAnswer.cvc("8317")
-        #expect(bodyObject(try HubJSON.encode(answer)) as? [String: String] == ["cvc": "8317"])
-        #expect(try HubJSON.decode(ChatProofAnswer.self, from: Data(#"{"cvc":"8317"}"#.utf8)) == answer)
+        #expect(ChatProofAnswer(cvc: " 123 ", code: " 204117 ") == .purchase(cvc: "123", code: "204117"))
+        #expect(ChatProofAnswer(cvc: "8317", code: "abc") == .purchase(cvc: "8317", code: "abc"))
+        for wrong in ["", "12", "12345", "12a", "１２３", "12 3"] {
+            #expect(ChatProofAnswer(cvc: wrong, code: "204117") == nil && !ChatProofAnswer.isSecurityCode(wrong), "\(wrong)")
+        }
+        #expect(ChatProofAnswer(cvc: "8317", code: "  ") == nil && ChatProofAnswer.isSecurityCode("8317"))
+        let answer = ChatProofAnswer.purchase(cvc: "8317", code: "204117")
+        #expect(bodyObject(try HubJSON.encode(answer)) as? [String: String] == ["cvc": "8317", "code": "204117"])
+        #expect(try HubJSON.decode(ChatProofAnswer.self, from: Data(#"{"cvc":"8317","code":"204117"}"#.utf8)) == answer)
+        #expect(throws: (any Error).self) { try HubJSON.decode(ChatProofAnswer.self, from: Data(#"{"cvc":"8317"}"#.utf8)) }
         var dumped = ""
         dump(answer, to: &dumped)
-        for printed in ["\(answer)", String(reflecting: answer), String(describing: [answer]), dumped] { #expect(!printed.contains("8317")) }
+        for printed in ["\(answer)", String(reflecting: answer), String(describing: [answer]), dumped] {
+            #expect(!printed.contains("8317") && !printed.contains("204117"))
+        }
     }
 
     @Test("An expiry is read as typed; a card's body carries the digits alone and is never printed")
@@ -128,7 +137,7 @@ struct PaymentsTests {
         #expect(save.routeDescription == "PUT /payments/card" && save.idempotencyKey == nil)
         #expect(Routes.Payments.deleteCard().routeDescription == "DELETE /payments/card")
         let item = try HubJSON.decode(ChatItem.self, from: Data(Self.item.utf8))
-        let approve = Routes.Chat.prove(item, with: .cvc("8317"))
+        let approve = Routes.Chat.prove(item, with: .purchase(cvc: "8317", code: MockServer.proofCode))
         #expect(approve.routeDescription == "POST /chat/proposals/approve")
         let sent = try #require((bodyObject(approve.body)["items"] as? [[String: Any]])?.first)
         #expect(sent["proof"] as? [String: String] == ["cvc": "8317"] && sent["rev"] as? String == item.rev)
@@ -165,7 +174,7 @@ struct PaymentsTests {
         #expect(puts.count == 3 && puts.allSatisfy { $0.body == nil && $0.headers["Idempotency-Key"] == nil })
     }
 
-    @Test("A purchase is approved alone, with the security code, once; the code is never recorded")
+    @Test("A purchase is approved alone, with the user's code and the security code, once; neither is recorded")
     func purchase() async throws {
         let mock = payingMock()
         let item = try await waiting(mock)
@@ -174,15 +183,38 @@ struct PaymentsTests {
         #expect(await code(of: mock, Routes.Chat.approve(ChatProposalSelection(cardItems: [item]))) == "proof_required")
         #expect(await code(of: mock, Routes.Chat.prove(item, with: .code(MockServer.proofCode))) == "invalid")
         #expect(await code(of: mock, Routes.Chat.prove(item, with: .signature("AAAA"))) == "invalid")
-        #expect(await code(of: mock, Routes.Chat.prove(item, with: .cvc("12"))) == "invalid")
-        #expect(await code(of: mock, Routes.Chat.proof(ProofRequest(number: item.number, rev: item.rev, way: .code))) == "invalid")
+        #expect(await code(of: mock, Routes.Chat.prove(item, with: .purchase(cvc: "12", code: MockServer.proofCode))) == "invalid")
+        #expect(await code(of: mock, Routes.Chat.prove(item, with: .purchase(cvc: "8317", code: "000000"))) == "proof_refused")
 
-        let outcome = try await mock.send(Routes.Chat.prove(item, with: .cvc("8317"))).outcome
+        let outcome = try await mock.send(Routes.Chat.prove(item, with: .purchase(cvc: "8317", code: MockServer.proofCode))).outcome
         #expect(outcome.done.map(\.number) == [item.number] && outcome.done.first?.note?.isEmpty == false)
-        #expect(await code(of: mock, Routes.Chat.prove(item, with: .cvc("8317"))) == "proposal_changed")
+        #expect(await code(of: mock, Routes.Chat.prove(item, with: .purchase(cvc: "8317", code: MockServer.proofCode))) == "proposal_changed")
         let approvals = await mock.recordedRequests().filter { $0.path == "/chat/proposals/approve" }
-        #expect(approvals.filter { $0.body == nil }.count >= 5)
-        #expect(approvals.allSatisfy { request in request.body.map { !String(decoding: $0, as: UTF8.self).contains("8317") } ?? true })
+        #expect(approvals.filter { $0.body == nil }.count >= 6)
+        #expect(approvals.allSatisfy { request in
+            request.body.map { body in ["8317", MockServer.proofCode].allSatisfy { !String(decoding: body, as: UTF8.self).contains($0) } } ?? true
+        })
+    }
+
+    @Test("The card asks for a code, never for Face ID")
+    func question() async throws {
+        let mock = payingMock()
+        let item = try await waiting(mock)
+        let asked = try await mock.send(Routes.Chat.proof(ProofRequest(number: item.number, rev: item.rev, way: .code)))
+        #expect(asked.question != nil && asked.device == nil)
+        #expect(await code(of: mock, Routes.Chat.proof(ProofRequest(number: item.number, rev: item.rev, way: .device))) == "invalid")
+    }
+
+    @Test("Wrong codes in a row block every purchase for a while, the right code included")
+    func blocked() async throws {
+        let mock = payingMock()
+        let item = try await waiting(mock)
+        for _ in 1..<MockProof.maxWrong {
+            #expect(await code(of: mock, Routes.Chat.prove(item, with: .purchase(cvc: "8317", code: "000000"))) == "proof_refused")
+        }
+        #expect(await code(of: mock, Routes.Chat.prove(item, with: .purchase(cvc: "8317", code: "000000"))) == "proof_blocked")
+        #expect(await code(of: mock, Routes.Chat.prove(item, with: .purchase(cvc: "8317", code: MockServer.proofCode))) == "proof_blocked")
+        #expect(try await mock.send(Routes.Chat.messages()).messages.flatMap(\.items).contains { $0.number == item.number })
     }
 
     @Test("A purchase whose card was deleted is refused: nothing is paid")
@@ -190,13 +222,13 @@ struct PaymentsTests {
         let mock = payingMock()
         let item = try await waiting(mock)
         _ = try await mock.send(Routes.Payments.deleteCard())
-        #expect(await code(of: mock, Routes.Chat.prove(item, with: .cvc("8317"))) == "proposal_changed")
+        #expect(await code(of: mock, Routes.Chat.prove(item, with: .purchase(cvc: "8317", code: MockServer.proofCode))) == "proposal_changed")
     }
 
     @Test("The security code on a card that is not a purchase is refused")
     func notAPurchase() async throws {
         let mock = MockHubClient(options: MockOptions(clock: .fixed(Fixtures.now), proof: .door))
         let item = try await waiting(mock)
-        #expect(await code(of: mock, Routes.Chat.prove(item, with: .cvc("8317"))) == "invalid")
+        #expect(await code(of: mock, Routes.Chat.prove(item, with: .purchase(cvc: "8317", code: MockServer.proofCode))) == "invalid")
     }
 }
