@@ -428,10 +428,10 @@ class MainReports:
         first = self._chats.first
         return first.channel.option_chars if first is not None else None
 
-    async def send(self, title: str, text: str) -> None:
+    async def send(self, title: str, text: str, job: dict[str, Any] | None = None) -> None:
         try:
             took = await self._chats._each(
-                "a report", lambda session: ChatReports(session).send(title, text)
+                "a report", lambda session: ChatReports(session).send(title, text, job)
             )
         except Exception as exc:
             raise DeliveryError(str(exc)) from exc

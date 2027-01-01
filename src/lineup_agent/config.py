@@ -864,7 +864,7 @@ class Settings(BaseSettings):
     # --- Payments ---
     # Paying on a merchant's site with a card the user saves in the Lineup app
     # (docs/payments.md): off by default, each purchase approved on its card in the app.
-    # The card is kept encrypted; with no key here, one is made beside it in DATA_DIR.
+    # The card is kept encrypted with this key only: without it there are no payments.
     payments_enabled: bool = False
     payments_key: SecretStr | None = None
     # Chrome's downloads, shared read-only with the agent (set by compose/browser.yml).

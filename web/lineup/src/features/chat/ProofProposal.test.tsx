@@ -352,3 +352,69 @@ describe('telling the hub this app draws proof cards', () => {
     for (const body of await everyWrite(['chat'])) expect(body).not.toHaveProperty('cards');
   });
 });
+
+describe('a purchase to approve', () => {
+  const CVC = '8317';
+  const purchase = () =>
+    proofItem(
+      { summary: 'Payer 49,90 EUR' },
+      {
+        kind: 'payment',
+        action: 'Payer',
+        text: 'Payer 49.90 EUR chez shop.example',
+        amount: '49.90',
+        currency: 'EUR',
+        shop: 'shop.example',
+        card: 'Virtuelle •••• 4242',
+        button: 'Pay now',
+        destinations: '',
+        also_shows: '',
+        notice: 'Seul le prix affiché est contrôlé.',
+      },
+    );
+  const payButton = (region: HTMLElement) => within(region).getByRole('button', { name: 'Payer' });
+
+  async function openPurchase(routes: MockRoutes) {
+    const opened = open([purchase()], routes, ['chat', 'proof_cards', 'payments']);
+    const region = await proofRegion('Payer');
+    await userEvent.click(payButton(region));
+    const code = await within(region).findByRole('textbox', { name: 'Code pour «\u202fPayer\u202f»' });
+    return { ...opened, region, code };
+  }
+
+  it('asks for the user’s code like any other card, and sends it with the security code', async () => {
+    const { calls, region, code } = await openPurchase({
+      [ASK]: digits,
+      [APPROVE]: outcome({ done: [{ number: 1, summary: 'Payer', note: null }] }),
+    });
+    expect(sent(calls, '/hub/v1/chat/proposals/proof')[0]!.body).toMatchObject({ number: 1, way: 'code' });
+    await userEvent.type(code, CODE);
+    expect(payButton(region)).toBeDisabled();
+    await userEvent.type(within(region).getByLabelText('Cryptogramme de la carte'), CVC);
+    await userEvent.click(payButton(region));
+    await waitFor(() => expect(sent(calls, '/hub/v1/chat/proposals/approve')).toHaveLength(1));
+    expect(sent(calls, '/hub/v1/chat/proposals/approve')[0]!.body).toMatchObject({
+      items: [{ number: 1, proof: { cvc: CVC, code: CODE } }],
+    });
+    expectCodeNowhere(calls);
+    expect(document.body.innerHTML).not.toContain(CVC);
+  });
+
+  it('pays nothing on a wrong code: both fields are emptied and a new question is asked', async () => {
+    const { calls, region, code } = await openPurchase({ [ASK]: digits, [APPROVE]: refusal(403, 'proof_refused') });
+    await userEvent.type(code, CODE);
+    await userEvent.type(within(region).getByLabelText('Cryptogramme de la carte'), CVC);
+    await userEvent.click(payButton(region));
+    await waitFor(() => expect(sent(calls, '/hub/v1/chat/proposals/proof')).toHaveLength(2));
+    for (const input of region.querySelectorAll('input')) expect(input.value).toBe('');
+  });
+
+  it('refuses a security code that is not 3 or 4 digits before sending anything', async () => {
+    const { calls, region, code } = await openPurchase({ [ASK]: digits });
+    await userEvent.type(code, CODE);
+    await userEvent.type(within(region).getByLabelText('Cryptogramme de la carte'), '12');
+    await userEvent.click(payButton(region));
+    expect(await within(region).findByText('Le cryptogramme fait 3 ou 4 chiffres.')).toBeInTheDocument();
+    expect(sent(calls, '/hub/v1/chat/proposals/approve')).toHaveLength(0);
+  });
+});

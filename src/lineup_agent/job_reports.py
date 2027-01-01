@@ -14,6 +14,7 @@ end, never at its start.
 from __future__ import annotations
 
 import logging
+import re
 from collections.abc import Awaitable, Callable
 
 log = logging.getLogger(__name__)
@@ -22,6 +23,12 @@ MAX_CHARS = 2500
 # Asked of the model, below MAX_CHARS: a longer answer is cut, and that should not happen.
 TARGET_CHARS = 1800
 CUT = "\n…"
+# Starts the report's paragraph on what the user has to do, which the apps keep in sight
+# when they fold the report.
+TO_DO = "👉"
+MAX_NEEDS_CHARS = 600
+_TO_DO_LINE = re.compile(rf"^[ \t>-]*([*_]*){TO_DO}[ \t]*", re.MULTILINE)
+_LIST_ITEM = re.compile(r"[-*•] |\d+[.)] ")
 
 Complete = Callable[[str, str], Awaitable[str]]
 
@@ -36,7 +43,8 @@ branch names and URLs stay as they are;
 - the outcome first: the pull request and its exact URL, a review's verdict (approved, \
 changes requested, with the review's URL), the answer to what was asked, or why it failed;
 - then what {user} has to do: review and merge, answer a question (end the report with \
-that question, word for word in meaning), nothing;
+that question, word for word in meaning); put it in one paragraph of its own that starts \
+with "{to_do} ", and leave that paragraph out when there is nothing to do;
 - then, briefly, what was done and how it was checked, and anything left open;
 - without the progress notes ("Still reviewing…", "Fetching the log…", "Now running the \
 tests…") and without repeating the job's title, which the chat already shows above it;
@@ -78,6 +86,27 @@ def clip(text: str, limit: int = MAX_CHARS) -> str:
     return head.rstrip() + CUT
 
 
+def needs_of(report: str, asks: bool) -> str | None:
+    """What a report leaves for the user: its to-do paragraph, with the list it announces,
+    then, when the job ``asks`` something, its question and the choices under it. None when
+    the report doesn't tell them apart."""
+    spaced = _TO_DO_LINE.sub(r"\n\n\g<0>", report)
+    paragraphs = [p.strip() for p in re.split(r"\n\s*\n", spaced) if p.strip()]
+    kept: dict[int, str] = {}
+    for n, paragraph in enumerate(paragraphs):
+        if mark := _TO_DO_LINE.match(paragraph):
+            # Written in bold, the mark takes the opening stars with it.
+            kept[n] = paragraph[mark.end() :].replace(mark[1], "", 1).strip()
+        elif n - 1 in kept and _LIST_ITEM.match(paragraph):
+            kept[n] = paragraph
+    # A report that was cut lost its end, where the question is.
+    if asks and not report.endswith(CUT):
+        asked = max((n for n, p in enumerate(paragraphs) if "?" in p), default=len(paragraphs))
+        for n in range(asked, len(paragraphs)):
+            kept.setdefault(n, paragraphs[n])
+    return clip("\n\n".join(p for _, p in sorted(kept.items()) if p), MAX_NEEDS_CHARS) or None
+
+
 class ReportWriter:
     """Turns what a coder said into the report the user reads."""
 
@@ -101,7 +130,10 @@ class ReportWriter:
         if not said:
             return ""
         system = SYSTEM.format(
-            user=self._user, language=self._language, limit=min(TARGET_CHARS, self._limit)
+            user=self._user,
+            language=self._language,
+            limit=min(TARGET_CHARS, self._limit),
+            to_do=TO_DO,
         )
         messages = "\n\n".join(f"--- Message {n} ---\n{s}" for n, s in enumerate(said, 1))
         try:

@@ -113,7 +113,9 @@ one behind « Voir le détail », ticked by default unless the request read a pa
 to an assistant (then the details are open, nothing is ticked, the warning is red, and Tout
 accepter asks a second click). Entrée sends, Maj + Entrée breaks the line, Échap stops the
 assistant, Ctrl Entrée in a card accepts the selection, `/` goes to the
-composer. A `hub://chat` link has no path here yet: the native app's deep links do not
+composer. The report of a coding job is folded: its title and state, what it asks of you
+and its pull request stay in sight, the rest opens behind « Voir le détail ». A server older
+than the app shows it whole. A `hub://chat` link has no path here yet: the native app's deep links do not
 list it.
 
 ## Not in this version

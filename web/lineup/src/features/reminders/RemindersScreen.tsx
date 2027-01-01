@@ -4,6 +4,7 @@
  * `/reminder/<id>` (`hub://reminder/<id>`) the same screen with that reminder open.
  */
 
+import { useScreenContext } from '../../shared/screenContext';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
@@ -76,6 +77,7 @@ export function RemindersScreen() {
     retry: false,
   });
   const selected = listed ?? (single.data?.reminder.id === id ? single.data?.reminder : undefined);
+  useScreenContext(selected ? { item: { type: 'reminder', id: selected.id, title: selected.title } } : null);
 
   const stateSpace = spaceOf((location.state as { space?: unknown } | null)?.space);
   const space: Space | null =

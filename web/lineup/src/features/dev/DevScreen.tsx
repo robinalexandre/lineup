@@ -5,6 +5,7 @@
  * keeps that list beside it.
  */
 
+import { useScreenContext } from '../../shared/screenContext';
 import { useLocation, useParams, useSearchParams } from 'react-router';
 import { isHubError } from '../../api/errors';
 import { offersPrFiles } from '../../api/sessionFeedback';
@@ -70,6 +71,7 @@ function DevScreenContent({ kind, deployment }: { kind: ListKind; deployment: bo
   const fromPrList = kind === 'review' && (location.state as { list?: unknown } | null)?.list === 'pr';
   const listKind: ListKind = fromPrList ? 'pr' : kind;
   const detail = id && !deployment ? { kind, id } : null;
+  useScreenContext(detail ? { item: { type: kind, id: detail.id } } : null);
 
   useDevKeys(query.data?.data, detail, commands);
 
