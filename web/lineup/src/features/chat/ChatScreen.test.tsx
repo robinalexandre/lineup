@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChatMessage, Proposal, Thread } from '../../api/chat';
@@ -179,6 +179,80 @@ describe('The jump to the newest message', () => {
     log.scrollTop = 1500;
     fireEvent.scroll(log);
     expect(jump()).not.toBeInTheDocument();
+  });
+});
+
+describe('The thread at its end', () => {
+  let resize: () => void;
+  const size = { scrollHeight: 2000, clientHeight: 500 };
+
+  beforeEach(() => {
+    Object.assign(size, { scrollHeight: 2000, clientHeight: 500 });
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: () => void) {
+          resize = callback;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+  });
+
+  async function thread(messages: ChatMessage[]) {
+    open({}, messages);
+    await screen.findByText('text 1');
+    const log = screen.getByRole('log');
+    Object.defineProperties(log, {
+      scrollHeight: { get: () => size.scrollHeight },
+      clientHeight: { get: () => size.clientHeight },
+    });
+    act(() => resize());
+    return log;
+  }
+
+  const change = (to: Partial<typeof size>) => {
+    Object.assign(size, to);
+    act(() => resize());
+  };
+
+  it('stays there when the keyboard opens and when a message grows in place', async () => {
+    const log = await thread([message(1)]);
+    expect(log.scrollTop).toBe(2000);
+    change({ clientHeight: 200, scrollHeight: 2100 });
+    expect(log.scrollTop).toBe(2100);
+    change({ scrollHeight: 2600 });
+    expect(log.scrollTop).toBe(2600);
+  });
+
+  it('stays there when the browser scrolls down by itself as a message grows', async () => {
+    const log = await thread([message(1)]);
+    log.scrollTop = 1500;
+    fireEvent.scroll(log);
+    size.scrollHeight = 2300;
+    log.scrollTop = 1586;
+    fireEvent.scroll(log);
+    act(() => resize());
+    expect(log.scrollTop).toBe(2300);
+  });
+
+  it('leaves a reader who scrolled up where they are', async () => {
+    const log = await thread([message(1)]);
+    log.scrollTop = 300;
+    fireEvent.scroll(log);
+    change({ clientHeight: 200, scrollHeight: 2600 });
+    expect(log.scrollTop).toBe(300);
+  });
+
+  it('does not move when something is unfolded, and offers the way back to the end', async () => {
+    const log = await thread([message(1), message(2, { kind: 'progress', turn: 't_1' }), message(3, { turn: 't_1' })]);
+    log.scrollTop = 1500;
+    fireEvent.scroll(log);
+    fireEvent.click(screen.getByRole('button', { name: '1 étape' }));
+    change({ scrollHeight: 2400 });
+    expect(log.scrollTop).toBe(1500);
+    expect(screen.getByRole('button', { name: 'Aller au dernier message' })).toBeInTheDocument();
   });
 });
 

@@ -5,7 +5,7 @@
  * Telegram) is listed above it, only when the user opens it.
  */
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent } from 'react';
 import type { ChatMessage, Chosen, Decision, Proposal, Thread } from '../../api/chat';
 import { Banner } from '../../design/components';
 import { Icon } from '../../design/Icon';
@@ -41,6 +41,10 @@ export function ChatScreen() {
   const expression = useFaceExpression(chat, activity);
   const online = useOnline();
   const list = useRef<HTMLDivElement>(null);
+  const rowsBox = useRef<HTMLDivElement>(null);
+  /** The thread keeps to its end: until the reader scrolls up or unfolds something. */
+  const follows = useRef(true);
+  const lastTop = useRef(0);
   const composer = useRef<ComposerHandle>(null);
   const [atEnd, setAtEnd] = useState(true);
   const [unread, setUnread] = useState(0);
@@ -79,11 +83,16 @@ export function ChatScreen() {
     composer.current?.focus();
   };
 
+  const stickToEnd = (element: HTMLElement) => {
+    element.scrollTop = element.scrollHeight;
+    lastTop.current = element.scrollTop;
+  };
+
   useLayoutEffect(() => {
     const element = list.current;
     if (!element) return;
-    if (atEnd) {
-      element.scrollTop = element.scrollHeight;
+    if (follows.current) {
+      stickToEnd(element);
       markSeen();
     } else {
       setUnread(unreadAfter(chat.messages, seen.current));
@@ -107,8 +116,36 @@ export function ChatScreen() {
     const element = list.current;
     if (!element) return;
     const end = element.scrollHeight - element.scrollTop - element.clientHeight < 48;
-    setAtEnd(end);
-    if (end) markSeen();
+    // Only going up leaves the end: the browser also scrolls down by itself, to keep a line in
+    // place while a message grows above it.
+    follows.current = end || (follows.current && element.scrollTop >= lastTop.current);
+    lastTop.current = element.scrollTop;
+    setAtEnd(follows.current);
+    if (follows.current) markSeen();
+  };
+
+  // The keyboard, the working line or the composer change the thread's height, and a message
+  // can grow in place (a picture, a transcript, a card answered): none of them scrolls.
+  const resized = useRef(onScroll);
+  resized.current = () => {
+    const element = list.current;
+    if (element && follows.current) stickToEnd(element);
+    onScroll();
+  };
+  useEffect(() => {
+    if (!list.current || !rowsBox.current || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => resized.current());
+    observer.observe(list.current);
+    observer.observe(rowsBox.current);
+    return () => observer.disconnect();
+  }, []);
+
+  /** What unfolds opens under the pointer: the thread stays put, even for a reader at its end. */
+  const holdForUnfold = (event: MouseEvent) => {
+    if (!(event.target instanceof Element) || !event.target.closest('[aria-expanded]')) return;
+    follows.current = false;
+    // The frame after the one that lays it out.
+    requestAnimationFrame(() => requestAnimationFrame(() => resized.current()));
   };
 
   const toEnd = () => {
@@ -202,51 +239,54 @@ export function ChatScreen() {
           aria-relevant="additions"
           aria-label={chatCopy.title}
           onScroll={onScroll}
+          onClickCapture={holdForUnfold}
           tabIndex={0}
         >
-          {chat.older !== null ? (
-            <PendingButton className="button--plain chat__older" onClick={() => void older()} pending={loadingOlder}>
-              {loadingOlder ? chatCopy.loadingOlder : chatCopy.older}
-            </PendingButton>
-          ) : null}
-          {chat.failed ? (
-            <div className="chat__empty">
-              <p>{chatCopy.loadFailed}</p>
-              <button type="button" className="button" onClick={chat.retry}>
-                {chatCopy.retry}
-              </button>
-            </div>
-          ) : chat.loaded && !chat.messages.length ? (
-            <div className="chat__empty">
-              <Icon name="chat" size={28} />
-              <h2 className="t-headline">{chatCopy.empty.title}</h2>
-              <p className="t-secondary">{chatCopy.empty.body}</p>
-            </div>
-          ) : null}
-          {rows.map((row) =>
-            row.kind === 'steps' ? (
-              <Steps key={row.id} steps={row.steps} live={row.live} />
-            ) : (
-              <LinkGuardContext.Provider key={row.message.id} value={links.guardFor(row.message)}>
-                <MessageView
-                  message={row.message}
-                  first={row.first}
-                  quoted={row.message.reply_to ? byId.get(row.message.reply_to) : undefined}
-                  onReply={reply}
-                  onReact={takesReactions() ? chat.react : undefined}
-                  onDecide={decide}
-                  onAnswer={chat.answer}
-                />
-              </LinkGuardContext.Provider>
-            ),
-          )}
-          {chat.state.working ? (
-            <div className="chat-typing" role="status" aria-label={chatCopy.working.label}>
-              <span />
-              <span />
-              <span />
-            </div>
-          ) : null}
+          <div ref={rowsBox}>
+            {chat.older !== null ? (
+              <PendingButton className="button--plain chat__older" onClick={() => void older()} pending={loadingOlder}>
+                {loadingOlder ? chatCopy.loadingOlder : chatCopy.older}
+              </PendingButton>
+            ) : null}
+            {chat.failed ? (
+              <div className="chat__empty">
+                <p>{chatCopy.loadFailed}</p>
+                <button type="button" className="button" onClick={chat.retry}>
+                  {chatCopy.retry}
+                </button>
+              </div>
+            ) : chat.loaded && !chat.messages.length ? (
+              <div className="chat__empty">
+                <Icon name="chat" size={28} />
+                <h2 className="t-headline">{chatCopy.empty.title}</h2>
+                <p className="t-secondary">{chatCopy.empty.body}</p>
+              </div>
+            ) : null}
+            {rows.map((row) =>
+              row.kind === 'steps' ? (
+                <Steps key={row.id} steps={row.steps} live={row.live} />
+              ) : (
+                <LinkGuardContext.Provider key={row.message.id} value={links.guardFor(row.message)}>
+                  <MessageView
+                    message={row.message}
+                    first={row.first}
+                    quoted={row.message.reply_to ? byId.get(row.message.reply_to) : undefined}
+                    onReply={reply}
+                    onReact={takesReactions() ? chat.react : undefined}
+                    onDecide={decide}
+                    onAnswer={chat.answer}
+                  />
+                </LinkGuardContext.Provider>
+              ),
+            )}
+            {chat.state.working ? (
+              <div className="chat-typing" role="status" aria-label={chatCopy.working.label}>
+                <span />
+                <span />
+                <span />
+              </div>
+            ) : null}
+          </div>
         </div>
         <FloatingFace activity={activity} expression={expression} />
       </div>
