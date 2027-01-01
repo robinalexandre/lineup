@@ -8,14 +8,17 @@ import Foundation
 /// The saved card as the hub shows it: a name, the last four digits and the expiry.
 public struct SavedCard: Codable, Hashable, Sendable, Identifiable {
     public var id: String
+    /// Goes up each time the card is saved again.
+    public var version: Int?
     public var label: String
     public var last4: String
     /// "MM/YY".
     public var expires: String
     public var addedAt: Date?
 
-    public init(id: String, label: String = "", last4: String, expires: String, addedAt: Date? = nil) {
+    public init(id: String, version: Int? = nil, label: String = "", last4: String, expires: String, addedAt: Date? = nil) {
         self.id = id
+        self.version = version
         self.label = label
         self.last4 = last4
         self.expires = expires
@@ -23,13 +26,14 @@ public struct SavedCard: Codable, Hashable, Sendable, Identifiable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, label, last4, expires
+        case id, version, label, last4, expires
         case addedAt = "added_at"
     }
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id)
+        version = try? c.decodeIfPresent(Int.self, forKey: .version)
         label = (try? c.decodeIfPresent(String.self, forKey: .label)) ?? ""
         last4 = try c.decode(String.self, forKey: .last4)
         expires = (try? c.decodeIfPresent(String.self, forKey: .expires)) ?? ""

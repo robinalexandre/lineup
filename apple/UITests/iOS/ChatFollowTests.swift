@@ -48,8 +48,7 @@ final class ChatFollowTests: XCTestCase {
 
     func testSendingFromFurtherUpShowsTheMessageSent() {
         let app = launch()
-        thread(app).swipeDown()
-        thread(app).swipeDown()
+        scrollUp(app)
         XCTAssertTrue(jump(app).waitForExistence(timeout: 5), "the reader is still at the end")
         let draft = send("Question", in: app)
         checkShows(sent(draft, in: app), app, "sent from further up", within: 1.5)
@@ -58,8 +57,7 @@ final class ChatFollowTests: XCTestCase {
     func testAReplyLeavesAReaderWhoScrolledUpWhereTheyAre() {
         let app = launch()
         send("Question", in: app)
-        thread(app).swipeDown()
-        thread(app).swipeDown()
+        scrollUp(app)
         XCTAssertTrue(jump(app).waitForExistence(timeout: 5), "the reader is still at the end")
         waitForReplies(1, in: app)
         XCTAssertTrue(jump(app).isHittable, "the reply brought the reader down")
@@ -111,7 +109,19 @@ final class ChatFollowTests: XCTestCase {
         app.descendants(matching: .any)["ChatComposer"].firstMatch
     }
 
-    private func thread(_ app: XCUIApplication) -> XCUIElement { app.scrollViews.firstMatch }
+    /// Two drags between the title and the composer: the thread's own frame runs under the keyboard,
+    /// which would take a swipe made from its middle.
+    private func scrollUp(_ app: XCUIApplication) {
+        let top = app.navigationBars.firstMatch.frame.maxY
+        let height = composer(app).frame.minY - top
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        for _ in 0..<2 {
+            let start = origin.withOffset(CGVector(dx: app.frame.midX, dy: top + height * 0.3))
+            start.press(
+                forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: height * 0.6)), withVelocity: .fast,
+                thenHoldForDuration: 0)
+        }
+    }
 
     private func jump(_ app: XCUIApplication) -> XCUIElement {
         app.buttons["Aller au dernier message"].firstMatch

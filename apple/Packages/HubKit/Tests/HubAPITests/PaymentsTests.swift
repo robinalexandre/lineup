@@ -35,7 +35,8 @@ struct PaymentsTests {
     }
 
     private func newCard(_ number: String = PaymentsTests.number, expiry: String = "08/30") throws -> NewCard {
-        try #require(NewCard(number: number, expiry: try #require(CardExpiry(typed: expiry)), holder: "Sam Lee", label: "Virtual"))
+        let expiry = try #require(CardExpiry(typed: expiry))
+        return try #require(NewCard(number: number, expiry: expiry, holder: "Sam Lee", label: "Virtual"))
     }
 
     // MARK: Reading
@@ -140,7 +141,7 @@ struct PaymentsTests {
         let approve = Routes.Chat.prove(item, with: .purchase(cvc: "8317", code: MockServer.proofCode))
         #expect(approve.routeDescription == "POST /chat/proposals/approve")
         let sent = try #require((bodyObject(approve.body)["items"] as? [[String: Any]])?.first)
-        #expect(sent["proof"] as? [String: String] == ["cvc": "8317"] && sent["rev"] as? String == item.rev)
+        #expect(sent["proof"] as? [String: String] == ["cvc": "8317", "code": MockServer.proofCode] && sent["rev"] as? String == item.rev)
     }
 
     // MARK: The mock hub
