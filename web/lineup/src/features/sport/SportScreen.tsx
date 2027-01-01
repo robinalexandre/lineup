@@ -6,6 +6,7 @@
  * with its form open.
  */
 
+import { useScreenContext } from '../../shared/screenContext';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
@@ -74,6 +75,7 @@ export function SportScreen() {
   const linkedDay = linked.data?.log.day ?? null;
   const mode: 'day' | 'week' = isDay(dayParam) || (logId && linkedDay) ? 'day' : 'week';
   const anchorRaw = isDay(dayParam) ? dayParam : isDay(weekParam) ? weekParam : (linkedDay ?? today);
+  useScreenContext({ state: { [mode]: anchorRaw } });
   const anchor = anchorRaw > today ? today : anchorRaw;
   const hasSelection = isDay(dayParam) || isDay(weekParam) || Boolean(logId);
 

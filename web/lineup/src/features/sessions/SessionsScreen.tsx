@@ -53,7 +53,7 @@ export function SessionsScreen({ rights = false, changes = false, files = false 
   const hiddenList = listHidden.use();
   const paramsKey = params.toString();
   const filter = useMemo(() => filterFromParams(params), [paramsKey]);
-  useScreenContext(id ? { item: { type: 'session', id } } : null);
+  useScreenContext({ item: id ? { type: 'session', id } : null, state: { kind: filter.kind, period: filter.period, repo: filter.repo } });
   const raw = params.get('q') ?? '';
   const scope = scopeOf(params.get('in'));
   const message = messageOf(params.get('m'));

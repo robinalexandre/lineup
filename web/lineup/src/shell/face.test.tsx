@@ -110,6 +110,13 @@ describe('the assistant’s face over every screen', () => {
     expect(await send(calls)).toMatchObject({ text: 'Et ici ?', context: { screen: 'today' } });
   });
 
+  it('sends the state a screen declares, here the sessions’ filter', async () => {
+    const { calls } = open('/sessions?kind=all&period=week', ['chat', 'chat_context', 'sessions']);
+    await userEvent.click(await portrait());
+    await screen.findByRole('dialog');
+    expect(await send(calls)).toMatchObject({ context: { screen: 'sessions', state: { kind: 'all', period: 'week' } } });
+  });
+
   it('sends without the screen once the user took it off', async () => {
     const { calls } = open('/');
     await userEvent.click(await portrait());
