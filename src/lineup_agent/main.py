@@ -340,7 +340,7 @@ from lineup_agent.note_merges import router as note_merges_router
 from lineup_agent.notes_folder import FolderNotes, FolderReader
 from lineup_agent.notify import NotifyError, Ntfy
 from lineup_agent.password_fill import Filler
-from lineup_agent.payments import Payments
+from lineup_agent.payments import Payments, drop_local_key, key_problem
 from lineup_agent.pet_alerts import Ask, PetAlerts
 from lineup_agent.picture_notes import (
     PictureInbox,
@@ -1298,16 +1298,29 @@ def build_registry(
     registry.extend(build_browser_tools(browser, language=settings.language))
     # Paying on a merchant's site with the card saved in the app (docs/payments.md): off by
     # default, and switched from the app while the server runs (live_switches).
+    # Never without PAYMENTS_KEY: no vault, no card, no tool. A card an earlier version sealed
+    # with a key file beside it is deleted with that file, and typed again in the app.
     registry.payments = None
-    if browser is not None:
-        key = settings.payments_key.get_secret_value() if settings.payments_key else None
+    key = settings.payments_key.get_secret_value() if settings.payments_key else ""
+    drop_local_key(Path(settings.data_dir), key)
+    unusable = "the remote browser is not set up" if browser is None else key_problem(key)
+    if unusable is None:
         registry.payments = Payments(Path(settings.data_dir), key)
         registry.scrubbers.append(registry.payments.vault.scrub)
         registry.extend_group(
             "payments",
-            build_payment_tools(browser, registry.payments, settings.language)
+            build_payment_tools(
+                browser,
+                registry.payments,
+                settings.language,
+                proved=unlock_codes(settings) is not None,
+            )
             if settings.payments_enabled
             else [],
+        )
+    elif settings.payments_enabled:
+        log.warning(
+            "PAYMENTS_ENABLED is set but payments stay off: %s (docs/payments.md)", unusable
         )
     # Long navigations handed to a sub-agent in a tab of its own (docs/browser.md); lifespan
     # gives it where its reports go.
@@ -4546,7 +4559,12 @@ def live_switches(
         held = getattr(registry, "payments", None)
         if held is None or not isinstance(registry, ToolRegistry):
             return not on
-        tools = build_payment_tools(registry.browser, held, settings.language) if on else []
+        proved = unlock_codes(settings) is not None
+        tools = (
+            build_payment_tools(registry.browser, held, settings.language, proved=proved)
+            if on
+            else []
+        )
         registry.swap("payments", tools)
         app.state.payments = held if on else None
         if on:
@@ -4731,6 +4749,7 @@ def live_switches(
         "autonomy": autonomy,
         "mail_folders": mail_folders,
         "mail_send": mail_send,
+        "payments": payments,
         "browser_exit_fallback": browser_exit_fallback,
         "web_pages": tool_group(
             "web_pages",

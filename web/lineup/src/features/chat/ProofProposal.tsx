@@ -17,8 +17,6 @@ import { statusWord } from './chatModel';
 import { chatCopy } from './copy';
 import { paymentsCopy } from '../settings/paymentsCopy';
 
-const NO_QUESTION: ProofQuestion = { authenticator: false, letters: [], expires_at: null };
-
 const BLOCKED_SECONDS = 15 * 60;
 
 const GLYPH: Record<string, IconName> = {
@@ -56,6 +54,7 @@ function question(asked: ProofQuestion): string {
 export function ProofProposal({ item, proof, now, onDecide }: ProofProposalProps) {
   const [asked, setAsked] = useState<ProofQuestion | null>(null);
   const [code, setCode] = useState('');
+  const [cvc, setCvc] = useState('');
   const [busy, setBusy] = useState<'ask' | 'check' | 'decline' | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [blockedUntil, setBlockedUntil] = useState<number | null>(null);
@@ -63,9 +62,11 @@ export function ProofProposal({ item, proof, now, onDecide }: ProofProposalProps
   const known = after?.key === item.status ? after.value : null;
   const open = item.status === 'pending' && known === null;
   const blocked = blockedUntil !== null && blockedUntil > now.getTime();
-  // A purchase: the proof is the card's security code, typed here and asked of nobody.
+  // A purchase: the user's code, asked like any other card's, and the card's security code.
   const paying = proof.payment ?? null;
   const fieldId = useId();
+  const cvcId = useId();
+  const cvcHintId = useId();
   const hintId = useId();
   const problemId = useId();
   const field = useRef<HTMLInputElement>(null);
@@ -75,6 +76,7 @@ export function ProofProposal({ item, proof, now, onDecide }: ProofProposalProps
   useEffect(() => {
     if (open) return;
     setCode('');
+    setCvc('');
     setAsked(null);
     setProblem(null);
   }, [open]);
@@ -92,6 +94,7 @@ export function ProofProposal({ item, proof, now, onDecide }: ProofProposalProps
 
   function close() {
     setCode('');
+    setCvc('');
     setAsked(null);
   }
 
@@ -109,10 +112,6 @@ export function ProofProposal({ item, proof, now, onDecide }: ProofProposalProps
   }
 
   async function ask() {
-    if (paying) {
-      setAsked(NO_QUESTION);
-      return;
-    }
     setBusy('ask');
     try {
       setAsked(await askProof(hub, item));
@@ -127,16 +126,18 @@ export function ProofProposal({ item, proof, now, onDecide }: ProofProposalProps
   async function approve(event: FormEvent) {
     event.preventDefault();
     const typed = code.trim();
+    const security = cvc.trim();
     if (!typed || busy) return;
-    if (paying && !/^\d{3,4}$/.test(typed)) {
+    if (paying && !/^\d{3,4}$/.test(security)) {
       setProblem(paymentsCopy.pay.wrong);
       return;
     }
     setCode('');
+    setCvc('');
     setProblem(null);
     setBusy('check');
     try {
-      const outcome = (await onDecide('approve', [{ number: item.number, rev: item.rev, proof: paying ? { cvc: typed } : { code: typed } }])) as Outcome | undefined;
+      const outcome = (await onDecide('approve', [{ number: item.number, rev: item.rev, proof: paying ? { cvc: security, code: typed } : { code: typed } }])) as Outcome | undefined;
       const failed = outcome?.failed?.find((entry) => entry.number === item.number);
       const done = outcome?.done?.find((entry) => entry.number === item.number);
       setAfter({
@@ -240,25 +241,24 @@ export function ProofProposal({ item, proof, now, onDecide }: ProofProposalProps
       {open && asked ? (
         <form className="proof-proposal__form" onSubmit={(event) => void approve(event)} autoComplete="off">
           <label className="proof-proposal__label t-subheadline" htmlFor={fieldId}>
-            {paying ? paymentsCopy.pay.field : chatCopy.proof.field(proof.action)}
+            {chatCopy.proof.field(proof.action)}
           </label>
           <p id={hintId} className="proof-proposal__question t-footnote">
-            {paying ? paymentsCopy.pay.hint : question(asked)}
+            {question(asked)}
           </p>
           <input
             ref={field}
             id={fieldId}
             className="proof-proposal__input"
-            type={paying ? 'password' : 'text'}
+            type="text"
             value={code}
             onChange={(event) => setCode(event.target.value)}
             inputMode={asked.letters.length ? 'text' : 'numeric'}
-            pattern={paying ? '[0-9]*' : undefined}
             autoComplete={asked.authenticator ? 'one-time-code' : 'off'}
             autoCapitalize="off"
             autoCorrect="off"
             spellCheck={false}
-            maxLength={paying ? 4 : 64}
+            maxLength={64}
             readOnly={busy !== null}
             aria-describedby={problem ? `${hintId} ${problemId}` : hintId}
             aria-invalid={problem === chatCopy.proof.refused || undefined}
@@ -266,13 +266,44 @@ export function ProofProposal({ item, proof, now, onDecide }: ProofProposalProps
               ? { 'data-1p-ignore': true, 'data-lpignore': 'true', 'data-bwignore': true, 'data-form-type': 'other' }
               : {})}
           />
+          {paying ? (
+            <>
+              <label className="proof-proposal__label t-subheadline" htmlFor={cvcId}>
+                {paymentsCopy.pay.field}
+              </label>
+              <p id={cvcHintId} className="proof-proposal__question t-footnote">
+                {paymentsCopy.pay.hint}
+              </p>
+              <input
+                id={cvcId}
+                className="proof-proposal__input"
+                type="password"
+                value={cvc}
+                onChange={(event) => setCvc(event.target.value)}
+                inputMode="numeric"
+                pattern="[0-9]*"
+                autoComplete="off"
+                autoCapitalize="off"
+                autoCorrect="off"
+                spellCheck={false}
+                maxLength={4}
+                readOnly={busy !== null}
+                aria-describedby={problem ? `${cvcHintId} ${problemId}` : cvcHintId}
+                aria-invalid={problem === paymentsCopy.pay.wrong || undefined}
+                data-1p-ignore
+                data-lpignore="true"
+                data-bwignore
+                data-form-type="other"
+              />
+            </>
+          ) : null}
           <div className="proof-proposal__actions">
             <PendingButton
               type="submit"
               pending={busy === 'check'}
               expecting="seconds"
               className="button--primary"
-              disabled={!code.trim() || (busy !== null && busy !== 'check')}
+              disabled={!code.trim() || (paying !== null && !cvc.trim()) || (busy !== null && busy !== 'check')}
               data-hub-content
             >
               {proof.action}
