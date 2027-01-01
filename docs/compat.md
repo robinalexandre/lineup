@@ -439,6 +439,11 @@ message and an optional `reactions` on a message sent. An app offers the emojis 
 does not say it shows them, an answer that is only a reaction reaches it as a message holding
 the emoji.
 
+The screen a chat message is written from (`chat_context`, hub-api.md §20.10) adds an optional
+`context` on a message sent. An app sends it only to a hub that lists the feature; on an older
+hub the floating face still opens the chat over the page, and the message goes without it. An
+older app sends none and is answered as before.
+
 Taking a session over from a terminal (`sessions_take_over`, hub-api.md §8.17) adds an optional
 `take_over` on a send, the route `send-now`, a `take_over` field on a command and the `held`
 values `terminal_busy` and `terminal_stays`. A send that does not say `take_over` waits for the

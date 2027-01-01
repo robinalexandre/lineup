@@ -331,7 +331,7 @@ button.sidebar__item:hover {
   bottom: calc(100% + 4px);
 }
 /* The last row scrolls clear of the round button. */
-.shell__main:has(> .compose-float) > .shell__content {
+.shell__main:has(> .compose-float) .shell__content {
   padding-bottom: 72px;
 }
 
@@ -415,6 +415,29 @@ button.sidebar__item:hover {
   flex: 1;
   min-height: 0;
   overflow: auto;
+}
+/* The content and, over it, the room the assistant's face floats in: under the toolbar,
+ * above the tab bar, so it never covers the navigation. Only the portrait takes the pointer. */
+.shell__stage {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.shell__face-room {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  overflow: hidden;
+  pointer-events: none;
+}
+/* A phone's keyboard is up: the face leaves the field being typed in alone. */
+@media (pointer: coarse) {
+  .shell__stage:has(input:focus, textarea:focus, select:focus, [contenteditable='true']:focus) .shell__face-room {
+    display: none;
+  }
 }
 
 /* A phone: the tab bar replaces the sidebar, the toolbar wraps the scope picker under it. */
