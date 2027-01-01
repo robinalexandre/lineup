@@ -4,6 +4,7 @@
  * another day (`hub://meals/<day>`), `?new=photo|text` opens the meal sheet once.
  */
 
+import { useScreenContext } from '../../shared/screenContext';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { isHubError } from '../../api/errors';
@@ -46,6 +47,7 @@ export function MealsScreen() {
   const today = localDay(now);
   const asked = params.day;
   const day: LocalDay = isLocalDay(asked) && asked <= today ? asked : today;
+  useScreenContext({ state: { day } });
   const { query, data, hidden, readOnly, actions } = useMealsDay(day);
   const [prompt, setPrompt] = useState<Prompt | null>(null);
   const [showsCalendar, setShowsCalendar] = useState(false);

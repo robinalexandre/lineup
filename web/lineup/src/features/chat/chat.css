@@ -368,7 +368,76 @@
     --face-size: 84px;
   }
 }
-.chat__show-face {
+
+/* The chat over another screen: a panel on the right of a wide window, a sheet on a phone. */
+.chat-panel__backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  justify-content: flex-end;
+  background: rgba(0, 0, 0, 0.22);
+}
+.chat-panel {
+  display: flex;
+  flex-direction: column;
+  width: min(460px, 100%);
+  height: 100%;
+  min-height: 0;
+  border-left: 1px solid var(--separator);
+  background: var(--bg);
+  box-shadow: var(--shadow-float);
+  outline: none;
+}
+.chat-panel > .chat {
+  flex: 1;
+}
+.chat__close {
+  margin-left: auto;
+}
+@media (max-width: 760px) {
+  .chat-panel__backdrop {
+    align-items: flex-end;
+  }
+  .chat-panel {
+    width: 100%;
+    height: min(88dvh, 100% - 40px);
+    border-left: 0;
+    border-radius: var(--radius-md) var(--radius-md) 0 0;
+    overflow: hidden;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .chat-panel {
+    animation: chat-panel-in 180ms ease;
+  }
+}
+@keyframes chat-panel-in {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+}
+.composer__context {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 0 var(--space-xs);
+  padding: 2px var(--space-xs) 2px var(--space-s);
+  border-radius: 999px;
+  background: var(--fill-tertiary);
+  color: var(--label-secondary);
+}
+.composer__context-label {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.composer__context-remove {
+  flex: none;
   padding: var(--space-xs);
   color: var(--label-secondary);
 }
