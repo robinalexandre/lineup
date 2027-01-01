@@ -4731,6 +4731,7 @@ def live_switches(
         "autonomy": autonomy,
         "mail_folders": mail_folders,
         "mail_send": mail_send,
+        "payments": payments,
         "browser_exit_fallback": browser_exit_fallback,
         "web_pages": tool_group(
             "web_pages",
