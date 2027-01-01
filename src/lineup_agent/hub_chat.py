@@ -507,10 +507,14 @@ class AppChat:
                 holder["new"] = asked
         return said
 
-    async def send_report(self, title: str, text: str) -> None:
+    async def send_report(self, title: str, text: str, job: dict[str, Any] | None = None) -> None:
         _, text = split_reaction(text)
         _, text = split_expression(text)
-        self.add("assistant", "report", text=f"**{title}**\n\n{text}".strip())
+        if job is not None:
+            # The two parts of ``text``, for an app that folds the second one.
+            detail = text.strip()
+            job = {**job, "head": title, "detail": "" if detail == title else detail}
+        self.add("assistant", "report", text=f"**{title}**\n\n{text}".strip(), job=job)
 
     async def send_file(self, file: Attachment) -> None:
         kept = self.log.keep_file(file.filename, file.mimetype, file.data)
@@ -729,6 +733,7 @@ class AppChat:
         device: str | None = None,
         ref: str | None = None,
         turn: str | None = None,
+        job: dict[str, Any] | None = None,
         push: bool = True,
     ) -> dict[str, Any]:
         current = self._current
@@ -757,6 +762,8 @@ class AppChat:
             "items": items or [],
             "choice": choice,
         }
+        if job is not None:
+            message["job"] = job
         if (
             role == "assistant"
             and request is not None
@@ -926,6 +933,7 @@ class AppChat:
             "files": [],
             "items": [],
             "choice": None,
+            **({"job": None} if "job" in data else {}),
         }
 
     def publish(self, event: str, data: Any, event_id: int | None = None) -> None:

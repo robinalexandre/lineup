@@ -811,6 +811,20 @@
   margin-top: 3px;
   color: var(--assistant-text);
 }
+.chat-report__head {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.chat-report__needs {
+  margin: var(--space-s) 0;
+  padding-left: var(--space-s);
+  border-left: 3px solid var(--status-pending);
+}
+.chat-report__needs-label {
+  margin: 0;
+  font-weight: 600;
+}
 .chat-result {
   margin-left: var(--space-l);
 }
@@ -1130,7 +1144,7 @@
 .proposal-item__detail {
   grid-column: 2;
 }
-.proposal-item__unfold {
+.chat-unfold__toggle {
   display: inline-flex;
   align-items: center;
   gap: var(--space-xs);

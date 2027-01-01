@@ -16,7 +16,15 @@ from lineup_agent.coder_approvals import Approvals, build_coder_permission_tools
 from lineup_agent.config import Settings, get_settings
 from lineup_agent.conversations import ConversationStore
 from lineup_agent.deliver import Delivery, DeliveryError
-from lineup_agent.job_reports import CUT, MAX_CHARS, OverCheck, ReportWriter, clip, last_message
+from lineup_agent.job_reports import (
+    CUT,
+    MAX_CHARS,
+    OverCheck,
+    ReportWriter,
+    clip,
+    last_message,
+    needs_of,
+)
 from lineup_agent.jobs import (
     DONE,
     IDLE,
@@ -93,12 +101,14 @@ class Channel:
     def __init__(self, conversation_id: str | None = None, fails: bool = False) -> None:
         self.conversation_id = conversation_id
         self.sent: list[tuple[str, str]] = []
+        self.jobs: list[dict | None] = []
         self._fails = fails
 
-    async def send(self, title: str, text: str) -> None:
+    async def send(self, title: str, text: str, job: dict | None = None) -> None:
         if self._fails:
             raise DeliveryError("down")
         self.sent.append((title, text))
+        self.jobs.append(job)
 
 
 def app_with(monkeypatch, channel: Channel | None, language: str = "en", **env):
@@ -127,6 +137,16 @@ async def test_a_jobs_report_leaves_as_the_agents_own_reports_do(monkeypatch):
             "https://github.com/me/shop/pull/12\n\nDone, tests pass. Invalidate on update too?",
         ),
         ('✅ Job a3f1 "Price cache" is done', "Merged: https://github.com/me/shop/pull/12"),
+    ]
+    url = "https://github.com/me/shop/pull/12"
+    assert channel.jobs == [
+        {
+            "id": "a3f1",
+            "state": "waiting",
+            "pull_request": url,
+            "needs": "Done, tests pass. Invalidate on update too?",
+        },
+        {"id": "a3f1", "state": "done", "pull_request": url, "needs": None},
     ]
     # One-way: nothing is kept in a conversation.
     assert app.state.store.peek("chat") is None
@@ -168,6 +188,12 @@ async def test_an_idle_jobs_line_asks_for_an_answer_only_when_the_coder_asked(mo
         '⚠️ Job a3f1 "Cache" stopped before finishing',
         '⚠️ Job a3f1 "Cache" stopped without a word',
     ]
+    assert [about["state"] for about in channel.jobs] == [
+        "done",
+        "replied",
+        "unfinished",
+        "unfinished",
+    ]
     asked, _ = app.state.store.get("chat").messages[-2:]
     assert asked["content"] == (
         "[Job a3f1 (Cache) is idle (silent) and reported, as data: (nothing)]"
@@ -190,6 +216,7 @@ async def test_a_quiet_job_only_says_that_a_pull_request_waits(monkeypatch):
             "https://github.com/me/my-agent/pull/4",
         )
     ]
+    assert channel.jobs == [None]
 
 
 async def test_a_proposal_for_the_public_project_waits_for_the_users_word(monkeypatch):
@@ -310,6 +337,18 @@ def test_a_long_report_keeps_its_start_and_is_cut_at_a_line():
     assert clip("Short.", 300) == "Short."
 
 
+def test_what_a_report_leaves_for_the_user_is_told_apart():
+    todo = "PR #3 is open.\n\n👉 Review and merge it,\nthen restart.\n\nTests pass."
+    assert needs_of(todo, False) == "Review and merge it,\nthen restart."
+    assert needs_of(f"{todo}\n\nWhich branch?", True) == (
+        "Review and merge it,\nthen restart.\n\nWhich branch?"
+    )
+    assert needs_of("Half done.\n\n👉 Which branch?", True) == "Which branch?"
+    assert needs_of("PR #3 is open.\n\nTests pass.", False) is None
+    assert needs_of("", True) is None
+    assert len(needs_of("Which one? " * 200, True) or "") <= 600
+
+
 async def test_the_writer_asks_for_a_report_in_the_users_language_from_every_message():
     calls = []
 
@@ -327,6 +366,7 @@ async def test_the_writer_asks_for_a_report_in_the_users_language_from_every_mes
     system, material = calls[0]
     assert "entirely in French" in system and "Sam" in system
     assert "outcome first" in system and "summarise" in system and "progress notes" in system
+    assert 'starts with "👉 "' in system
     assert material.startswith('Job "Cache" on me/shop')
     assert "--- Message 1 ---\nFetching the failing job's log…" in material
     assert "--- Message 2 ---\nDone: https://github.com/me/shop/pull/3" in material

@@ -17,7 +17,7 @@ import logging
 import os
 from datetime import datetime
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 
 from lineup_agent.notify import NotifyError, Ntfy
 
@@ -43,8 +43,9 @@ class ReportChannel(Protocol):
     # How a report reaches the user, in a few words for the model.
     reaches: str
 
-    async def send(self, title: str, text: str) -> None:
-        """Raises DeliveryError when the report did not leave."""
+    async def send(self, title: str, text: str, job: dict[str, Any] | None = None) -> None:
+        """``job`` says what a coding job's report is about, for a channel that folds it
+        (main.report_job). Raises DeliveryError when the report did not leave."""
 
 
 class NtfyReports:
@@ -57,7 +58,7 @@ class NtfyReports:
         self._ntfy = ntfy
         self._assistant = assistant_name
 
-    async def send(self, title: str, text: str) -> None:
+    async def send(self, title: str, text: str, job: dict[str, Any] | None = None) -> None:
         try:
             await self._ntfy.send(f"{self._assistant} · {title}", text)
         except NotifyError as exc:
@@ -110,13 +111,23 @@ class Delivery:
         """The one a task is written for: the first."""
         return self.channels[0] if self.channels else None
 
-    async def deliver(self, title: str, text: str, now: datetime | None = None) -> str | None:
+    async def deliver(
+        self,
+        title: str,
+        text: str,
+        now: datetime | None = None,
+        *,
+        job: dict[str, Any] | None = None,
+    ) -> str | None:
         """Send through the first channel that takes it; the name of that channel, or None
         when none did (the report is then only in the outbox)."""
         sent_by = None
         for channel in self.channels:
             try:
-                await channel.send(title, text)
+                if job is None:
+                    await channel.send(title, text)
+                else:
+                    await channel.send(title, text, job)
             except DeliveryError as exc:
                 log.warning("Report %r not sent through %s: %s", title, channel.name, exc)
                 continue

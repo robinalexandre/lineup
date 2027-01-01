@@ -784,12 +784,12 @@ class ChatReports:
     def conversation_id(self) -> str:
         return self._session.conversation().id
 
-    async def send(self, title: str, text: str) -> None:
+    async def send(self, title: str, text: str, job: dict[str, Any] | None = None) -> None:
         # A channel that shows reports apart (the Lineup app's) takes them itself.
         send_report = getattr(self._session.channel, "send_report", None)
         try:
             if send_report is not None:
-                await send_report(title, text)
+                await send_report(title, text, job)
             else:
                 await self._session.channel.send(f"⏰ {title}\n\n{text}".strip())
         except httpx.HTTPError as exc:

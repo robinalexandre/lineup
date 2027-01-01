@@ -14,6 +14,7 @@ end, never at its start.
 from __future__ import annotations
 
 import logging
+import re
 from collections.abc import Awaitable, Callable
 
 log = logging.getLogger(__name__)
@@ -22,6 +23,10 @@ MAX_CHARS = 2500
 # Asked of the model, below MAX_CHARS: a longer answer is cut, and that should not happen.
 TARGET_CHARS = 1800
 CUT = "\n…"
+# Starts the report's paragraph on what the user has to do, which the apps keep in sight
+# when they fold the report.
+TO_DO = "👉"
+MAX_NEEDS_CHARS = 600
 
 Complete = Callable[[str, str], Awaitable[str]]
 
@@ -36,7 +41,8 @@ branch names and URLs stay as they are;
 - the outcome first: the pull request and its exact URL, a review's verdict (approved, \
 changes requested, with the review's URL), the answer to what was asked, or why it failed;
 - then what {user} has to do: review and merge, answer a question (end the report with \
-that question, word for word in meaning), nothing;
+that question, word for word in meaning); put it in one paragraph of its own that starts \
+with "{to_do} ", and leave that paragraph out when there is nothing to do;
 - then, briefly, what was done and how it was checked, and anything left open;
 - without the progress notes ("Still reviewing…", "Fetching the log…", "Now running the \
 tests…") and without repeating the job's title, which the chat already shows above it;
@@ -78,6 +84,16 @@ def clip(text: str, limit: int = MAX_CHARS) -> str:
     return head.rstrip() + CUT
 
 
+def needs_of(report: str, asks: bool) -> str | None:
+    """What a report leaves for the user: its to-do paragraph, then, when the job ``asks``
+    something, its last one, which holds the question."""
+    paragraphs = [p.strip() for p in re.split(r"\n\s*\n", report) if p.strip()]
+    needs = [p.removeprefix(TO_DO).strip() for p in paragraphs if p.startswith(TO_DO)]
+    if asks and paragraphs and not paragraphs[-1].startswith(TO_DO):
+        needs.append(paragraphs[-1])
+    return clip("\n\n".join(p for p in needs if p), MAX_NEEDS_CHARS) or None
+
+
 class ReportWriter:
     """Turns what a coder said into the report the user reads."""
 
@@ -101,7 +117,10 @@ class ReportWriter:
         if not said:
             return ""
         system = SYSTEM.format(
-            user=self._user, language=self._language, limit=min(TARGET_CHARS, self._limit)
+            user=self._user,
+            language=self._language,
+            limit=min(TARGET_CHARS, self._limit),
+            to_do=TO_DO,
         )
         messages = "\n\n".join(f"--- Message {n} ---\n{s}" for n, s in enumerate(said, 1))
         try:
