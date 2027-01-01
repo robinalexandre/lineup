@@ -54,6 +54,26 @@ struct ChatTests {
         #expect(try decode("").reaction == nil)
     }
 
+    @Test("A job's report comes in parts to fold, and whole from a hub that predates them")
+    func jobReports() throws {
+        func decode(_ extra: String) throws -> ChatMessage {
+            let json = #"{"id": "m_1", "seq": 1, "role": "assistant", "kind": "report", "text": "**Job a3f1**", "created_at": "2026-12-07T09:12:03Z"\#(extra)}"#
+            return try HubJSON.decode(ChatMessage.self, from: Data(json.utf8))
+        }
+        let sent = #", "job": {"id": "a3f1", "state": "later", "head": "Job a3f1", "detail": "Done.\n\nWhich branch?", "pull_request": "https://github.com/me/shop/pull/12", "needs": "Which branch?"}"#
+        let job = try #require(try decode(sent).job)
+        #expect(job.head == "Job a3f1")
+        #expect(job.needs == "Which branch?")
+        #expect(job.pullRequestLink == "[Pull request #12](https://github.com/me/shop/pull/12)")
+        #expect(job.saysMore)
+        #expect(try decode("").job == nil)
+        #expect(try decode(#", "job": null"#).job == nil)
+        #expect(try decode(#", "job": {"head": 3}"#).job == nil)
+        #expect(ChatJobReport(head: "h", detail: "", pullRequest: "javascript:alert(1)").pullRequestLink == nil)
+        #expect(!ChatJobReport(head: "h", detail: "").saysMore)
+        #expect(!ChatJobReport(head: "h", detail: "Which branch?", needs: "Which branch?").saysMore)
+    }
+
     @Test("Only what the assistant said takes an emoji: never a card, a question or the user's words")
     func whatTakesAReaction() {
         func takes(_ role: ChatRole, _ kind: ChatMessageKind) -> Bool {
