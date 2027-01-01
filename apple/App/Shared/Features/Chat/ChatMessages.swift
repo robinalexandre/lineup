@@ -296,12 +296,46 @@ private struct ReportBlock: View {
             }
             .font(.hub.footnote.weight(.semibold))
             .foregroundStyle(Color.hub.assistantText)
-            MarkdownText(message.text)
+            if let job = message.job {
+                JobReport(job: job)
+            } else {
+                MarkdownText(message.text)
+            }
             if !message.files.isEmpty { FileGrid(files: message.files) }
         }
         .padding(Spacing.cardPadding)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.hub.assistantFill, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+    }
+}
+
+/// A coding job's report: its title and state, what it asks of the user and its pull request; the
+/// rest folded.
+private struct JobReport: View {
+    let job: ChatJobReport
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.s) {
+            Text(job.head)
+                .font(.hub.cardTitle)
+                .fixedSize(horizontal: false, vertical: true)
+            if let needs = job.needs, !needs.isEmpty {
+                HStack(spacing: Spacing.s) {
+                    RoundedRectangle(cornerRadius: 1.5).fill(Color.hub.statusPending).frame(width: 3)
+                    VStack(alignment: .leading, spacing: Spacing.xxs) {
+                        Text(ChatCopy.string("chat.job.needs"))
+                            .font(.hub.footnote.weight(.semibold))
+                            .foregroundStyle(Color.hub.statusPendingText)
+                        MarkdownText(needs)
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            if let link = job.pullRequestLink { MarkdownText(link) }
+            if job.saysMore {
+                ChatUnfold(about: job.head) { MarkdownText(job.detail) }
+            }
+        }
     }
 }
 

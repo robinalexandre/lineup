@@ -295,6 +295,42 @@ public struct ChatChoice: Codable, Hashable, Sendable {
     }
 }
 
+/// What a coding job's report is about (§20.2): shown in short, its `detail` folded.
+public struct ChatJobReport: Codable, Hashable, Sendable {
+    /// Its title and its state, in the hub's words.
+    public var head: String
+    /// The report under it, markdown; empty when there is none.
+    public var detail: String
+    public var pullRequest: String?
+    /// What it leaves for the user: the question it asks, what to do.
+    public var needs: String?
+
+    public init(head: String, detail: String, pullRequest: String? = nil, needs: String? = nil) {
+        self.head = head
+        self.detail = detail
+        self.pullRequest = pullRequest
+        self.needs = needs
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case head, detail, needs
+        case pullRequest = "pull_request"
+    }
+
+    /// The pull request as a markdown link, which goes through the chat's link check.
+    public var pullRequestLink: String? {
+        guard let pullRequest, pullRequest.hasPrefix("https://"), !pullRequest.contains(where: { $0.isWhitespace || "()<>[]".contains($0) })
+        else { return nil }
+        let parts = pullRequest.split(separator: "/")
+        let number = parts.firstIndex { $0 == "pull" || $0 == "merge_requests" }
+            .flatMap { parts.indices.contains($0 + 1) ? Int(parts[$0 + 1]) : nil }
+        return "[Pull request\(number.map { " #\($0)" } ?? "")](\(pullRequest))"
+    }
+
+    /// Whether the detail holds more than what is always in sight.
+    public var saysMore: Bool { !detail.isEmpty && detail != needs && detail != pullRequest }
+}
+
 public struct ChatMessage: Codable, Hashable, Sendable, Identifiable {
     public var id: String
     public var seq: Int
@@ -321,13 +357,17 @@ public struct ChatMessage: Codable, Hashable, Sendable, Identifiable {
     /// The look the assistant gave its face with this reply (§44.1): a name this app may not
     /// know. `nil` for a reply that says nothing of it, and from a hub before level 9.
     public var expression: String?
+    /// A coding job's report; `nil` for any other message, and from a hub that predates it.
+    public var job: ChatJobReport?
 
     public init(
         id: String, seq: Int, role: ChatRole, kind: ChatMessageKind = .text, text: String = "",
         files: [ChatFile] = [], transcript: String? = nil, createdAt: Date, turn: String? = nil, device: String? = nil,
         replyTo: String? = nil, mark: ChatMark? = nil, items: [ChatItem] = [], choice: ChatChoice? = nil,
-        read: ChatRead = .none, reaction: String? = nil, expression: String? = nil
+        read: ChatRead = .none, reaction: String? = nil, expression: String? = nil,
+        job: ChatJobReport? = nil
     ) {
+        self.job = job
         self.expression = expression
         self.id = id
         self.seq = seq
@@ -348,7 +388,7 @@ public struct ChatMessage: Codable, Hashable, Sendable, Identifiable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, seq, role, kind, text, files, transcript, turn, device, mark, items, choice, read, reaction, expression
+        case id, seq, role, kind, text, files, transcript, turn, device, mark, items, choice, read, reaction, expression, job
         case createdAt = "created_at"
         case replyTo = "reply_to"
     }
@@ -372,6 +412,7 @@ public struct ChatMessage: Codable, Hashable, Sendable, Identifiable {
         read = try c.decodeIfPresent(ChatRead.self, forKey: .read) ?? (role == .user ? .none : .others)
         reaction = try c.decodeIfPresent(String.self, forKey: .reaction)
         expression = try? c.decodeIfPresent(String.self, forKey: .expression)
+        job = try? c.decodeIfPresent(ChatJobReport.self, forKey: .job)
     }
 
     public var isFromUser: Bool { role == .user }
