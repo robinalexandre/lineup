@@ -2713,12 +2713,16 @@ async def report_job(app: FastAPI, job: Job, text: str) -> None:
         link = job.pr_url if job.pr_url and job.pr_url not in text else ""
         body = "\n\n".join(part for part in (link, text.strip()) if part) or head
         state = job_state(job)
-        about = {
-            "id": job.id,
-            "state": state,
-            "pull_request": job.pr_url or None,
-            "needs": needs_of(text, state == "waiting"),
-        }
+        needs = needs_of(text, state == "waiting")
+        # Folded, a job that didn't end well must say what it waits for: when its report
+        # doesn't tell, the report is shown whole.
+        if needs or not text.strip() or state in (JOB_DONE, "replied"):
+            about = {
+                "id": job.id,
+                "state": state,
+                "pull_request": job.pr_url or None,
+                "needs": needs,
+            }
     await app.state.delivery.deliver(head, body, job=about)
     conv = _answered_in(app)
     if conv is None:

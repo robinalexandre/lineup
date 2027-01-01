@@ -6264,8 +6264,9 @@ Outcome = {"thread": "lineup",
 - **A coding job's report** says what it is about in `job`. `text` still holds the whole
   (`head`, then `detail`), for an app that does not know the field. The apps show `head`,
   `needs` and the pull request, and fold `detail` until the user opens it. `needs` is made by
-  the code from the report: the paragraph its writer marks with 👉, and the last one of a job
-  that waits for an answer. A `state` the app does not know reads as its `head` alone.
+  the code from the report: what its writer marks with 👉, and the question of a job that
+  waits for an answer. `job` is absent when a job that did not end well gives neither: the
+  report is then shown whole. A `state` the app does not know reads as its `head` alone.
 - `summary` and `text` come from the model and from what it read: show them as text and
   markdown, never as HTML; links open outside the app.
 - `read`: what the request that wrote the message had read, as on an Item: `none`,

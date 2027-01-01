@@ -188,10 +188,11 @@ async def test_an_idle_jobs_line_asks_for_an_answer_only_when_the_coder_asked(mo
         '⚠️ Job a3f1 "Cache" stopped before finishing',
         '⚠️ Job a3f1 "Cache" stopped without a word',
     ]
-    assert [about["state"] for about in channel.jobs] == [
+    # Nothing says what the third one waits for: its report is not folded.
+    assert [about and about["state"] for about in channel.jobs] == [
         "done",
         "replied",
-        "unfinished",
+        None,
         "unfinished",
     ]
     asked, _ = app.state.store.get("chat").messages[-2:]
@@ -347,6 +348,29 @@ def test_what_a_report_leaves_for_the_user_is_told_apart():
     assert needs_of("PR #3 is open.\n\nTests pass.", False) is None
     assert needs_of("", True) is None
     assert len(needs_of("Which one? " * 200, True) or "") <= 600
+
+
+@pytest.mark.parametrize(
+    ("report", "asks", "needs"),
+    [
+        ("PR #3 is open.\n👉 Review it.", False, "Review it."),
+        ("Done.\n\n**👉 Review it**, then merge.", False, "Review it, then merge."),
+        (
+            "👉 To do:\n\n- add the key\n- merge\n\nTests pass.",
+            False,
+            "To do:\n\n- add the key\n- merge",
+        ),
+        (
+            "Half done.\n\nWhich database?\n\n1. Postgres\n\n2. SQLite",
+            True,
+            "Which database?\n\n1. Postgres\n\n2. SQLite",
+        ),
+        ("Half done.\n\nTell me the branch.", True, None),
+        ("Why so slow? The index.\n\nMore" + CUT, True, None),
+    ],
+)
+def test_what_a_report_asks_is_found_however_it_is_laid_out(report, asks, needs):
+    assert needs_of(report, asks) == needs
 
 
 async def test_the_writer_asks_for_a_report_in_the_users_language_from_every_message():

@@ -27,6 +27,8 @@ CUT = "\n…"
 # when they fold the report.
 TO_DO = "👉"
 MAX_NEEDS_CHARS = 600
+_TO_DO_LINE = re.compile(rf"^[ \t>-]*([*_]*){TO_DO}[ \t]*", re.MULTILINE)
+_LIST_ITEM = re.compile(r"[-*•] |\d+[.)] ")
 
 Complete = Callable[[str, str], Awaitable[str]]
 
@@ -85,13 +87,24 @@ def clip(text: str, limit: int = MAX_CHARS) -> str:
 
 
 def needs_of(report: str, asks: bool) -> str | None:
-    """What a report leaves for the user: its to-do paragraph, then, when the job ``asks``
-    something, its last one, which holds the question."""
-    paragraphs = [p.strip() for p in re.split(r"\n\s*\n", report) if p.strip()]
-    needs = [p.removeprefix(TO_DO).strip() for p in paragraphs if p.startswith(TO_DO)]
-    if asks and paragraphs and not paragraphs[-1].startswith(TO_DO):
-        needs.append(paragraphs[-1])
-    return clip("\n\n".join(p for p in needs if p), MAX_NEEDS_CHARS) or None
+    """What a report leaves for the user: its to-do paragraph, with the list it announces,
+    then, when the job ``asks`` something, its question and the choices under it. None when
+    the report doesn't tell them apart."""
+    spaced = _TO_DO_LINE.sub(r"\n\n\g<0>", report)
+    paragraphs = [p.strip() for p in re.split(r"\n\s*\n", spaced) if p.strip()]
+    kept: dict[int, str] = {}
+    for n, paragraph in enumerate(paragraphs):
+        if mark := _TO_DO_LINE.match(paragraph):
+            # Written in bold, the mark takes the opening stars with it.
+            kept[n] = paragraph[mark.end() :].replace(mark[1], "", 1).strip()
+        elif n - 1 in kept and _LIST_ITEM.match(paragraph):
+            kept[n] = paragraph
+    # A report that was cut lost its end, where the question is.
+    if asks and not report.endswith(CUT):
+        asked = max((n for n, p in enumerate(paragraphs) if "?" in p), default=len(paragraphs))
+        for n in range(asked, len(paragraphs)):
+            kept.setdefault(n, paragraphs[n])
+    return clip("\n\n".join(p for _, p in sorted(kept.items()) if p), MAX_NEEDS_CHARS) or None
 
 
 class ReportWriter:
