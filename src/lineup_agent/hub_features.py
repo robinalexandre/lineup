@@ -362,7 +362,7 @@ FEATURES: tuple[Feature, ...] = (
             "直接在 App 里给助手发消息或语音。",
         ),
         paths=("/chat", "/proof"),
-        also=("proof_cards", "chat_reactions"),
+        also=("proof_cards", "chat_reactions", "chat_context"),
     ),
     Feature(
         "jobs",

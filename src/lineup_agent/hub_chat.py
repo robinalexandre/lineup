@@ -78,6 +78,7 @@ from lineup_agent.hub_store import hide_pairing_codes
 from lineup_agent.i18n import strings
 from lineup_agent.payments import KIND as PAYMENT_KIND
 from lineup_agent.payments import checked_code
+from lineup_agent.screen_context import BadContext, ScreenContext, read_context
 from lineup_agent.tools.base import (
     positions_locked,
     read_level,
@@ -1043,6 +1044,7 @@ class AppChat:
         positions_hidden: bool = False,
         shows_reactions: bool = False,
         reaction: str = "",
+        screen: ScreenContext | None = None,
     ) -> None:
         """A message of the user's, answered as any chat answers one: a voice message
         transcribed first and, with a voice, answered aloud. ``locked``: sent from a locked
@@ -1051,7 +1053,8 @@ class AppChat:
         ``positions_hidden``: a device that may not read positions: a quoted message that
         told some reaches the model in its hidden form. ``shows_reactions``: the app that
         sent it draws the assistant's reactions. ``reaction``: not a message but the emoji
-        the user put on ``quoting``."""
+        the user put on ``quoting``. ``screen``: the screen of the app it was written from,
+        read as data; one that names others' content makes the turn one that read some."""
         assert self.session is not None
         aloud = False
         if voice is not None:
@@ -1082,7 +1085,11 @@ class AppChat:
             options["locked"] = True
         if tells_positions:
             options["tells_positions"] = True
-        reply = await self.session.answer(asked, files or None, whose, **options)
+        if screen is not None:
+            options["tainted"] = screen.foreign
+        reply = await self.session.answer(
+            asked, files or None, whose, context=screen.as_data() if screen else None, **options
+        )
         if reply:
             await send_answer(
                 reply,
@@ -1307,18 +1314,37 @@ def _uploads(body: dict[str, Any]) -> list[Attachment]:
     return files
 
 
+def _screen(body: dict[str, Any]) -> ScreenContext | None:
+    """The screen a message was written from (§20.10), or None. Never logged."""
+    if body.get("context") is None:
+        return None
+    try:
+        return read_context(body["context"])
+    except BadContext as error:
+        raise invalid("context", str(error)) from None
+
+
 @router.post("/chat/messages")
 async def send_message(request: Request, me: AppDevice) -> Response:
     chat = _chat(request)
     body = await read_json(request, BODY_LIMIT)
 
     async def create() -> tuple[int, Any]:
-        unknown = set(body) - {"text", "files", "locked", "reply_to", "cards", "reactions"}
+        unknown = set(body) - {
+            "text",
+            "files",
+            "locked",
+            "reply_to",
+            "cards",
+            "reactions",
+            "context",
+        }
         if unknown:
             raise invalid(
                 sorted(unknown)[0],
-                "A message holds text, files, locked, reply_to, cards and reactions only.",
+                "A message holds text, files, locked, reply_to, cards, reactions and context only.",
             )
+        screen = _screen(body)
         cards = draws_cards(body)
         reactions = body.get("reactions", False)
         if not isinstance(reactions, bool):
@@ -1371,6 +1397,7 @@ async def send_message(request: Request, me: AppDevice) -> Response:
                         quoting=under,
                         positions_hidden=hidden,
                         shows_reactions=reactions,
+                        screen=screen,
                     ),
                 ),
             ),

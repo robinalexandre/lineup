@@ -205,6 +205,9 @@ src/lineup_agent/
                     AppChat) run by ChatSession, its thread (chat.sqlite), turns, event
                     stream and the routes; only an app's tap on a card approves there
                     (docs/hub-api.md §20)
+  screen_context.py the screen of the app a chat message was written from (its name, the
+                    item open, its state): checked, read by the model as data, and what of
+                    it counts as others' content (docs/hub-api.md §20.10)
   hub_features.py   the optional features the Lineup app checks for (FEATURES, one list):
                     GET /about, GET/PUT /features, HUB_DIR/features.json; a new feature
                     the app shows registers there (docs/hub-api.md §2.5)

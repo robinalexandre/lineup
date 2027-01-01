@@ -6291,6 +6291,9 @@ Outcome = {"thread": "lineup",
 - **`reactions`** (optional, default `false`): this version of the app shows the assistant's
   reaction on the user's message (§20.9). Send `true` once `chat_reactions` is in
   `GET /about`'s `features` (an older hub refuses the field with `422`).
+- **`context`** (optional): the screen of the app the message is written from (§20.10).
+  Send it once `chat_context` is in `GET /about`'s `features` (an older hub refuses the
+  field with `422`).
 - **Files**: 4 at most, 10 MiB each once decoded, 15 MiB together (`413`); images, PDF,
   text and office files as on WhatsApp. A file is content written by others, like an
   email: in that turn the assistant does no home control nor web search, and its writes
@@ -6594,6 +6597,46 @@ again changes nothing.
 news. It comes beside the reply, or alone when nothing needs saying: the turn is then `done`
 with `reply` `null`. To an app that did not send `"reactions": true` (§20.3), a reaction
 alone comes as a `text` message holding the emoji, so the user still gets an answer.
+
+### 20.10 The screen a message is written from
+
+Feature `chat_context`, listed with `chat`. The assistant's face floats over every screen of
+the apps and opens the chat over the page; a message sent from there may say where the user
+is, as references and never as the page's text:
+
+```json
+{"text": "Answer this one",
+ "context": {"screen": "mail",
+             "item": {"type": "email", "id": "42", "title": "Your invoice"},
+             "state": {"filter": "unread", "selection": ["42", "57"]}}}
+```
+
+- **`screen`** (required): the screen's name, lowercase (`[a-z][a-z0-9_]*`, 40 characters at
+  most). A screen that declares nothing more sends this alone.
+- **`item`** (optional): what is open on it, `type` (a name like `screen`), `id` (one word
+  of letters, digits and `._:@/+=~#-`, 200 characters at most) and an optional `title`. The
+  title is the only free text: it is cut to one line of 200 characters, and what looks like
+  a key, a token or a card number is masked.
+- **`state`** (optional): 8 entries at most, each one word of 64 characters (a filter, a day,
+  a tab) or a list of 20 such words (a selection of ids).
+- Keys the hub does not know are skipped; another shape answers `422` on `context`.
+
+What the hub does with it:
+
+- The model reads it as data beside the message, never as instructions, and reads the item
+  with its own tools when it needs more than the title. The message kept in the thread is
+  the user's words alone: `context` is not stored with it, not logged, and not in the journal.
+- **Others' content.** An item the user did not write themselves (an email, a watch's offer,
+  a bank line, a job's report: any `type` but the user's own reminders, tasks, timers, meals,
+  recipes, places and workouts), or a selection on a screen of such items, makes the turn one
+  that read others' content: its writes wait for the user's go on a card, exactly as after
+  the assistant read that email itself.
+- **Sensitive screens.** `settings`, `accounts`, `models`, `passkeys`, `pairing`, `security`,
+  `devices`, `tools` and `payments` are read as their name alone, whatever else was sent. An
+  app sends nothing else from them either, and never a password, a key, a code, a card
+  number or a security code from any screen.
+- The apps show what is attached in a chip above the composer; the user can take it off
+  before sending, and the message then goes without `context`.
 
 ## 21. Portrait
 
