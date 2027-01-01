@@ -347,6 +347,7 @@ def test_registry_only_has_configured_tools(monkeypatch, tmp_path):
         "read_email",
         "check_email_answered",
         "save_email_draft",
+        "get_writing_style",
         "flag_email",
         "move_email",
         "list_email_folders",
@@ -555,6 +556,7 @@ MAIL_WRITES = {
     "update_email_draft",
     "delete_email_draft",
     "send_email_draft",
+    "get_writing_style",
 }
 
 

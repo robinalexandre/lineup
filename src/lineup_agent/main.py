@@ -455,6 +455,7 @@ from lineup_agent.tools import (
     build_web_page_tools,
     build_web_tools,
     build_wind_tools,
+    build_writing_style_tools,
     live_wind_reporter,
     trusted_domains,
 )
@@ -1076,6 +1077,7 @@ def build_registry(
         return [
             *build_email_tools(mailboxes, settings.timezone, registry.mail_told, suggest),
             *build_draft_tools(writable, settings.language),
+            *build_writing_style_tools(mailboxes if writable else []),
             *build_mail_send_tools(registry.mail_outbox, settings.language),
         ]
 

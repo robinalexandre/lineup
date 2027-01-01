@@ -759,6 +759,26 @@ class ImapMailbox:
         the sent emails'."""
         return await self._run(self._fetch, since, False, count, terms, received, sent)
 
+    def _sent_raw(self, address: str, since: datetime, count: int) -> list[bytes]:
+        criteria = f'SINCE "{since.strftime("%d-%b-%Y")}"'
+        if address:
+            criteria = f"{criteria} {search_criteria({'to': address})[0]}"
+        with self._session() as imap:
+            raws = []
+            for folder in self._searched(imap, received=False, sent=True):
+                _select(imap, folder.name, readonly=True)
+                newest = sorted(search_uids(imap, criteria), key=int)[-count:]
+                if newest:
+                    part = f"(FLAGS BODY.PEEK[]<0.{_PARTIAL_BYTES}>)"
+                    _, data = imap.uid("FETCH", b",".join(newest), part)
+                    raws += [raw for _uid, raw, _seen in fetched_with_flags(data)]
+        return raws
+
+    async def sent_raw(self, address: str, since: datetime, count: int) -> list[bytes]:
+        """The newest emails the user sent to that address since then (to anyone for ""),
+        from the sent emails' folder alone: the start of each, without its attachments."""
+        return await self._run(self._sent_raw, address, since, count)
+
     def _fetch_one(self, email: str, part: str = "BODY.PEEK[]", sent: bool = False) -> bytes | None:
         with self._session() as imap:
             uid, _ = self._open(imap, email, readonly=True, sent=sent)
@@ -1691,7 +1711,8 @@ def build_draft_tools(mailboxes: list[ImapMailbox], language: str = "en") -> lis
                 "attachments. Nothing is sent: the user reviews and sends it from their mail "
                 "app. A draft with the same subject to the same person, or the same email "
                 f"sent in the last {SENT_LOOKBACK_DAYS} days, is returned instead and nothing "
-                f"is saved. Accounts: {names} (default the first)."
+                "is saved. Call get_writing_style with the recipient's address first, to write "
+                f"as the user writes to them. Accounts: {names} (default the first)."
             ),
             input_schema={
                 "type": "object",
@@ -1811,7 +1832,8 @@ def build_draft_tools(mailboxes: list[ImapMailbox], language: str = "en") -> lis
                 "draft's own (body is the whole new text); attachments adds files kept in "
                 "this conversation by name; remove_attachments takes files off by their "
                 "name in the draft. Its other files stay. The changed draft is saved and the "
-                "old one goes to the trash. It always waits for the user's go."
+                "old one goes to the trash. Before rewriting body, call get_writing_style with "
+                "the recipient's address. It always waits for the user's go."
             ),
             input_schema={
                 "type": "object",
