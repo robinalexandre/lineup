@@ -245,8 +245,11 @@ describe('The thread at its end', () => {
     expect(log.scrollTop).toBe(300);
   });
 
-  it('shows a reader who scrolled up the message they send', async () => {
-    const sent = message(2, { role: 'user', kind: 'text', text: 'Et demain ?', device: 'd_1' });
+  it.each([
+    ['shows a reader who scrolled up the message they send', fixtures.devicePair.device.id, 2100],
+    ['leaves them there for what they send from another device', 'd_phone', 300],
+  ])('%s', async (_, device, top) => {
+    const sent = message(2, { role: 'user', kind: 'text', text: 'Et demain ?', device });
     const log = await thread([message(1)], {
       'POST /hub/v1/chat/messages': { status: 202, body: { message: sent, turn: { id: 't_1', started_at: sent.created_at } } },
     });
@@ -257,7 +260,7 @@ describe('The thread at its end', () => {
     expect(log.scrollTop).toBe(300);
     await userEvent.click(screen.getByRole('button', { name: 'Envoyer' }));
     await screen.findByText('Et demain ?', { selector: '.chat-message--user *' });
-    await waitFor(() => expect(log.scrollTop).toBe(2100));
+    expect(log.scrollTop).toBe(top);
   });
 
   it('does not move when something is unfolded, and offers the way back to the end', async () => {

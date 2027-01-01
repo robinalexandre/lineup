@@ -22,6 +22,7 @@ import { ProposalCard } from './ProposalCard';
 import { useChat } from './useChat';
 import { listProposals, takesReactions } from '../../api/chat';
 import { hub } from '../../api/hub';
+import { useSession } from '../../auth/session';
 import { LinkGuardContext } from '../handoffs/Markdown';
 import { useAssistantActivity } from './activity';
 import { AssistantCardTitle } from './AssistantCard';
@@ -83,6 +84,8 @@ export function ChatScreen() {
     composer.current?.focus();
   };
 
+  const shown = useRef(0);
+  const { device } = useSession();
   const stickToEnd = (element: HTMLElement) => {
     element.scrollTop = element.scrollHeight;
     lastTop.current = element.scrollTop;
@@ -91,6 +94,10 @@ export function ChatScreen() {
   useLayoutEffect(() => {
     const element = list.current;
     if (!element) return;
+    // What the user sends from here is theirs to see, even sent from further up.
+    const before = shown.current;
+    shown.current = lastSeq(chat.messages) ?? 0;
+    if (chat.messages.some((m) => m.seq > before && m.role === 'user' && m.device === device?.id)) follows.current = true;
     if (follows.current) {
       stickToEnd(element);
       markSeen();
@@ -140,14 +147,6 @@ export function ChatScreen() {
     observer.observe(rowsBox.current);
     return () => observer.disconnect();
   }, []);
-
-  /** What the user sends is theirs to see, even sent from further up. */
-  const send = async (...message: Parameters<typeof chat.send>) => {
-    const answer = await chat.send(...message);
-    follows.current = true;
-    resized.current();
-    return answer;
-  };
 
   /** What unfolds opens under the pointer: the thread stays put, even for a reader at its end. */
   const holdForUnfold = (event: MouseEvent) => {
@@ -316,7 +315,7 @@ export function ChatScreen() {
       <ModelSwitch />
       <Composer
         ref={composer}
-        onSend={send}
+        onSend={(text, files, to) => chat.send(text, files, to)}
         replyTo={replyTo}
         onCancelReply={() => setReplyTo(null)}
         onStop={() => void chat.stop()}
