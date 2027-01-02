@@ -217,17 +217,28 @@ public enum ChatProofAnswer: Codable, Hashable, Sendable, CustomStringConvertibl
     /// One purchase (§20.5): the saved card's security code with the user's own code, the same
     /// the door and the car ask for. Sent once, kept nowhere.
     case purchase(cvc: String, code: String)
+    /// The same, proved by this device's key instead of the code.
+    case signedPurchase(cvc: String, signature: String)
 
     public static let codeLimit = 64
 
     /// The security code, 3 or 4 digits, and the code typed for this purchase; `nil` when
     /// either is missing or the security code is anything else.
     public init?(cvc typed: String, code: String) {
+        guard let answer = ChatProofAnswer(typed: code)?.withSecurityCode(typed) else { return nil }
+        self = answer
+    }
+
+    /// This proof for a purchase, beside the saved card's security code; `nil` when that is not
+    /// 3 or 4 digits.
+    public func withSecurityCode(_ typed: String) -> ChatProofAnswer? {
         let digits = typed.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard (3...4).contains(digits.count), digits.allSatisfy({ $0.isASCII && $0.isNumber }),
-            case .code(let proof)? = ChatProofAnswer(typed: code)
-        else { return nil }
-        self = .purchase(cvc: digits, code: proof)
+        guard (3...4).contains(digits.count), digits.allSatisfy({ $0.isASCII && $0.isNumber }) else { return nil }
+        switch self {
+        case .code(let code): return .purchase(cvc: digits, code: code)
+        case .signature(let signature): return .signedPurchase(cvc: digits, signature: signature)
+        case .purchase, .signedPurchase: return nil
+        }
     }
 
     /// The security code alone is 3 or 4 digits.
@@ -251,7 +262,7 @@ public enum ChatProofAnswer: Codable, Hashable, Sendable, CustomStringConvertibl
         switch self {
         case .code: "code(•••)"
         case .signature: "signature(•••)"
-        case .purchase: "purchase(•••)"
+        case .purchase, .signedPurchase: "purchase(•••)"
         }
     }
     public var debugDescription: String { description }
@@ -264,7 +275,11 @@ public enum ChatProofAnswer: Codable, Hashable, Sendable, CustomStringConvertibl
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         if let cvc = try c.decodeIfPresent(String.self, forKey: .cvc) {
-            self = .purchase(cvc: cvc, code: try c.decode(String.self, forKey: .code))
+            if let signature = try c.decodeIfPresent(String.self, forKey: .signature) {
+                self = .signedPurchase(cvc: cvc, signature: signature)
+            } else {
+                self = .purchase(cvc: cvc, code: try c.decode(String.self, forKey: .code))
+            }
         } else if let code = try c.decodeIfPresent(String.self, forKey: .code) {
             self = .code(code)
         } else {
@@ -280,6 +295,9 @@ public enum ChatProofAnswer: Codable, Hashable, Sendable, CustomStringConvertibl
         case .purchase(let cvc, let code):
             try c.encode(cvc, forKey: .cvc)
             try c.encode(code, forKey: .code)
+        case .signedPurchase(let cvc, let signature):
+            try c.encode(cvc, forKey: .cvc)
+            try c.encode(signature, forKey: .signature)
         }
     }
 }

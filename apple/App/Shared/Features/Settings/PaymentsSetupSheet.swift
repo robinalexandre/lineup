@@ -368,6 +368,7 @@ struct PaymentsSetupSheet: View {
         case .server(_, "expired"?, _): PaymentsCopy.string("payments.setup.error.expired")
         case .server(_, "already_set"?, _): PaymentsCopy.string("payments.setup.error.already_set")
         case .server(_, "not_available"?, _): PaymentsCopy.string("payments.setup.unavailable")
+        case .server(_, "untrusted_pairing"?, _): PaymentsCopy.string("payments.setup.error.untrusted")
         default: FeatureConfigureSheet.message(for: error)
         }
     }

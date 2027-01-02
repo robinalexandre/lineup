@@ -1557,8 +1557,8 @@ class Chosen(NamedTuple):
     rev: str
     email: str | None = None
     # The user's proof for a card that asks for one: {"code"} or {"signature"}; a payment's
-    # approval card takes {"cvc", "code"}, the card's security code (payments.py) with the
-    # user's code, checked like any other card's.
+    # approval card takes {"cvc"} with either, the card's security code (payments.py) beside
+    # the user's proof, checked like any other card's.
     proof: dict[str, str] | None = None
 
 
@@ -1583,10 +1583,10 @@ def _proof(value: Any) -> dict[str, str] | None:
         return None
     if (
         not isinstance(value, dict)
-        or set(value) not in ({"code"}, {"signature"}, {"cvc", "code"})
+        or set(value) - {"cvc"} not in ({"code"}, {"signature"})
         or not all(isinstance(v, str) for v in value.values())
     ):
-        raise invalid("proof", "proof is {code}, {signature} or, for a purchase, {cvc, code}.")
+        raise invalid("proof", "proof is {code} or {signature}, with {cvc} for a purchase.")
     return value
 
 
@@ -1702,7 +1702,7 @@ async def _decide(request: Request, me: Any, approving: bool) -> Response:
             if paying != ("cvc" in proof):
                 raise invalid(
                     "proof",
-                    "A purchase takes the card's security code with your code; nothing else does.",
+                    "A purchase takes the card's security code with your proof; nothing else does.",
                 )
             if paying:
                 payments = getattr(request.app.state, "payments", None)
@@ -1718,8 +1718,9 @@ async def _decide(request: Request, me: Any, approving: bool) -> Response:
                         "proof_not_set_up",
                         "No validation code is set up on this server: nothing was paid.",
                     )
-                # The user's own code first, for this very card, each time: spent once checked.
-                check_card(request, me, {"code": proof["code"]}, thread, item.number, item.rev)
+                # The user's own proof first, for this very card, each time: spent once checked.
+                own = {k: v for k, v in proof.items() if k != "cvc"}
+                check_card(request, me, own, thread, item.number, item.rev)
                 # The security code goes to the one run this tap approves, in memory, and
                 # nowhere else.
                 payments.approvals.give(proposal, code)
@@ -1842,8 +1843,6 @@ async def proof_options(request: Request, me: AppDevice) -> Response:
         ) from None
     if proposal.proof is None:
         raise invalid("number", "This action needs no proof.")
-    if proposal.proof.get("kind") == PAYMENT_KIND and body.get("way") != "code":
-        raise invalid("way", "A purchase is approved with a code, never with Face ID or Touch ID.")
     return respond(request, card_options(request, me, body.get("way"), thread, number, rev))
 
 

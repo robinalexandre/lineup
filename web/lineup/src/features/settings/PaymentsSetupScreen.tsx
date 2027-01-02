@@ -21,10 +21,12 @@ import {
   type PaymentsSetup,
 } from '../../api/paymentsSetup';
 import { paths } from '../../app/links';
+import { PasskeyCancelled } from '../../auth/passkey';
 import { FieldProblem } from '../../design/Dialog';
 import { PendingButton } from '../../design/PendingButton';
 import { refreshAbout } from '../../shared/AboutProvider';
 import { useToast } from '../../shared/toast';
+import { trusted } from '../sessions/remote/queries';
 import { AssistantPage, AssistantProblem, FormSection, assistantErrorText } from './AssistantParts';
 import { featuresCopy } from './copy';
 import { featureErrorText } from './FeaturesScreen';
@@ -35,7 +37,12 @@ import './payments-setup.css';
 const FEATURE = 'payments';
 
 function errorText(error: unknown): string {
+  if (error instanceof PasskeyCancelled) return copy.error.cancelled;
   switch (setupErrorCode(error)) {
+    case 'passkey_required':
+    case 'no_passkey':
+    case 'untrusted_pairing':
+      return copy.error.untrusted;
     case 'invalid':
     case 'proof_refused':
       return copy.error.wrong;
@@ -165,7 +172,7 @@ function CodeStep({ setup, onDone }: { setup: PaymentsSetup; onDone: (after: Pay
     setProblem(null);
     setCode('');
     try {
-      setShown(await startCode(hub));
+      setShown(await trusted(() => startCode(hub)));
     } catch (error) {
       setShown(null);
       setProblem(errorText(error));
@@ -180,7 +187,7 @@ function CodeStep({ setup, onDone }: { setup: PaymentsSetup; onDone: (after: Pay
     setBusy('confirm');
     setProblem(null);
     try {
-      const after = await confirmCode(hub, code.trim());
+      const after = await trusted(() => confirmCode(hub, code.trim()));
       setShown(null);
       onDone(after);
     } catch (error) {

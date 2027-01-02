@@ -849,8 +849,8 @@ for `vaults` in the answer below (a server-side vault the user turned on: the fe
 
 ### 2.12 Proving it is the user: codes, Face ID and Touch ID
 
-`src/lineup_agent/hub_proof.py`. Opening the door, unlocking the car and requesting a transfer
-run only on a proof that it is the user. In the app the proof is given on the action's own
+`src/lineup_agent/hub_proof.py`. Opening the door, unlocking the car, requesting a transfer and
+paying for a purchase run only on a proof that it is the user. In the app the proof is given on the action's own
 card (§20.5), by the code of an authenticator app, letters of the secret phrase
 ([home-devices.md](home-devices.md#unlock-codes)), or a key of the device that only Face ID
 or Touch ID unlocks. `GET /about` lists `proof_cards` in `features` when the server has the
@@ -6447,14 +6447,16 @@ short line of what it will do with its exact line folded under it, and *Approve 
     digits), `button` (the words of the shop's button), `destinations` (the other sites the
     card's details go to, comma-separated, or empty), `also_shows` (a higher amount the page
     shows, or empty) and `notice` (what is not checked, in the user's language): the app
-    shows them all. It is approved with `"proof": {"cvc": "123", "code": "…"}`: the
-    card's security code (three or four digits) and the user's own code, both typed on that
-    card, and with nothing else. The app asks what to type with `POST /chat/proposals/proof`
-    and `"way": "code"`; `"way": "device"` is refused (`422`), a purchase is never approved
-    with Face ID or Touch ID. The user's code is checked first, for this card, each time
+    shows them all. It is approved with the card's security code (three or four digits),
+    typed on that card each time, beside the proof any card takes:
+    `"proof": {"cvc": "123", "code": "…"}` or `{"cvc": "123", "signature": "…"}`, and with
+    nothing else. `POST /chat/proposals/proof` answers both ways, as below. The signature is
+    the same as another card's: it does not cover the security code, which the app asks
+    before Face ID. A server of 1.36 or earlier refuses `"way": "device"` here (`422`): ask
+    for the code then. The user's proof is checked first, for this card, each time
     (`403 proof_refused`, `429 proof_blocked` as for any card; `409 proof_not_set_up` when
     the server has no unlock code any more): a refusal pays nothing. A `{"cvc"}` alone, as
-    the first version sent, is refused (`422`). Neither code is kept. An app that does not
+    the first version sent, is refused (`422`), and so is a proof without it. None is kept. An app that does not
     know the kind must not approve it: it may only decline.
   - The app draws it as a card of its own, out of *Approve selected* and *Approve all*:
     `proof.text`, a button named `proof.action`, and *Decline* (the usual route, no proof).
@@ -8541,7 +8543,7 @@ The card's number comes in once and is never served again.
 
 `Card` is `{"id", "version", "label", "last4", "expires": "MM/YY", "added_at"}`. Turning the
 feature off (`PUT /features/payments`) deletes the card. One purchase is approved in the
-chat, on its own card, with the user's code and the card's security code (§20.5).
+chat, on its own card, with the user's proof and the card's security code (§20.5).
 
 The feature is ready only with the remote browser, `PAYMENTS_KEY` (a Fernet key, the only
 key the card is sealed with) and the user's unlock codes (§2.12): without one of them
@@ -8577,6 +8579,10 @@ when payments run now.
 - **A validation code that is set is never replaced nor removed from the app**, whether it
   came from `.env` or from here: both code routes answer `409 already_set`. It also opens the
   door and the car, and a stolen device must not give itself a new one.
+- **The first one is for a trusted device**, since whoever sets it holds every later proof:
+  a native app paired with a trusted code, or a browser with a live passkey check, sent as
+  `X-Hub-Step-Up` (§2.7). Otherwise both code routes answer `403 passkey_required`,
+  `no_passkey` or `untrusted_pairing`. The state and the key take any `app` device.
 - Errors of `PUT`: `422 invalid` (field `code`), `403 proof_refused`, `429 proof_blocked`
   (§2.12: wrong codes count with every other proof's), `409 expired` (nothing waits for a
   code), `429`.

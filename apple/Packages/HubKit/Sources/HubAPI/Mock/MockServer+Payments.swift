@@ -57,16 +57,22 @@ extension MockDatabase {
 }
 
 extension MockServer {
-    /// A purchase takes the security code with the user's code, checked like any card's, and
-    /// only while the card it named is still saved.
-    func checkPurchase(_ proof: ChatProofAnswer) throws(APIError) {
-        guard case .purchase(let cvc, let code) = proof, ChatProofAnswer.isSecurityCode(cvc) else {
-            throw .invalid(field: "proof", detail: "A purchase takes the card's security code with your code; nothing else does.")
+    /// A purchase takes the security code with the user's proof, returned to be checked like any
+    /// card's, and only while the card it named is still saved.
+    func purchaseProof(_ proof: ChatProofAnswer) throws(APIError) -> ChatProofAnswer {
+        let (cvc, own): (String, ChatProofAnswer)
+        switch proof {
+        case .purchase(let typed, let code): (cvc, own) = (typed, .code(code))
+        case .signedPurchase(let typed, let signature): (cvc, own) = (typed, .signature(signature))
+        case .code, .signature: (cvc, own) = ("", proof)
+        }
+        guard ChatProofAnswer.isSecurityCode(cvc) else {
+            throw .invalid(field: "proof", detail: "A purchase takes the card's security code with your proof; nothing else does.")
         }
         guard db.payments.card != nil else {
             throw .server(status: 409, code: "proposal_changed", detail: "The saved card changed: nothing was paid.")
         }
-        try checkProofCode(code)
+        return own
     }
 
     func paymentsRoute(_ request: MockRequest, parts: [String]) throws(APIError) -> MockResponse {
@@ -160,9 +166,17 @@ extension MockServer {
         db.payments.setup.running = true
     }
 
+    /// Tests only: this app was paired with a code from a browser.
+    public func distrust() { db.sessionsRemote.trusted = false }
+
     private func noCodeYet() throws(APIError) {
         guard !db.payments.setup.codeSet else {
             throw .server(status: 409, code: "already_set", detail: "A validation code is set up already: it is changed on the server.")
+        }
+        guard db.sessionsRemote.trusted else {
+            throw .server(
+                status: 403, code: "untrusted_pairing",
+                detail: "This device was paired with a code from a browser: it never sets up a validation code.")
         }
     }
 

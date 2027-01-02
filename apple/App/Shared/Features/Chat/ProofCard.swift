@@ -28,6 +28,8 @@ struct ProofCard: View {
             item: item, prompt: prompt, isBusy: store.answering.contains(message.id),
             decline: { Task { await decline() } },
             turnOnAgain: { router.open(.settings(.section(.security))) })
+            // Face ID may have been turned on in the settings, over this card.
+            .onChange(of: router.sheet == nil) { prompt.refresh() }
     }
 
     private func decline() async {
@@ -214,20 +216,22 @@ struct ProofCardView: View {
 
     private func waitForTheEnd() async {
         isOver = false
-        guard item.status == .pending, let end = item.proof?.expiresAt, await Self.wait(until: end) else { return }
+        guard item.status == .pending, let end = item.proof?.expiresAt, await HubClock.wait(until: end) else { return }
         isOver = true
         prompt.leave()
     }
 
     private func waitForTheQuestion() async {
-        guard let question = prompt.question, let end = question.expiresAt, await Self.wait(until: end) else { return }
+        guard let question = prompt.question, let end = question.expiresAt, await HubClock.wait(until: end) else { return }
         prompt.questionExpired(question)
     }
+}
 
-    /// True once `HubClock` is past `end`; false when the wait is over for another reason.
-    private static func wait(until end: Date) async -> Bool {
+extension HubClock {
+    /// True once the clock is past `end`; false when the wait is over for another reason.
+    static func wait(until end: Date) async -> Bool {
         while !Task.isCancelled {
-            let left = end.timeIntervalSince(HubClock.now)
+            let left = end.timeIntervalSince(now)
             if left <= 0 { return true }
             // Short steps: the device may have slept, and the clock may be corrected.
             try? await Task.sleep(for: .seconds(min(left, 5)))
@@ -391,6 +395,7 @@ enum ProofCopy {
         case .biometrics: return string("proof.biometrics \(biometry?.name ?? "Face ID")")
         case .keyLost: return string("proof.key_lost")
         case .tooLate: return string("proof.too_late")
+        case .changed: return ChatCopy.string("chat.card.changed")
         case .failed(let error): return ChatCopy.failure(error)
         }
     }

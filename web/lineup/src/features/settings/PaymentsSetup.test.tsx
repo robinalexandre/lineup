@@ -1,10 +1,12 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FeatureList, FeatureState } from '../../api/features';
 import { readEnrollment } from '../../api/paymentsSetup';
+import { forgetStepUp } from '../../auth/passkey';
 import { mockFetch, renderApp, signIn, type MockRoutes } from '../../test/renderApp';
 import features from '../../test/responses/features.json';
+import { b64url, fakeWebAuthn, notAllowed, type FakeWebAuthn } from '../../test/webauthn';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -119,6 +121,57 @@ describe('payments, set up step by step', () => {
     await userEvent.click(within(code).getByRole('button', { name: 'Valider' }));
     expect(await within(code).findByText(/a expiré/)).toBeInTheDocument();
     expect(within(code).getByRole('button', { name: 'Commencer' })).toBeInTheDocument();
+  });
+
+  describe('the first code, for a trusted browser only', () => {
+    let webauthn: FakeWebAuthn;
+    beforeEach(() => {
+      forgetStepUp();
+      webauthn = fakeWebAuthn();
+    });
+    afterEach(() => {
+      webauthn.restore();
+      forgetStepUp();
+    });
+    const needsPasskey = { status: 403, body: { code: 'passkey_required', detail: 'check' } };
+    const ceremony = {
+      'POST /hub/v1/passkeys/assertion-options': {
+        body: { options: { challenge: b64url('challenge-1'), rpId: 'lineup.example.com', allowCredentials: [], userVerification: 'required' } },
+      },
+      'POST /hub/v1/passkeys/step-up': { body: { step_up: 'su_token', expires_at: '2027-01-02T10:10:00Z' } },
+    };
+
+    it('checks the passkey, then shows the code to scan', async () => {
+      let tries = 0;
+      const { calls } = open({
+        ...ceremony,
+        [`GET ${SETUP}`]: { body: state() },
+        [`POST ${SETUP}/code`]: () => (++tries === 1 ? needsPasskey : { body: ENROLLMENT }),
+      });
+      const code = await step('code');
+      await userEvent.click(within(code).getByRole('button', { name: 'Commencer' }));
+      expect(await within(code).findByRole('img', { name: 'Code QR à scanner' })).toBeInTheDocument();
+      expect(webauthn.get).toHaveBeenCalledTimes(1);
+      const asked = calls.filter((c) => c.method === 'POST' && c.path === `${SETUP}/code`);
+      expect(asked.map((c) => c.headers.get('X-Hub-Step-Up'))).toEqual([null, 'su_token']);
+    });
+
+    it('shows nothing when the check is cancelled', async () => {
+      webauthn.get.mockRejectedValueOnce(notAllowed());
+      open({ ...ceremony, [`GET ${SETUP}`]: { body: state() }, [`POST ${SETUP}/code`]: needsPasskey });
+      const code = await step('code');
+      await userEvent.click(within(code).getByRole('button', { name: 'Commencer' }));
+      expect(await within(code).findByText(/Vérification annulée/)).toBeInTheDocument();
+      expect(within(code).queryByRole('img')).toBeNull();
+    });
+
+    it('sends a browser without a passkey to the app', async () => {
+      open({ [`GET ${SETUP}`]: { body: state() }, [`POST ${SETUP}/code`]: { status: 403, body: { code: 'no_passkey', detail: 'none' } } });
+      const code = await step('code');
+      await userEvent.click(within(code).getByRole('button', { name: 'Commencer' }));
+      expect(await within(code).findByText(/depuis l’app iPhone ou Mac/)).toBeInTheDocument();
+      expect(webauthn.get).not.toHaveBeenCalled();
+    });
   });
 
   it('offers no way to replace a code that is set', async () => {

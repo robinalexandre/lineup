@@ -54,6 +54,8 @@ const fr = {
     blocked: 'Trop de codes faux. Réessaie dans un quart d’heure.',
     expired: 'Ce code à scanner a expiré. Affiches-en un autre et supprime l’ancien de ton app.',
     alreadySet: 'Un code de validation est déjà réglé.',
+    untrusted: `Ce navigateur n’a pas de clé d’accès${NNBSP}: crée ce premier code depuis l’app iPhone ou Mac.`,
+    cancelled: 'Vérification annulée. Il faut confirmer que c’est toi avant de créer ce premier code.',
     failed: 'Le serveur n’a pas pu le faire.',
   },
 };
@@ -107,6 +109,8 @@ const en: typeof fr = {
     blocked: 'Too many wrong codes. Try again in fifteen minutes.',
     expired: 'This code to scan expired. Show another one and delete the old one from your app.',
     alreadySet: 'A validation code is set up already.',
+    untrusted: 'This browser has no passkey: set up this first code from the iPhone or Mac app.',
+    cancelled: 'Check cancelled. Confirm it is you before setting up this first code.',
     failed: 'The server could not do it.',
   },
 };
@@ -160,6 +164,8 @@ const es: typeof fr = {
     blocked: 'Demasiados códigos erróneos. Inténtalo dentro de un cuarto de hora.',
     expired: 'Este código para escanear ha caducado. Muestra otro y borra el anterior de tu app.',
     alreadySet: 'Ya hay un código de validación configurado.',
+    untrusted: 'Este navegador no tiene llave de acceso: configura este primer código desde la app de iPhone o Mac.',
+    cancelled: 'Comprobación cancelada. Confirma que eres tú antes de configurar este primer código.',
     failed: 'El servidor no pudo hacerlo.',
   },
 };
@@ -213,6 +219,8 @@ const zh: typeof fr = {
     blocked: '错误次数过多。请在一刻钟后重试。',
     expired: '此二维码已过期。请显示另一个，并从你的应用中删除旧的。',
     alreadySet: '已经设置过验证码。',
+    untrusted: '此浏览器没有通行密钥：请在 iPhone 或 Mac App 中设置第一个验证码。',
+    cancelled: '验证已取消。设置第一个验证码前，请先确认是你本人。',
     failed: '服务器未能完成此操作。',
   },
 };

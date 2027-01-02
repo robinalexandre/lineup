@@ -5,8 +5,9 @@ only once a first code proved the user's app holds it.
 
 The same code opens the door and the car and backs a transfer, so this never touches one that
 is set, whether in ``.env`` or from here: a stolen phone must not make itself a new one. It is
-changed on the server (scripts/unlock_codes_setup.py). The secret leaves the server once, in
-the answer that starts the setup, and waits for its first code in memory.
+changed on the server (scripts/unlock_codes_setup.py). The first one is for a trusted device
+only (``_first_code``), since whoever sets it holds every later proof. The secret leaves the
+server once, in the answer that starts the setup, and waits for its first code in memory.
 """
 
 from __future__ import annotations
@@ -25,8 +26,9 @@ from lineup_agent.config import Settings
 from lineup_agent.home_devices import unlock_codes
 from lineup_agent.hub import ROUTE, AppDevice, HubError, invalid, read_json, respond
 from lineup_agent.hub_features import BY_NAME, FeatureSwitches, restart_available
+from lineup_agent.hub_passkeys import positions_refusal
 from lineup_agent.hub_proof import CODE_LIMIT, _blocked, _refused
-from lineup_agent.hub_store import iso
+from lineup_agent.hub_store import Device, iso
 from lineup_agent.payments import key_problem
 from lineup_agent.qr import qr_matrix
 from lineup_agent.tools.base import ToolError
@@ -92,11 +94,25 @@ def _ready(request: Request, device: str) -> FeatureSwitches:
     return held
 
 
-def _no_code_yet(held: FeatureSwitches) -> None:
+_UNTRUSTED = {
+    "passkey_required": "A first validation code needs a passkey check on this browser.",
+    "no_passkey": "This browser has no passkey: set up the validation code from the Apple app.",
+    "untrusted_pairing": (
+        "This device was paired with a code from a browser: it never sets up a validation code."
+    ),
+}
+
+
+def _first_code(request: Request, held: FeatureSwitches, device: Device) -> None:
+    """Only the first code is set up from here, and only by a trusted device: a native app
+    paired with a trusted code, or a browser with a live passkey check."""
     if _code_set(held.env):
         raise HubError(
             409, "already_set", "A validation code is set up already: it is changed on the server."
         )
+    refusal = positions_refusal(request, device)
+    if refusal is not None:
+        raise HubError(403, refusal.code, _UNTRUSTED.get(refusal.code, refusal.detail))
 
 
 @router.get("/features/payments/setup")
@@ -121,7 +137,7 @@ async def show_code(request: Request, me: AppDevice) -> Response:
     """A new authenticator secret to scan or to open on this device, kept by nobody until
     ``PUT`` brings its first code. Asked again, it is another one."""
     held = _ready(request, me.id)
-    _no_code_yet(held)
+    _first_code(request, held, me)
     entry = _Enrollment(new_secret(), time.time() + ENROLL_SECONDS)
     _waiting(request)[me.id] = entry
     uri = otpauth_uri(entry.secret, held.env.assistant_name, ISSUER)
@@ -143,7 +159,7 @@ async def confirm_code(request: Request, me: AppDevice) -> Response:
     code = body.get("code")
     if not isinstance(code, str) or not code.strip() or len(code) > CODE_LIMIT:
         raise invalid("code", "code is what the user typed.")
-    _no_code_yet(held)
+    _first_code(request, held, me)
     entry = _waiting(request).get(me.id)
     if entry is None:
         raise HubError(409, "expired", "This code to scan expired: ask for a new one.")

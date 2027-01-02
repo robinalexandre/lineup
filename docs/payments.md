@@ -2,11 +2,11 @@
 
 | | |
 |---|---|
-| **What it does** | The assistant prepares a purchase in the remote browser; when you approve it on a card in the Lineup app, by typing your validation code and your card's security code there, the code fills the shop's payment form with the card you saved and presses the shop's button, once. |
+| **What it does** | The assistant prepares a purchase in the remote browser; when you approve it on a card in the Lineup app, by typing your card's security code there and confirming it is you (Face ID, Touch ID or your validation code), the code fills the shop's payment form with the card you saved and presses the shop's button, once. |
 | **What you need** | The [remote browser](browser.md), a key that encrypts your card, your validation code (the one that opens the door) and the Lineup web app or the Apple app (iPhone, Mac), up to date. The app sets up the key and the code ([below](#set-it-up-from-the-app)). Without one of them Payments can't be turned on, and the app's switch says what is missing. A virtual card with a spending limit is strongly advised. |
 | **Settings** | `PAYMENTS_ENABLED` (off by default; the app's switch "Payments" sets it), `PAYMENTS_KEY` (required), `UNLOCK_TOTP_SECRET` or `UNLOCK_PHRASE` (required). All of them: [settings.md](settings.md#remote-browser). |
-| **Check it works** | Turn "Payments" on in the app's settings, save a card there, then ask in the app's chat to buy something small on a shop's site: a card under the reply shows the amount, the shop and the card used, and waits for your validation code and your security code. |
-| **Verified** | Only against a fake shop in the test suite (`tests/test_payments.py`): no real card, no real payment, no real browser and no real shop's form was ever driven. Never run: a real checkout, a payment provider's frames (Stripe, Adyen, PayPal...), 3-D Secure, the Apple app's Payments screen and approval card on a device or a simulator (they are tested against the app's mock server only). |
+| **Check it works** | Turn "Payments" on in the app's settings, save a card there, then ask in the app's chat to buy something small on a shop's site: a card under the reply shows the amount, the shop and the card used, and waits for your security code and your proof. |
+| **Verified** | Only against a fake shop in the test suite (`tests/test_payments.py`): no real card, no real payment, no real browser and no real shop's form was ever driven. Never run: a real checkout, a payment provider's frames (Stripe, Adyen, PayPal...), 3-D Secure, a real Face ID or Touch ID on a purchase, the Apple app against a real server (its Payments screen, approval card and setup are tested in the iPhone simulator, against the app's mock server only). |
 
 Off by default, and new: try it with a virtual card that has a low limit.
 
@@ -21,10 +21,15 @@ iPhone and the Mac):
 3. **Your validation code**: scan the QR code with your authenticator app, or open it on this
    device, then type the six digits it shows. The code is kept only once they are right. The
    same code is then asked for your door and your car.
-4. **Turn it on**: the server restarts, and you save your card.
+4. **Turn it on**: the server restarts, and you save your card. You can then turn on Face ID
+   or Touch ID in the Apple app (Settings, Security) instead of typing the code each time.
+
+**The first code is for a trusted device only**: the iPhone or Mac app paired with a code from
+the server or from a trusted device, or a browser with a passkey, checked at that moment. An
+app paired with a code from a browser can't set it.
 
 The app sets a validation code only when there is none, in `.env` or from the app. It never
-changes or removes one: a stolen phone could otherwise give itself a new code and open your
+changes or removes one, even from a trusted device: a stolen phone could otherwise give itself a new code and open your
 door. To change yours:
 
 - **Set up in `.env`**: run `python scripts/unlock_codes_setup.py` on the server
@@ -44,10 +49,11 @@ door. To change yours:
 3. A card appears under the reply in the Lineup app: the amount, the shop, the card used
    (its name and last four digits), where the card's details go when it is not the shop
    itself, and a higher amount when the page shows one. It waits five minutes.
-4. You type two things on that card and approve: your validation code (the six digits of
-   your authenticator app, or the letters of your secret phrase the card asks for) and the
-   card's security code. The server checks the validation code first, for this purchase
-   only; a wrong one pays nothing. Then the code reads the page
+4. You type the card's security code on that card, then prove it is you: with Face ID or
+   Touch ID when it is turned on for this iPhone or Mac, otherwise with your validation code
+   (the six digits of your authenticator app, or the letters of your secret phrase the card
+   asks for). The server checks that proof first, for this purchase only; a wrong one pays
+   nothing. Then the code reads the page
    again. If anything differs (the address, any amount on the page, a card field or where
    it goes, the button, the saved card), it stops: nothing is typed, the approval is over,
    and a new one is needed. Otherwise it types the card, reads the page once more, presses
@@ -73,14 +79,17 @@ door. To change yours:
   card (`payment-card.key`) when `PAYMENTS_KEY` was unset. At its next start the server
   deletes that file and the card it sealed, and Settings, Payments asks you to type the card
   again.
-- **Your validation code, for every purchase.** The same proof as the door and the car
-  ([unlock codes](home-devices.md#unlock-codes)): the six digits of your authenticator app, or letters of
-  your secret phrase. It is asked on the card of each purchase, checked by the server each
+- **Your proof, for every purchase.** The same as for the door and the car
+  ([unlock codes](home-devices.md#unlock-codes)): Face ID or Touch ID, or your validation
+  code (the six digits of your authenticator app, or letters of your secret phrase). It is
+  asked on the card of each purchase, checked by the server each
   time, and never remembered: no purchase goes without it, whatever was approved before. It
   comes on top of your approval of the amount, the shop and the card, and of the card's
-  security code; it replaces none of them. A code is used once, five wrong answers in a row
-  block every proof for fifteen minutes, and it is never kept, logged or shown to the
-  model. Face ID and Touch ID do not stand for it here. With no code set up on the server,
+  security code; it replaces none of them. A code is used once, five wrong codes in a row
+  block every code for fifteen minutes, and it is never kept, logged or shown to the
+  model. Face ID and Touch ID are off until you turn them on with a code, in the Apple app's
+  Settings, Security; the phone then signs that one purchase with a key that never leaves its
+  security chip, and the server checks the signature. With no code set up on the server,
   the assistant refuses to pay and says what to set up.
 - **The model never sees the number.** It is in no prompt, no tool result, no log, no
   journal line and no memory: the code types it under the browser's lock, and a text a tool

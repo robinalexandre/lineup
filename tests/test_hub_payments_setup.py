@@ -13,10 +13,12 @@ from lineup_agent import hub_feature_settings, hub_payments_setup, main
 from lineup_agent.config import get_settings
 from lineup_agent.feature_settings import AppSettings, with_app_settings
 from lineup_agent.home_devices import unlock_codes
+from lineup_agent.hub_passkeys import STEP_UP_HEADER
 from lineup_agent.tools.base import ToolError
 from lineup_agent.tools.unlock_codes import MAX_WRONG_CODES, STEP_SECONDS, new_secret, totp
 from tests import test_hub_features
 from tests.test_hub_features import BASE, features
+from tests.test_hub_passkeys import ORIGIN, bearer, enroll, pair_native, pair_web, step_up, web
 from tests.test_payments import Shop, remote
 
 env = pytest.fixture(test_hub_features.env.__wrapped__, name="env")
@@ -167,6 +169,40 @@ def test_a_secret_shown_before_another_device_set_one_is_refused(app):
     held = app.app.state.hub_switches
     held.env = held.env.model_copy(update={"unlock_phrase": "set meanwhile"})
     assert confirm(app, now_code(shown["secret"])).json()["code"] == "already_set"
+
+
+def both(client, headers: dict[str, str]) -> list[tuple[int, str]]:
+    answers = [
+        client.post(f"{SETUP}/code", headers=headers),
+        client.put(f"{SETUP}/code", json={"code": "123456"}, headers=headers),
+    ]
+    assert all("secret" not in a.json() and "enrollment" not in a.json() for a in answers)
+    return [(a.status_code, a.json()["code"]) for a in answers]
+
+
+def test_an_app_paired_from_a_browser_never_sets_the_first_code(app):
+    _, browser = pair_web(app)
+    _, guest = pair_native(app, minter=browser)
+    assert both(app, bearer(guest)) == [(403, "untrusted_pairing")] * 2
+    assert kept().keys() == set()
+    # The rest of the setup is not a proof: it stays open to it.
+    assert app.post(f"{SETUP}/key", headers=bearer(guest)).status_code == 200
+
+
+def test_a_browser_sets_the_first_code_only_after_a_passkey_check(env):
+    with TestClient(main.app, base_url=ORIGIN) as fresh:
+        client = test_hub_features._app(fresh)
+        _, token = pair_web(client)
+        assert both(client, web(token)) == [(403, "no_passkey")] * 2
+        key = enroll(client, token)
+        assert both(client, web(token)) == [(403, "passkey_required")] * 2
+        checked = web(token, **{STEP_UP_HEADER: step_up(client, token, key)})
+        shown = client.post(f"{SETUP}/code", headers=checked).json()["enrollment"]
+        body = {"code": now_code(shown["secret"])}
+        assert client.put(f"{SETUP}/code", json=body, headers=web(token)).status_code == 403
+        assert client.put(f"{SETUP}/code", json=body, headers=checked).status_code == 200
+        # Once one is set, no device changes it, trusted or not.
+        assert both(client, checked) == both(client, web(token)) == [(409, "already_set")] * 2
 
 
 def test_wrong_codes_in_a_row_block_for_a_while(app):
