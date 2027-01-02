@@ -1,0 +1,25 @@
+{
+  "version": "1.37.0",
+  "notes": {
+    "en": [
+      "Set payments up from the app: Settings, Features, Payments, Configure takes you step by step through your card’s key, your validation code and the switch.",
+      "Approve a purchase with Face ID or Touch ID, as you do for your door. You still type your card’s security code, and your validation code works too.",
+      "Your first validation code is only set up from a trusted device, and the app never replaces a code that exists."
+    ],
+    "fr": [
+      "Configure les paiements depuis l’app, pas à pas (Réglages, Fonctionnalités, Paiements) : la clé de ta carte, ton code de validation, puis l’activation.",
+      "Approuve un achat avec Face ID ou Touch ID, comme pour ta porte. Tu tapes toujours le cryptogramme de ta carte, et ton code de validation marche aussi.",
+      "Ton premier code de validation se crée seulement depuis un appareil de confiance, et l’app ne remplace jamais un code existant."
+    ],
+    "es": [
+      "Configura los pagos desde la app: Ajustes, Funciones, Pagos, Configurar te guía con la clave de tu tarjeta, tu código de validación y la activación.",
+      "Aprueba una compra con Face ID o Touch ID, como con tu puerta. Sigues escribiendo el código de seguridad de la tarjeta, y tu código de validación también sirve.",
+      "Tu primer código de validación solo se configura desde un dispositivo de confianza, y la app nunca reemplaza un código existente."
+    ],
+    "zh-Hans": [
+      "在应用中设置支付：“设置”、“功能”、“支付”、“配置”会分步引导你完成银行卡密钥、验证码和开启。",
+      "用 Face ID 或 Touch ID 批准购买，就像开门一样。你仍需输入卡的安全码，也可以使用验证码。",
+      "第一个验证码只能在受信任的设备上设置，应用绝不会替换已有的验证码。"
+    ]
+  }
+}
