@@ -91,8 +91,9 @@ class Card:
 
 class CardVault:
     """One card, encrypted at rest (Fernet), in a file of mode 600 written through a
-    temporary one. The key is ``PAYMENTS_KEY`` and nothing else: it is never written to the
-    data folder, so a copy of that folder gives no card. Without a key there is no vault."""
+    temporary one. The key is ``PAYMENTS_KEY`` and nothing else, from ``.env`` or made by the
+    app's setup (hub_payments_setup.py), which keeps it in ``server-secrets.json``. Neither
+    the card nor that file is in the hub's backup. Without a key there is no vault."""
 
     def __init__(self, folder: Path, key: str, clock: Callable[[], float] = time.time) -> None:
         if problem := key_problem(key):

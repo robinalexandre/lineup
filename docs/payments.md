@@ -3,12 +3,35 @@
 | | |
 |---|---|
 | **What it does** | The assistant prepares a purchase in the remote browser; when you approve it on a card in the Lineup app, by typing your validation code and your card's security code there, the code fills the shop's payment form with the card you saved and presses the shop's button, once. |
-| **What you need** | The [remote browser](browser.md), `PAYMENTS_KEY` in the server's `.env`, your validation codes (the ones that open the door: `python scripts/unlock_codes_setup.py`) and the Lineup web app or the Apple app (iPhone, Mac), up to date. Without one of them Payments can't be turned on, and the app's switch says what is missing. A virtual card with a spending limit is strongly advised. |
+| **What you need** | The [remote browser](browser.md), a key that encrypts your card, your validation code (the one that opens the door) and the Lineup web app or the Apple app (iPhone, Mac), up to date. The app sets up the key and the code ([below](#set-it-up-from-the-app)). Without one of them Payments can't be turned on, and the app's switch says what is missing. A virtual card with a spending limit is strongly advised. |
 | **Settings** | `PAYMENTS_ENABLED` (off by default; the app's switch "Payments" sets it), `PAYMENTS_KEY` (required), `UNLOCK_TOTP_SECRET` or `UNLOCK_PHRASE` (required). All of them: [settings.md](settings.md#remote-browser). |
 | **Check it works** | Turn "Payments" on in the app's settings, save a card there, then ask in the app's chat to buy something small on a shop's site: a card under the reply shows the amount, the shop and the card used, and waits for your validation code and your security code. |
 | **Verified** | Only against a fake shop in the test suite (`tests/test_payments.py`): no real card, no real payment, no real browser and no real shop's form was ever driven. Never run: a real checkout, a payment provider's frames (Stripe, Adyen, PayPal...), 3-D Secure, the Apple app's Payments screen and approval card on a device or a simulator (they are tested against the app's mock server only). |
 
 Off by default, and new: try it with a virtual card that has a low limit.
+
+## Set it up from the app
+
+Settings, Features, Payments, Configure, then "Set it up step by step" (the web app, the
+iPhone and the Mac):
+
+1. **The remote browser**: the screen says whether the server has it. If not, set it up as in
+   [browser.md](browser.md).
+2. **The card's key**: one tap, and the server makes it. It is never shown.
+3. **Your validation code**: scan the QR code with your authenticator app, or open it on this
+   device, then type the six digits it shows. The code is kept only once they are right. The
+   same code is then asked for your door and your car.
+4. **Turn it on**: the server restarts, and you save your card.
+
+The app sets a validation code only when there is none, in `.env` or from the app. It never
+changes or removes one: a stolen phone could otherwise give itself a new code and open your
+door. To change yours:
+
+- **Set up in `.env`**: run `python scripts/unlock_codes_setup.py` on the server
+  ([unlock codes](home-devices.md#unlock-codes)).
+- **Set up from the app**: remove `unlock_totp_secret` from `HUB_DIR/server-secrets.json` on
+  the server, restart it, and set up a new one from the app. What was set from the app wins
+  over `.env`.
 
 ## What happens
 
@@ -37,11 +60,13 @@ Off by default, and new: try it with a virtual card that has a low limit.
 
 - **The card is typed in the app, never in a chat.** Settings, Payments, in the Lineup web
   app or the Apple app (Réglages, Assistant, Paiements); neither keeps the number. One card. It is encrypted at rest (`DATA_DIR/payment-card.json`, Fernet, mode 600).
-- **No `PAYMENTS_KEY`, no payments.** The key that encrypts the card is `PAYMENTS_KEY`, in
-  the server's `.env` with your other secrets, and nothing else: it is never written beside
-  the card, so a copy of the data folder gives no card. Make one with `python -c "from
-  cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`, put it in
-  `.env` and restart. Without it (or with a value that is not a Fernet key) no card can be
+- **No `PAYMENTS_KEY`, no payments.** The key that encrypts the card is `PAYMENTS_KEY`, and
+  nothing else. Made from the app, it is in `HUB_DIR/server-secrets.json` (mode 600) with the
+  other secrets set there. That folder is in the data folder by default: a raw copy of the
+  whole data folder then holds the card and its key. The app's backup holds neither. To keep
+  the key out of the data folder, set it in `.env` instead, before you use the app's setup:
+  make one with `python -c "from cryptography.fernet import Fernet;
+  print(Fernet.generate_key().decode())"`, put it in `.env` and restart. Without a key (or with a value that is not a Fernet key) no card can be
   saved, `browser_pay` does not exist and "Payments" can't be turned on. Lose the key and
   the card is unreadable: save it again.
 - **A card saved before this rule is deleted.** Earlier versions made a key file beside the

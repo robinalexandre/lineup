@@ -670,7 +670,10 @@ State/
   mock a saved card and a purchase waiting in the chat (code 123456, any security code of 3 or
   4 digits). A hub that dropped a card sealed with a key kept beside it says `reenter`, and the
   settings screen asks for the card again; a hub with no `PAYMENTS_KEY` or no code of the user's
-  does not list `payments`, and Réglages › Fonctionnalités shows what it says is missing.
+  does not list `payments`, and Réglages › Fonctionnalités shows what it says is missing. Its
+  Configure sheet opens `PaymentsSetupSheet` (§45.1): the hub makes the key, and the validation
+  code's secret, served once, lives in that view's state only, prints as dots, is copied to
+  this device's pasteboard alone (for two minutes on iOS) and is gone when the sheet closes.
 - « Mes positions » (`Features/Settings/PositionHistoryView.swift`, docs/hub-api.md §15):
   its own gate (`PositionsGate`), always on, asked each time the screen opens and each
   time the app comes back to the front; the stays stay in the view's memory only, never

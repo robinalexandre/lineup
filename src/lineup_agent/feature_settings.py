@@ -92,10 +92,11 @@ class Field:
       ``list`` a list of ``item`` (text, number or choice); ``objects`` a list of small
       forms (``fields``), each named by ``key_field``; ``sign_in`` no value, a button to the
       app's screen ``target`` (``accounts``) where that sign-in is made; ``guide`` no value
-      either, a button to the app's screen ``target`` (``banking_setup``) that sets the
-      sheet's values step by step; ``plan_sign_in`` no value: whether the server is signed in
-      to the plan ``target`` (``chatgpt-subscription``, a key of engines.SIGN_IN_PLANS), and a
-      button that signs it in with a device code, from the sheet itself.
+      either, a button to the app's screen ``target`` (``banking_setup``,
+      ``payments_setup``) that sets the sheet's values step by step; ``plan_sign_in`` no
+      value: whether the server is signed in to the plan ``target``
+      (``chatgpt-subscription``, a key of engines.SIGN_IN_PLANS), and a button that signs it
+      in with a device code, from the sheet itself.
     - ``lan``: an address on the home network (Home Assistant, a Hue bridge): private
       addresses are allowed, and only those or public ones. Every other address the server
       will call must be public.
@@ -125,6 +126,9 @@ class Field:
     # ``objects``: what an item keeps besides its fields, never served nor sent by the app (a
     # connector's sign-in, SIGN_IN_KEYS), bound to the item's ``url``.
     keeps: tuple[str, ...] = ()
+    # Set by the feature's own routes alone (hub_payments_setup.py): the sheet neither shows
+    # it nor takes a value or a removal for it, and its feature is set up once ``requires`` is.
+    locked: bool = False
 
     @property
     def attr(self) -> str:
@@ -982,6 +986,50 @@ CONFIGS: dict[str, Config] = {
             "一个 Enable Banking 应用和此服务器的公网地址。",
         ),
         extra="banking",
+        module="cryptography",
+    ),
+    "payments": Config(
+        (
+            Field(
+                "PAYMENTS_SETUP",
+                "guide",
+                _l(
+                    "Set it up step by step",
+                    "Configurer pas à pas",
+                    "Configurar paso a paso",
+                    "分步设置",
+                ),
+                _l(
+                    "This server makes the key that encrypts your card; you scan a code with "
+                    "your authenticator app.",
+                    "Ce serveur crée la clé qui chiffre ta carte ; toi, tu scannes un code avec "
+                    "ton app d'authentification.",
+                    "Este servidor crea la clave que cifra tu tarjeta; tú escaneas un código con "
+                    "tu app de autenticación.",
+                    "此服务器生成加密银行卡的密钥；你只需用身份验证器应用扫描一个二维码。",
+                ),
+                target="payments_setup",
+            ),
+            _secret(
+                "PAYMENTS_KEY",
+                _l("Card key", "Clé de la carte", "Clave de la tarjeta", "银行卡密钥"),
+                locked=True,
+            ),
+            # Also what the door, the car and a bank transfer ask for: never replaced nor
+            # removed from a sheet, which asks for no proof.
+            _secret(
+                "UNLOCK_TOTP_SECRET",
+                _l("Validation code", "Code de validation", "Código de validación", "验证码"),
+                locked=True,
+            ),
+        ),
+        _l(
+            "The remote browser, a key for your card and your validation code.",
+            "Le navigateur distant, une clé pour ta carte et ton code de validation.",
+            "El navegador remoto, una clave para tu tarjeta y tu código de validación.",
+            "远程浏览器、用于银行卡的密钥和你的验证码。",
+        ),
+        extra="hub",
         module="cryptography",
     ),
     "workouts": Config(
@@ -2136,7 +2184,7 @@ def configured(
     """Whether what the sheet needs is there (``.env`` or the app's): every required
     setting, one of ``one_of``, and a sign-in made elsewhere (``requires``)."""
     for f in config.fields:
-        if f.kind == "sign_in":
+        if f.kind == "sign_in" or f.locked:
             if requires is not None and not requires(settings):
                 return False
             continue
@@ -2207,6 +2255,8 @@ def describe(
     """The Configure sheet of one feature, as ``GET /features/{name}/settings`` serves it."""
     fields = []
     for f in config.fields:
+        if f.locked:
+            continue
         value = getattr(settings, f.attr) if f.stored else None
         item: dict[str, Any] = {
             "key": f.key,
@@ -2494,7 +2544,7 @@ async def check(
     of no field of the sheet, a value of the wrong kind or an address the server must not
     call raises ``SettingError`` naming the field."""
     changes: dict[str, Any] = {}
-    known = {f.key: f for f in config.fields if f.stored}
+    known = {f.key: f for f in config.fields if f.stored and not f.locked}
     for key in values:
         if key not in known:
             raise SettingError(key, "invalid")

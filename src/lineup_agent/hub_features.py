@@ -1011,17 +1011,13 @@ FEATURES: tuple[Feature, ...] = (
         "PAYMENTS_ENABLED",
         {"en": "Payments", "fr": "Paiements", "es": "Pagos", "zh": "支付"},
         _about(
-            "Needs the remote browser, PAYMENTS_KEY in the server's .env (the key that "
-            "encrypts the card; it is never kept beside it) and your validation codes "
-            "(python scripts/unlock_codes_setup.py): see docs/payments.md.",
-            "Il faut le navigateur distant, PAYMENTS_KEY dans le .env du serveur (la clé qui "
-            "chiffre la carte ; elle n'est jamais rangée à côté) et vos codes de validation "
-            "(python scripts/unlock_codes_setup.py) : voir docs/payments.md.",
-            "Necesita el navegador remoto, PAYMENTS_KEY en el .env del servidor (la clave que "
-            "cifra la tarjeta; nunca se guarda junto a ella) y tus códigos de validación "
-            "(python scripts/unlock_codes_setup.py): consulta docs/payments.md.",
-            "需要远程浏览器、服务器 .env 中的 PAYMENTS_KEY（加密卡的密钥，绝不存放在卡旁）"
-            "以及你的验证码（python scripts/unlock_codes_setup.py）：见 docs/payments.md。",
+            "Needs the remote browser, a key that encrypts your card and your validation "
+            "code: Configure sets up the last two (docs/payments.md).",
+            "Il faut le navigateur distant, une clé qui chiffre ta carte et ton code de "
+            "validation : Configurer s'occupe des deux derniers (docs/payments.md).",
+            "Necesita el navegador remoto, una clave que cifra tu tarjeta y tu código de "
+            "validación: Configurar se encarga de los dos últimos (docs/payments.md).",
+            "需要远程浏览器、加密银行卡的密钥和你的验证码：后两项可在“配置”中设置（docs/payments.md）。",
         ),
         _about(
             "Pays on a shop's site with your saved card, only once you approve that purchase.",

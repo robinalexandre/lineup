@@ -94,8 +94,8 @@ _BUTTON_JS = "(el) => (el.innerText || el.value || '').trim().replace(/\\s+/g, '
 
 NO_PROOF = (
     "No validation code is set up on this server, and a purchase is never made without one. "
-    "Tell the user to set their codes up on the server (python scripts/unlock_codes_setup.py, "
-    "docs/payments.md), then to ask again. Never pay another way."
+    "Tell the user to set theirs up in the Lineup app (Settings, Features, Payments, "
+    "Configure; docs/payments.md), then to ask again. Never pay another way."
 )
 IN_THE_APP = (
     "A payment is only ever approved in the Lineup app, on its own card, where the user types "

@@ -28,7 +28,9 @@ extension MockServer {
 
     /// A body that holds a code or a signature: never kept in `recorded`.
     static func holdsProof(_ request: MockRequest) -> Bool {
-        if request.path == "/proof/device" || request.path == "/payments/card" { return true }
+        if request.path == "/proof/device" || request.path == "/payments/card" || request.path == "/features/payments/setup/code" {
+            return true
+        }
         guard request.path == "/chat/proposals/approve", let body = request.body else { return false }
         return body.range(of: Data(#""proof""#.utf8)) != nil
     }
@@ -204,6 +206,7 @@ extension MockDatabase {
                 expiresAt: expires)
         case .payment:
             (summary, request, proof) = purchase(french: french, expires: expires)
+            seedPaymentsSetup(french: french)
         case .door:
             summary = french ? "Déverrouiller la porte d’entrée" : "Unlock the front door"
             request = french ? "Ouvre la porte d’entrée" : "Unlock the front door"

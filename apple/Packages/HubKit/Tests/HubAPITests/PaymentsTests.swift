@@ -226,6 +226,34 @@ struct PaymentsTests {
         #expect(await code(of: mock, Routes.Chat.prove(item, with: .purchase(cvc: "8317", code: MockServer.proofCode))) == "proposal_changed")
     }
 
+    @Test("The setup: a key, a first code that is right, then payments run once on and restarted")
+    func setup() async throws {
+        let mock = MockHubClient(options: MockOptions(clock: .fixed(Fixtures.now)))
+        let first = try await mock.send(Routes.Payments.setup()).setup
+        #expect(first.available && first.browserSet && !first.keySet && !first.codeSet && !first.running)
+        #expect(try await mock.send(Routes.Payments.makeKey()).setup.keySet)
+        #expect(await code(of: mock, Routes.Payments.confirmCode(MockServer.proofCode)) == "expired")
+
+        let shown = try await mock.send(Routes.Payments.startCode()).enrollment
+        #expect(shown.url?.scheme == "otpauth" && !"\(shown)".contains(shown.secret))
+        #expect(await code(of: mock, Routes.Payments.confirmCode("000000")) == "proof_refused")
+        #expect(try await mock.send(Routes.Payments.confirmCode(MockServer.proofCode)).setup.isComplete)
+        #expect(await code(of: mock, Routes.Payments.startCode()) == "already_set")
+
+        #expect(try await mock.send(Routes.Features.turn("payments", on: true)).feature.restartNeeded)
+        _ = try await mock.send(Routes.Features.restart())
+        #expect(try await mock.send(Routes.Payments.setup()).setup.running)
+    }
+
+    @Test("No request of the setup is replayed, and an address that is not an authenticator's never opens")
+    func setupRequests() throws {
+        #expect(Routes.Payments.startCode().routeDescription == "POST /features/payments/setup/code")
+        #expect(Routes.Payments.confirmCode("1").routeDescription == "PUT /features/payments/setup/code")
+        #expect(CodeEnrollment(uri: "https://evil.example/totp", secret: "A").url == nil)
+        let bare = try JSONDecoder().decode(PaymentsSetupAnswer.self, from: Data(#"{"setup": {"later": 1}}"#.utf8)).setup
+        #expect(bare == PaymentsSetup())
+    }
+
     @Test("The security code on a card that is not a purchase is refused")
     func notAPurchase() async throws {
         let mock = MockHubClient(options: MockOptions(clock: .fixed(Fixtures.now), proof: .door))

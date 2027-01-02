@@ -537,8 +537,8 @@ the sends of 30 days), `guides/` (unless `GUIDES_DIR`), `meals/` (unless
 `MEALS_DIR`), `watches.json` (the watches, their offers and price histories). In the hub's
 folder, with `LOCATION_ENABLED`: `location.json`, `places.json`,
 `location-history.sqlite`, `location-settings.json`.
-`payment-card.json` (the card saved for payments, sealed with `PAYMENTS_KEY`, which is never
-written here; `payment-card.reenter` when an earlier version's card was deleted: payments.py).
+`payment-card.json` (the card saved for payments, sealed with `PAYMENTS_KEY`, from `.env`
+or the hub's `server-secrets.json`; `payment-card.reenter` when an earlier version's card was deleted: payments.py).
 `pet-alerts.json`, `departure.json` (the departure under way, Lineup's switch of the check),
 `icloud-web/` (the iCloud session), `trade-republic.session` (the
 broker's session, encrypted), `whisper/` (the speech model),

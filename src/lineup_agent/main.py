@@ -223,6 +223,7 @@ from lineup_agent.hub_overview import unread_counts
 from lineup_agent.hub_passkeys import router as hub_passkeys_router
 from lineup_agent.hub_password_fill import router as hub_password_fill_router
 from lineup_agent.hub_payments import router as hub_payments_router
+from lineup_agent.hub_payments_setup import router as hub_payments_setup_router
 from lineup_agent.hub_portrait import router as hub_portrait_router
 from lineup_agent.hub_pr_actions import router as hub_pr_actions_router
 from lineup_agent.hub_pr_files import router as hub_pr_files_router
@@ -6077,6 +6078,7 @@ app.include_router(hub_mail_router)
 app.include_router(hub_mail_automations_router)
 app.include_router(hub_mail_send_router)
 app.include_router(hub_payments_router)
+app.include_router(hub_payments_setup_router)
 app.include_router(hub_accounts_router)
 app.include_router(hub_banking_router)
 app.include_router(hub_qonto_router)

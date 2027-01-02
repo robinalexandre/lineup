@@ -580,7 +580,8 @@ Sheet = {
   item named by `key_field`; a secret in an item reads `{"set": bool}`), `sign_in` (no
   value: a button to the app's screen `target`, `accounts`, where that sign-in is made;
   `set` says whether it is), `guide` (no value: a button to the app's screen `target`,
-  `banking_setup`, that sets the sheet's other values step by step, §41.1; an app that
+  `banking_setup` or `payments_setup`, that sets the sheet's other values step by step,
+  §41.1 and §45.1; an app that
   does not know the kind shows nothing for it), `plan_sign_in` (no value: `set` says
   whether the server is signed in to the plan `target`, `chatgpt-subscription`, and the app
   offers to sign it in with a device code, from the sheet: `POST /features/pictures/sign-in`
@@ -8550,4 +8551,38 @@ unlock codes keeps the routes and the card, and pays nothing (§20.5). `reenter`
 had sealed with a key file kept beside it, until a card is saved again: the app asks the
 user to type the card again. An app that does not know the field shows no card, which is
 true.
+
+### 45.1 The step-by-step setup
+
+The `payments` sheet holds one field, a `guide` to the screen `payments_setup`. These routes
+answer with the feature off (they sit under `/features`, as the sheet does); only an `app`
+device calls them. A server without them answers `404` and its `payments` has no sheet.
+
+| Method + path | Request | Response |
+|---|---|---|
+| `GET /features/payments/setup` | | `{setup: Setup}` |
+| `POST /features/payments/setup/key` | | `{setup: Setup}`: makes `PAYMENTS_KEY` when none is valid; one already set is kept. The key is never served |
+| `POST /features/payments/setup/code` | | `{enrollment: {uri, secret, qr, expires_at}}`: a new authenticator secret, kept nowhere until its first code. Asked again, it is another one |
+| `PUT /features/payments/setup/code` | `{code}` | `{setup: Setup}`: keeps that secret as `UNLOCK_TOTP_SECRET` once the code is right |
+
+`Setup` is `{available, browser_set, key_set, code_set, running, restart_available}`:
+`available` is false when the server cannot encrypt a card (the writes then answer `409
+not_available`), `code_set` true with an authenticator secret or a phrase, `running` true
+when payments run now.
+
+- `uri` is `otpauth://totp/…`, the only kind of address an app opens from here. `qr` is the
+  same as a QR code: one string per row, `1` for a dark module, without its quiet zone.
+- The secret is served once, to the device that asked, and waits ten minutes in memory. The
+  app never sends an `Idempotency-Key` here and never keeps the answer.
+- **A validation code that is set is never replaced nor removed from the app**, whether it
+  came from `.env` or from here: both code routes answer `409 already_set`. It also opens the
+  door and the car, and a stolen device must not give itself a new one.
+- Errors of `PUT`: `422 invalid` (field `code`), `403 proof_refused`, `429 proof_blocked`
+  (§2.12: wrong codes count with every other proof's), `409 expired` (nothing waits for a
+  code), `429`.
+- `PAYMENTS_KEY` and `UNLOCK_TOTP_SECRET` are not in the sheet, and `PUT
+  /features/payments/settings` answers `422 invalid` for them.
+
+The screen then turns the feature on (`PUT /features/payments {"on": true}`) and restarts
+the server (`POST /restart`, §2.8), as the sheet does.
 

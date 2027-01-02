@@ -9,6 +9,7 @@ import { FeaturesScreen } from './FeaturesScreen';
 import { FollowUpsScreen } from './FollowUpsScreen';
 import { MailSendScreen } from './MailSendScreen';
 import { PaymentsScreen } from './PaymentsScreen';
+import { PaymentsSetupScreen } from './PaymentsSetupScreen';
 import { SentinelScreen } from './SentinelScreen';
 import { SettingsScreen } from './SettingsScreen';
 import { UsageScreen } from '../usage/UsageScreen';
@@ -30,6 +31,8 @@ export const settingsRoutes: RouteObject[] = [
   { path: PAGES.connectorsCallback, element: <ConnectorCallbackScreen /> },
   // Not gated on `banking`: it is how the feature gets set up before it is turned on.
   { path: PAGES.bankingSetup, element: <BankingSetupScreen /> },
+  // Nor this one on `payments`.
+  { path: PAGES.paymentsSetup, element: <PaymentsSetupScreen /> },
   {
     path: PAGES.followUps,
     element: (

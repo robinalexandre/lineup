@@ -311,7 +311,8 @@ python scripts/unlock_codes_setup.py --totp --phrase
 It opens a QR code to scan with the authenticator app, checks a code, asks the phrase
 twice without showing it (12 letters or more; positions count letters and digits only, no
 spaces, accents or punctuation), and writes `UNLOCK_TOTP_SECRET` and `UNLOCK_PHRASE` to a
-file to add to `.env`. Either one alone is fine (`--totp` or `--phrase`). Each code works
+file to add to `.env`. Either one alone is fine (`--totp` or `--phrase`). A first
+authenticator code can also be set up from the app, with [payments](payments.md#set-it-up-from-the-app). Each code works
 once; 5 wrong answers in a row block opening for 15 minutes. With a phrase, every answer
 shows 3 of its letters in the conversation: change it now and then (`--phrase` alone).
 
