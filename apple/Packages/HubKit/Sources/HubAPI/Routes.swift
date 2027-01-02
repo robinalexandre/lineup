@@ -1510,6 +1510,26 @@ extension Routes {
 
         /// `404` when no card is saved.
         public static func deleteCard() -> Endpoint<NoContent> { .send(.delete, "/payments/card") }
+
+        /// The step-by-step setup (§45.1), which answers with the feature off.
+        public static func setup() -> Endpoint<PaymentsSetupAnswer> { .get("/features/payments/setup") }
+
+        /// Makes the key that encrypts the card; one already set is kept.
+        public static func makeKey() -> Endpoint<PaymentsSetupAnswer> {
+            .send(.post, "/features/payments/setup/key", body: [String: String]())
+        }
+
+        /// A new secret for the authenticator app, served once: never with an idempotency key.
+        /// `409 already_set` when a validation code is set up.
+        public static func startCode() -> Endpoint<CodeEnrollmentAnswer> {
+            .send(.post, "/features/payments/setup/code", body: [String: String]())
+        }
+
+        /// Keeps that secret once its first code is right: `403 proof_refused`, `429
+        /// proof_blocked`, `409 expired` otherwise.
+        public static func confirmCode(_ code: String) -> Endpoint<PaymentsSetupAnswer> {
+            .send(.put, "/features/payments/setup/code", body: FirstCode(code: code))
+        }
     }
 
     /// The Accounts screen (§28): every account the assistant reads and its services. A password

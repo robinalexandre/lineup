@@ -68,7 +68,8 @@ struct FeaturesSettings: View {
             FeatureConfigureSheet(
                 feature: item.feature, turnOnAfterSave: item.turnOn,
                 openAccounts: { router.open(.settings(.section(.accounts))) },
-                openBankAccounts: { router.open(.settings(.section(.banking))) }
+                openBankAccounts: { router.open(.settings(.section(.banking))) },
+                openPayments: { router.open(.settings(.payments)) }
             ) { after in
                 if let after { replace(with: after) }
                 Task { await load() }

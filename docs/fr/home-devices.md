@@ -1,6 +1,6 @@
 ---
 source: docs/home-devices.md
-source-sha256: 6d506b71b81e94922c122c90fab287c11270bfafd878c529dd38b8f7493d9f0d
+source-sha256: 1bc67d840bcafd9b1a4f13141feba56315d6eb0455ed56e75ab73619effca4b0
 ---
 
 # La maison : vos appareils en direct, ou par Home Assistant
@@ -346,7 +346,8 @@ Le script ouvre un QR code à scanner avec l'app d'authentification, vérifie un
 la phrase deux fois sans l'afficher (12 lettres ou plus ; les positions ne comptent que les
 lettres et les chiffres, sans espaces, accents ni ponctuation), et écrit
 `UNLOCK_TOTP_SECRET` et `UNLOCK_PHRASE` dans un fichier à ajouter à `.env`. L'un des deux
-seul suffit (`--totp` ou `--phrase`). Chaque code ne sert qu'une fois ; 5 mauvaises réponses
+seul suffit (`--totp` ou `--phrase`). Un premier code d'authentification peut aussi se régler
+depuis l'app, avec [les paiements](../payments.md#set-it-up-from-the-app). Chaque code ne sert qu'une fois ; 5 mauvaises réponses
 de suite bloquent l'ouverture pendant 15 minutes. Avec une phrase, chaque réponse montre 3 de
 ses lettres dans la conversation : changez-la de temps en temps (`--phrase` seul).
 

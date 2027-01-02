@@ -125,6 +125,8 @@ export const PAGES = {
   mailSend: 'settings/mail-send',
   /** Payments: the card the assistant may pay with, saved and deleted. */
   payments: 'settings/payments',
+  /** Payments set up step by step (§45.1); open with the feature still off. */
+  paymentsSetup: 'settings/payments/setup',
   accounts: 'settings/accounts',
   /** The banks connected read-only, their accounts and alerts (§41); the bank's page sends the browser back here with `?flow=`. */
   banking: 'settings/banking',
@@ -246,6 +248,7 @@ export const paths = {
   approvals: () => '/settings/approvals',
   mailSend: () => '/settings/mail-send',
   payments: () => '/settings/payments',
+  paymentsSetup: () => '/settings/payments/setup',
   accounts: () => '/settings/accounts',
   banking: () => '/settings/banking',
   bankingSetup: () => '/settings/banking/setup',

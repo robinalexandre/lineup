@@ -14,6 +14,8 @@ struct FeatureConfigureSheet: View {
     let openAccounts: () -> Void
     /// A guide finished with the connector running: the screen it serves (Bank accounts).
     var openBankAccounts: () -> Void = {}
+    /// The same for the payments' guide: Paiements, where the card is saved.
+    var openPayments: () -> Void = {}
     let done: (FeatureState?) -> Void
 
     @Environment(AppModel.self) private var model
@@ -29,6 +31,7 @@ struct FeatureConfigureSheet: View {
     @State private var tested: FeatureTestResult?
     @State private var signingIn = false
     @State private var settingUpBanking = false
+    @State private var settingUpPayments = false
     @State private var signingInPlan = false
     @State private var disconnecting: Disconnecting?
 
@@ -60,7 +63,13 @@ struct FeatureConfigureSheet: View {
                     FeatureSheetForm(
                         draft: binding(draft), showProblems: showProblems, serverError: serverError,
                         replacing: $replacing, openAccounts: { dismiss(); openAccounts() },
-                        openGuide: { target in if target == BankingSetupSheet.target { settingUpBanking = true } },
+                        openGuide: { target in
+                            switch target {
+                            case BankingSetupSheet.target: settingUpBanking = true
+                            case PaymentsSetupSheet.target: settingUpPayments = true
+                            default: break
+                            }
+                        },
                         signInPlan: planSignIn == nil ? nil : { signingInPlan = true })
                     if draft.sheet.test { testSection(draft) }
                     if let general = generalError {
@@ -92,6 +101,13 @@ struct FeatureConfigureSheet: View {
                     done(nil)
                     dismiss()
                     openBankAccounts()
+                }
+            }
+            .sheet(isPresented: $settingUpPayments, onDismiss: { if draft?.hasChanges != true { Task { await load() } } }) {
+                PaymentsSetupSheet {
+                    done(nil)
+                    dismiss()
+                    openPayments()
                 }
             }
             // The sign-in is the server's: its state is read again, what is typed in the sheet stays.
@@ -392,7 +408,7 @@ private struct SheetFieldView: View {
             }
         case .guide:
             // A screen this build does not have shows nothing, as an unknown kind would.
-            if field.target == BankingSetupSheet.target, let target = field.target {
+            if let target = field.target, [BankingSetupSheet.target, PaymentsSetupSheet.target].contains(target) {
                 Button { openGuide(target) } label: {
                     Label(field.label, systemImage: "list.number")
                 }

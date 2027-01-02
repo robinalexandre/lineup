@@ -37,7 +37,7 @@ import { featuresCopy } from './copy';
 type Edits = Record<string, unknown>;
 
 /** The app's screens a `guide` field may open, by the hub's `target`. */
-const GUIDE_SCREENS: Record<string, string> = { banking_setup: paths.bankingSetup() };
+const GUIDE_SCREENS: Record<string, string> = { banking_setup: paths.bankingSetup(), payments_setup: paths.paymentsSetup() };
 type Problem = { field?: string | undefined; text: string };
 
 function copy() {

@@ -645,25 +645,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "To open the door, unlock the car or request a transfer from its card in the chat. Off, a code is asked each time. Turning it on takes a code, and adding a face or a fingerprint turns %@ off here."
+            "value" : "To open the door, unlock the car, request a transfer or pay for a purchase from its card in the chat. Off, a code is asked each time. Turning it on takes a code, and adding a face or a fingerprint turns %@ off here."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Para abrir la puerta, desbloquear el coche o solicitar una transferencia desde su tarjeta en el chat. Desactivado, se pide un código cada vez. Activarlo requiere un código, y añadir una cara o una huella desactiva %@ aquí."
+            "value" : "Para abrir la puerta, desbloquear el coche, solicitar una transferencia o pagar una compra desde su tarjeta en el chat. Desactivado, se pide un código cada vez. Activarlo requiere un código, y añadir una cara o una huella desactiva %@ aquí."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pour ouvrir la porte, déverrouiller la voiture ou demander un virement depuis sa carte dans la discussion. Désactivé, un code est demandé à chaque fois. L’activer demande un code, et ajouter un visage ou une empreinte désactive %@ ici."
+            "value" : "Pour ouvrir la porte, déverrouiller la voiture, demander un virement ou payer un achat depuis sa carte dans la discussion. Désactivé, un code est demandé à chaque fois. L’activer demande un code, et ajouter un visage ou une empreinte désactive %@ ici."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "用于在聊天卡片上开门、解锁汽车或申请转账。关闭时，每次都需要验证码。开启需要验证码；添加面容或指纹后，此处的 %@ 会关闭。"
+            "value" : "用于在聊天卡片上开门、解锁汽车、申请转账或支付购物。关闭时，每次都需要验证码。开启需要验证码；添加面容或指纹后，此处的 %@ 会关闭。"
           }
         }
       }

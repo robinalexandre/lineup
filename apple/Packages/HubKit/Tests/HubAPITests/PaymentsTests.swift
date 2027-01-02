@@ -197,13 +197,35 @@ struct PaymentsTests {
         })
     }
 
-    @Test("The card asks for a code, never for Face ID")
+    @Test("The card asks for a code until this device has a key")
     func question() async throws {
         let mock = payingMock()
         let item = try await waiting(mock)
         let asked = try await mock.send(Routes.Chat.proof(ProofRequest(number: item.number, rev: item.rev, way: .code)))
         #expect(asked.question != nil && asked.device == nil)
-        #expect(await code(of: mock, Routes.Chat.proof(ProofRequest(number: item.number, rev: item.rev, way: .device))) == "invalid")
+        #expect(await code(of: mock, Routes.Chat.proof(ProofRequest(number: item.number, rev: item.rev, way: .device))) == "no_proof_key")
+    }
+
+    @Test("A signature takes the security code too, and neither is ever printed")
+    func signedPurchase() throws {
+        #expect(ChatProofAnswer.signature("AAAA").withSecurityCode("12") == nil)
+        let answer = try #require(ChatProofAnswer.signature("AAAA").withSecurityCode(" 8317 "))
+        #expect(answer == .signedPurchase(cvc: "8317", signature: "AAAA") && answer.withSecurityCode("8317") == nil)
+        let encoded = try HubJSON.encode(answer)
+        #expect(bodyObject(encoded) as? [String: String] == ["cvc": "8317", "signature": "AAAA"])
+        #expect(try HubJSON.decode(ChatProofAnswer.self, from: encoded) == answer)
+        var dumped = ""
+        dump(answer, to: &dumped)
+        for printed in ["\(answer)", String(reflecting: answer), dumped] { #expect(!printed.contains("8317") && !printed.contains("AAAA")) }
+    }
+
+    @Test("A device paired from a browser never sets the first code")
+    func untrustedSetup() async throws {
+        let mock = MockHubClient(options: MockOptions(clock: .fixed(Fixtures.now)))
+        await mock.server.distrust()
+        #expect(await code(of: mock, Routes.Payments.startCode()) == "untrusted_pairing")
+        #expect(await code(of: mock, Routes.Payments.confirmCode(MockServer.proofCode)) == "untrusted_pairing")
+        #expect(try await mock.send(Routes.Payments.makeKey()).setup.keySet)
     }
 
     @Test("Wrong codes in a row block every purchase for a while, the right code included")
@@ -224,6 +246,34 @@ struct PaymentsTests {
         let item = try await waiting(mock)
         _ = try await mock.send(Routes.Payments.deleteCard())
         #expect(await code(of: mock, Routes.Chat.prove(item, with: .purchase(cvc: "8317", code: MockServer.proofCode))) == "proposal_changed")
+    }
+
+    @Test("The setup: a key, a first code that is right, then payments run once on and restarted")
+    func setup() async throws {
+        let mock = MockHubClient(options: MockOptions(clock: .fixed(Fixtures.now)))
+        let first = try await mock.send(Routes.Payments.setup()).setup
+        #expect(first.available && first.browserSet && !first.keySet && !first.codeSet && !first.running)
+        #expect(try await mock.send(Routes.Payments.makeKey()).setup.keySet)
+        #expect(await code(of: mock, Routes.Payments.confirmCode(MockServer.proofCode)) == "expired")
+
+        let shown = try await mock.send(Routes.Payments.startCode()).enrollment
+        #expect(shown.url?.scheme == "otpauth" && !"\(shown)".contains(shown.secret))
+        #expect(await code(of: mock, Routes.Payments.confirmCode("000000")) == "proof_refused")
+        #expect(try await mock.send(Routes.Payments.confirmCode(MockServer.proofCode)).setup.isComplete)
+        #expect(await code(of: mock, Routes.Payments.startCode()) == "already_set")
+
+        #expect(try await mock.send(Routes.Features.turn("payments", on: true)).feature.restartNeeded)
+        _ = try await mock.send(Routes.Features.restart())
+        #expect(try await mock.send(Routes.Payments.setup()).setup.running)
+    }
+
+    @Test("No request of the setup is replayed, and an address that is not an authenticator's never opens")
+    func setupRequests() throws {
+        #expect(Routes.Payments.startCode().routeDescription == "POST /features/payments/setup/code")
+        #expect(Routes.Payments.confirmCode("1").routeDescription == "PUT /features/payments/setup/code")
+        #expect(CodeEnrollment(uri: "https://evil.example/totp", secret: "A").url == nil)
+        let bare = try JSONDecoder().decode(PaymentsSetupAnswer.self, from: Data(#"{"setup": {"later": 1}}"#.utf8)).setup
+        #expect(bare == PaymentsSetup())
     }
 
     @Test("The security code on a card that is not a purchase is refused")

@@ -1,0 +1,23 @@
+.payments-setup__step {
+  display: grid;
+  gap: var(--space-s);
+  padding: var(--space-s) var(--space-m);
+}
+.payments-setup__step p {
+  margin: 0;
+}
+.payments-setup__action {
+  justify-self: start;
+}
+.payments-setup__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-s);
+}
+.payments-setup__qr {
+  width: min(100%, 220px);
+  border-radius: 6px;
+}
+.payments-setup__ok {
+  color: var(--status-ok-text);
+}

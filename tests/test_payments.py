@@ -16,10 +16,12 @@ import pytest
 from conftest import text_response, tool_response
 from cryptography.fernet import Fernet
 from test_hub_chat import Rig, _pair, rig, script  # noqa: F401 (rig is a fixture)
+from test_hub_proof import Phone
 
 from lineup_agent import hub_payments
 from lineup_agent.config import Settings
 from lineup_agent.conversations import Conversation
+from lineup_agent.hub_proof import card_message, unb64url
 from lineup_agent.payments import (
     MASKED,
     MASKED_CODE,
@@ -391,7 +393,7 @@ async def test_a_new_request_replaces_the_card_that_waited(till):
         {"cvc": CODE, "code": "right", "signature": "AAAA"},
     ],
 )
-async def test_only_both_codes_typed_on_the_card_approve(till, proof):
+async def test_only_the_security_code_with_one_proof_approves(till, proof):
     item = await till.ask()
     if proof and proof.get("code") == "right":
         proof = proof | {"code": till.code()}
@@ -439,13 +441,62 @@ async def test_wrong_codes_in_a_row_block_every_purchase_for_a_while(till):
     assert till.shop.charges == [] and till.shop.typed == []
 
 
-async def test_the_card_asks_for_a_code_and_never_for_face_id(till):
-    item = await till.ask()
+async def options(till: Till, item: dict, way: str):
     named = {"thread": "lineup", "number": item["number"], "rev": item["rev"]}
-    asked = await till.rig.post("/chat/proposals/proof", named | {"way": "code"})
+    return await till.rig.post("/chat/proposals/proof", named | {"way": way})
+
+
+async def phone_of(till: Till) -> tuple[Phone, str]:
+    """The paired app with Face ID turned on: its key, and its device id."""
+    phone = Phone()
+    me = (await till.rig.get("/devices/me")).json()["device"]["id"]
+    till.rig.app.state.hub.set_proof_key(me, unb64url(phone.public, "public_key", 100))
+    return phone, me
+
+
+async def signed(till: Till, phone: Phone, me: str, item: dict) -> str:
+    asked = await options(till, item, "device")
+    assert asked.status_code == 200, asked.text
+    challenge = asked.json()["device"]["challenge"]
+    return phone.sign(card_message(challenge, me, "lineup", item["number"], item["rev"]))
+
+
+async def test_the_card_asks_for_a_code_until_face_id_is_turned_on(till):
+    item = await till.ask()
+    asked = await options(till, item, "code")
     assert asked.status_code == 200 and asked.json()["question"]["authenticator"] is True
-    device = await till.rig.post("/chat/proposals/proof", named | {"way": "device"})
-    assert device.status_code == 422 and device.json()["field"] == "way"
+    device = await options(till, item, "device")
+    assert (device.status_code, device.json()["code"]) == (409, "no_proof_key")
+
+
+async def test_face_id_stands_for_the_users_code_and_pays_once(till):
+    phone, me = await phone_of(till)
+    item = await till.ask()
+    proof = {"cvc": CODE, "signature": await signed(till, phone, me, item)}
+    assert (await till.send(item, proof)).status_code == 200
+    assert [c["code"] for c in till.shop.charges] == [CODE]
+    assert (await till.send(item, proof)).status_code == 409 and len(till.shop.charges) == 1
+
+
+async def test_face_id_never_replaces_the_cards_security_code(till):
+    phone, me = await phone_of(till)
+    item = await till.ask()
+    signature = await signed(till, phone, me, item)
+    for proof in ({"signature": signature}, {"cvc": "12", "signature": signature}):
+        refused = await till.send(item, proof)
+        assert (refused.status_code, refused.json()["field"]) == (422, "proof")
+    assert till.shop.charges == [] and till.shop.typed == []
+
+
+async def test_a_signature_of_another_key_or_used_already_pays_nothing(till):
+    phone, me = await phone_of(till)
+    item = await till.ask()
+    forged = {"cvc": CODE, "signature": await signed(till, Phone(), me, item)}
+    good = {"cvc": CODE, "signature": await signed(till, phone, me, item)}
+    for proof in (forged, good):  # the forged one spends the challenge the good one signed
+        refused = await till.send(item, proof)
+        assert (refused.status_code, refused.json()["code"]) == (403, "proof_refused")
+    assert till.shop.charges == [] and till.shop.typed == []
 
 
 async def test_without_the_users_codes_the_tool_only_says_what_is_missing(

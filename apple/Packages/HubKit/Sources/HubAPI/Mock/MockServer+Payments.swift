@@ -9,6 +9,9 @@ import HubCore
 
 struct MockPayments: Sendable {
     var card: SavedCard?
+    var setup = PaymentsSetup(browserSet: true)
+    /// A secret was shown and waits for its first code.
+    var enrolling = false
 
     static func demoCard(at now: Date) -> SavedCard {
         SavedCard(id: "c4f1a09b72de", label: "Virtual", last4: "4242", expires: "08/30", addedAt: now.addingTimeInterval(-3 * 86_400))
@@ -16,6 +19,22 @@ struct MockPayments: Sendable {
 }
 
 extension MockDatabase {
+    /// Paiements in Fonctionnalités, off and not set up, with its Configure sheet: the guide.
+    mutating func seedPaymentsSetup(french: Bool) {
+        let what = french ? "Le navigateur distant, une clé pour ta carte et ton code de validation." : "The remote browser, a key for your card and your validation code."
+        featureStates["payments"] = FeatureState(
+            name: "payments", label: french ? "Paiements" : "Payments", setting: "PAYMENTS_ENABLED", on: false, isDefaultOn: false,
+            served: false, switchable: false, missing: what, restartNeeded: false, group: "money",
+            configure: FeatureConfigure(what: what, configured: false))
+        featureSheets["payments"] = FeatureSheet(
+            name: "payments", what: what,
+            fields: [
+                SheetField(
+                    key: "PAYMENTS_SETUP", kind: .guide, label: french ? "Configurer pas à pas" : "Set it up step by step",
+                    target: "payments_setup")
+            ])
+    }
+
     /// The purchase waiting in the chat: its summary, the user's request and its card.
     func purchase(french: Bool, expires: Date) -> (summary: String, request: String, proof: ChatProof) {
         let summary = french ? "Payer 49,90 EUR sur shop.example" : "Pay 49.90 EUR on shop.example"
@@ -38,16 +57,22 @@ extension MockDatabase {
 }
 
 extension MockServer {
-    /// A purchase takes the security code with the user's code, checked like any card's, and
-    /// only while the card it named is still saved.
-    func checkPurchase(_ proof: ChatProofAnswer) throws(APIError) {
-        guard case .purchase(let cvc, let code) = proof, ChatProofAnswer.isSecurityCode(cvc) else {
-            throw .invalid(field: "proof", detail: "A purchase takes the card's security code with your code; nothing else does.")
+    /// A purchase takes the security code with the user's proof, returned to be checked like any
+    /// card's, and only while the card it named is still saved.
+    func purchaseProof(_ proof: ChatProofAnswer) throws(APIError) -> ChatProofAnswer {
+        let (cvc, own): (String, ChatProofAnswer)
+        switch proof {
+        case .purchase(let typed, let code): (cvc, own) = (typed, .code(code))
+        case .signedPurchase(let typed, let signature): (cvc, own) = (typed, .signature(signature))
+        case .code, .signature: (cvc, own) = ("", proof)
+        }
+        guard ChatProofAnswer.isSecurityCode(cvc) else {
+            throw .invalid(field: "proof", detail: "A purchase takes the card's security code with your proof; nothing else does.")
         }
         guard db.payments.card != nil else {
             throw .server(status: 409, code: "proposal_changed", detail: "The saved card changed: nothing was paid.")
         }
-        try checkProofCode(code)
+        return own
     }
 
     func paymentsRoute(_ request: MockRequest, parts: [String]) throws(APIError) -> MockResponse {
@@ -90,6 +115,68 @@ extension MockServer {
 
         default:
             throw .notFound
+        }
+    }
+
+    /// The step-by-step setup (§45.1): the card's key made once, and a first code
+    /// (`MockServer.proofCode`) that keeps the secret shown; a code already set is never replaced.
+    func paymentsSetupRoute(_ request: MockRequest, parts: [String]) throws(APIError) -> MockResponse {
+        switch (request.method, parts.dropFirst(3).joined(separator: "/")) {
+        case ("GET", ""):
+            return .json(PaymentsSetupAnswer(setup: db.payments.setup))
+
+        case ("POST", "key"):
+            db.payments.setup.keySet = true
+            return .json(PaymentsSetupAnswer(setup: db.payments.setup))
+
+        case ("POST", "code"):
+            try noCodeYet()
+            let secret = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"
+            db.payments.enrolling = true
+            return .json(
+                CodeEnrollmentAnswer(
+                    enrollment: CodeEnrollment(uri: "otpauth://totp/Lineup:Lineup?secret=\(secret)&issuer=Lineup&digits=6", secret: secret)))
+
+        case ("PUT", "code"):
+            let code = try request.decode(FirstCode.self).code
+            try noCodeYet()
+            guard db.payments.enrolling else {
+                throw .server(status: 409, code: "expired", detail: "This code to scan expired: ask for a new one.")
+            }
+            try checkProofCode(code)
+            db.payments.enrolling = false
+            db.payments.setup.codeSet = true
+            if db.featureStates["payments"] == nil { db.seedPaymentsSetup(french: db.words.isAsWritten) }
+            db.featureStates["payments"]?.switchable = true
+            db.featureStates["payments"]?.missing = nil
+            db.featureStates["payments"]?.restartNeeded = true
+            return .json(PaymentsSetupAnswer(setup: db.payments.setup))
+
+        default:
+            throw .notFound
+        }
+    }
+
+    /// `POST /restart`: payments run once set up and turned on.
+    func restartPayments() {
+        guard var feature = db.featureStates["payments"], feature.on, db.payments.setup.isComplete else { return }
+        feature.restartNeeded = false
+        feature.served = true
+        db.featureStates["payments"] = feature
+        db.payments.setup.running = true
+    }
+
+    /// Tests only: this app was paired with a code from a browser.
+    public func distrust() { db.sessionsRemote.trusted = false }
+
+    private func noCodeYet() throws(APIError) {
+        guard !db.payments.setup.codeSet else {
+            throw .server(status: 409, code: "already_set", detail: "A validation code is set up already: it is changed on the server.")
+        }
+        guard db.sessionsRemote.trusted else {
+            throw .server(
+                status: 403, code: "untrusted_pairing",
+                detail: "This device was paired with a code from a browser: it never sets up a validation code.")
         }
     }
 

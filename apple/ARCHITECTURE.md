@@ -654,11 +654,11 @@ State/
   card in the mock's chat (its code is 123456).
 - Payments (`Features/Chat/PaymentCard.swift`, `Features/Settings/PaymentsSettings.swift`,
   docs/hub-api.md §20.5 and §45): a purchase on a shop's site is a proof card of kind `payment`,
-  drawn by its own view and approved alone with `ChatProofAnswer.purchase`: the user's own code
-  (the one a door or a car asks for, its question fetched with `way: code` from
-  `/chat/proposals/proof` once the user chose to pay) and the saved card's security code. It never
-  goes through `ProofPrompt`: no Face ID, and a refused code asks a new question. Both codes
-  live in the card view's state only, emptied before they are sent, on expiry, when the card leaves
+  drawn by its own view and approved alone through `ProofPrompt`, as a door or a car: Face ID or
+  Touch ID when it is turned on (`ChatProofAnswer.signedPurchase`), the user's own code
+  otherwise (`.purchase`), and always the saved card's security code, typed before Face ID is
+  asked. A hub that refuses `way: device` for a purchase (1.36 or earlier) gets a code. Both
+  codes live in the prompt only, emptied before they are sent, on expiry, when the card leaves
   the screen or the app goes to the background; the card's number lives in the settings form's
   state only, emptied once saved and when the screen is left. Neither is written to the Keychain,
   a cache, the outbox or a log: `Routes.Payments.save` carries no idempotency key and goes
@@ -670,7 +670,10 @@ State/
   mock a saved card and a purchase waiting in the chat (code 123456, any security code of 3 or
   4 digits). A hub that dropped a card sealed with a key kept beside it says `reenter`, and the
   settings screen asks for the card again; a hub with no `PAYMENTS_KEY` or no code of the user's
-  does not list `payments`, and Réglages › Fonctionnalités shows what it says is missing.
+  does not list `payments`, and Réglages › Fonctionnalités shows what it says is missing. Its
+  Configure sheet opens `PaymentsSetupSheet` (§45.1): the hub makes the key, and the validation
+  code's secret, served once, lives in that view's state only, prints as dots, is copied to
+  this device's pasteboard alone (for two minutes on iOS) and is gone when the sheet closes.
 - « Mes positions » (`Features/Settings/PositionHistoryView.swift`, docs/hub-api.md §15):
   its own gate (`PositionsGate`), always on, asked each time the screen opens and each
   time the app comes back to the front; the stays stay in the view's memory only, never

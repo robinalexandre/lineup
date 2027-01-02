@@ -24,8 +24,8 @@ struct DeviceProofTests {
         }
     }
 
-    private func bench() async throws -> Bench {
-        let mock = MockHubClient(options: MockOptions(clock: .fixed(Fixtures.now), proof: .transfer))
+    private func bench(_ card: MockOptions.ProofCard = .transfer) async throws -> Bench {
+        let mock = MockHubClient(options: MockOptions(clock: .fixed(Fixtures.now), proof: card))
         let storage = MemorySecretStorage()
         let messages = try await mock.send(Routes.Chat.messages()).messages
         let found = messages.flatMap(\.items).first(where: \.needsProof)
@@ -204,6 +204,74 @@ struct DeviceProofTests {
         let messages = try await bench.mock.send(Routes.Chat.messages()).messages
         let statuses = messages.flatMap(\.items).filter(\.needsProof).map(\.status)
         #expect(statuses == [.replaced])
+    }
+
+    // MARK: A purchase
+
+    @Test("A purchase takes the security code first, then Face ID signs it")
+    func signedPurchase() async throws {
+        let bench = try await bench(.payment)
+        let proof = bench.proof()
+        try await enroll(proof)
+        let (prompt, sent) = prompt(bench, proof)
+        #expect(prompt.biometry == .faceID && prompt.isPurchase && !prompt.hasSecurityCode)
+        await prompt.act(reason: "test")
+        #expect(sent.answers.isEmpty && prompt.question == nil, "Face ID asked before the security code")
+        prompt.securityCode = "8317"
+        await prompt.act(reason: "test")
+        guard case .signedPurchase("8317", _)? = sent.answers.first else {
+            Issue.record("not signed: \(sent.answers)")
+            return
+        }
+        #expect(sent.answers.count == 1 && prompt.securityCode.isEmpty && prompt.phase == .ready && prompt.notice == nil)
+        #expect(try await proof.status().lastUsedAt != nil)
+    }
+
+    @Test("Without Face ID, or once it is cancelled, a purchase takes the code with the security code", arguments: [true, false])
+    func codedPurchase(enrolled: Bool) async throws {
+        let bench = try await bench(.payment)
+        if enrolled { try await enroll(bench.proof()) }
+        let (prompt, sent) = prompt(bench, bench.proof(MemoryProofSigner(refusal: .cancelled)))
+        if enrolled { prompt.securityCode = "8317" }
+        await prompt.act(reason: "test")
+        #expect(prompt.question != nil && prompt.securityCode == (enrolled ? "8317" : ""))
+        prompt.securityCode = ""
+        prompt.code = MockServer.proofCode
+        #expect(!prompt.canSubmit)
+        await prompt.act(reason: "test")
+        #expect(sent.answers.isEmpty && prompt.code == MockServer.proofCode)
+        prompt.securityCode = "8317"
+        await prompt.act(reason: "test")
+        #expect(sent.answers == [.purchase(cvc: "8317", code: MockServer.proofCode)])
+        #expect(prompt.code.isEmpty && prompt.securityCode.isEmpty && prompt.notice == nil)
+    }
+
+    @Test("A hub of before Face ID for purchases is asked for a code")
+    func olderHub() async throws {
+        let bench = try await bench(.payment)
+        let proof = bench.proof()
+        try await enroll(proof)
+        let (prompt, _) = prompt(bench, proof)
+        await bench.mock.fail("POST /chat/proposals/proof", with: .invalid(field: "way", detail: ""))
+        prompt.securityCode = "8317"
+        await prompt.act(reason: "test")
+        let asked = await bench.mock.recordedRequests().filter { $0.path == "/chat/proposals/proof" }
+        let ways = try asked.map { try HubJSON.decode(ProofRequest.self, from: try #require($0.body)).way }
+        #expect(ways == [.device, .code] && proof.hasKey && prompt.securityCode == "8317")
+    }
+
+    @Test("In the background what was typed for a purchase goes, its question stays; left, both go")
+    func hiddenPurchase() async throws {
+        let bench = try await bench(.payment)
+        let (prompt, sent) = prompt(bench, bench.proof())
+        await prompt.useCode()
+        prompt.code = "123"
+        prompt.securityCode = "8317"
+        prompt.hide()
+        #expect(prompt.code.isEmpty && prompt.securityCode.isEmpty && prompt.question != nil)
+        prompt.securityCode = "8317"
+        prompt.leave()
+        #expect(prompt.securityCode.isEmpty && prompt.question == nil && sent.answers.isEmpty)
     }
 
     // MARK: Sécurité

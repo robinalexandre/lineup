@@ -148,6 +148,8 @@ public actor MockServer: HubTransport {
                     signIn: ModelSignIn(signedIn: false, url: URL(string: "https://auth.openai.com/codex/device"), code: "K7QX-4MPA")))
         case "features" where parts.count >= 3 && parts[1] == "banking" && parts[2] == "setup":
             return try bankingSetupRoute(request, parts: parts)
+        case "features" where parts.count >= 3 && parts[1] == "payments" && parts[2] == "setup":
+            return try paymentsSetupRoute(request, parts: parts)
         case "features": return try featuresRoute(request, parts: parts)
         case "handoff-trust": return try handoffTrustRoute(request, parts: parts)
         case "browser": return try browserRoute(request, parts: parts)
@@ -155,6 +157,7 @@ public actor MockServer: HubTransport {
         case "restart":
             guard request.method == "POST", parts.count == 1 else { throw .notFound }
             restartBanking()
+            restartPayments()
             return .json(RestartAnswer(), status: 202)
         case "server": return try serverPartsRoute(request, parts: parts)
         case "main-channels": return try mainChannelsRoute(request, parts: parts)

@@ -94,13 +94,13 @@ _BUTTON_JS = "(el) => (el.innerText || el.value || '').trim().replace(/\\s+/g, '
 
 NO_PROOF = (
     "No validation code is set up on this server, and a purchase is never made without one. "
-    "Tell the user to set their codes up on the server (python scripts/unlock_codes_setup.py, "
-    "docs/payments.md), then to ask again. Never pay another way."
+    "Tell the user to set theirs up in the Lineup app (Settings, Features, Payments, "
+    "Configure; docs/payments.md), then to ask again. Never pay another way."
 )
 IN_THE_APP = (
     "A payment is only ever approved in the Lineup app, on its own card, where the user types "
-    "their validation code and the card's security code. Tell the user to open the chat of "
-    "the Lineup app (up to date) "
+    "the card's security code and proves it is them, with Face ID, Touch ID or their "
+    "validation code. Tell the user to open the chat of the Lineup app (up to date) "
     "and ask there. Never take an approval or a security code in words, here or anywhere."
 )
 CHANGED = (
@@ -316,9 +316,9 @@ def build_payment_tools(
         return {
             **result,
             "note": "Not paid yet: a card under your reply shows the amount, the shop and "
-            "the card used, and the user approves there by typing their validation code and "
-            "the card's security code. Never ask for either code nor take one from the chat. "
-            "Point them to the card in "
+            "the card used, and the user approves there by typing the card's security code "
+            "and proving it is them (Face ID, Touch ID or their validation code). Never ask "
+            "for either code nor take one from the chat. Point them to the card in "
             "one sentence and end your reply; leave the page as it is meanwhile.",
         }
 

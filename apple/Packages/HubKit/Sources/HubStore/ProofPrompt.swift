@@ -13,6 +13,8 @@ public enum ProofNotice: Sendable, Hashable {
     case keyLost
     /// The letters were no longer asked before the answer came.
     case tooLate
+    /// A purchase's card is no longer the one shown.
+    case changed
     case failed(APIError)
 
     init(_ error: APIError) {
@@ -26,7 +28,8 @@ public enum ProofNotice: Sendable, Hashable {
 
 /// One card that needs the user's proof: Face ID or Touch ID first when it is turned on, a code
 /// otherwise and whenever the user prefers it. What is typed lives in `code` only, emptied once
-/// sent, when its question or the card expires, and when the card leaves the screen.
+/// sent, when its question or the card expires, and when the card leaves the screen. A purchase
+/// also takes the saved card's security code, whichever the proof: `securityCode`, as short-lived.
 @Observable @MainActor
 public final class ProofPrompt {
     public enum Phase: Hashable, Sendable {
@@ -49,6 +52,7 @@ public final class ProofPrompt {
     /// Turned on here and usable now.
     public private(set) var biometry: ProofBiometry?
     public var code = ""
+    public var securityCode = ""
 
     public let item: ChatItem
     @ObservationIgnored private let proof: DeviceProof
@@ -72,7 +76,12 @@ public final class ProofPrompt {
         return nil
     }
 
-    public var canSubmit: Bool { question != nil && ChatProofAnswer(typed: code) != nil }
+    public var canSubmit: Bool { question != nil && ChatProofAnswer(typed: code) != nil && hasSecurityCode }
+
+    public var isPurchase: Bool { item.proof?.kind == .payment }
+
+    /// Nothing is missing for this device's key to sign, or for the code to be sent.
+    public var hasSecurityCode: Bool { !isPurchase || ChatProofAnswer.isSecurityCode(securityCode) }
 
     /// The card's own button.
     public func act(reason: String) async {
@@ -80,6 +89,7 @@ public final class ProofPrompt {
         if question != nil { return await submit() }
         biometry = proof.ready
         guard biometry != nil else { return await useCode() }
+        guard hasSecurityCode else { return }
         notice = nil
         phase = .asking
         let visit = visit
@@ -96,6 +106,8 @@ public final class ProofPrompt {
             case .keyLost:
                 biometry = nil
                 notice = .keyLost
+            // A hub of before Face ID for purchases: a code, as it says.
+            case .hub(.invalid) where isPurchase: break
             case .hub(let failure):
                 notice = ProofNotice(failure)
                 return
@@ -112,7 +124,7 @@ public final class ProofPrompt {
     }
 
     public func submit() async {
-        guard question != nil, let answer = ChatProofAnswer(typed: code) else { return }
+        guard canSubmit, let answer = ChatProofAnswer(typed: code) else { return }
         code = ""
         notice = nil
         await send(answer)
@@ -126,9 +138,18 @@ public final class ProofPrompt {
         notice = .tooLate
     }
 
+    /// A purchase's app went to the background, maybe to read the code in another one: what was
+    /// typed goes, a question already asked stays.
+    public func hide() {
+        guard question != nil else { return leave() }
+        code = ""
+        securityCode = ""
+    }
+
     /// The card left the screen, the app went to the background, or the card expired.
     public func leave() {
         code = ""
+        securityCode = ""
         guard phase != .checking else { return }
         visit += 1
         phase = .ready
@@ -149,10 +170,17 @@ public final class ProofPrompt {
         }
     }
 
-    private func send(_ answer: ChatProofAnswer) async {
+    private func send(_ proof: ChatProofAnswer) async {
+        let sent = isPurchase ? proof.withSecurityCode(securityCode) : proof
+        securityCode = ""
+        guard let sent else {
+            phase = .ready
+            return
+        }
         phase = .checking
-        let result = await approve(answer)
+        let result = await approve(sent)
         phase = .ready
+        if result == .changed, isPurchase { notice = .changed }
         guard case .refused(let error) = result else { return }
         notice = ProofNotice(error)
         // A wrong code or a refused signature: a new question, right away.

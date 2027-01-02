@@ -28,7 +28,9 @@ extension MockServer {
 
     /// A body that holds a code or a signature: never kept in `recorded`.
     static func holdsProof(_ request: MockRequest) -> Bool {
-        if request.path == "/proof/device" || request.path == "/payments/card" { return true }
+        if request.path == "/proof/device" || request.path == "/payments/card" || request.path == "/features/payments/setup/code" {
+            return true
+        }
         guard request.path == "/chat/proposals/approve", let body = request.body else { return false }
         return body.range(of: Data(#""proof""#.utf8)) != nil
     }
@@ -70,9 +72,6 @@ extension MockServer {
         let body = try request.decode(ProofRequest.self)
         guard db.chat.proposals.contains(where: { $0.thread == body.thread && $0.number == body.number && $0.rev == body.rev })
         else { throw .server(status: 409, code: "proposal_changed", detail: "These actions changed: choose again.") }
-        if body.way != .code, db.chat.proposals.contains(where: { $0.number == body.number && $0.proof?.kind == .payment }) {
-            throw .invalid(field: "way", detail: "A purchase is approved with a code, never with Face ID or Touch ID.")
-        }
         if body.way == .code { return .json(ProofOptions(question: try proofQuestion())) }
         guard db.proof.publicKey != nil else {
             throw .server(status: 409, code: "no_proof_key", detail: "Face ID or Touch ID is not turned on for this device.")
@@ -85,12 +84,8 @@ extension MockServer {
         guard let proof = item.proof else {
             throw .server(status: 409, code: "proof_required", detail: "This action needs your proof, on its own card.")
         }
-        if proposal.proof?.kind == .payment {
-            try checkPurchase(proof)
-            return
-        }
-        switch proof {
-        case .purchase:
+        switch proposal.proof?.kind == .payment ? try purchaseProof(proof) : proof {
+        case .purchase, .signedPurchase:
             throw .invalid(field: "proof", detail: "This action is not a purchase.")
         case .code(let code):
             try checkProofCode(code)
@@ -204,6 +199,7 @@ extension MockDatabase {
                 expiresAt: expires)
         case .payment:
             (summary, request, proof) = purchase(french: french, expires: expires)
+            seedPaymentsSetup(french: french)
         case .door:
             summary = french ? "Déverrouiller la porte d’entrée" : "Unlock the front door"
             request = french ? "Ouvre la porte d’entrée" : "Unlock the front door"
